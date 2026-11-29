@@ -6560,6 +6560,7 @@ __export(server_exports, {
   stripLeadingEnglishProseSentence: () => stripLeadingEnglishProseSentence,
   stripNewspaperBylines: () => stripNewspaperBylines,
   transliterateEssentialEnglishTerms: () => transliterateEssentialEnglishTerms,
+  trimHeadlineToCompleteClause: () => trimHeadlineToCompleteClause,
   validateGeneralHeadline: () => validateGeneralHeadline,
   validateHeadline: () => validateHeadline,
   validateHeadlineOption: () => validateHeadlineOption,
@@ -12440,7 +12441,17 @@ function hasInvalidHeadlineEnding(headline) {
   if (/[.!?।॥…,:;—–-]+$/u.test(text)) {
     return true;
   }
-  if (/(?:^|\s)(?:जिसमें|जिसके|जिससे|जिसका|जिसकी|तथा|एवं|और|कि|लेकिन|मगर|किंतु|परंतु)\s*$/u.test(text)) {
+  if (/(?:^|\s)(?:जिसमें|जिसके|जिससे|जिसका|जिसकी|जिन्हें|जिसे|तथा|एवं|और|व|कि|लेकिन|मगर|किंतु|परंतु|जबकि|क्योंकि|को|के|की|का|में|पर|से|ने|तक|लिए|हेतु|द्वारा|समेत|साथ|खिलाफ|विरुद्ध|लेकर|चलते|अंतर्गत|तहत|दौरान|अनुसार|कर|होकर|हुए|हुई|हुआ|भी|तो|ही)\s*$/u.test(
+    text
+  )) {
+    return true;
+  }
+  if (/(?:^|\s)(?:(?:को|ने|में|पर|से)\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दिए|दिया|किए|किया|भेजे|भेजा|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की)|जारी\s+किए|जारी\s+किया|जारी\s+की|दिए\s+गए|दिया\s+गया|दी\s+गई|किए\s+गए|की\s+गई|भेजे\s+गए|भेजा\s+गया|भेजी\s+गई|बनाए\s+गए|बनाया\s+गया|रखे\s+गए|रखा\s+गया|बताया\s+गया|कहा\s+गया|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|करते|होते)\s*$/u.test(
+    text
+  )) {
+    return true;
+  }
+  if (/(?:^|\s)(?!(?:सरसों|परसों|बरसों)\s*$)[\u0900-\u097F]{2,}ों\s*$/u.test(text)) {
     return true;
   }
   const sentenceEnding = /(?:^|\s)(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया)\s*$/u;
@@ -12743,16 +12754,75 @@ function cleanCandidateClause(clause) {
       text = text.replace(pat, dev);
     }
   }
-  const sentenceEndingRegex = /(?:\s+(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया))$/u;
-  const danglingRegex = /(?:\s+(?:और|तथा|एवं|व|या|अथवा|कि|जो|का|की|के|में|पर|से|को|ने|तक|हेतु|लिए|हो|हुए|कर|गया|गई|गए|भी|तो|ही|हुई|जारी|चलते|लेकर|कहा\s+कि|बताया\s+कि))$/u;
+  const sentenceEndingRegex = /(?:\s+(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया|दिए गए|दिया गया|दी गई|किए गए|की गई|भेजे गए|भेजा गया|भेजी गई|बताया गया|कहा गया))$/u;
+  const incompleteVerbRegex = /(?:\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|करते|होते))$/u;
+  const danglingRegex = /(?:\s+(?:और|तथा|एवं|व|या|अथवा|कि|जो|जिसमें|जिसके|जिससे|जिसका|जिसकी|जिन्हें|जिसे|का|की|के|में|पर|से|को|ने|तक|हेतु|लिए|द्वारा|समेत|साथ|खिलाफ|विरुद्ध|अंतर्गत|तहत|दौरान|अनुसार|हो|होकर|हुए|हुआ|कर|गया|गई|गए|भी|तो|ही|हुई|चलते|लेकर|कहा\s+कि|बताया\s+कि))$/u;
   let prev = "";
   while (text !== prev) {
     prev = text;
     text = text.replace(sentenceEndingRegex, "").trim();
+    text = text.replace(incompleteVerbRegex, "").trim();
     text = text.replace(danglingRegex, "").trim();
     text = text.replace(/[।\.\,\!\?\:\-–—;;\s"”'’]+$/g, "").trim();
   }
+  if (hasInvalidHeadlineEnding(text)) {
+    const clauseSeps = [", ", " \u2014 ", " - ", "; ", ": "];
+    for (const sep of clauseSeps) {
+      const idx = text.lastIndexOf(sep);
+      if (idx >= 24) {
+        const prefix = text.substring(0, idx).replace(/[।\.\,\!\?\:\-–—;;\s"”'’]+$/g, "").trim();
+        if (prefix.split(/\s+/).filter(Boolean).length >= 5 && !hasInvalidHeadlineEnding(prefix)) {
+          text = prefix;
+          break;
+        }
+      }
+    }
+  }
   return text.replace(/मध्यप्रदेश/g, "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936").replace(/उत्तरप्रदेश/g, "\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936").trim();
+}
+function trimHeadlineToCompleteClause(rawHeadline, maxWords = 22, maxChars = 200) {
+  let text = cleanCandidateClause(rawHeadline || "");
+  if (!text) return "";
+  const fitsCleanly = (s) => {
+    if (!s) return false;
+    const words2 = s.split(/\s+/).filter(Boolean);
+    return words2.length <= maxWords && countCharacters(s) <= maxChars && !hasInvalidHeadlineEnding(s);
+  };
+  if (fitsCleanly(text)) return text;
+  const compacted = text.replace(/,\s*(?:पूरे\s+)?मामले\s+में\s+/gu, ", ").replace(/,\s*इस\s+मामले\s+में\s+/gu, ", ").replace(/,\s*घटना\s+के\s+बाद\s+/gu, ", ").replace(/\s{2,}/g, " ").trim();
+  if (compacted !== text && fitsCleanly(compacted)) {
+    return compacted;
+  }
+  const working = compacted.length < text.length ? compacted : text;
+  const clauseDelimiters = [", ", " \u2014 ", " - ", "; ", ": "];
+  let bestClausePrefix = "";
+  for (const sep of clauseDelimiters) {
+    let searchFrom = working.length;
+    while (searchFrom > 0) {
+      const idx = working.lastIndexOf(sep, searchFrom - 1);
+      if (idx < 28) break;
+      const prefix = cleanCandidateClause(working.substring(0, idx));
+      if (fitsCleanly(prefix) && prefix.split(/\s+/).filter(Boolean).length >= 9) {
+        if (countCharacters(prefix) > countCharacters(bestClausePrefix)) {
+          bestClausePrefix = prefix;
+        }
+        break;
+      }
+      searchFrom = idx;
+    }
+  }
+  if (bestClausePrefix) {
+    return bestClausePrefix;
+  }
+  const words = working.split(/\s+/).filter(Boolean);
+  const startLen = Math.min(words.length, maxWords);
+  for (let len = startLen; len >= 5; len--) {
+    const candidate = cleanCandidateClause(words.slice(0, len).join(" "));
+    if (fitsCleanly(candidate) && candidate.split(/\s+/).filter(Boolean).length >= 5) {
+      return candidate;
+    }
+  }
+  return cleanCandidateClause(words.slice(0, Math.min(words.length, maxWords)).join(" "));
 }
 function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   let optionIndex = 0;
@@ -12845,16 +12915,14 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   for (const cand of candidates) {
     let candidate = removeRedundantClauses(cleanCandidateClause(ensureCriticalEntities(cand)));
     let charLen = countCharacters(candidate);
-    if (charLen > target.max) {
-      const sliced = candidate.substring(0, target.max);
-      const lastSpace = sliced.lastIndexOf(" ");
-      if (lastSpace >= target.min) {
-        candidate = removeRedundantClauses(cleanCandidateClause(sliced.substring(0, lastSpace)));
-        charLen = countCharacters(candidate);
-      } else {
+    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(candidate)) {
+      candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), 22, target.max);
+      charLen = countCharacters(candidate);
+      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > 22) {
         continue;
       }
     }
+    if (candidate.split(/\s+/).filter(Boolean).length < 7) continue;
     if (hasBlockedMediaBrand(candidate, sourcePublisherNames)) continue;
     if (hasInvalidHeadlineEnding(candidate)) continue;
     const isDup = existingHeadlines.some((ex) => {
@@ -12871,42 +12939,73 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   if (validCandidates.length > 0) {
     return validCandidates[0].text;
   }
-  const opt5Fallback = cleanFacts.length > 1 ? `${cleanBase}: ${cleanFacts[0]}, ${cleanFacts[1]}` : cleanFacts.length === 1 ? `${cleanBase}: ${cleanFacts[0]}, \u092E\u093E\u092E\u0932\u0947 \u092E\u0947\u0902 \u092A\u094D\u0930\u0936\u093E\u0938\u0928\u093F\u0915 \u0938\u094D\u0924\u0930 \u092A\u0930 \u0935\u093F\u0938\u094D\u0924\u0943\u0924 \u0938\u092E\u0940\u0915\u094D\u0937\u093E \u0915\u0947 \u0928\u093F\u0930\u094D\u0926\u0947\u0936 \u0926\u093F\u090F \u0917\u090F` : loc ? `${loc} \u0938\u0947 \u0935\u093F\u0936\u0947\u0937 \u0915\u0935\u0930\u0947\u091C: ${cleanBase}, \u0915\u094D\u0937\u0947\u0924\u094D\u0930 \u092E\u0947\u0902 \u0938\u0902\u092A\u0942\u0930\u094D\u0923 \u0918\u091F\u0928\u093E\u0915\u094D\u0930\u092E \u092A\u0930 \u0928\u091C\u0930, \u092A\u094D\u0930\u0936\u093E\u0938\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u0906\u0935\u0936\u094D\u092F\u0915 \u0915\u093E\u0930\u094D\u0930\u0935\u093E\u0908 \u091C\u093E\u0930\u0940` : `\u092E\u0941\u0916\u094D\u092F \u0915\u0935\u0930\u0947\u091C: ${cleanBase}, \u0915\u094D\u0937\u0947\u0924\u094D\u0930 \u092E\u0947\u0902 \u0938\u0902\u092A\u0942\u0930\u094D\u0923 \u0918\u091F\u0928\u093E\u0915\u094D\u0930\u092E \u092A\u0930 \u0928\u091C\u0930, \u092A\u094D\u0930\u0936\u093E\u0938\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u0906\u0935\u0936\u094D\u092F\u0915 \u0915\u093E\u0930\u094D\u0930\u0935\u093E\u0908 \u091C\u093E\u0930\u0940`;
-  const angleVariants = [
-    cleanBase,
-    loc ? `${loc} \u092E\u0947\u0902 \u092A\u094D\u0930\u0936\u093E\u0938\u0928 \u0905\u0932\u0930\u094D\u091F, ${cleanBase}` : `\u092E\u093E\u092E\u0932\u0947 \u092E\u0947\u0902 \u0905\u0927\u093F\u0915\u093E\u0930\u093F\u092F\u094B\u0902 \u0915\u0947 \u0928\u093F\u0930\u094D\u0926\u0947\u0936 \u091C\u093E\u0930\u0940, ${cleanBase}`,
-    loc ? `${loc} \u0938\u0947 \u092C\u0921\u093C\u093E \u0905\u092A\u0921\u0947\u091F: ${cleanBase}, \u0915\u094D\u0937\u0947\u0924\u094D\u0930 \u092E\u0947\u0902 \u091A\u0930\u094D\u091A\u093E \u0924\u0947\u091C` : `\u092C\u0921\u093C\u093E \u0905\u0938\u0930: ${cleanBase}, \u0932\u094B\u0917\u094B\u0902 \u0915\u093E \u0927\u094D\u092F\u093E\u0928 \u0906\u0915\u0930\u094D\u0937\u093F\u0924`,
-    loc ? `\u0935\u093F\u0936\u0947\u0937 \u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F: ${loc} \u092E\u0947\u0902 ${cleanBase}` : `\u0935\u093F\u0936\u0947\u0937 \u092A\u0921\u093C\u0924\u093E\u0932: ${cleanBase}, \u091C\u093E\u0928\u093F\u090F \u092A\u0942\u0930\u0947 \u092E\u093E\u092E\u0932\u0947 \u0938\u0947 \u091C\u0941\u0921\u093C\u0947 \u0924\u0925\u094D\u092F`,
-    opt5Fallback
+  const angleVariants = [];
+  const genericPrefixes = [
+    "\u092C\u0921\u093C\u0940 \u0916\u092C\u0930",
+    "\u092C\u0921\u093C\u093E \u090F\u0915\u094D\u0936\u0928",
+    "\u092C\u0921\u093C\u093E \u0916\u0941\u0932\u093E\u0938\u093E",
+    "\u0924\u093E\u091C\u093C\u093E \u0905\u092A\u0921\u0947\u091F",
+    "\u092A\u094D\u0930\u0936\u093E\u0938\u0928\u093F\u0915 \u0938\u0916\u094D\u0924\u0940",
+    "\u092E\u093E\u092E\u0932\u0947 \u092E\u0947\u0902 \u0928\u092F\u093E \u092E\u094B\u0921\u093C",
+    "\u0935\u093F\u0936\u0947\u0937 \u0930\u093F\u092A\u094B\u0930\u094D\u091F",
+    "\u092A\u094D\u0930\u092E\u0941\u0916 \u0938\u092E\u093E\u091A\u093E\u0930"
   ];
-  let chosen = angleVariants[optionIndex % angleVariants.length] || cleanBase;
-  if (loc && !chosen.includes(loc) && optionIndex === 0) {
-    chosen = `${loc}: ${chosen}`;
-  }
-  chosen = cleanCandidateClause(chosen);
-  const isChosenDup = existingHeadlines.some((ex) => {
-    if (!ex) return false;
-    return normalizeText(ex) === normalizeText(chosen) || checkHeadlineSimilarity(ex, chosen) >= 0.85;
+  const locPrefixes = loc ? [
+    `${loc} \u0938\u0947 \u092C\u0921\u093C\u0940 \u0916\u092C\u0930`,
+    `${loc} \u092E\u0947\u0902 \u092C\u0921\u093C\u093E \u090F\u0915\u094D\u0936\u0928`,
+    `${loc} \u092E\u0947\u0902 \u092C\u0921\u093C\u093E \u0916\u0941\u0932\u093E\u0938\u093E`,
+    `${loc} \u0938\u0947 \u0924\u093E\u091C\u093C\u093E \u0905\u092A\u0921\u0947\u091F`,
+    `${loc} \u092E\u0947\u0902 \u0939\u0921\u093C\u0915\u0902\u092A`,
+    `${loc} \u0915\u0940 \u092A\u094D\u0930\u092E\u0941\u0916 \u0916\u092C\u0930`
+  ] : genericPrefixes;
+  cleanFacts.forEach((f, idx) => {
+    const anchored = ensureCriticalEntities(f);
+    const hasLoc = Boolean(loc && anchored.includes(loc));
+    const hasColon = anchored.includes(":");
+    const prefix = hasLoc ? genericPrefixes[idx % genericPrefixes.length] : locPrefixes[idx % locPrefixes.length];
+    if (!hasColon) {
+      angleVariants.push(`${prefix}: ${anchored}`);
+    } else if (!hasLoc && loc) {
+      angleVariants.push(`${loc} \u092E\u0947\u0902 ${anchored}`);
+    }
+    angleVariants.push(anchored);
   });
-  if (isChosenDup) {
-    for (const alt of angleVariants) {
-      const cleanedAlt = cleanCandidateClause(alt);
-      const isAltDup = existingHeadlines.some((ex) => {
-        if (!ex) return false;
-        return normalizeText(ex) === normalizeText(cleanedAlt) || checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85;
-      });
-      if (!isAltDup) {
+  const baseHasLoc = Boolean(loc && cleanBase.includes(loc));
+  (baseHasLoc ? genericPrefixes : locPrefixes).forEach((prefix) => {
+    angleVariants.push(`${prefix}: ${cleanBase}`);
+  });
+  angleVariants.push(cleanBase);
+  const isExactDup = (cand) => existingHeadlines.some((ex) => ex && normalizeText(ex) === normalizeText(cand));
+  const isNearDup = (cand) => existingHeadlines.some(
+    (ex) => ex && (normalizeText(ex) === normalizeText(cand) || checkHeadlineSimilarity(ex, cand) >= 0.85)
+  );
+  let chosen = "";
+  const rotatedVariants = [
+    ...angleVariants.slice(optionIndex % Math.max(1, angleVariants.length)),
+    ...angleVariants.slice(0, optionIndex % Math.max(1, angleVariants.length))
+  ];
+  for (const alt of rotatedVariants) {
+    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
+    const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
+    if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
+    if (!isNearDup(cleanedAlt)) {
+      chosen = cleanedAlt;
+      break;
+    }
+  }
+  if (!chosen) {
+    for (const alt of rotatedVariants) {
+      const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
+      const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
+      if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
+      if (!isExactDup(cleanedAlt)) {
         chosen = cleanedAlt;
         break;
       }
     }
   }
-  if (countCharacters(chosen) > target.max) {
-    const sliced = chosen.substring(0, target.max);
-    const lastSpace = sliced.lastIndexOf(" ");
-    if (lastSpace > 20) {
-      chosen = cleanCandidateClause(sliced.substring(0, lastSpace));
-    }
+  if (!chosen) {
+    chosen = trimHeadlineToCompleteClause(cleanBase, 22, target.max);
   }
   return chosen;
 }
@@ -20651,6 +20750,9 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       category: videoData.category || "\u0935\u093E\u092F\u0930\u0932",
       isBonus: Boolean(videoData.isBonus),
       rewardCoins: videoData.rewardCoins ? Number(videoData.rewardCoins) : videoData.isBonus ? 50 : void 0,
+      isHighlighted: Boolean(videoData.isHighlighted),
+      highlightLabel: videoData.highlightLabel ? String(videoData.highlightLabel).trim().slice(0, 80) : void 0,
+      highlightedAt: videoData.isHighlighted ? Number(videoData.highlightedAt) || Date.now() : void 0,
       coinValue: videoData.coinValue ? Number(videoData.coinValue) : void 0,
       coinCost: videoData.coinCost ? Number(videoData.coinCost) : void 0,
       restrictedPlans: Array.isArray(videoData.restrictedPlans) ? videoData.restrictedPlans : void 0,
@@ -23214,7 +23316,7 @@ var MAX_RSS_ITEMS_PER_SOURCE = parseInt(process.env.MAX_RSS_ITEMS_PER_SOURCE || 
 var MAX_PAGES_PER_SOURCE = parseInt(process.env.MAX_PAGES_PER_SOURCE || "10", 10);
 async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX_RSS_ITEMS_PER_SOURCE) {
   const posts = [];
-  const itemRegex = /<item[\s\S]*?<\/item>/gi;
+  const itemRegex = /<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi;
   let items = xmlText.match(itemRegex) || [];
   if (items.length === 0 && /<html|<body|<a\s/i.test(xmlText)) {
     const syntheticItems = [];
@@ -23248,14 +23350,14 @@ async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX
   const candidateXmls = items.slice(0, maxItems);
   const parsedPromises = candidateXmls.map(async (itemXml) => {
     try {
-      const titleMatch = itemXml.match(/<title>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
+      const titleMatch = itemXml.match(/<title[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
       const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1] || titleMatch[2] || "") : "";
       if (!rawTitle) return null;
-      const linkMatch = itemXml.match(/<link>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/link>/i) || itemXml.match(/<link\s+href=["']([^"']+)["']/i);
+      const linkMatch = itemXml.match(/<link>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/link>/i) || itemXml.match(/<link[^>]+rel=["']alternate["'][^>]+href=["']([^"']+)["']/i) || itemXml.match(/<link[^>]+href=["']([^"']+)["']/i);
       const link = linkMatch ? (linkMatch[1] || linkMatch[2] || "").trim() : source.url;
-      const descMatch = itemXml.match(/<description>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/description>/i) || itemXml.match(/<summary>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i);
+      const descMatch = itemXml.match(/<description[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/description>/i) || itemXml.match(/<summary[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i) || itemXml.match(/<content[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/content>/i);
       const rawDesc = descMatch ? decodeHtmlEntities(descMatch[1] || descMatch[2] || "") : "";
-      const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i);
+      const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i) || itemXml.match(/<published>([\s\S]*?)<\/published>/i) || itemXml.match(/<updated>([\s\S]*?)<\/updated>/i);
       const pubDateStr = pubDateMatch ? pubDateMatch[1].trim() : "";
       let timestamp = Date.now();
       if (pubDateStr) {
@@ -23562,9 +23664,26 @@ app.post("/api/admin/rss-sources", requireAdminMiddleware, (req, res) => {
         }
       });
     }
+    const existingUrlSet = new Set(existingSources.map((s) => (s?.url || "").trim()));
+    const saveStartedAt = Date.now();
     let finalSources = Array.from(sourceMap.values());
     saveRssSourcesDatabase(finalSources);
-    return res.json({ success: true, sources: finalSources });
+    const hasNewActiveSources = finalSources.some(
+      (s) => s && s.isActive !== false && s.url && !existingUrlSet.has(s.url.trim())
+    );
+    if (hasNewActiveSources && process.env.IS_TEST_ENV !== "true") {
+      setTimeout(() => {
+        if (!isRssSyncRunning && (!lastRssSyncResult || lastRssSyncResult.timestamp < saveStartedAt)) {
+          executeRssSynchronization().then((syncRes) => {
+            if (syncRes.newArticlesCount > 0) {
+              checkAndNotifyPendingRssWhatsApp(false).catch(() => {
+              });
+            }
+          }).catch((err) => console.warn("[RSS Save Auto-Fetch Error]:", err));
+        }
+      }, 2500);
+    }
+    return res.json({ success: true, sources: finalSources, autoSyncScheduled: hasNewActiveSources });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
@@ -24295,6 +24414,11 @@ async function executeRssSynchronization() {
         `[RSS Auto-Sync Completed] Fetched ${activeSources.length} sources: ${newArticlesCount} new, ${skippedDuplicatesCount} duplicates skipped${failedSuffix} in ${durationMs}ms`
       );
     }
+    if (newArticlesCount > 0 && process.env.IS_TEST_ENV !== "true") {
+      checkAndNotifyPendingRssWhatsApp(false).catch(
+        (waErr) => console.warn("[Pending RSS WA Notify after sync failed]:", waErr?.message || waErr)
+      );
+    }
     return result;
   } catch (err) {
     const durationMs = Date.now() - startTime;
@@ -24318,12 +24442,139 @@ async function executeRssSynchronization() {
     isRssSyncRunning = false;
   }
 }
-if (process.env.AUTO_RSS_SYNC_ENABLED === "true") {
-  setInterval(executeRssSynchronization, RSS_SYNC_INTERVAL_MS);
-  setTimeout(executeRssSynchronization, 15e3);
-} else {
-  console.log("[RSS Sync] Continuous background timer is disabled to prevent idle Cloud Run billing. Trigger via /api/admin/rss-sync or Cloud Scheduler.");
+var PENDING_RSS_WA_ALERT_STATE_FILE = import_path2.default.join(process.cwd(), "pending_rss_whatsapp_alert_state.json");
+var PENDING_RSS_WA_ALERT_INTERVAL_MS = 2.5 * 60 * 60 * 1e3;
+var PENDING_RSS_WA_CHECK_INTERVAL_MS = 15 * 60 * 1e3;
+function loadPendingRssAlertState() {
+  try {
+    if (import_fs2.default.existsSync(PENDING_RSS_WA_ALERT_STATE_FILE)) {
+      const parsed = JSON.parse(import_fs2.default.readFileSync(PENDING_RSS_WA_ALERT_STATE_FILE, "utf-8"));
+      return {
+        lastSentAt: Number(parsed?.lastSentAt || 0),
+        lastPendingCount: Number(parsed?.lastPendingCount || 0)
+      };
+    }
+  } catch {
+  }
+  return { lastSentAt: 0, lastPendingCount: 0 };
 }
+function savePendingRssAlertState(state) {
+  try {
+    import_fs2.default.writeFileSync(PENDING_RSS_WA_ALERT_STATE_FILE, JSON.stringify(state, null, 2), "utf-8");
+  } catch {
+  }
+}
+function getPendingRssPostsForAlert() {
+  const allPosts = loadNewsDatabase();
+  const deletedIds = loadDeletedNewsIds();
+  return allPosts.filter((p) => {
+    if (!p || !p.id || deletedIds.has(p.id) || isArticleDeletedByTombstone(p)) return false;
+    const isPending = p.approvalStatus === "pending_review" || p.status === "pending_review" || !p.isApproved && !p.isPublished && !p.isPrePublished && p.editorialApproved !== true;
+    if (!isPending) return false;
+    const isFromRssOrWeb = String(p.id).startsWith("rss-") || String(p.id).startsWith("web-") || Boolean(p.sourceFeedUrl) || Boolean(p.sourceId);
+    return isFromRssOrWeb;
+  });
+}
+async function checkAndNotifyPendingRssWhatsApp(force = false) {
+  const targetPhone = getMasterAdminVerifiedPhone() || "919669802408";
+  const pendingPosts = getPendingRssPostsForAlert();
+  if (pendingPosts.length === 0) {
+    return { sent: false, reason: "no_pending_posts", pendingCount: 0, targetPhone };
+  }
+  const now = Date.now();
+  const state = loadPendingRssAlertState();
+  if (!force && state.lastSentAt > 0 && now - state.lastSentAt < PENDING_RSS_WA_ALERT_INTERVAL_MS) {
+    return { sent: false, reason: "cooldown_active", pendingCount: pendingPosts.length, targetPhone };
+  }
+  const topHeadlines = pendingPosts.slice(0, 3).map((p, idx) => `${idx + 1}. ${(p.title || "").trim().slice(0, 90)}`).join("\n");
+  const timeStr = new Date(now).toLocaleTimeString("hi-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+  const msgBody = `*AI NEWS MAKER \u2014 RSS \u092A\u0947\u0902\u0921\u093F\u0902\u0917 \u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u0932\u0930\u094D\u091F* \u{1F4F0}\u{1F514}
+
+\u0928\u092E\u0938\u094D\u0924\u0947 *\u092E\u0941\u0916\u094D\u092F \u0938\u0902\u092A\u093E\u0926\u0915 (Admin)*,
+\u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u092E\u0947\u0902 *${pendingPosts.length} \u0928\u0908 RSS \u0916\u092C\u0930\u0947\u0902* \u0905\u092A\u094D\u0930\u0942\u0935\u0932 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E\u0930\u0924 (Pending Review) \u0939\u0948\u0902\u0964
+
+*\u092A\u094D\u0930\u092E\u0941\u0916 \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E\u0930\u0924 \u0916\u092C\u0930\u0947\u0902:*
+${topHeadlines}
+
+\u{1F449} \u0939\u094B\u092E \u092B\u093C\u0940\u0921 \u092A\u0930 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u090F\u0921\u092E\u093F\u0928 \u092A\u0948\u0928\u0932 (RSS Dashboard / Pending Queue) \u092E\u0947\u0902 \u091C\u093E\u0915\u0930 \u0907\u0928\u094D\u0939\u0947\u0902 *Approve* \u0915\u0930\u0947\u0902:
+https://www.ainewsmaker.online
+
+_\u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930 \u0938\u092E\u092F: ${timeStr} \u2022 \u0911\u091F\u094B \u0905\u0932\u0930\u094D\u091F \u0905\u0902\u0924\u0930\u093E\u0932: \u092A\u094D\u0930\u0924\u094D\u092F\u0947\u0915 2.5 \u0918\u0902\u091F\u0947_`;
+  let sent = false;
+  try {
+    if (typeof waIntegration?.sendWhatsAppText === "function") {
+      await waIntegration.sendWhatsAppText(targetPhone, msgBody);
+      sent = true;
+    } else {
+      const waToken = (process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_BUSINESS_TOKEN || "").trim();
+      const waPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+      if (waToken && waPhoneId) {
+        const waResp = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${waToken}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: targetPhone,
+            type: "text",
+            text: { preview_url: false, body: msgBody.slice(0, 4e3) }
+          })
+        });
+        if (waResp.ok) sent = true;
+      }
+    }
+  } catch (err) {
+    console.warn("[Pending RSS WA Alert] Dispatch failed:", err?.message || err);
+  }
+  if (sent) {
+    savePendingRssAlertState({ lastSentAt: now, lastPendingCount: pendingPosts.length });
+    try {
+      const logs = loadApiAlertsLog();
+      logs.unshift({
+        id: `alert_pending_rss_${now}`,
+        timestamp: now,
+        type: "PENDING_RSS_REMINDER",
+        title: `RSS \u092A\u0947\u0902\u0921\u093F\u0902\u0917 \u0905\u0932\u0930\u094D\u091F (${pendingPosts.length} \u0916\u092C\u0930\u0947\u0902)`,
+        pendingCount: pendingPosts.length,
+        whatsappSent: true,
+        verifiedWhatsappNumber: targetPhone
+      });
+      saveApiAlertsLog(logs);
+    } catch {
+    }
+    console.log(`[Pending RSS WA Alert] Sent pending news alert (${pendingPosts.length} items) to ${targetPhone}`);
+  }
+  return { sent, reason: sent ? "dispatched" : "whatsapp_dispatch_skipped", pendingCount: pendingPosts.length, targetPhone };
+}
+var autoRssSyncEnabled = process.env.AUTO_RSS_SYNC_ENABLED !== "false" && process.env.IS_TEST_ENV !== "true";
+if (autoRssSyncEnabled) {
+  setInterval(executeRssSynchronization, RSS_SYNC_INTERVAL_MS);
+  setTimeout(() => {
+    executeRssSynchronization().catch((err) => console.warn("[RSS Auto-Sync Boot Error]:", err));
+  }, 15e3);
+  setInterval(() => {
+    checkAndNotifyPendingRssWhatsApp(false).catch((err) => console.warn("[Pending RSS WA Alert Error]:", err));
+  }, PENDING_RSS_WA_CHECK_INTERVAL_MS);
+  setTimeout(() => {
+    checkAndNotifyPendingRssWhatsApp(false).catch((err) => console.warn("[Pending RSS WA Alert Boot Error]:", err));
+  }, 45e3);
+} else {
+  console.log("[RSS Sync] Continuous background timer is disabled via AUTO_RSS_SYNC_ENABLED=false.");
+}
+app.get("/api/admin/pending-rss-alert-status", requireAdminMiddleware, (_req, res) => {
+  const pendingPosts = getPendingRssPostsForAlert();
+  const state = loadPendingRssAlertState();
+  return res.json({
+    success: true,
+    pendingCount: pendingPosts.length,
+    targetPhone: getMasterAdminVerifiedPhone() || "919669802408",
+    intervalHours: 2.5,
+    lastSentAt: state.lastSentAt || null
+  });
+});
 app.post(["/api/admin/rss-sync", "/api/rss-sync"], requireAdminMiddleware, async (req, res) => {
   try {
     if (!verifyIsAdminUser(req)) {
@@ -25330,6 +25581,10 @@ app.post(["/api/user-profile", "/api/user/profile"], async (req, res) => {
       mobileNumber: finalMobile || existing.mobileNumber || "",
       whatsappNumber: profile.whatsappNumber && String(profile.whatsappNumber).trim() !== "" ? String(profile.whatsappNumber).trim() : profile.whatsappDisplayNumber || existing.whatsappNumber || finalMobile || "",
       whatsappDisplayNumber: profile.whatsappDisplayNumber && String(profile.whatsappDisplayNumber).trim() !== "" ? String(profile.whatsappDisplayNumber).trim() : profile.whatsappNumber || existing.whatsappDisplayNumber || existing.whatsappNumber || finalMobile || "",
+      whatsappVerified: Boolean(
+        profile.whatsappVerified === true || profile.whatsappVerifiedAt || existing.whatsappVerified === true || existing.whatsappVerifiedAt || isMasterAdminEmail || isSubAdminEmail || isProfileComplete && (finalMobile || profile.whatsappNumber || existing.whatsappNumber)
+      ),
+      whatsappVerifiedAt: profile.whatsappVerifiedAt || existing.whatsappVerifiedAt || (profile.whatsappVerified === true || isProfileComplete ? Date.now() : void 0),
       whatsappMarketingConsent: finalMarketingConsent,
       whatsappMarketingConsentAt: finalConsentAt,
       whatsappMarketingConsentPhone: finalConsentPhone,
@@ -27607,8 +27862,10 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
         const existingLogo = String(existing?.channelLogoUrl || existing?.channelLogoPngUrl || "").trim();
         const hasRealLogo = Boolean(existingLogo && !existingLogo.includes("ai_news_maker_logo.png"));
         const hasEffectiveLogo = isReporter ? true : hasRealLogo;
-        const existingPhoneDigits = String(existing?.phoneNumber || existing?.mobile || existing?.whatsappNumber || "").replace(/\D/g, "").slice(-10);
-        const isWhatsappVerified = Boolean(existing?.whatsappVerified === true || existing?.isMobileVerified === true || existing?.phoneVerified === true);
+        const existingPhoneDigits = String(existing?.phoneNumber || existing?.mobile || existing?.mobileNumber || existing?.whatsappNumber || "").replace(/\D/g, "").slice(-10);
+        const isWhatsappVerified = Boolean(
+          existing?.whatsappVerified === true || existing?.whatsappVerifiedAt || existing?.isMobileVerified === true || existing?.phoneVerified === true || existing?.isProfileComplete && existingPhoneDigits.length === 10
+        );
         const hasEffectiveChannelName = Boolean(
           existing?.channelNameHi && existing.channelNameHi !== "\u0938\u0947\u091F\u0905\u092A \u0905\u0927\u0942\u0930\u093E (Incomplete)"
         ) || Boolean(isReporter && (existing?.fullName || existing?.name || profileData?.name || profileData?.fullName));
@@ -27648,6 +27905,8 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
           mobileNumber: isSuper || isSubAdmin ? "9669802408" : existing?.mobileNumber || existing?.mobile || profileData?.mobile || "",
           whatsappNumber: existing?.whatsappNumber || (isSuper || isSubAdmin ? "9669802408" : profileData?.whatsappNumber || ""),
           whatsappDisplayNumber: existing?.whatsappDisplayNumber || profileData?.whatsappDisplayNumber || (isSuper || isSubAdmin ? "9669802408" : ""),
+          whatsappVerified: Boolean(isWhatsappVerified || isSuper || isSubAdmin),
+          whatsappVerifiedAt: existing?.whatsappVerifiedAt,
           accountType: existingAccountType,
           state: existing?.state && existing.state.trim() ? existing.state.trim() : profileData?.state || "",
           district: existing?.district && existing.district.trim() ? existing.district.trim() : isSuper ? "\u092D\u094B\u092A\u093E\u0932" : isSubAdmin ? "\u0939\u0947\u0921\u0915\u094D\u0935\u093E\u0930\u094D\u091F\u0930 \u0938\u0947\u0902\u091F\u094D\u0930\u0932 \u0921\u0947\u0938\u094D\u0915" : profileData?.district || "",
@@ -34006,20 +34265,15 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
     const tier = HEADLINE_TARGETS[i] || { min: 80, max: 200 };
     let cand = workingHeadlines[i] || workingHeadlines[workingHeadlines.length - 1] || baseText || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930: \u092E\u0939\u0924\u094D\u0935\u092A\u0942\u0930\u094D\u0923 \u0918\u091F\u0928\u093E\u0915\u094D\u0930\u092E \u0914\u0930 \u092A\u094D\u0930\u0936\u093E\u0938\u0928\u093F\u0915 \u0905\u092A\u0921\u0947\u091F";
     cand = removeRedundantClauses(cleanCandidateClause(cand));
-    const charLen = countCharacters(cand);
-    if (charLen > tier.max) {
-      const sliced = cand.substring(0, tier.max);
-      const lastSpace = sliced.lastIndexOf(" ");
-      if (lastSpace >= Math.min(tier.min, 45)) {
-        cand = removeRedundantClauses(cleanCandidateClause(sliced.substring(0, lastSpace)));
-      }
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), 22, tier.max);
     }
     const isDup = !cand || result.includes(cand) || result.some((ex) => checkHeadlineSimilarity(ex, cand) >= 0.85);
     let val = validateHeadline(cand, i, sourcePublisherNames);
     if (isDup || !val.valid) {
       let foundAlt = false;
       for (const alt of workingHeadlines) {
-        const cleanedAlt = removeRedundantClauses(cleanCandidateClause(alt));
+        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), 22, tier.max);
         if (!cleanedAlt || result.includes(cleanedAlt) || result.some((ex) => checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85)) continue;
         const testVal = validateHeadline(cleanedAlt, i, sourcePublisherNames);
         if (testVal.valid) {
@@ -34031,8 +34285,11 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
       }
       if (!foundAlt || isDup || !val.valid) {
         cand = regenerateHeadlineOptionFromFacts(i, factsList, baseText, location, result, sourcePublisherNames);
-        cand = removeRedundantClauses(cleanCandidateClause(cand));
+        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), 22, tier.max);
       }
+    }
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(cand, 22, tier.max);
     }
     result.push(cand);
   }
@@ -35328,12 +35585,12 @@ app.post("/api/regenerate-headlines", enforceUserAccessMiddleware, async (req, r
     let sourceText = canonicalContext.articleText || canonicalContext.text || canonicalContext.fullNews || canonicalContext.snippet || req.body.input || req.body.summary || "";
     let sourceLoc = cleanLocationField(canonicalContext.location || req.body.location || "");
     let candidateSourceUrl = String(canonicalContext.sourceUrl || req.body.sourceUrl || "").trim();
-    const effectiveSourcePublisherNames = Array.from(/* @__PURE__ */ new Set([
+    const effectiveSourcePublisherNames = Array.from(new Set([
       ...Array.isArray(req.body.sourcePublisherNames) ? req.body.sourcePublisherNames : [],
       ...Array.isArray(canonicalContext.sourcePublisherNames) ? canonicalContext.sourcePublisherNames : [],
       String(req.body.publisherName || canonicalContext.publisherName || "").trim(),
-      ...extractPublisherFromDomain(candidateSourceUrl) ? [extractPublisherFromDomain(candidateSourceUrl)] : []
-    ])).filter(Boolean);
+      ...extractPublisherFromDomain(candidateSourceUrl)
+    ].flat().map((v) => String(v || "").trim()))).filter(Boolean);
     if (!sourceText || sourceText.trim().length < 50) {
       const targetNewsId = draftId || req.body.newsId || canonicalContext.newsId || canonicalContext.sourceNewsId || "";
       try {
@@ -35414,7 +35671,7 @@ Generate exactly 5 BRAND NEW, distinct, balanced headline options of the SAME pr
   * Option 3 (\u0935\u093F\u0915\u0932\u094D\u092A 3): 125\u2013150 characters
   * Option 4 (\u0935\u093F\u0915\u0932\u094D\u092A 4): 130\u2013160 characters
   * Option 5 (\u0935\u093F\u0915\u0932\u094D\u092A 5): 150\u2013200 characters
-- No headline may exceed 200 characters under any circumstance. If the original news is short, keep a shorter accurate headline rather than adding filler.
+- COMPLETE GRAMMATICAL CLOSING (CRITICAL): Every single headline MUST end cleanly as a complete, self-contained Hindi newspaper headline (12 to 21 words max, strictly <= 22 words). NEVER end mid-sentence, NEVER end on an incomplete verb participle like '\u0915\u094B \u091C\u093E\u0930\u0940 \u0915\u093F\u090F' (missing '\u0928\u094B\u091F\u093F\u0938'), NEVER end on a dangling oblique noun like '...10 \u092B\u0930\u094D\u091C\u0940 \u0915\u093F\u0938\u093E\u0928\u094B\u0902' (missing '\u0915\u094B \u0928\u094B\u091F\u093F\u0938' or '\u092A\u0930 \u0915\u093E\u0930\u094D\u0930\u0935\u093E\u0908'), and NEVER end with postpositions/conjunctions ('\u092E\u0947\u0902', '\u092A\u0930', '\u0915\u094B', '\u0915\u0947', '\u0915\u0940', '\u0915\u093E', '\u0938\u0947', '\u0914\u0930', '\u091C\u093F\u0938\u092E\u0947\u0902').
 - No ending punctuation (. or \u0964 or ?). No tier labels or bracketed counts like '[85/100]'.
 - Pure Devanagari Hindi only \u2014 NEVER omit or strip compulsory English acronyms, investigating agencies, posts, or core terms from the source story; always transliterate them into Devanagari Hindi (e.g. EOW -> \u0908\u0913\u0921\u092C\u094D\u0932\u094D\u092F\u0942, CBI -> \u0938\u0940\u092C\u0940\u0906\u0908, ED -> \u0908\u0921\u0940, ACB -> \u090F\u0938\u0940\u092C\u0940, Lokayukta -> \u0932\u094B\u0915\u093E\u092F\u0941\u0915\u094D\u0924, NIA -> \u090F\u0928\u0906\u0908\u090F, SIT -> \u090F\u0938\u0906\u0908\u091F\u0940, FIR -> \u090F\u092B\u0906\u0908\u0906\u0930, SDM -> \u090F\u0938\u0921\u0940\u090F\u092E, DSP -> \u0921\u0940\u090F\u0938\u092A\u0940, Collector -> \u0915\u0932\u0947\u0915\u094D\u091F\u0930) and preserve them across ALL 5 headline options.
 Return valid JSON: { "headlineOptions": ["...", "...", "...", "...", "..."] }`;
@@ -35498,49 +35755,80 @@ JSON Output Schema:
         aiGeneratedOptions = await tryOpenAI();
         actualProvider = "openai";
       } catch (openAiErr) {
-        if (draftId && lockId && centralDb) {
-          await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        console.warn("[/api/regenerate-headlines] OpenAI error, attempting Gemini/fact fallback:", openAiErr?.message || openAiErr);
+        try {
+          aiGeneratedOptions = await tryGemini();
+          actualProvider = "gemini";
+        } catch (fallbackGeminiErr) {
+          console.warn("[/api/regenerate-headlines] Gemini fallback also unavailable, using verified fact-sheet synthesis:", fallbackGeminiErr?.message || fallbackGeminiErr);
+          if (!sourceTitle && articleSentences.length === 0) {
+            if (draftId && lockId && centralDb) {
+              await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+            }
+            if (draftId && rejectInFlight) {
+              rejectInFlight(openAiErr);
+            }
+            return res.status(502).json({
+              success: false,
+              error: `ChatGPT (OpenAI) \u0938\u0947 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092A\u0941\u0928\u0930\u094D\u091C\u0928\u0928 \u092E\u0947\u0902 \u0924\u094D\u0930\u0941\u091F\u093F: ${openAiErr?.message || "\u0938\u0947\u0935\u093E \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927"}\u0964 \u0915\u0943\u092A\u092F\u093E \u091C\u0947\u092E\u093F\u0928\u0940 \u090F\u0906\u0908 \u091A\u0941\u0928\u0947\u0902 \u092F\u093E \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964`
+            });
+          }
         }
-        if (draftId && rejectInFlight) {
-          rejectInFlight(openAiErr);
-        }
-        return res.status(502).json({
-          success: false,
-          error: `ChatGPT (OpenAI) \u0938\u0947 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092A\u0941\u0928\u0930\u094D\u091C\u0928\u0928 \u092E\u0947\u0902 \u0924\u094D\u0930\u0941\u091F\u093F: ${openAiErr?.message || "\u0938\u0947\u0935\u093E \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927"}\u0964 \u0915\u0943\u092A\u092F\u093E \u091C\u0947\u092E\u093F\u0928\u0940 \u090F\u0906\u0908 \u091A\u0941\u0928\u0947\u0902 \u092F\u093E \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964`
-        });
       }
     } else {
       try {
         aiGeneratedOptions = await tryGemini();
         actualProvider = "gemini";
       } catch (geminiErr) {
-        if (draftId && lockId && centralDb) {
-          await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        console.warn("[/api/regenerate-headlines] Gemini pool error, checking verified fact-sheet synthesis fallback:", geminiErr?.message || geminiErr);
+        if (!sourceTitle && articleSentences.length === 0) {
+          if (draftId && lockId && centralDb) {
+            await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+          }
+          if (draftId && rejectInFlight) {
+            rejectInFlight(geminiErr);
+          }
+          const mapped = mapAiPoolErrorToUserResponse(geminiErr);
+          return res.status(mapped.status).json({
+            success: false,
+            code: mapped.errorCode,
+            errorCode: mapped.errorCode,
+            error: mapped.error
+          });
         }
-        if (draftId && rejectInFlight) {
-          rejectInFlight(geminiErr);
-        }
-        const mapped = mapAiPoolErrorToUserResponse(geminiErr);
-        return res.status(mapped.status).json({
-          success: false,
-          code: mapped.errorCode,
-          errorCode: mapped.errorCode,
-          error: mapped.error
-        });
       }
     }
     if (Array.isArray(aiGeneratedOptions)) {
       aiGeneratedOptions.forEach((h) => addOptionIfValid(h));
     }
+    const verifiedFactSentences = articleSentences.length > 0 ? articleSentences : [sourceTitle, sourceText].filter(Boolean);
     if (cleanOptions.length < 5) {
       const balanced = generate5BalancedHeadlineOptions(
         sourceTitle || cleanOptions[0] || "",
-        articleSentences,
+        verifiedFactSentences,
         sourceLoc
       );
       for (const b of balanced) {
         if (cleanOptions.length >= 5) break;
         addOptionIfValid(b);
+      }
+    }
+    if (cleanOptions.length < 5) {
+      for (let idx = cleanOptions.length; idx < 5; idx++) {
+        const synth = regenerateHeadlineOptionFromFacts(
+          idx,
+          verifiedFactSentences,
+          sourceTitle || cleanOptions[0] || "",
+          sourceLoc,
+          [...excludeTitles, ...cleanOptions],
+          effectiveSourcePublisherNames
+        );
+        if (synth) {
+          const cleanSynth = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(synth)), 22, (HEADLINE_TARGETS[idx] || { max: 200 }).max);
+          if (cleanSynth && !cleanOptions.includes(cleanSynth)) {
+            cleanOptions.push(cleanSynth);
+          }
+        }
       }
     }
     if (cleanOptions.length === 0) {
@@ -35556,22 +35844,21 @@ JSON Output Schema:
     }
     const fittedOptions = fitHeadlinesTo5TierRanges(
       cleanOptions,
-      articleSentences,
+      verifiedFactSentences,
       sourceTitle || cleanOptions[0] || "",
       sourceLoc,
       effectiveSourcePublisherNames
     );
     let validatedRegenBatch = validateHeadlinesBatch(fittedOptions, effectiveSourcePublisherNames);
     const verifiedRegenHeadlines = Array.isArray(validatedRegenBatch?.sanitizedHeadlines) ? [...validatedRegenBatch.sanitizedHeadlines] : [...fittedOptions];
-    const verifiedFactSentences = articleSentences.length > 0 ? articleSentences : [sourceTitle, sourceText].filter(Boolean);
     for (let i = 0; i < HEADLINE_TARGETS.length; i++) {
-      const res2 = validatedRegenBatch?.results ? validatedRegenBatch.results[i] : null;
-      let needsRegen = !res2 || !res2.valid;
+      const resItem = validatedRegenBatch?.results ? validatedRegenBatch.results[i] : null;
+      let needsRegen = !resItem || !resItem.valid || hasInvalidHeadlineEnding(verifiedRegenHeadlines[i] || "");
       if (!needsRegen && rawPrev.some((prevH) => checkHeadlineSimilarity(verifiedRegenHeadlines[i], String(prevH)) >= 0.85)) {
         needsRegen = true;
       }
       if (needsRegen) {
-        const existing = verifiedRegenHeadlines.filter((_h, idx) => idx !== i);
+        const existing = [...rawPrev, ...verifiedRegenHeadlines.filter((_h, idx) => idx !== i)];
         const regenerated = regenerateHeadlineOptionFromFacts(
           i,
           verifiedFactSentences,
@@ -35581,8 +35868,18 @@ JSON Output Schema:
           effectiveSourcePublisherNames
         );
         if (regenerated) {
-          verifiedRegenHeadlines[i] = removeRedundantClauses(cleanCandidateClause(regenerated));
+          verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
+            removeRedundantClauses(cleanCandidateClause(regenerated)),
+            22,
+            (HEADLINE_TARGETS[i] || { max: 200 }).max
+          );
         }
+      } else {
+        verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
+          removeRedundantClauses(cleanCandidateClause(verifiedRegenHeadlines[i] || "")),
+          22,
+          (HEADLINE_TARGETS[i] || { max: 200 }).max
+        );
       }
     }
     validatedRegenBatch = validateHeadlinesBatch(verifiedRegenHeadlines, effectiveSourcePublisherNames);
@@ -40426,6 +40723,7 @@ if (process.env.NO_SERVER_START !== "true") {
   stripLeadingEnglishProseSentence,
   stripNewspaperBylines,
   transliterateEssentialEnglishTerms,
+  trimHeadlineToCompleteClause,
   validateGeneralHeadline,
   validateHeadline,
   validateHeadlineOption,

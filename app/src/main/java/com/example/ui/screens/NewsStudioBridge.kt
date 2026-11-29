@@ -208,6 +208,11 @@ class NewsStudioBridge(
             Log.e("GoogleAuthBridge", "Google Sign-In configuration missing: default_web_client_id not found")
             activity.runOnUiThread {
                 Toast.makeText(context, "Google Sign-In कॉन्फ़िगरेशन उपलब्ध नहीं है", Toast.LENGTH_SHORT).show()
+                val qErr = JSONObject.quote("Google Sign-In कॉन्फ़िगरेशन उपलब्ध नहीं है।")
+                getWebView()?.evaluateJavascript(
+                    "if (window.onAndroidGoogleSignInError) { window.onAndroidGoogleSignInError($qErr); }",
+                    null
+                )
             }
             return
         }
@@ -230,6 +235,12 @@ class NewsStudioBridge(
                         val authCredential = GoogleAuthProvider.getCredential(googleIdToken.idToken, null)
                         val authResult = Firebase.auth.signInWithCredential(authCredential).await()
                         val firebaseUser = authResult.user
+
+                        val idToken = try {
+                            firebaseUser?.getIdToken(false)?.await()?.token.orEmpty()
+                        } catch (_: Exception) {
+                            ""
+                        }
 
                         val displayName = firebaseUser?.displayName
                             ?: googleIdToken.displayName
@@ -260,22 +271,39 @@ class NewsStudioBridge(
                             district = "डिजिटल डेस्क"
                         )
 
-                        val cleanName = displayName.replace("\\", "\\\\").replace("'", "\\'")
-                        val cleanEmail = email.replace("\\", "\\\\").replace("'", "\\'")
-                        val cleanPhoto = photoUrl.replace("\\", "\\\\").replace("'", "\\'")
+                        val qEmail = JSONObject.quote(email)
+                        val qName = JSONObject.quote(displayName)
+                        val qPhoto = JSONObject.quote(photoUrl)
+                        val qToken = JSONObject.quote(idToken)
                         getWebView()?.evaluateJavascript(
-                            "if (window.handleGoogleUserSuccess) { window.handleGoogleUserSuccess('$cleanEmail', '$cleanName', '$cleanPhoto'); }",
+                            "if (window.handleGoogleUserSuccess) { window.handleGoogleUserSuccess($qEmail, $qName, $qPhoto, $qToken); }",
                             null
                         )
                     } else {
                         Log.w("GoogleAuthBridge", "Unexpected credential type returned")
+                        val qErr = JSONObject.quote("Google खाता सत्यापित नहीं हो सका। कृपया पुनः प्रयास करें।")
+                        getWebView()?.evaluateJavascript(
+                            "if (window.onAndroidGoogleSignInError) { window.onAndroidGoogleSignInError($qErr); }",
+                            null
+                        )
                     }
                 } catch (e: GetCredentialCancellationException) {
                     Log.w("GoogleAuthBridge", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                     Toast.makeText(context, "Google लॉगिन रद्द किया गया", Toast.LENGTH_SHORT).show()
+                    val qErr = JSONObject.quote("Google लॉगिन रद्द किया गया।")
+                    getWebView()?.evaluateJavascript(
+                        "if (window.onAndroidGoogleSignInError) { window.onAndroidGoogleSignInError($qErr); }",
+                        null
+                    )
                 } catch (e: Exception) {
                     Log.e("GoogleAuthBridge", "Native Google sign-in failed: ${e.message}", e)
-                    Toast.makeText(context, "Google लॉगिन: ${e.localizedMessage ?: "विफल"}", Toast.LENGTH_SHORT).show()
+                    val msg = "Google लॉगिन: ${e.localizedMessage ?: "विफल"}"
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    val qErr = JSONObject.quote(msg)
+                    getWebView()?.evaluateJavascript(
+                        "if (window.onAndroidGoogleSignInError) { window.onAndroidGoogleSignInError($qErr); }",
+                        null
+                    )
                 }
             }
         }

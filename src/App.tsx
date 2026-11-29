@@ -51,7 +51,7 @@ import { generateGraphicDownloadFileName, getFormattedHindiDate } from './lib/da
 import { getProfileHeaderFooter, getPermanentUserLogo } from './lib/profileConfig';
 import { formatCleanLocationText, extractLocationFromNewsText, resolveCityWithState } from './lib/locationUtils';
 import { getDynamicFrameById } from './lib/dynamicFramesManager';
-import { syncAllSourcesLive, syncAndMigrateLocalApprovals } from './lib/rssSourceManager';
+import { syncAndMigrateLocalApprovals } from './lib/rssSourceManager';
 import { trackSpaPageView, trackEvent } from './lib/analyticsTracker';
 import { FolderClockIcon } from './icons/FolderClockIcon';
 import {
@@ -1480,8 +1480,22 @@ export default function App() {
                     localStorage.setItem('auth_token', data.token);
                     setAuthToken(data.token);
                   }
-                  if (data.isProfileComplete) {
+                  const localCompleted =
+                    localStorage.getItem('is_onboarding_completed') === 'true' ||
+                    (verifiedUser.email && localStorage.getItem(`onboarding_completed_${verifiedUser.email.toLowerCase().trim()}`) === 'true');
+                  let localProfileComplete = false;
+                  try {
+                    const pKey = verifiedUser.email ? `user_profile_${verifiedUser.email.toLowerCase().trim()}` : '';
+                    const pRaw = (pKey && localStorage.getItem(pKey)) || localStorage.getItem('user_channel_profile');
+                    if (pRaw) {
+                      const pParsed = JSON.parse(pRaw);
+                      localProfileComplete = Boolean(pParsed?.isProfileComplete);
+                    }
+                  } catch {}
+
+                  if (data.isProfileComplete || (localCompleted && localProfileComplete)) {
                     setIsOnboardingCompleted(true);
+                    setShowAuthWelcomeScreen(false);
                     localStorage.setItem('is_onboarding_completed', 'true');
                     if (verifiedUser.email) {
                       localStorage.setItem(`onboarding_completed_${verifiedUser.email.toLowerCase().trim()}`, 'true');
@@ -1971,14 +1985,23 @@ export default function App() {
 
     // Persist to Cloud backend /api/user-profile
     try {
+      const profileHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      };
+      const tok = getAuthToken();
+      if (tok && !profileHeaders['Authorization']) {
+        profileHeaders['Authorization'] = `Bearer ${tok}`;
+      }
       fetch(getApiUrl('/api/user-profile'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: profileHeaders,
         body: JSON.stringify({
           ...profile,
           email: activeEmail,
           userId: currentUser?.username || profile.username || activeEmail,
           uid: currentUser?.username || profile.username || activeEmail,
+          whatsappVerified: Boolean((profile as any).whatsappVerified || profile.isProfileComplete),
           onboardingCompleted: true,
         }),
       }).catch(() => {});
@@ -4330,10 +4353,15 @@ export default function App() {
                 const rawPhone = (parsed?.whatsappNumber || parsed?.mobileNumber || parsed?.mobile || getUserSubscription().primaryMobile || '').replace(/\D/g, '').slice(-10);
                 const isPhoneVerified = Boolean(
                   rawPhone.length === 10 &&
-                  (parsed?.whatsappVerified === true || getUserSubscription().isMobileLocked === true)
+                  (
+                    parsed?.whatsappVerified === true ||
+                    Boolean(parsed?.whatsappVerifiedAt) ||
+                    parsed?.isProfileComplete === true ||
+                    getUserSubscription().isMobileLocked === true
+                  )
                 );
                 if (hasValidName && hasValidLogo && parsed?.username && isPhoneVerified) {
-                  localStorage.setItem('user_channel_profile', JSON.stringify(parsed));
+                  localStorage.setItem('user_channel_profile', JSON.stringify({ ...parsed, whatsappVerified: true, isProfileComplete: true }));
                   isVerifiedAndComplete = true;
                 }
               }
@@ -4366,6 +4394,7 @@ export default function App() {
             handleSaveProfile(profile);
             const userToSet = updatedUser || currentUser;
             localStorage.removeItem('user_explicitly_logged_out');
+            localStorage.removeItem('show_auth_welcome_screen');
             if (updatedUser) {
               setCurrentUser(userToSet);
             }
@@ -4770,7 +4799,6 @@ export default function App() {
           onOpenGoogleSheets={() => setIsSheetsModalOpen(true)}
           onOpenAppUpdate={() => setIsUpdateModalOpen(true)}
           onRefresh={async () => {
-            await syncAllSourcesLive().catch(() => {});
             await fetchLiveNews();
             window.dispatchEvent(new CustomEvent('ai_news_feed_refresh_needed'));
             showAppSuccess('होम फ़ीड और लाइव खबरें रीफ़्रेश हो गईं!', 'लाइव अपडेट');

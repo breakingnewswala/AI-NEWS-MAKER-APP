@@ -51,7 +51,7 @@ import { generateGraphicDownloadFileName, getFormattedHindiDate } from './lib/da
 import { getProfileHeaderFooter, getPermanentUserLogo } from './lib/profileConfig';
 import { formatCleanLocationText, extractLocationFromNewsText, resolveCityWithState } from './lib/locationUtils';
 import { getDynamicFrameById } from './lib/dynamicFramesManager';
-import { syncAllSourcesLive, syncAndMigrateLocalApprovals } from './lib/rssSourceManager';
+import { syncAndMigrateLocalApprovals } from './lib/rssSourceManager';
 import { trackSpaPageView, trackEvent } from './lib/analyticsTracker';
 import { FolderClockIcon } from './icons/FolderClockIcon';
 import {
@@ -1480,8 +1480,22 @@ export default function App() {
                     localStorage.setItem('auth_token', data.token);
                     setAuthToken(data.token);
                   }
-                  if (data.isProfileComplete) {
+                  const localCompleted =
+                    localStorage.getItem('is_onboarding_completed') === 'true' ||
+                    (verifiedUser.email && localStorage.getItem(`onboarding_completed_${verifiedUser.email.toLowerCase().trim()}`) === 'true');
+                  let localProfileComplete = false;
+                  try {
+                    const pKey = verifiedUser.email ? `user_profile_${verifiedUser.email.toLowerCase().trim()}` : '';
+                    const pRaw = (pKey && localStorage.getItem(pKey)) || localStorage.getItem('user_channel_profile');
+                    if (pRaw) {
+                      const pParsed = JSON.parse(pRaw);
+                      localProfileComplete = Boolean(pParsed?.isProfileComplete);
+                    }
+                  } catch {}
+
+                  if (data.isProfileComplete || (localCompleted && localProfileComplete)) {
                     setIsOnboardingCompleted(true);
+                    setShowAuthWelcomeScreen(false);
                     localStorage.setItem('is_onboarding_completed', 'true');
                     if (verifiedUser.email) {
                       localStorage.setItem(`onboarding_completed_${verifiedUser.email.toLowerCase().trim()}`, 'true');
@@ -1586,6 +1600,7 @@ export default function App() {
     }
   });
   const [isMobileFocusedEditing, setIsMobileFocusedEditing] = useState<boolean>(false);
+  const [isVideoStudioFocusedDownload, setIsVideoStudioFocusedDownload] = useState<boolean>(false);
 
   // Welcome flow - default false to preserve public website access without modal interruptions (Rule A, E)
   const [showAuthWelcomeScreen, setShowAuthWelcomeScreen] = useState<boolean>(() => {
@@ -1970,14 +1985,23 @@ export default function App() {
 
     // Persist to Cloud backend /api/user-profile
     try {
+      const profileHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      };
+      const tok = getAuthToken();
+      if (tok && !profileHeaders['Authorization']) {
+        profileHeaders['Authorization'] = `Bearer ${tok}`;
+      }
       fetch(getApiUrl('/api/user-profile'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: profileHeaders,
         body: JSON.stringify({
           ...profile,
           email: activeEmail,
           userId: currentUser?.username || profile.username || activeEmail,
           uid: currentUser?.username || profile.username || activeEmail,
+          whatsappVerified: Boolean((profile as any).whatsappVerified || profile.isProfileComplete),
           onboardingCompleted: true,
         }),
       }).catch(() => {});
@@ -3498,6 +3522,9 @@ export default function App() {
   };
 
   const updateStudioMode = (mode: 'graphic' | 'video') => {
+    if (mode !== 'video') {
+      setIsVideoStudioFocusedDownload(false);
+    }
     setStudioMode(mode);
     try {
       (window as any).AndroidBridge?.onStudioModeChanged?.(mode);
@@ -4326,10 +4353,15 @@ export default function App() {
                 const rawPhone = (parsed?.whatsappNumber || parsed?.mobileNumber || parsed?.mobile || getUserSubscription().primaryMobile || '').replace(/\D/g, '').slice(-10);
                 const isPhoneVerified = Boolean(
                   rawPhone.length === 10 &&
-                  (parsed?.whatsappVerified === true || getUserSubscription().isMobileLocked === true)
+                  (
+                    parsed?.whatsappVerified === true ||
+                    Boolean(parsed?.whatsappVerifiedAt) ||
+                    parsed?.isProfileComplete === true ||
+                    getUserSubscription().isMobileLocked === true
+                  )
                 );
                 if (hasValidName && hasValidLogo && parsed?.username && isPhoneVerified) {
-                  localStorage.setItem('user_channel_profile', JSON.stringify(parsed));
+                  localStorage.setItem('user_channel_profile', JSON.stringify({ ...parsed, whatsappVerified: true, isProfileComplete: true }));
                   isVerifiedAndComplete = true;
                 }
               }
@@ -4362,6 +4394,7 @@ export default function App() {
             handleSaveProfile(profile);
             const userToSet = updatedUser || currentUser;
             localStorage.removeItem('user_explicitly_logged_out');
+            localStorage.removeItem('show_auth_welcome_screen');
             if (updatedUser) {
               setCurrentUser(userToSet);
             }
@@ -4766,7 +4799,6 @@ export default function App() {
           onOpenGoogleSheets={() => setIsSheetsModalOpen(true)}
           onOpenAppUpdate={() => setIsUpdateModalOpen(true)}
           onRefresh={async () => {
-            await syncAllSourcesLive().catch(() => {});
             await fetchLiveNews();
             window.dispatchEvent(new CustomEvent('ai_news_feed_refresh_needed'));
             showAppSuccess('होम फ़ीड और लाइव खबरें रीफ़्रेश हो गईं!', 'लाइव अपडेट');
@@ -5234,9 +5266,9 @@ export default function App() {
             </div>
           </div>
 
-          {/* Universal Mobile Studio Mode Switcher (hidden when focused step editing is active in Graphic Photo Studio per Part 3.1) */}
+          {/* Universal Mobile Studio Mode Switcher (hidden when focused step editing is active in Graphic Photo Studio or on Step 7 Download/Export in Video Studio) */}
           <div className={`lg:hidden w-full bg-slate-950 px-2.5 pt-2 pb-1 transition-all ${
-            studioMode === 'graphic' && isMobileFocusedEditing ? 'hidden' : 'block'
+            (studioMode === 'graphic' && isMobileFocusedEditing) || (studioMode === 'video' && isVideoStudioFocusedDownload) ? 'hidden' : 'block'
           }`}>
             <div className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl p-1 max-w-md mx-auto">
               <button
@@ -5287,6 +5319,7 @@ export default function App() {
                     initialHeadline={studioInitialHeadline || undefined}
                     onBackToGraphic={() => updateStudioMode('graphic')}
                     onNavigateHome={() => setCurrentTab('home')}
+                    onMobileFocusDownloadChange={setIsVideoStudioFocusedDownload}
                   />
                 </Suspense>
               </div>
@@ -6140,11 +6173,21 @@ export default function App() {
         )}
       </Suspense>
 
-      {/* Website Footer — Shared on Home, Video & Reels, and Drafts (Excluded from Newsroom) */}
+      {/* Website Footer — Shared on Home, Video & Reels, and Drafts (Excluded from full 12-features showcase on Newsroom) */}
       {(currentTab === 'home' || currentTab === 'videos' || currentTab === 'drafts') && (
         <AppFooterWeb
           onNavigateToTab={navigateToTab}
           onOpenPlans={() => navigateToTab('profile')}
+          hideFeaturesShowcase={currentTab === 'drafts'}
+        />
+      )}
+
+      {/* Newsroom Compact Footer: Keeps AI News Maker Brand, Support Inbox & 2-Row Copyright only (Hides 12-Features Showcase) */}
+      {currentTab === 'newsroom' && (
+        <AppFooterWeb
+          onNavigateToTab={navigateToTab}
+          onOpenPlans={() => navigateToTab('profile')}
+          hideFeaturesShowcase={true}
         />
       )}
 

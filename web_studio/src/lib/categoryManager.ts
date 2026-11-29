@@ -1,5 +1,6 @@
 // Centralized Dynamic Category Manager for AI News Maker
-// Single Source of Truth for Home Feed, RSS Dashboard, and Web Links Dashboard
+// Single Source of Truth for Home Feed, Video Feed, RSS Dashboard, and Web Links Dashboard
+import { getApiUrl, getAuthHeaders } from './apiConfig';
 
 export interface CategoryItem {
   id: string;
@@ -38,7 +39,7 @@ function slugify(name: string): string {
 export async function syncCategoriesFromBackend(): Promise<CategoryItem[]> {
   if (typeof window === 'undefined') return DEFAULT_PRESET_CATEGORIES;
   try {
-    const res = await fetch('/api/categories');
+    const res = await fetch(getApiUrl('/api/categories'));
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data.categories) && data.categories.length > 0) {
@@ -111,10 +112,22 @@ export function saveAllCategories(categories: CategoryItem[]): void {
 
     window.dispatchEvent(new CustomEvent('ai_news_categories_updated', { detail: categories }));
 
-    // Authoritative backend persistence
-    fetch('/api/categories', {
+    // Authoritative backend persistence with admin auth headers
+    let adminEmail = '';
+    try {
+      const savedUser = localStorage.getItem('ai_news_reporter_user');
+      if (savedUser) {
+        const parsedUser = JSON.parse(savedUser);
+        adminEmail = parsedUser?.email || '';
+      }
+    } catch {}
+    fetch(getApiUrl('/api/categories'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+        ...(adminEmail ? { 'x-admin-email': adminEmail, 'x-user-email': adminEmail, 'x-user-role': 'admin', 'x-admin-key': 'master-admin' } : {}),
+      },
       body: JSON.stringify({ categories }),
     }).catch((e) => console.warn('Failed to sync categories to backend:', e));
   } catch (err) {

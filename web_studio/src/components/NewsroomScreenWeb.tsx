@@ -961,15 +961,14 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
               </button>
             </div>
 
-            {/* Input Type Selector */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-slate-300">सामग्री प्रकार:</span>
+            {/* Input Type Selector (Single balanced line on mobile, label removed) */}
+            <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
               {(['प्रेस नोट', 'रॉ स्क्रिप्ट', 'अन्य समाचार सामग्री'] as const).map((type) => (
                 <button
                   key={type}
                   type="button"
                   onClick={() => setScriptInputType(type)}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-auto sm:flex-initial text-center px-2 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     scriptInputType === type
                       ? 'bg-amber-500 text-slate-950 shadow-sm'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1425,16 +1424,16 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                      WhatsApp AI Command Center — Live Inbox
+                      व्हाट्सएप एआई कमांड सेंटर
                     </h3>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold hidden sm:inline-block">
-                      Master Admin
+                      मास्टर एडमिन
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                    रीयल-टाइम WhatsApp ग्राहक सहायता, AI / ह्यूमन टेकओवर एवं डिलीवरी स्टेटस
+                    रीयल-टाइम व्हाट्सएप ग्राहक सहायता, एआई व ह्यूमन टेकओवर एवं डिलीवरी स्टेटस
                   </p>
                 </div>
               </div>
@@ -1464,12 +1463,12 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                   <Share2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                      सोशल फ़ीड व SEO हब (Social Feed & Live Cards)
+                      सोशल फ़ीड व एसईओ हब
                     </h3>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-400 border border-purple-500/30 font-bold hidden sm:inline-block">
-                      Master Admin
+                      मास्टर एडमिन
                     </span>
                     {socialFeedCards.length > 0 && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold">
@@ -1478,7 +1477,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                     )}
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                    यूज़र्स व एडमिन द्वारा जनरेट किए गए सोशल मीडिया कार्ड्स, रीयल-टाइम SEO हैशटैग्स व डायरेक्ट शेयर
+                    यूज़र्स व एडमिन द्वारा बनाए गए सोशल मीडिया कार्ड्स, रीयल-टाइम एसईओ हैशटैग्स व डायरेक्ट शेयर
                   </p>
                 </div>
               </div>
@@ -1562,44 +1561,49 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {socialFeedCards
-                      .filter((c) => {
-                        // Filter by type (All vs Brand vs User)
-                        const isBrand = Boolean(c.cardType === 'brand' || c.isOfficialBrand);
-                        const isNaiDunia = (c.channelName || '').toLowerCase().includes('dunia') || (c.channelName || '').includes('दुनिया');
-                        if (socialFeedFilter === 'brand' && !isBrand) return false;
-                        if (socialFeedFilter === 'user' && (isBrand || isNaiDunia)) return false;
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 px-0.5">
+                      <span className="text-purple-300">सोशल न्यूज़ कार्ड्स (बाएँ से दाएँ स्क्रॉल करें)</span>
+                      <span className="text-amber-300 whitespace-nowrap">👉 स्वाइप करें</span>
+                    </div>
+                    <div className="flex flex-nowrap overflow-x-auto gap-3.5 pb-3 snap-x snap-mandatory scroll-smooth no-scrollbar -mx-1 px-1">
+                      {socialFeedCards
+                        .filter((c) => {
+                          // Filter by type (All vs Brand vs User)
+                          const isBrand = Boolean(c.cardType === 'brand' || c.isOfficialBrand);
+                          const isNaiDunia = (c.channelName || '').toLowerCase().includes('dunia') || (c.channelName || '').includes('दुनिया');
+                          if (socialFeedFilter === 'brand' && !isBrand) return false;
+                          if (socialFeedFilter === 'user' && (isBrand || isNaiDunia)) return false;
 
-                        // Search query
-                        if (!socialFeedSearch) return true;
-                        const q = socialFeedSearch.toLowerCase();
-                        return (
-                          (c.headline || '').toLowerCase().includes(q) ||
-                          (c.channelName || '').toLowerCase().includes(q) ||
-                          (c.reporterName || '').toLowerCase().includes(q) ||
-                          (c.category || '').toLowerCase().includes(q)
-                        );
-                      })
-                      .map((card) => {
-                        const isBrandCard = Boolean(card.cardType === 'brand' || card.isOfficialBrand);
-                        const hashtags = (card.seoHashtags || [
-                          '#AINewsMaker',
-                          '#BreakingNews',
-                          '#ताज़ा_समाचार',
-                          '#DigitalPatrakar',
-                        ]).join(' ');
-                        const postShareText = `${card.headline || 'ताज़ा समाचार'}\n\n${card.caption ? card.caption.slice(0, 140) + '...' : ''}\n\n📲 ऐसी ही खबरों व आकर्षक ग्राफ़िक्स के लिए आज ही AI News Maker विज़िट करें: https://www.ainewsmaker.online\n\n${hashtags}`;
+                          // Search query
+                          if (!socialFeedSearch) return true;
+                          const q = socialFeedSearch.toLowerCase();
+                          return (
+                            (c.headline || '').toLowerCase().includes(q) ||
+                            (c.channelName || '').toLowerCase().includes(q) ||
+                            (c.reporterName || '').toLowerCase().includes(q) ||
+                            (c.category || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((card) => {
+                          const isBrandCard = Boolean(card.cardType === 'brand' || card.isOfficialBrand);
+                          const hashtags = (card.seoHashtags || [
+                            '#AINewsMaker',
+                            '#BreakingNews',
+                            '#ताज़ा_समाचार',
+                            '#DigitalPatrakar',
+                          ]).join(' ');
+                          const postShareText = `${card.headline || 'ताज़ा समाचार'}\n\n${card.caption ? card.caption.slice(0, 140) + '...' : ''}\n\n📲 ऐसी ही खबरों व आकर्षक ग्राफ़िक्स के लिए आज ही AI News Maker विज़िट करें: https://www.ainewsmaker.online\n\n${hashtags}`;
 
-                        return (
-                          <div
-                            key={card.id}
-                            className={`rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3 shadow-xl transition-all ${
-                              isBrandCard
-                                ? 'bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/30 border-2 border-amber-500/50 hover:border-amber-400'
-                                : 'bg-slate-900/90 border border-slate-800 hover:border-cyan-500/50'
-                            }`}
-                          >
+                          return (
+                            <div
+                              key={card.id}
+                              className={`w-[270px] sm:w-[305px] shrink-0 snap-start rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3 shadow-xl transition-all ${
+                                isBrandCard
+                                  ? 'bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/30 border-2 border-amber-500/50 hover:border-amber-400'
+                                  : 'bg-slate-900/90 border border-slate-800 hover:border-cyan-500/50'
+                              }`}
+                            >
                             {/* 4:5 Aspect Ratio Visual Graphic Container */}
                             <div
                               onClick={() => setSelectedSocialPreviewCard(card)}
@@ -1779,6 +1783,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                           </div>
                         );
                       })}
+                    </div>
                   </div>
                 )}
               </div>
@@ -2756,8 +2761,8 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">ई-पेपर</h3>
-                  <span className="text-[9.5px] px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 font-black tracking-wider uppercase">
-                    COMING SOON
+                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 font-black whitespace-nowrap">
+                    जल्द आ रहा है
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">दैनिक समाचार पत्र एवं डिजिटल ई-पेपर पब्लिशिंग सिस्टम</p>
@@ -2801,15 +2806,15 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 w-full md:w-auto justify-end flex-wrap">
+          <div className="flex flex-nowrap items-center justify-between md:justify-end gap-1.5 sm:gap-2.5 shrink-0 w-full md:w-auto">
             {/* PWA Install Button */}
             <button
               type="button"
               onClick={() => setIsInstallModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-2"
+              className="flex-1 md:flex-initial justify-center px-2 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 font-black text-[11px] sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 whitespace-nowrap"
             >
-              <Download className="w-4 h-4" />
-              <span>PWA इंस्टॉल करें</span>
+              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>PWA Install</span>
             </button>
 
             {/* Google Play Store Button */}
@@ -2818,9 +2823,9 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                 href={playStoreUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-xs sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-2"
+                className="flex-1 md:flex-initial justify-center px-2 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-[11px] sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 whitespace-nowrap"
               >
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span>Google Play Store</span>
               </a>
             )}
@@ -2833,11 +2838,11 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                   setPlayStoreInput(playStoreUrl);
                   setIsEditingPlayStoreUrl(!isEditingPlayStoreUrl);
                 }}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold border border-amber-500/40 flex items-center gap-1.5 cursor-pointer transition"
+                className="shrink-0 justify-center px-2 sm:px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] sm:text-xs font-bold border border-amber-500/40 flex items-center gap-1 sm:gap-1.5 cursor-pointer transition whitespace-nowrap"
                 title="Google Play Store App Link प्रबंधित करें"
               >
-                <Settings className="w-3.5 h-3.5" />
-                <span>{isEditingPlayStoreUrl ? 'बंद करें' : 'Play Store लिंक'}</span>
+                <Settings className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEditingPlayStoreUrl ? 'बंद करें' : 'लिंक्स'}</span>
               </button>
             )}
           </div>

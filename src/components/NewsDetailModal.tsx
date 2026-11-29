@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, X, MapPin, Clock, Heart, Loader2, Film } from 'lucide-react';
+import { X, MapPin, Clock, Heart, Loader2 } from 'lucide-react';
 import { NewsFeedPost } from '../data/newsFeedData';
 import { cleanNewsDescription, decodeHtmlEntities } from '../lib/newsDescriptionCleaner';
 
@@ -229,14 +229,13 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
           )}
         </div>
 
-        {/* Modal Actions Footer */}
-        <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Left Actions: Close, Favorite, Reminder */}
-          <div className="flex items-center gap-2 flex-wrap">
+        {/* Modal Actions Footer: Strictly Close, Favorite, and Reminder */}
+        <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap w-full">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer transition border border-slate-700 active:scale-95"
+              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition border border-slate-700 active:scale-95 text-center"
             >
               बंद करें
             </button>
@@ -246,37 +245,37 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleFavorite(post.id)}
-                className={`px-3 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer transition border active:scale-95 ${
+                className={`flex-1 sm:flex-initial min-h-[44px] px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition border active:scale-95 ${
                   isFavorite
                     ? 'bg-rose-500/20 border-rose-500 text-rose-400'
-                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-rose-400'
+                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-rose-400'
                 }`}
                 title={isFavorite ? 'पसंदीदा से हटाएं' : 'पसंदीदा में जोड़ें'}
               >
-                <Heart className={`w-4 h-4 ${isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
+                <Heart className={`w-4 h-4 shrink-0 ${isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
                 <span>पसंदीदा</span>
               </button>
             )}
 
             {/* Reminder Dropdown Button */}
             {onSetReminder && (
-              <div className="relative">
+              <div className="relative flex-1 sm:flex-initial">
                 <button
                   type="button"
                   onClick={() => setShowReminderMenu((prev) => !prev)}
-                  className={`px-3 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer transition border active:scale-95 ${
+                  className={`w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition border active:scale-95 ${
                     showReminderMenu
                       ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                      : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-amber-300'
+                      : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-amber-300'
                   }`}
-                  title="ग्राफिक बनाने के लिए रिमाइंडर सेट करें"
+                  title="रिमाइंडर सेट करें"
                 >
-                  <Clock className="w-4 h-4" />
+                  <Clock className="w-4 h-4 shrink-0" />
                   <span>रिमाइंडर</span>
                 </button>
 
                 {showReminderMenu && (
-                  <div className="absolute left-0 bottom-full mb-2 w-44 bg-slate-950 border border-amber-500/40 rounded-xl shadow-2xl py-1 z-30 font-sans text-xs">
+                  <div className="absolute right-0 sm:left-0 bottom-full mb-2 w-44 bg-slate-950 border border-amber-500/40 rounded-xl shadow-2xl py-1 z-30 font-sans text-xs">
                     <div className="px-2.5 py-1 text-[10px] font-bold text-amber-400 border-b border-slate-800">
                       रिमाइंडर समय:
                     </div>
@@ -288,7 +287,7 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
                           onSetReminder(post, mins);
                           setShowReminderMenu(false);
                         }}
-                        className="w-full text-left px-2.5 py-1.5 hover:bg-slate-800 text-slate-200 hover:text-amber-300 transition flex items-center justify-between"
+                        className="w-full text-left px-2.5 py-2 hover:bg-slate-800 text-slate-200 hover:text-amber-300 transition flex items-center justify-between"
                       >
                         <span>{mins} मिनट बाद</span>
                         <span className="text-[10px] text-amber-400">⏰</span>
@@ -299,31 +298,6 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
               </div>
             )}
           </div>
-
-          {/* Story CTA (Master Admin and Admin Only) */}
-          {canModerate && onOpenStory && (
-            <button
-              type="button"
-              onClick={() => onOpenStory(post)}
-              className="flex-1 sm:flex-initial py-2.5 px-4 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
-              title="9:16 सोशल मीडिया स्टोरी बनाएं"
-            >
-              <Film className="w-4 h-4 text-purple-200" />
-              <span>📱 सोशल स्टोरी</span>
-            </button>
-          )}
-
-          {/* Right Action: Primary CTA */}
-          {onOpenStudio && (
-            <button
-              type="button"
-              onClick={() => onOpenStudio(post)}
-              className="flex-1 sm:flex-initial py-2.5 px-5 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>✨ इस खबर से ग्राफिक बनाएं</span>
-            </button>
-          )}
         </div>
       </div>
     </div>

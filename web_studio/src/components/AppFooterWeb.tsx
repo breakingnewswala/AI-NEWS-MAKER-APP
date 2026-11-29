@@ -12,10 +12,12 @@ import { APP_SUPPORT_CONFIG } from '../lib/supportConfig';
 interface AppFooterWebProps {
   onNavigateToTab: (tab: any, meta?: any) => void;
   onOpenPlans?: () => void;
+  hideFeaturesShowcase?: boolean;
 }
 
 export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
   onNavigateToTab,
+  hideFeaturesShowcase = false,
 }) => {
   const currentYear = new Date().getFullYear();
 
@@ -49,6 +51,7 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
         {/* ========================================================================= */}
         {/* SECTION A — TAGLINE HEADER + ALL 12 FEATURES SHOWCASE                     */}
         {/* ========================================================================= */}
+        {!hideFeaturesShowcase && (
         <section
           aria-label="AI News Maker 12 Features Showcase"
           className="rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-900/90 via-slate-950/95 to-slate-900/90 border border-slate-700/80 p-4 sm:p-6 lg:p-8 shadow-2xl shadow-black/80 relative"
@@ -151,6 +154,7 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
             })}
           </div>
         </section>
+        )}
 
         {/* ========================================================================= */}
         {/* SECTION B — CONNECTED BRAND, OWNERSHIP & SUPPORT BOX                      */}
@@ -265,25 +269,28 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
           aria-label="Legal and Copyright"
           className="border-t border-slate-800/80 pt-5 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-400"
         >
-          {/* Left Side: Copyright & Year */}
-          <div className="text-center md:text-left text-slate-400">
-            <span>© {currentYear} AI News Maker</span>
-            <span className="mx-2 text-slate-600">|</span>
-            <span>सर्वाधिकार सुरक्षित</span>
-            <span className="mx-2 text-slate-600">|</span>
-            <span className="text-slate-400">भारत के डिजिटल मीडिया समुदाय के लिए</span>
+          {/* Left Side: 2-Row Balanced Copyright & Community Tagline */}
+          <div className="text-center md:text-left space-y-1">
+            <div className="text-xs text-slate-400 font-medium">
+              <span>© {currentYear} AI News Maker</span>
+              <span className="mx-2 text-slate-600">|</span>
+              <span>सर्वाधिकार सुरक्षित</span>
+            </div>
+            <div className="text-sm sm:text-[15px] font-extrabold text-amber-300/95 tracking-wide">
+              भारत के डिजिटल मीडिया समुदाय के लिए
+            </div>
           </div>
 
-          {/* Right Side: Legal Links */}
+          {/* Right Side: Legal Links (Hindi-first) */}
           <nav
             aria-label="Footer Legal Links"
-            className="flex items-center gap-3 sm:gap-5 flex-wrap justify-center text-xs"
+            className="flex items-center gap-2.5 sm:gap-4 flex-wrap justify-center text-xs"
           >
             <a
               href={APP_SUPPORT_CONFIG.officialPortalUrl}
               target="_blank"
               rel="noreferrer"
-              className="text-slate-400 hover:text-amber-300 flex items-center gap-1 transition-colors"
+              className="text-slate-300 hover:text-amber-300 flex items-center gap-1 transition-colors font-semibold"
             >
               <span>{APP_SUPPORT_CONFIG.officialDomain}</span>
               <ExternalLink className="w-3 h-3 text-slate-500" />
@@ -294,7 +301,7 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
               onClick={() => onNavigateToTab('terms')}
               className="text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              Terms & Conditions
+              नियम व शर्तें
             </button>
             <span className="text-slate-700">•</span>
             <button
@@ -302,7 +309,7 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
               onClick={() => onNavigateToTab('privacy')}
               className="text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              Privacy Policy
+              गोपनीयता नीति
             </button>
             <span className="text-slate-700">•</span>
             <button
@@ -310,7 +317,7 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
               onClick={() => onNavigateToTab('refunds')}
               className="text-slate-400 hover:text-emerald-300 transition-colors cursor-pointer"
             >
-              Refunds & Cancellations
+              रिफंड नीति
             </button>
             <span className="text-slate-700">•</span>
             <button
@@ -318,7 +325,7 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
               onClick={() => onNavigateToTab('support')}
               className="text-slate-400 hover:text-amber-300 transition-colors cursor-pointer"
             >
-              Contact Us
+              संपर्क करें
             </button>
             <span className="text-slate-700">•</span>
             <button
@@ -326,7 +333,7 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
               onClick={() => onNavigateToTab('delete-account')}
               className="text-slate-500 hover:text-rose-400 transition-colors cursor-pointer text-[11px]"
             >
-              Account Deletion
+              अकाउंट हटाएँ
             </button>
           </nav>
         </section>

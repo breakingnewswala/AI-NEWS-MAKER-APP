@@ -54,6 +54,9 @@ export interface VideoFeedItem {
   category: string;
   isBonus?: boolean;
   rewardCoins?: number;
+  isHighlighted?: boolean;
+  highlightLabel?: string;
+  highlightedAt?: number;
   coinValue?: number;
   coinCost?: number;
   restrictedPlans?: string[];

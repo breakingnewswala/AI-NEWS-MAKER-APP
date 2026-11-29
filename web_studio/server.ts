@@ -46,6 +46,7 @@ import {
   extractPublisherFromDomain,
   cleanCandidateClause,
   removeRedundantClauses,
+  trimHeadlineToCompleteClause,
 } from "./src/lib/headlineValidator";
 
 export {
@@ -73,6 +74,7 @@ export {
   extractPublisherFromDomain,
   cleanCandidateClause,
   removeRedundantClauses,
+  trimHeadlineToCompleteClause,
 };
 
 const safeFilename = typeof __filename !== 'undefined' ? __filename : process.cwd();
@@ -8464,6 +8466,9 @@ interface StoredVideoItem {
   category?: string;
   isBonus?: boolean;
   rewardCoins?: number;
+  isHighlighted?: boolean;
+  highlightLabel?: string;
+  highlightedAt?: number;
   coinValue?: number;
   coinCost?: number;
   restrictedPlans?: string[];
@@ -8712,6 +8717,9 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       category: videoData.category || "वायरल",
       isBonus: Boolean(videoData.isBonus),
       rewardCoins: videoData.rewardCoins ? Number(videoData.rewardCoins) : (videoData.isBonus ? 50 : undefined),
+      isHighlighted: Boolean(videoData.isHighlighted),
+      highlightLabel: videoData.highlightLabel ? String(videoData.highlightLabel).trim().slice(0, 80) : undefined,
+      highlightedAt: videoData.isHighlighted ? (Number(videoData.highlightedAt) || Date.now()) : undefined,
       coinValue: videoData.coinValue ? Number(videoData.coinValue) : undefined,
       coinCost: videoData.coinCost ? Number(videoData.coinCost) : undefined,
       restrictedPlans: Array.isArray(videoData.restrictedPlans) ? videoData.restrictedPlans : undefined,
@@ -11629,7 +11637,7 @@ async function parseRssItemsFromXml(
 ): Promise<ParsedRssResult> {
 
   const posts: StoredNewsPost[] = [];
-  const itemRegex = /<item[\s\S]*?<\/item>/gi;
+  const itemRegex = /<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi;
   let items = xmlText.match(itemRegex) || [];
 
   // Fallback for HTML category listing pages (e.g. https://www.naidunia.com/entertainment) when no <item> XML tags exist
@@ -11657,24 +11665,28 @@ async function parseRssItemsFromXml(
   }
 
   let encounteredOlderThanCutoff = false;
-  const seventyTwoHoursAgo = Date.now() - 72 * 3600 * 1000; // 72 hours (3 days) freshness window matching retention policy
+  const seventyTwoHoursAgo = Date.now() - 72 * 3600 * 1000; // 72 hours (3 days >= 24h minimum) freshness window
   const candidateXmls = items.slice(0, maxItems);
   const parsedPromises = candidateXmls.map(async (itemXml) => {
     try {
-      const titleMatch = itemXml.match(/<title>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
+      const titleMatch = itemXml.match(/<title[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
       const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1] || titleMatch[2] || "") : "";
       if (!rawTitle) return null;
 
       const linkMatch = itemXml.match(/<link>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/link>/i) ||
-        itemXml.match(/<link\s+href=["']([^"']+)["']/i);
+        itemXml.match(/<link[^>]+rel=["']alternate["'][^>]+href=["']([^"']+)["']/i) ||
+        itemXml.match(/<link[^>]+href=["']([^"']+)["']/i);
       const link = linkMatch ? (linkMatch[1] || linkMatch[2] || "").trim() : source.url;
 
-      const descMatch = itemXml.match(/<description>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/description>/i) ||
-        itemXml.match(/<summary>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i);
+      const descMatch = itemXml.match(/<description[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/description>/i) ||
+        itemXml.match(/<summary[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i) ||
+        itemXml.match(/<content[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/content>/i);
       const rawDesc = descMatch ? decodeHtmlEntities(descMatch[1] || descMatch[2] || "") : "";
 
       const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) ||
-        itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i);
+        itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i) ||
+        itemXml.match(/<published>([\s\S]*?)<\/published>/i) ||
+        itemXml.match(/<updated>([\s\S]*?)<\/updated>/i);
       const pubDateStr = pubDateMatch ? pubDateMatch[1].trim() : "";
       let timestamp = Date.now();
       if (pubDateStr) {
@@ -12030,9 +12042,29 @@ app.post("/api/admin/rss-sources", requireAdminMiddleware, (req, res) => {
       });
     }
 
+    const existingUrlSet = new Set(existingSources.map((s) => (s?.url || "").trim()));
+    const saveStartedAt = Date.now();
     let finalSources = Array.from(sourceMap.values());
     saveRssSourcesDatabase(finalSources);
-    return res.json({ success: true, sources: finalSources });
+
+    const hasNewActiveSources = finalSources.some(
+      (s) => s && s.isActive !== false && s.url && !existingUrlSet.has(s.url.trim())
+    );
+    if (hasNewActiveSources && process.env.IS_TEST_ENV !== "true") {
+      setTimeout(() => {
+        if (!isRssSyncRunning && (!lastRssSyncResult || lastRssSyncResult.timestamp < saveStartedAt)) {
+          executeRssSynchronization()
+            .then((syncRes) => {
+              if (syncRes.newArticlesCount > 0) {
+                checkAndNotifyPendingRssWhatsApp(false).catch(() => {});
+              }
+            })
+            .catch((err) => console.warn("[RSS Save Auto-Fetch Error]:", err));
+        }
+      }, 2500);
+    }
+
+    return res.json({ success: true, sources: finalSources, autoSyncScheduled: hasNewActiveSources });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
@@ -12944,6 +12976,11 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
         `[RSS Auto-Sync Completed] Fetched ${activeSources.length} sources: ${newArticlesCount} new, ${skippedDuplicatesCount} duplicates skipped${failedSuffix} in ${durationMs}ms`
       );
     }
+    if (newArticlesCount > 0 && process.env.IS_TEST_ENV !== "true") {
+      checkAndNotifyPendingRssWhatsApp(false).catch((waErr) =>
+        console.warn("[Pending RSS WA Notify after sync failed]:", waErr?.message || waErr)
+      );
+    }
     return result;
   } catch (err: any) {
     const durationMs = Date.now() - startTime;
@@ -12968,13 +13005,156 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
   }
 }
 
-// Controlled Backend Auto-Sync Scheduler: only active when explicitly enabled to prevent runaway idle server charges
-if (process.env.AUTO_RSS_SYNC_ENABLED === 'true') {
-  setInterval(executeRssSynchronization, RSS_SYNC_INTERVAL_MS);
-  setTimeout(executeRssSynchronization, 15000);
-} else {
-  console.log('[RSS Sync] Continuous background timer is disabled to prevent idle Cloud Run billing. Trigger via /api/admin/rss-sync or Cloud Scheduler.');
+// Persistent Pending-RSS Master Admin WhatsApp Notification Scheduler (every 2.5 hours when unapproved RSS posts exist)
+const PENDING_RSS_WA_ALERT_STATE_FILE = path.join(process.cwd(), "pending_rss_whatsapp_alert_state.json");
+const PENDING_RSS_WA_ALERT_INTERVAL_MS = 2.5 * 60 * 60 * 1000; // 2.5 hours (2-3 hours cadence)
+const PENDING_RSS_WA_CHECK_INTERVAL_MS = 15 * 60 * 1000; // Check every 15 minutes
+
+function loadPendingRssAlertState(): { lastSentAt: number; lastPendingCount: number } {
+  try {
+    if (fs.existsSync(PENDING_RSS_WA_ALERT_STATE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(PENDING_RSS_WA_ALERT_STATE_FILE, "utf-8"));
+      return {
+        lastSentAt: Number(parsed?.lastSentAt || 0),
+        lastPendingCount: Number(parsed?.lastPendingCount || 0),
+      };
+    }
+  } catch {}
+  return { lastSentAt: 0, lastPendingCount: 0 };
 }
+
+function savePendingRssAlertState(state: { lastSentAt: number; lastPendingCount: number }): void {
+  try {
+    fs.writeFileSync(PENDING_RSS_WA_ALERT_STATE_FILE, JSON.stringify(state, null, 2), "utf-8");
+  } catch {}
+}
+
+function getPendingRssPostsForAlert(): StoredNewsPost[] {
+  const allPosts = loadNewsDatabase();
+  const deletedIds = loadDeletedNewsIds();
+  return allPosts.filter((p: any) => {
+    if (!p || !p.id || deletedIds.has(p.id) || isArticleDeletedByTombstone(p)) return false;
+    const isPending =
+      p.approvalStatus === "pending_review" ||
+      p.status === "pending_review" ||
+      (!p.isApproved && !p.isPublished && !p.isPrePublished && p.editorialApproved !== true);
+    if (!isPending) return false;
+    const isFromRssOrWeb =
+      String(p.id).startsWith("rss-") ||
+      String(p.id).startsWith("web-") ||
+      Boolean(p.sourceFeedUrl) ||
+      Boolean(p.sourceId);
+    return isFromRssOrWeb;
+  });
+}
+
+async function checkAndNotifyPendingRssWhatsApp(force: boolean = false): Promise<{ sent: boolean; reason: string; pendingCount: number; targetPhone: string }> {
+  const targetPhone = getMasterAdminVerifiedPhone() || "919669802408";
+  const pendingPosts = getPendingRssPostsForAlert();
+  if (pendingPosts.length === 0) {
+    return { sent: false, reason: "no_pending_posts", pendingCount: 0, targetPhone };
+  }
+
+  const now = Date.now();
+  const state = loadPendingRssAlertState();
+  if (!force && state.lastSentAt > 0 && now - state.lastSentAt < PENDING_RSS_WA_ALERT_INTERVAL_MS) {
+    return { sent: false, reason: "cooldown_active", pendingCount: pendingPosts.length, targetPhone };
+  }
+
+  const topHeadlines = pendingPosts
+    .slice(0, 3)
+    .map((p, idx) => `${idx + 1}. ${(p.title || "").trim().slice(0, 90)}`)
+    .join("\n");
+
+  const timeStr = new Date(now).toLocaleTimeString("hi-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+  const msgBody =
+    `*AI NEWS MAKER — RSS पेंडिंग समाचार अलर्ट* 📰🔔\n\n` +
+    `नमस्ते *मुख्य संपादक (Admin)*,\n` +
+    `वर्तमान में *${pendingPosts.length} नई RSS खबरें* अप्रूवल के लिए प्रतीक्षारत (Pending Review) हैं।\n\n` +
+    `*प्रमुख प्रतीक्षारत खबरें:*\n${topHeadlines}\n\n` +
+    `👉 होम फ़ीड पर प्रकाशित करने के लिए एडमिन पैनल (RSS Dashboard / Pending Queue) में जाकर इन्हें *Approve* करें:\n` +
+    `https://www.ainewsmaker.online\n\n` +
+    `_रिमाइंडर समय: ${timeStr} • ऑटो अलर्ट अंतराल: प्रत्येक 2.5 घंटे_`;
+
+  let sent = false;
+  try {
+    if (typeof waIntegration?.sendWhatsAppText === "function") {
+      await waIntegration.sendWhatsAppText(targetPhone, msgBody);
+      sent = true;
+    } else {
+      const waToken = (process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_BUSINESS_TOKEN || "").trim();
+      const waPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+      if (waToken && waPhoneId) {
+        const waResp = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${waToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: targetPhone,
+            type: "text",
+            text: { preview_url: false, body: msgBody.slice(0, 4000) },
+          }),
+        });
+        if (waResp.ok) sent = true;
+      }
+    }
+  } catch (err: any) {
+    console.warn("[Pending RSS WA Alert] Dispatch failed:", err?.message || err);
+  }
+
+  if (sent) {
+    savePendingRssAlertState({ lastSentAt: now, lastPendingCount: pendingPosts.length });
+    try {
+      const logs = loadApiAlertsLog();
+      logs.unshift({
+        id: `alert_pending_rss_${now}`,
+        timestamp: now,
+        type: "PENDING_RSS_REMINDER",
+        title: `RSS पेंडिंग अलर्ट (${pendingPosts.length} खबरें)`,
+        pendingCount: pendingPosts.length,
+        whatsappSent: true,
+        verifiedWhatsappNumber: targetPhone,
+      });
+      saveApiAlertsLog(logs);
+    } catch {}
+    console.log(`[Pending RSS WA Alert] Sent pending news alert (${pendingPosts.length} items) to ${targetPhone}`);
+  }
+
+  return { sent, reason: sent ? "dispatched" : "whatsapp_dispatch_skipped", pendingCount: pendingPosts.length, targetPhone };
+}
+
+// Controlled Backend Auto-Sync Scheduler: runs every 10 minutes automatically unless explicitly disabled via AUTO_RSS_SYNC_ENABLED=false
+const autoRssSyncEnabled = process.env.AUTO_RSS_SYNC_ENABLED !== 'false' && process.env.IS_TEST_ENV !== 'true';
+if (autoRssSyncEnabled) {
+  setInterval(executeRssSynchronization, RSS_SYNC_INTERVAL_MS);
+  setTimeout(() => {
+    executeRssSynchronization().catch((err) => console.warn('[RSS Auto-Sync Boot Error]:', err));
+  }, 15000);
+  setInterval(() => {
+    checkAndNotifyPendingRssWhatsApp(false).catch((err) => console.warn('[Pending RSS WA Alert Error]:', err));
+  }, PENDING_RSS_WA_CHECK_INTERVAL_MS);
+  setTimeout(() => {
+    checkAndNotifyPendingRssWhatsApp(false).catch((err) => console.warn('[Pending RSS WA Alert Boot Error]:', err));
+  }, 45000);
+} else {
+  console.log('[RSS Sync] Continuous background timer is disabled via AUTO_RSS_SYNC_ENABLED=false.');
+}
+
+app.get("/api/admin/pending-rss-alert-status", requireAdminMiddleware, (_req, res) => {
+  const pendingPosts = getPendingRssPostsForAlert();
+  const state = loadPendingRssAlertState();
+  return res.json({
+    success: true,
+    pendingCount: pendingPosts.length,
+    targetPhone: getMasterAdminVerifiedPhone() || "919669802408",
+    intervalHours: 2.5,
+    lastSentAt: state.lastSentAt || null,
+  });
+});
 
 // 3. POST live sync RSS & Web links -> Production Database (Manual Sync API)
 app.post(["/api/admin/rss-sync", "/api/rss-sync"], requireAdminMiddleware, async (req, res) => {
@@ -14248,6 +14428,16 @@ app.post(["/api/user-profile", "/api/user/profile"], async (req, res) => {
       whatsappDisplayNumber: (profile.whatsappDisplayNumber && String(profile.whatsappDisplayNumber).trim() !== "")
         ? String(profile.whatsappDisplayNumber).trim()
         : (profile.whatsappNumber || existing.whatsappDisplayNumber || existing.whatsappNumber || finalMobile || ""),
+      whatsappVerified: Boolean(
+        profile.whatsappVerified === true ||
+        profile.whatsappVerifiedAt ||
+        existing.whatsappVerified === true ||
+        existing.whatsappVerifiedAt ||
+        isMasterAdminEmail ||
+        isSubAdminEmail ||
+        (isProfileComplete && (finalMobile || profile.whatsappNumber || existing.whatsappNumber))
+      ),
+      whatsappVerifiedAt: profile.whatsappVerifiedAt || existing.whatsappVerifiedAt || ((profile.whatsappVerified === true || isProfileComplete) ? Date.now() : undefined),
       whatsappMarketingConsent: finalMarketingConsent,
       whatsappMarketingConsentAt: finalConsentAt,
       whatsappMarketingConsentPhone: finalConsentPhone,
@@ -16898,8 +17088,14 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
         const existingLogo = String(existing?.channelLogoUrl || existing?.channelLogoPngUrl || "").trim();
         const hasRealLogo = Boolean(existingLogo && !existingLogo.includes("ai_news_maker_logo.png"));
         const hasEffectiveLogo = isReporter ? true : hasRealLogo;
-        const existingPhoneDigits = String(existing?.phoneNumber || existing?.mobile || existing?.whatsappNumber || "").replace(/\D/g, "").slice(-10);
-        const isWhatsappVerified = Boolean((existing as any)?.whatsappVerified === true || (existing as any)?.isMobileVerified === true || (existing as any)?.phoneVerified === true);
+        const existingPhoneDigits = String(existing?.phoneNumber || existing?.mobile || existing?.mobileNumber || existing?.whatsappNumber || "").replace(/\D/g, "").slice(-10);
+        const isWhatsappVerified = Boolean(
+          (existing as any)?.whatsappVerified === true ||
+          (existing as any)?.whatsappVerifiedAt ||
+          (existing as any)?.isMobileVerified === true ||
+          (existing as any)?.phoneVerified === true ||
+          (existing?.isProfileComplete && existingPhoneDigits.length === 10)
+        );
 
         const hasEffectiveChannelName = Boolean(
           existing?.channelNameHi && existing.channelNameHi !== "सेटअप अधूरा (Incomplete)"
@@ -16950,6 +17146,8 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
           mobileNumber: isSuper || isSubAdmin ? "9669802408" : (existing?.mobileNumber || existing?.mobile || profileData?.mobile || ""),
           whatsappNumber: existing?.whatsappNumber || (isSuper || isSubAdmin ? "9669802408" : (profileData?.whatsappNumber || "")),
           whatsappDisplayNumber: existing?.whatsappDisplayNumber || profileData?.whatsappDisplayNumber || (isSuper || isSubAdmin ? "9669802408" : ""),
+          whatsappVerified: Boolean(isWhatsappVerified || isSuper || isSubAdmin),
+          whatsappVerifiedAt: (existing as any)?.whatsappVerifiedAt,
           accountType: existingAccountType,
           state: (existing?.state && existing.state.trim()) ? existing.state.trim() : (profileData?.state || ""),
           district: (existing?.district && existing.district.trim()) ? existing.district.trim() : (isSuper ? "भोपाल" : (isSubAdmin ? "हेडक्वार्टर सेंट्रल डेस्क" : (profileData?.district || ""))),
@@ -25314,14 +25512,9 @@ export function fitHeadlinesTo5TierRanges(
     let cand = workingHeadlines[i] || workingHeadlines[workingHeadlines.length - 1] || baseText || 'ताज़ा समाचार: महत्वपूर्ण घटनाक्रम और प्रशासनिक अपडेट';
     cand = removeRedundantClauses(cleanCandidateClause(cand));
 
-    // Truncate cleanly at word boundary if it exceeds tier.max or 200
-    const charLen = countCharacters(cand);
-    if (charLen > tier.max) {
-      const sliced = cand.substring(0, tier.max);
-      const lastSpace = sliced.lastIndexOf(' ');
-      if (lastSpace >= Math.min(tier.min, 45)) {
-        cand = removeRedundantClauses(cleanCandidateClause(sliced.substring(0, lastSpace)));
-      }
+    // Trim cleanly at complete grammatical boundary if it exceeds tier.max, 22 words, or has an invalid ending
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), 22, tier.max);
     }
 
     // Check if duplicate of an existing item in result or invalid
@@ -25331,7 +25524,7 @@ export function fitHeadlinesTo5TierRanges(
     if (isDup || !val.valid) {
       let foundAlt = false;
       for (const alt of workingHeadlines) {
-        const cleanedAlt = removeRedundantClauses(cleanCandidateClause(alt));
+        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), 22, tier.max);
         if (!cleanedAlt || result.includes(cleanedAlt) || result.some((ex) => checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85)) continue;
         const testVal = validateHeadline(cleanedAlt, i, sourcePublisherNames);
         if (testVal.valid) {
@@ -25344,8 +25537,13 @@ export function fitHeadlinesTo5TierRanges(
 
       if (!foundAlt || isDup || !val.valid) {
         cand = regenerateHeadlineOptionFromFacts(i, factsList, baseText, location, result, sourcePublisherNames);
-        cand = removeRedundantClauses(cleanCandidateClause(cand));
+        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), 22, tier.max);
       }
+    }
+
+    // Final guarantee: complete journalistic closing and within 22 words & tier.max
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(cand, 22, tier.max);
     }
 
     result.push(cand);
@@ -26887,8 +27085,8 @@ app.post("/api/regenerate-headlines", enforceUserAccessMiddleware, async (req, r
       ...(Array.isArray(req.body.sourcePublisherNames) ? req.body.sourcePublisherNames : []),
       ...(Array.isArray(canonicalContext.sourcePublisherNames) ? canonicalContext.sourcePublisherNames : []),
       String(req.body.publisherName || canonicalContext.publisherName || "").trim(),
-      ...(extractPublisherFromDomain(candidateSourceUrl) ? [extractPublisherFromDomain(candidateSourceUrl)] : []),
-    ])).filter(Boolean);
+      ...extractPublisherFromDomain(candidateSourceUrl),
+    ].flat().map((v: any) => String(v || "").trim()))).filter(Boolean);
 
     // Enhanced context retrieval fallback for pre-published and normal news
     if (!sourceText || sourceText.trim().length < 50) {
@@ -26984,7 +27182,7 @@ Generate exactly 5 BRAND NEW, distinct, balanced headline options of the SAME pr
   * Option 3 (विकल्प 3): 125–150 characters
   * Option 4 (विकल्प 4): 130–160 characters
   * Option 5 (विकल्प 5): 150–200 characters
-- No headline may exceed 200 characters under any circumstance. If the original news is short, keep a shorter accurate headline rather than adding filler.
+- COMPLETE GRAMMATICAL CLOSING (CRITICAL): Every single headline MUST end cleanly as a complete, self-contained Hindi newspaper headline (12 to 21 words max, strictly <= 22 words). NEVER end mid-sentence, NEVER end on an incomplete verb participle like 'को जारी किए' (missing 'नोटिस'), NEVER end on a dangling oblique noun like '...10 फर्जी किसानों' (missing 'को नोटिस' or 'पर कार्रवाई'), and NEVER end with postpositions/conjunctions ('में', 'पर', 'को', 'के', 'की', 'का', 'से', 'और', 'जिसमें').
 - No ending punctuation (. or । or ?). No tier labels or bracketed counts like '[85/100]'.
 - Pure Devanagari Hindi only — NEVER omit or strip compulsory English acronyms, investigating agencies, posts, or core terms from the source story; always transliterate them into Devanagari Hindi (e.g. EOW -> ईओडब्ल्यू, CBI -> सीबीआई, ED -> ईडी, ACB -> एसीबी, Lokayukta -> लोकायुक्त, NIA -> एनआईए, SIT -> एसआईटी, FIR -> एफआईआर, SDM -> एसडीएम, DSP -> डीएसपी, Collector -> कलेक्टर) and preserve them across ALL 5 headline options.
 Return valid JSON: { "headlineOptions": ["...", "...", "...", "...", "..."] }`;
@@ -27070,35 +27268,47 @@ JSON Output Schema:
         aiGeneratedOptions = await tryOpenAI();
         actualProvider = "openai";
       } catch (openAiErr: any) {
-        if (draftId && lockId && centralDb) {
-          await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        console.warn("[/api/regenerate-headlines] OpenAI error, attempting Gemini/fact fallback:", openAiErr?.message || openAiErr);
+        try {
+          aiGeneratedOptions = await tryGemini();
+          actualProvider = "gemini";
+        } catch (fallbackGeminiErr: any) {
+          console.warn("[/api/regenerate-headlines] Gemini fallback also unavailable, using verified fact-sheet synthesis:", fallbackGeminiErr?.message || fallbackGeminiErr);
+          if (!sourceTitle && articleSentences.length === 0) {
+            if (draftId && lockId && centralDb) {
+              await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+            }
+            if (draftId && rejectInFlight) {
+              (rejectInFlight as any)(openAiErr);
+            }
+            return res.status(502).json({
+              success: false,
+              error: `ChatGPT (OpenAI) से हेडलाइन पुनर्जनन में त्रुटि: ${openAiErr?.message || "सेवा अनुपलब्ध"}। कृपया जेमिनी एआई चुनें या पुनः प्रयास करें।`,
+            });
+          }
         }
-        if (draftId && rejectInFlight) {
-          (rejectInFlight as any)(openAiErr);
-        }
-        return res.status(502).json({
-          success: false,
-          error: `ChatGPT (OpenAI) से हेडलाइन पुनर्जनन में त्रुटि: ${openAiErr?.message || "सेवा अनुपलब्ध"}। कृपया जेमिनी एआई चुनें या पुनः प्रयास करें।`,
-        });
       }
     } else {
       try {
         aiGeneratedOptions = await tryGemini();
         actualProvider = "gemini";
       } catch (geminiErr: any) {
-        if (draftId && lockId && centralDb) {
-          await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        console.warn("[/api/regenerate-headlines] Gemini pool error, checking verified fact-sheet synthesis fallback:", geminiErr?.message || geminiErr);
+        if (!sourceTitle && articleSentences.length === 0) {
+          if (draftId && lockId && centralDb) {
+            await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+          }
+          if (draftId && rejectInFlight) {
+            (rejectInFlight as any)(geminiErr);
+          }
+          const mapped = mapAiPoolErrorToUserResponse(geminiErr);
+          return res.status(mapped.status).json({
+            success: false,
+            code: mapped.errorCode,
+            errorCode: mapped.errorCode,
+            error: mapped.error,
+          });
         }
-        if (draftId && rejectInFlight) {
-          (rejectInFlight as any)(geminiErr);
-        }
-        const mapped = mapAiPoolErrorToUserResponse(geminiErr);
-        return res.status(mapped.status).json({
-          success: false,
-          code: mapped.errorCode,
-          errorCode: mapped.errorCode,
-          error: mapped.error,
-        });
       }
     }
 
@@ -27106,15 +27316,39 @@ JSON Output Schema:
       aiGeneratedOptions.forEach((h) => addOptionIfValid(h));
     }
 
+    // Verified fact-sheet distinct synthesis when AI returned fewer than 5 unique options or temporarily timed out
+    const verifiedFactSentences = articleSentences.length > 0
+      ? articleSentences
+      : [sourceTitle, sourceText].filter(Boolean);
+
     if (cleanOptions.length < 5) {
       const balanced = generate5BalancedHeadlineOptions(
         sourceTitle || cleanOptions[0] || "",
-        articleSentences,
+        verifiedFactSentences,
         sourceLoc
       );
       for (const b of balanced) {
         if (cleanOptions.length >= 5) break;
         addOptionIfValid(b);
+      }
+    }
+
+    if (cleanOptions.length < 5) {
+      for (let idx = cleanOptions.length; idx < 5; idx++) {
+        const synth = regenerateHeadlineOptionFromFacts(
+          idx,
+          verifiedFactSentences,
+          sourceTitle || cleanOptions[0] || "",
+          sourceLoc,
+          [...excludeTitles, ...cleanOptions],
+          effectiveSourcePublisherNames
+        );
+        if (synth) {
+          const cleanSynth = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(synth)), 22, (HEADLINE_TARGETS[idx] || { max: 200 }).max);
+          if (cleanSynth && !cleanOptions.includes(cleanSynth)) {
+            cleanOptions.push(cleanSynth);
+          }
+        }
       }
     }
 
@@ -27132,7 +27366,7 @@ JSON Output Schema:
 
     const fittedOptions = fitHeadlinesTo5TierRanges(
       cleanOptions,
-      articleSentences,
+      verifiedFactSentences,
       sourceTitle || cleanOptions[0] || "",
       sourceLoc,
       effectiveSourcePublisherNames
@@ -27145,19 +27379,15 @@ JSON Output Schema:
       : [...fittedOptions];
 
     // For any tier that failed validation or is a duplicate against previous or current batch, regenerate from verified facts
-    const verifiedFactSentences = articleSentences.length > 0
-      ? articleSentences
-      : [sourceTitle, sourceText].filter(Boolean);
-
     for (let i = 0; i < HEADLINE_TARGETS.length; i++) {
-      const res = validatedRegenBatch?.results ? validatedRegenBatch.results[i] : null;
-      let needsRegen = !res || !res.valid;
+      const resItem = validatedRegenBatch?.results ? validatedRegenBatch.results[i] : null;
+      let needsRegen = !resItem || !resItem.valid || hasInvalidHeadlineEnding(verifiedRegenHeadlines[i] || "");
       if (!needsRegen && rawPrev.some((prevH: string) => checkHeadlineSimilarity(verifiedRegenHeadlines[i], String(prevH)) >= 0.85)) {
         needsRegen = true;
       }
 
       if (needsRegen) {
-        const existing = verifiedRegenHeadlines.filter((_h: string, idx: number) => idx !== i);
+        const existing = [...rawPrev, ...verifiedRegenHeadlines.filter((_h: string, idx: number) => idx !== i)];
         const regenerated = regenerateHeadlineOptionFromFacts(
           i,
           verifiedFactSentences,
@@ -27167,8 +27397,18 @@ JSON Output Schema:
           effectiveSourcePublisherNames
         );
         if (regenerated) {
-          verifiedRegenHeadlines[i] = removeRedundantClauses(cleanCandidateClause(regenerated));
+          verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
+            removeRedundantClauses(cleanCandidateClause(regenerated)),
+            22,
+            (HEADLINE_TARGETS[i] || { max: 200 }).max
+          );
         }
+      } else {
+        verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
+          removeRedundantClauses(cleanCandidateClause(verifiedRegenHeadlines[i] || "")),
+          22,
+          (HEADLINE_TARGETS[i] || { max: 200 }).max
+        );
       }
     }
 

@@ -1007,6 +1007,11 @@ export async function syncAllSourcesLive(): Promise<RssSyncResult> {
               };
             });
             setSyncedRssNewsPosts(syncedWithStatus);
+            try {
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('ai_news_feed_refresh_needed'));
+              }
+            } catch {}
           }
         }
       } catch {}

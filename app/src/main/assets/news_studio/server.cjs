@@ -23316,7 +23316,7 @@ var MAX_RSS_ITEMS_PER_SOURCE = parseInt(process.env.MAX_RSS_ITEMS_PER_SOURCE || 
 var MAX_PAGES_PER_SOURCE = parseInt(process.env.MAX_PAGES_PER_SOURCE || "10", 10);
 async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX_RSS_ITEMS_PER_SOURCE) {
   const posts = [];
-  const itemRegex = /<item[\s\S]*?<\/item>/gi;
+  const itemRegex = /<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi;
   let items = xmlText.match(itemRegex) || [];
   if (items.length === 0 && /<html|<body|<a\s/i.test(xmlText)) {
     const syntheticItems = [];
@@ -23350,14 +23350,14 @@ async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX
   const candidateXmls = items.slice(0, maxItems);
   const parsedPromises = candidateXmls.map(async (itemXml) => {
     try {
-      const titleMatch = itemXml.match(/<title>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
+      const titleMatch = itemXml.match(/<title[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
       const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1] || titleMatch[2] || "") : "";
       if (!rawTitle) return null;
-      const linkMatch = itemXml.match(/<link>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/link>/i) || itemXml.match(/<link\s+href=["']([^"']+)["']/i);
+      const linkMatch = itemXml.match(/<link>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/link>/i) || itemXml.match(/<link[^>]+rel=["']alternate["'][^>]+href=["']([^"']+)["']/i) || itemXml.match(/<link[^>]+href=["']([^"']+)["']/i);
       const link = linkMatch ? (linkMatch[1] || linkMatch[2] || "").trim() : source.url;
-      const descMatch = itemXml.match(/<description>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/description>/i) || itemXml.match(/<summary>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i);
+      const descMatch = itemXml.match(/<description[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/description>/i) || itemXml.match(/<summary[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i) || itemXml.match(/<content[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/content>/i);
       const rawDesc = descMatch ? decodeHtmlEntities(descMatch[1] || descMatch[2] || "") : "";
-      const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i);
+      const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i) || itemXml.match(/<published>([\s\S]*?)<\/published>/i) || itemXml.match(/<updated>([\s\S]*?)<\/updated>/i);
       const pubDateStr = pubDateMatch ? pubDateMatch[1].trim() : "";
       let timestamp = Date.now();
       if (pubDateStr) {
@@ -23664,9 +23664,26 @@ app.post("/api/admin/rss-sources", requireAdminMiddleware, (req, res) => {
         }
       });
     }
+    const existingUrlSet = new Set(existingSources.map((s) => (s?.url || "").trim()));
+    const saveStartedAt = Date.now();
     let finalSources = Array.from(sourceMap.values());
     saveRssSourcesDatabase(finalSources);
-    return res.json({ success: true, sources: finalSources });
+    const hasNewActiveSources = finalSources.some(
+      (s) => s && s.isActive !== false && s.url && !existingUrlSet.has(s.url.trim())
+    );
+    if (hasNewActiveSources && process.env.IS_TEST_ENV !== "true") {
+      setTimeout(() => {
+        if (!isRssSyncRunning && (!lastRssSyncResult || lastRssSyncResult.timestamp < saveStartedAt)) {
+          executeRssSynchronization().then((syncRes) => {
+            if (syncRes.newArticlesCount > 0) {
+              checkAndNotifyPendingRssWhatsApp(false).catch(() => {
+              });
+            }
+          }).catch((err) => console.warn("[RSS Save Auto-Fetch Error]:", err));
+        }
+      }, 2500);
+    }
+    return res.json({ success: true, sources: finalSources, autoSyncScheduled: hasNewActiveSources });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
@@ -24397,6 +24414,11 @@ async function executeRssSynchronization() {
         `[RSS Auto-Sync Completed] Fetched ${activeSources.length} sources: ${newArticlesCount} new, ${skippedDuplicatesCount} duplicates skipped${failedSuffix} in ${durationMs}ms`
       );
     }
+    if (newArticlesCount > 0 && process.env.IS_TEST_ENV !== "true") {
+      checkAndNotifyPendingRssWhatsApp(false).catch(
+        (waErr) => console.warn("[Pending RSS WA Notify after sync failed]:", waErr?.message || waErr)
+      );
+    }
     return result;
   } catch (err) {
     const durationMs = Date.now() - startTime;
@@ -24420,12 +24442,139 @@ async function executeRssSynchronization() {
     isRssSyncRunning = false;
   }
 }
-if (process.env.AUTO_RSS_SYNC_ENABLED === "true") {
-  setInterval(executeRssSynchronization, RSS_SYNC_INTERVAL_MS);
-  setTimeout(executeRssSynchronization, 15e3);
-} else {
-  console.log("[RSS Sync] Continuous background timer is disabled to prevent idle Cloud Run billing. Trigger via /api/admin/rss-sync or Cloud Scheduler.");
+var PENDING_RSS_WA_ALERT_STATE_FILE = import_path2.default.join(process.cwd(), "pending_rss_whatsapp_alert_state.json");
+var PENDING_RSS_WA_ALERT_INTERVAL_MS = 2.5 * 60 * 60 * 1e3;
+var PENDING_RSS_WA_CHECK_INTERVAL_MS = 15 * 60 * 1e3;
+function loadPendingRssAlertState() {
+  try {
+    if (import_fs2.default.existsSync(PENDING_RSS_WA_ALERT_STATE_FILE)) {
+      const parsed = JSON.parse(import_fs2.default.readFileSync(PENDING_RSS_WA_ALERT_STATE_FILE, "utf-8"));
+      return {
+        lastSentAt: Number(parsed?.lastSentAt || 0),
+        lastPendingCount: Number(parsed?.lastPendingCount || 0)
+      };
+    }
+  } catch {
+  }
+  return { lastSentAt: 0, lastPendingCount: 0 };
 }
+function savePendingRssAlertState(state) {
+  try {
+    import_fs2.default.writeFileSync(PENDING_RSS_WA_ALERT_STATE_FILE, JSON.stringify(state, null, 2), "utf-8");
+  } catch {
+  }
+}
+function getPendingRssPostsForAlert() {
+  const allPosts = loadNewsDatabase();
+  const deletedIds = loadDeletedNewsIds();
+  return allPosts.filter((p) => {
+    if (!p || !p.id || deletedIds.has(p.id) || isArticleDeletedByTombstone(p)) return false;
+    const isPending = p.approvalStatus === "pending_review" || p.status === "pending_review" || !p.isApproved && !p.isPublished && !p.isPrePublished && p.editorialApproved !== true;
+    if (!isPending) return false;
+    const isFromRssOrWeb = String(p.id).startsWith("rss-") || String(p.id).startsWith("web-") || Boolean(p.sourceFeedUrl) || Boolean(p.sourceId);
+    return isFromRssOrWeb;
+  });
+}
+async function checkAndNotifyPendingRssWhatsApp(force = false) {
+  const targetPhone = getMasterAdminVerifiedPhone() || "919669802408";
+  const pendingPosts = getPendingRssPostsForAlert();
+  if (pendingPosts.length === 0) {
+    return { sent: false, reason: "no_pending_posts", pendingCount: 0, targetPhone };
+  }
+  const now = Date.now();
+  const state = loadPendingRssAlertState();
+  if (!force && state.lastSentAt > 0 && now - state.lastSentAt < PENDING_RSS_WA_ALERT_INTERVAL_MS) {
+    return { sent: false, reason: "cooldown_active", pendingCount: pendingPosts.length, targetPhone };
+  }
+  const topHeadlines = pendingPosts.slice(0, 3).map((p, idx) => `${idx + 1}. ${(p.title || "").trim().slice(0, 90)}`).join("\n");
+  const timeStr = new Date(now).toLocaleTimeString("hi-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+  const msgBody = `*AI NEWS MAKER \u2014 RSS \u092A\u0947\u0902\u0921\u093F\u0902\u0917 \u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u0932\u0930\u094D\u091F* \u{1F4F0}\u{1F514}
+
+\u0928\u092E\u0938\u094D\u0924\u0947 *\u092E\u0941\u0916\u094D\u092F \u0938\u0902\u092A\u093E\u0926\u0915 (Admin)*,
+\u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u092E\u0947\u0902 *${pendingPosts.length} \u0928\u0908 RSS \u0916\u092C\u0930\u0947\u0902* \u0905\u092A\u094D\u0930\u0942\u0935\u0932 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E\u0930\u0924 (Pending Review) \u0939\u0948\u0902\u0964
+
+*\u092A\u094D\u0930\u092E\u0941\u0916 \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E\u0930\u0924 \u0916\u092C\u0930\u0947\u0902:*
+${topHeadlines}
+
+\u{1F449} \u0939\u094B\u092E \u092B\u093C\u0940\u0921 \u092A\u0930 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u090F\u0921\u092E\u093F\u0928 \u092A\u0948\u0928\u0932 (RSS Dashboard / Pending Queue) \u092E\u0947\u0902 \u091C\u093E\u0915\u0930 \u0907\u0928\u094D\u0939\u0947\u0902 *Approve* \u0915\u0930\u0947\u0902:
+https://www.ainewsmaker.online
+
+_\u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930 \u0938\u092E\u092F: ${timeStr} \u2022 \u0911\u091F\u094B \u0905\u0932\u0930\u094D\u091F \u0905\u0902\u0924\u0930\u093E\u0932: \u092A\u094D\u0930\u0924\u094D\u092F\u0947\u0915 2.5 \u0918\u0902\u091F\u0947_`;
+  let sent = false;
+  try {
+    if (typeof waIntegration?.sendWhatsAppText === "function") {
+      await waIntegration.sendWhatsAppText(targetPhone, msgBody);
+      sent = true;
+    } else {
+      const waToken = (process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_BUSINESS_TOKEN || "").trim();
+      const waPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+      if (waToken && waPhoneId) {
+        const waResp = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${waToken}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: targetPhone,
+            type: "text",
+            text: { preview_url: false, body: msgBody.slice(0, 4e3) }
+          })
+        });
+        if (waResp.ok) sent = true;
+      }
+    }
+  } catch (err) {
+    console.warn("[Pending RSS WA Alert] Dispatch failed:", err?.message || err);
+  }
+  if (sent) {
+    savePendingRssAlertState({ lastSentAt: now, lastPendingCount: pendingPosts.length });
+    try {
+      const logs = loadApiAlertsLog();
+      logs.unshift({
+        id: `alert_pending_rss_${now}`,
+        timestamp: now,
+        type: "PENDING_RSS_REMINDER",
+        title: `RSS \u092A\u0947\u0902\u0921\u093F\u0902\u0917 \u0905\u0932\u0930\u094D\u091F (${pendingPosts.length} \u0916\u092C\u0930\u0947\u0902)`,
+        pendingCount: pendingPosts.length,
+        whatsappSent: true,
+        verifiedWhatsappNumber: targetPhone
+      });
+      saveApiAlertsLog(logs);
+    } catch {
+    }
+    console.log(`[Pending RSS WA Alert] Sent pending news alert (${pendingPosts.length} items) to ${targetPhone}`);
+  }
+  return { sent, reason: sent ? "dispatched" : "whatsapp_dispatch_skipped", pendingCount: pendingPosts.length, targetPhone };
+}
+var autoRssSyncEnabled = process.env.AUTO_RSS_SYNC_ENABLED !== "false" && process.env.IS_TEST_ENV !== "true";
+if (autoRssSyncEnabled) {
+  setInterval(executeRssSynchronization, RSS_SYNC_INTERVAL_MS);
+  setTimeout(() => {
+    executeRssSynchronization().catch((err) => console.warn("[RSS Auto-Sync Boot Error]:", err));
+  }, 15e3);
+  setInterval(() => {
+    checkAndNotifyPendingRssWhatsApp(false).catch((err) => console.warn("[Pending RSS WA Alert Error]:", err));
+  }, PENDING_RSS_WA_CHECK_INTERVAL_MS);
+  setTimeout(() => {
+    checkAndNotifyPendingRssWhatsApp(false).catch((err) => console.warn("[Pending RSS WA Alert Boot Error]:", err));
+  }, 45e3);
+} else {
+  console.log("[RSS Sync] Continuous background timer is disabled via AUTO_RSS_SYNC_ENABLED=false.");
+}
+app.get("/api/admin/pending-rss-alert-status", requireAdminMiddleware, (_req, res) => {
+  const pendingPosts = getPendingRssPostsForAlert();
+  const state = loadPendingRssAlertState();
+  return res.json({
+    success: true,
+    pendingCount: pendingPosts.length,
+    targetPhone: getMasterAdminVerifiedPhone() || "919669802408",
+    intervalHours: 2.5,
+    lastSentAt: state.lastSentAt || null
+  });
+});
 app.post(["/api/admin/rss-sync", "/api/rss-sync"], requireAdminMiddleware, async (req, res) => {
   try {
     if (!verifyIsAdminUser(req)) {
@@ -25432,6 +25581,10 @@ app.post(["/api/user-profile", "/api/user/profile"], async (req, res) => {
       mobileNumber: finalMobile || existing.mobileNumber || "",
       whatsappNumber: profile.whatsappNumber && String(profile.whatsappNumber).trim() !== "" ? String(profile.whatsappNumber).trim() : profile.whatsappDisplayNumber || existing.whatsappNumber || finalMobile || "",
       whatsappDisplayNumber: profile.whatsappDisplayNumber && String(profile.whatsappDisplayNumber).trim() !== "" ? String(profile.whatsappDisplayNumber).trim() : profile.whatsappNumber || existing.whatsappDisplayNumber || existing.whatsappNumber || finalMobile || "",
+      whatsappVerified: Boolean(
+        profile.whatsappVerified === true || profile.whatsappVerifiedAt || existing.whatsappVerified === true || existing.whatsappVerifiedAt || isMasterAdminEmail || isSubAdminEmail || isProfileComplete && (finalMobile || profile.whatsappNumber || existing.whatsappNumber)
+      ),
+      whatsappVerifiedAt: profile.whatsappVerifiedAt || existing.whatsappVerifiedAt || (profile.whatsappVerified === true || isProfileComplete ? Date.now() : void 0),
       whatsappMarketingConsent: finalMarketingConsent,
       whatsappMarketingConsentAt: finalConsentAt,
       whatsappMarketingConsentPhone: finalConsentPhone,
@@ -27709,8 +27862,10 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
         const existingLogo = String(existing?.channelLogoUrl || existing?.channelLogoPngUrl || "").trim();
         const hasRealLogo = Boolean(existingLogo && !existingLogo.includes("ai_news_maker_logo.png"));
         const hasEffectiveLogo = isReporter ? true : hasRealLogo;
-        const existingPhoneDigits = String(existing?.phoneNumber || existing?.mobile || existing?.whatsappNumber || "").replace(/\D/g, "").slice(-10);
-        const isWhatsappVerified = Boolean(existing?.whatsappVerified === true || existing?.isMobileVerified === true || existing?.phoneVerified === true);
+        const existingPhoneDigits = String(existing?.phoneNumber || existing?.mobile || existing?.mobileNumber || existing?.whatsappNumber || "").replace(/\D/g, "").slice(-10);
+        const isWhatsappVerified = Boolean(
+          existing?.whatsappVerified === true || existing?.whatsappVerifiedAt || existing?.isMobileVerified === true || existing?.phoneVerified === true || existing?.isProfileComplete && existingPhoneDigits.length === 10
+        );
         const hasEffectiveChannelName = Boolean(
           existing?.channelNameHi && existing.channelNameHi !== "\u0938\u0947\u091F\u0905\u092A \u0905\u0927\u0942\u0930\u093E (Incomplete)"
         ) || Boolean(isReporter && (existing?.fullName || existing?.name || profileData?.name || profileData?.fullName));
@@ -27750,6 +27905,8 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
           mobileNumber: isSuper || isSubAdmin ? "9669802408" : existing?.mobileNumber || existing?.mobile || profileData?.mobile || "",
           whatsappNumber: existing?.whatsappNumber || (isSuper || isSubAdmin ? "9669802408" : profileData?.whatsappNumber || ""),
           whatsappDisplayNumber: existing?.whatsappDisplayNumber || profileData?.whatsappDisplayNumber || (isSuper || isSubAdmin ? "9669802408" : ""),
+          whatsappVerified: Boolean(isWhatsappVerified || isSuper || isSubAdmin),
+          whatsappVerifiedAt: existing?.whatsappVerifiedAt,
           accountType: existingAccountType,
           state: existing?.state && existing.state.trim() ? existing.state.trim() : profileData?.state || "",
           district: existing?.district && existing.district.trim() ? existing.district.trim() : isSuper ? "\u092D\u094B\u092A\u093E\u0932" : isSubAdmin ? "\u0939\u0947\u0921\u0915\u094D\u0935\u093E\u0930\u094D\u091F\u0930 \u0938\u0947\u0902\u091F\u094D\u0930\u0932 \u0921\u0947\u0938\u094D\u0915" : profileData?.district || "",

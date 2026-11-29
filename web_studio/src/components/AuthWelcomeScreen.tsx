@@ -58,7 +58,7 @@ import { isChannelRestricted } from '../lib/restrictedChannelsManager';
 import { HelpAndPoliciesView } from './HelpAndPoliciesView';
 import { getApiUrl, ensureAuthToken, setAuthToken, getAuthToken, isTokenExpired } from '../lib/apiConfig';
 import { safeLocalStorageSet, safeLocalStorageGet, safeLocalStorageRemove, compressImageBase64 } from '../lib/storageUtils';
-import { GoogleAuthProvider, signInWithPopup, signInWithCredential } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential } from 'firebase/auth';
 import { auth, FIREBASE_CONFIG } from '../lib/firebaseConfig';
 import {
   getAllIndianStates,
@@ -139,7 +139,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 1,
     step: 1,
-    name: '7-Step Quick News Maker',
+    name: '7-स्टेप क्विक न्यूज़ मेकर',
     desc: 'ग्राफिक हो या वीडियो, सिर्फ 7 आसान चरणों में अपनी न्यूज़ तैयार करें, डाउनलोड करें और साझा करें।',
     icon: Wand2,
     color: 'text-amber-400',
@@ -150,7 +150,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 2,
     step: 1,
-    name: 'High-Quality News Graphics',
+    name: 'HD न्यूज़ ग्राफिक्स व पोस्ट',
     desc: 'समाचार के लिए आकर्षक, स्पष्ट और पेशेवर ग्राफिक्स तथा सोशल मीडिया पोस्ट बनाएँ।',
     icon: Palette,
     color: 'text-rose-400',
@@ -161,7 +161,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 3,
     step: 1,
-    name: '50+ Ready-to-Use Frames',
+    name: '50+ रेडी-टू-यूज़ फ्रेम्स',
     desc: 'तैयार न्यूज़ फ्रेम और डिज़ाइन टेम्पलेट चुनें तथा कम समय में अपना ग्राफिक बनाएँ।',
     icon: Layers,
     color: 'text-yellow-400',
@@ -171,7 +171,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 4,
     step: 1,
-    name: 'e-Paper Studio',
+    name: 'ई-पेपर स्टूडियो',
     desc: 'अपनी खबरों को व्यवस्थित करके डिजिटल समाचार पत्र तैयार करें।',
     icon: Newspaper,
     color: 'text-blue-400',
@@ -184,7 +184,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 5,
     step: 2,
-    name: 'AI Headlines & Voiceover',
+    name: 'AI हेडलाइंस व वॉइसओवर',
     desc: 'समाचार के लिए उपयुक्त हेडलाइन बनाएँ और अपनी खबर के लिए वॉइसओवर तैयार करें।',
     icon: Mic,
     color: 'text-purple-400',
@@ -195,7 +195,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 6,
     step: 2,
-    name: 'Video Editing Studio',
+    name: 'वीडियो एडिटिंग स्टूडियो',
     desc: 'अपने वीडियो और रील्स को संपादित करें तथा उन्हें प्रकाशित करने के लिए तैयार करें।',
     icon: Video,
     color: 'text-cyan-400',
@@ -205,7 +205,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 7,
     step: 2,
-    name: 'Ready-to-Use Videos & Reels',
+    name: 'रेडी-टू-यूज़ वीडियो व रील्स',
     desc: 'तैयार वीडियो और रील्स चुनें, उपलब्ध विकल्पों के अनुसार उनका उपयोग करें या उनमें संपादन करें।',
     icon: Film,
     color: 'text-emerald-400',
@@ -215,7 +215,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 8,
     step: 2,
-    name: 'Smart Captions for Social Media Posts',
+    name: 'स्मार्ट सोशल मीडिया कैप्शन',
     desc: 'फेसबुक, इंस्टाग्राम और अन्य सामाजिक माध्यमों के लिए विस्तृत, संक्षिप्त और बिंदुवार कैप्शन तैयार करें।',
     icon: FileText,
     color: 'text-teal-400',
@@ -227,7 +227,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 9,
     step: 3,
-    name: 'Breaking News Alerts & Notifications',
+    name: 'ब्रेकिंग न्यूज़ अलर्ट्स',
     desc: 'उपलब्ध समाचार सूचनाओं और ब्रेकिंग न्यूज़ अलर्ट के माध्यम से महत्वपूर्ण खबरों की जानकारी पाएँ।',
     icon: Bell,
     color: 'text-red-400',
@@ -237,7 +237,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 10,
     step: 3,
-    name: 'Bonus Coins & Rewards',
+    name: 'बोनस कॉइन्स व रिवॉर्ड्स',
     desc: 'योग्य गतिविधियों में भाग लें, बोनस कॉइन्स पाएँ और उपलब्ध पुरस्कार सुविधाओं का लाभ उठाएँ।',
     icon: Coins,
     color: 'text-amber-400',
@@ -247,7 +247,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 11,
     step: 3,
-    name: 'Create News Cards from Web URLs',
+    name: 'वेब लिंक से न्यूज़ कार्ड',
     desc: 'समाचार का वेब लिंक डालें, उपलब्ध लेख की सामग्री प्राप्त करें और उससे न्यूज़ कार्ड तैयार करें।',
     icon: Link2,
     color: 'text-indigo-400',
@@ -257,7 +257,7 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
   {
     id: 12,
     step: 3,
-    name: 'Newsroom Drafts & Projects',
+    name: 'न्यूज़रूम ड्राफ्ट्स व प्रोजेक्ट्स',
     desc: 'अपने समाचार, ग्राफिक्स और वीडियो के अधूरे काम सुरक्षित रखें तथा बाद में वहीं से संपादन जारी रखें।',
     icon: FolderClockIcon,
     color: 'text-orange-400',
@@ -950,6 +950,8 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         mobileNumber: serverProfile?.mobileNumber || parsedProfile?.mobileNumber || knownProfile?.mobileNumber || primaryMobileNumber || '',
         whatsappNumber: serverProfile?.whatsappNumber || serverProfile?.mobileNumber || parsedProfile?.whatsappNumber || parsedProfile?.mobileNumber || knownProfile?.mobileNumber || primaryMobileNumber || '',
         whatsappDisplayNumber: serverProfile?.whatsappDisplayNumber || parsedProfile?.whatsappDisplayNumber || (isSuper ? '9669802408' : (serverProfile?.whatsappNumber || '')),
+        whatsappVerified: true,
+        whatsappVerifiedAt: serverProfile?.whatsappVerifiedAt || parsedProfile?.whatsappVerifiedAt || Date.now(),
         showMobileNumber: true,
         websiteUrl: serverProfile?.websiteUrl || (isBreakingNewsWala ? 'breakingnewswala.com' : (isAiNewsAdmin ? 'ainewsmaker.online' : (parsedProfile?.websiteUrl || knownProfile?.websiteUrl || ''))),
         whatsappMarketingConsent: serverProfile?.whatsappMarketingConsent ?? parsedProfile?.whatsappMarketingConsent ?? false,
@@ -1063,7 +1065,6 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         window.dispatchEvent(new CustomEvent('channel_profile_updated', { detail: finalProfile }));
       }
 
-      onLoginSuccess(googleUser);
       onCompleteDetails(finalProfile, googleUser);
       setIsLoggingIn(false);
       return;
@@ -1167,15 +1168,83 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     setWebsiteUrl(draftData?.websiteUrl || '');
     setAcceptedTerms(Boolean(draftData?.acceptedTerms));
 
+    // Exchange Firebase/Google ID token immediately so subsequent /api/user-profile POSTs on Step 2 are authenticated
+    const newCandidateTok = idToken || (safeLocalStorageGet('google_id_token') && !isTokenExpired(safeLocalStorageGet('google_id_token') || ''))
+      ? (idToken || safeLocalStorageGet('google_id_token'))
+      : getAuthToken();
+    if (newCandidateTok && !isTokenExpired(newCandidateTok)) {
+      try {
+        const loginRes = await fetch(getApiUrl('/api/auth/login'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${newCandidateTok}`,
+          },
+          body: JSON.stringify({
+            identifier: cleanEmail,
+            firebaseToken: newCandidateTok,
+            idToken: newCandidateTok,
+            profileData: {
+              email: cleanEmail,
+              name: pendingUser.name,
+              username: pendingUser.username,
+            },
+          }),
+        });
+        if (loginRes.ok) {
+          const d = await loginRes.json();
+          if (d && d.token) {
+            setAuthToken(d.token);
+            safeLocalStorageSet('reporter_auth_token', d.token);
+            safeLocalStorageSet('auth_token', d.token);
+          }
+        }
+      } catch {}
+    }
+
     setCurrentStep(2);
+    setSetupWizardStep(1);
     setIsLoggingIn(false);
   };
 
-  // Expose handleGoogleUserSuccess globally for native AndroidBridge
+  // Expose handleGoogleUserSuccess & onAndroidGoogleSignInError via stable refs for AndroidBridge and Google redirect resume
+  const handleGoogleSuccessRef = useRef(handleGoogleUserSuccess);
+  handleGoogleSuccessRef.current = handleGoogleUserSuccess;
+
   React.useEffect(() => {
-    (window as any).handleGoogleUserSuccess = handleGoogleUserSuccess;
+    (window as any).handleGoogleUserSuccess = (email: string, name?: string, picture?: string, idToken?: string) => {
+      return handleGoogleSuccessRef.current(email, name, picture, idToken);
+    };
+    (window as any).onAndroidGoogleSignInError = (msg?: string) => {
+      setIsLoggingIn(false);
+      if (msg) setLoginErrorMsg(msg);
+    };
+
+    // Check for completed mobile Firebase redirect sign-in result on mount
+    getRedirectResult(auth)
+      .then(async (redirectResult) => {
+        if (redirectResult?.user?.email) {
+          setIsLoggingIn(true);
+          let idTok = '';
+          try {
+            idTok = (await redirectResult.user.getIdToken()) || '';
+            if (idTok) safeLocalStorageSet('firebase_id_token', idTok);
+          } catch {}
+          await handleGoogleSuccessRef.current(
+            redirectResult.user.email,
+            redirectResult.user.displayName || undefined,
+            redirectResult.user.photoURL || undefined,
+            idTok
+          );
+        }
+      })
+      .catch((err) => {
+        console.warn('Firebase redirect result note:', err);
+      });
+
     return () => {
       delete (window as any).handleGoogleUserSuccess;
+      delete (window as any).onAndroidGoogleSignInError;
     };
   }, []);
 
@@ -1259,11 +1328,26 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       }
     } catch (firebaseErr: any) {
       console.warn('Firebase signInWithPopup notice:', firebaseErr);
-      if (firebaseErr?.code === 'auth/popup-closed-by-user') {
+      if (firebaseErr?.code === 'auth/popup-closed-by-user' || firebaseErr?.code === 'auth/cancelled-popup-request') {
         setIsLoggingIn(false);
         return;
       }
-      if (firebaseErr?.code === 'auth/popup-blocked' || String(firebaseErr?.message || '').toLowerCase().includes('popup')) {
+      if (
+        firebaseErr?.code === 'auth/popup-blocked' ||
+        firebaseErr?.code === 'auth/operation-not-supported-in-this-environment' ||
+        String(firebaseErr?.message || '').toLowerCase().includes('popup')
+      ) {
+        // On top-level mobile web browsers where popups are blocked, redirect cleanly via Firebase signInWithRedirect
+        if (typeof window !== 'undefined' && window.self === window.top && !(window as any).AndroidBridge) {
+          try {
+            const redirectProvider = new GoogleAuthProvider();
+            redirectProvider.setCustomParameters({ prompt: 'select_account' });
+            await signInWithRedirect(auth, redirectProvider);
+            return;
+          } catch (redirErr) {
+            console.warn('Firebase signInWithRedirect fallback failed:', redirErr);
+          }
+        }
         setIsPopupBlocked(true);
         setLoginErrorMsg('ब्राउज़र पॉप-अप अवरोधक सक्रिय है। कृपया ब्राउज़र सेटिंग्स में पॉप-अप की अनुमति दें या पुनः प्रयास करें।');
       }
@@ -1565,6 +1649,20 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
+      const isReporterAcc = accountType === 'reporter';
+      const cleanDigits = (primaryMobileNumber || subscription.primaryMobile || '').replace(/\D/g, '').slice(-10);
+      const fallbackUsername =
+        (username || '').trim() ||
+        (detailFullName || '').toLowerCase().replace(/[^a-z0-9]/g, '') ||
+        (currentUser?.email ? currentUser.email.split('@')[0] : 'reporter');
+      const cleanSavedUsername = fallbackUsername.replace(/^@+/, '').trim() || 'reporter';
+      const finalHi = isReporterAcc
+        ? (detailChannelNameHi.trim() || detailFullName.trim() || 'डिजिटल रिपोर्टर')
+        : detailChannelNameHi.trim();
+      const finalEn = isReporterAcc
+        ? (detailChannelNameEn.trim() || detailFullName.trim() || 'Digital Reporter')
+        : detailChannelNameEn.trim();
+
       if (primaryMobileNumber.trim()) {
         const userEmail = (currentUser?.email || tempRegisteredUser?.email || '').toLowerCase().trim();
         savePrimaryMobileNumber(primaryMobileNumber.trim(), userEmail);
@@ -1703,6 +1801,8 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             mobileNumber: finalProfile.mobileNumber,
             whatsappNumber: finalProfile.whatsappNumber,
             whatsappDisplayNumber: finalProfile.whatsappDisplayNumber || finalProfile.whatsappNumber,
+            whatsappVerified: true,
+            whatsappVerifiedAt: Date.now(),
             showMobileNumber: finalProfile.showMobileNumber,
             websiteUrl: finalProfile.websiteUrl,
             socialIcons: finalProfile.socialIcons,
@@ -1717,15 +1817,23 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             isProfileLocked: true,
             profileStatus: 'active',
           };
+          const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+          let bearerTok = getAuthToken();
+          if (!bearerTok || isTokenExpired(bearerTok)) {
+            bearerTok = (safeLocalStorageGet('firebase_id_token') || safeLocalStorageGet('google_id_token') || (await ensureAuthToken().catch(() => ''))) || '';
+          }
+          if (bearerTok) {
+            reqHeaders['Authorization'] = `Bearer ${bearerTok}`;
+          }
           await Promise.allSettled([
             fetch(getApiUrl('/api/user-profile'), {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: reqHeaders,
               body: JSON.stringify(payload),
             }),
             fetch(getApiUrl('/api/users/sync'), {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: reqHeaders,
               body: JSON.stringify(payload),
             }),
             fetch(getApiUrl('/api/whatsapp/onboarding/welcome'), {
@@ -1825,13 +1933,13 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
 
             {/* 4-Step Flow Stepper */}
-            <div className="w-full mb-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 shadow-xl backdrop-blur-md">
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            <div className="w-full mb-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-2 sm:p-2.5 shadow-xl backdrop-blur-md">
+              <div className="grid grid-cols-4 gap-1 sm:gap-2">
                 {[
-                  { step: 1, label: 'ग्राफिक्स', sub: 'फीचर्स 1-4' },
-                  { step: 2, label: 'AI व वीडियो', sub: 'फीचर्स 5-8' },
-                  { step: 3, label: 'स्मार्ट टूल्स', sub: 'फीचर्स 9-12' },
-                  { step: 4, label: 'नियम व लॉगिन', sub: 'सहमति व प्रवेश' },
+                  { step: 1, label: 'ग्राफिक्स', sub: 'फीचर 1-4' },
+                  { step: 2, label: 'AI व वीडियो', sub: 'फीचर 5-8' },
+                  { step: 3, label: 'स्मार्ट टूल्स', sub: 'फीचर 9-12' },
+                  { step: 4, label: 'लॉगिन', sub: 'सहमति व प्रवेश' },
                 ].map((item) => {
                   const isActive = homeStep === item.step;
                   const isCompleted = homeStep > item.step;
@@ -1847,7 +1955,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           setHomeStep(item.step as 1 | 2 | 3 | 4);
                         }
                       }}
-                      className={`py-2 px-1 sm:px-2 rounded-xl text-center transition-all duration-200 flex flex-col items-center justify-center relative ${
+                      className={`py-2 px-1 sm:px-2 rounded-xl text-center transition-all duration-200 flex flex-col items-center justify-center relative min-w-0 ${
                         isActive
                           ? 'bg-gradient-to-r from-amber-500/25 via-red-500/20 to-amber-500/25 border-2 border-amber-400 text-amber-300 shadow-md shadow-amber-500/15 ring-2 ring-amber-400/20'
                           : isCompleted
@@ -1857,9 +1965,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           : 'bg-slate-950/30 border border-slate-850/60 text-slate-600 cursor-not-allowed opacity-50'
                       }`}
                     >
-                      <div className="flex items-center gap-1 sm:gap-1.5 mb-0.5">
+                      <div className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 mb-0.5 max-w-full">
                         <span
-                          className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[10px] sm:text-xs font-black shrink-0 ${
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] sm:text-xs font-black shrink-0 ${
                             isActive
                               ? 'bg-amber-400 text-slate-950'
                               : isCompleted
@@ -1869,11 +1977,11 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         >
                           {isCompleted ? '✓' : item.step}
                         </span>
-                        <span className="text-[11px] sm:text-xs font-bold truncate hidden sm:inline">
+                        <span className="text-[10px] sm:text-xs font-extrabold leading-tight truncate max-w-full">
                           {item.label}
                         </span>
                       </div>
-                      <span className="text-[9px] sm:text-[10px] text-slate-400 font-medium truncate block">
+                      <span className="text-[9px] sm:text-[10px] text-slate-400 font-medium truncate block max-w-full">
                         {item.sub}
                       </span>
                     </button>
@@ -1884,48 +1992,48 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
             {/* Stepper Views: Steps 1, 2, 3 (Feature Cards) vs Step 4 (Notice & Login) */}
             {homeStep < 4 ? (
-              <div className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 mb-4 shadow-xl text-left">
+              <div className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 sm:p-5 mb-4 shadow-xl text-left">
                 {/* Section Header with Step Title */}
                 <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800 flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span className="text-xs sm:text-sm font-black text-amber-300 uppercase tracking-wide">
+                    <span className="text-xs sm:text-sm font-black text-amber-300 tracking-wide leading-snug">
                       {homeStep === 1
-                        ? '1: 50+ News Frames & Templates'
+                        ? 'चरण 1: ग्राफिक्स व 50+ रेडी न्यूज़ फ्रेम्स'
                         : homeStep === 2
-                        ? '2: AI Headlines & Voiceover'
-                        : '3: Video & Reels Studio'}
+                        ? 'चरण 2: AI हेडलाइंस, वॉइसओवर व वीडियो'
+                        : 'चरण 3: स्मार्ट टूल्स, अलर्ट्स व न्यूज़रूम'}
                     </span>
                   </div>
-                  <span className="text-[11px] font-bold text-slate-400">
+                  <span className="text-[11px] font-bold text-slate-400 bg-slate-950/80 px-2.5 py-0.5 rounded-full border border-slate-800 shrink-0">
                     चरण {homeStep} / 3 • 4 मुख्य फीचर्स
                   </span>
                 </div>
 
                 {/* Feature Cards Grid (4 per step) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                   {HOME_FEATURE_CARDS.filter((c) => c.step === homeStep).map((feat) => {
                     const IconC = feat.icon;
                     return (
                       <div
                         key={feat.id}
-                        className={`p-3.5 sm:p-4 rounded-xl bg-gradient-to-b from-slate-950/90 to-slate-900/90 border ${feat.borderColor} hover:border-amber-400/50 transition-all duration-200 shadow-md flex flex-col justify-between text-left relative overflow-hidden group`}
+                        className={`p-3 sm:p-4 rounded-xl bg-gradient-to-b from-slate-950/90 to-slate-900/90 border ${feat.borderColor} hover:border-amber-400/50 transition-all duration-200 shadow-md flex flex-col justify-between text-left relative overflow-hidden group`}
                       >
                         <div className="absolute top-0 right-0 w-20 h-20 bg-gradient-to-bl from-amber-500/5 to-transparent rounded-bl-full pointer-events-none group-hover:from-amber-500/10 transition-colors" />
 
                         <div>
-                          <div className="flex items-start justify-between gap-2 mb-2">
+                          <div className="flex items-start justify-between gap-2 mb-1.5">
                             <div className="flex items-center gap-2.5 min-w-0">
                               <div
-                                className={`w-8 h-8 rounded-lg ${feat.bgColor} flex items-center justify-center shrink-0 border border-white/5`}
+                                className={`w-9 h-9 rounded-xl ${feat.bgColor} flex items-center justify-center shrink-0 border border-white/10`}
                               >
                                 <IconC className={`w-4 h-4 ${feat.color}`} />
                               </div>
                               <div className="min-w-0">
-                                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                                <span className="text-[10px] font-black text-slate-400 tracking-wider block">
                                   फीचर #{feat.id}
                                 </span>
-                                <h3 className="text-xs sm:text-sm font-extrabold text-white group-hover:text-amber-300 transition-colors leading-snug truncate">
+                                <h3 className="text-xs sm:text-sm font-extrabold text-white group-hover:text-amber-300 transition-colors leading-snug">
                                   {feat.name}
                                 </h3>
                               </div>
@@ -1945,7 +2053,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                             )}
                           </div>
 
-                          <p className="text-xs text-slate-300 leading-relaxed font-normal mt-1.5">
+                          <p className="text-xs text-slate-300 leading-relaxed font-normal mt-1">
                             {feat.desc}
                           </p>
                         </div>
@@ -1955,12 +2063,12 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                 </div>
 
                 {/* Bottom Navigation Row */}
-                <div className="flex items-center justify-between gap-3 mt-4 pt-3.5 border-t border-slate-800/80">
+                <div className="flex items-center justify-between gap-2.5 mt-4 pt-3.5 border-t border-slate-800/80">
                   {homeStep > 1 ? (
                     <button
                       type="button"
                       onClick={() => setHomeStep((prev) => (prev - 1) as 1 | 2 | 3 | 4)}
-                      className="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer border border-slate-700 active:scale-95"
+                      className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer border border-slate-700 active:scale-95"
                     >
                       <ArrowLeft className="w-4 h-4" />
                       <span>पिछला</span>
@@ -1972,9 +2080,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   )}
 
                   <div className="hidden sm:block text-xs text-slate-400 font-medium">
-                    {homeStep === 1 && '1: 50+ News Frames & Templates'}
-                    {homeStep === 2 && '2: AI Headlines & Voiceover'}
-                    {homeStep === 3 && '3: Video & Reels Studio'}
+                    {homeStep === 1 && 'चरण 1: ग्राफिक्स व फ्रेम्स'}
+                    {homeStep === 2 && 'चरण 2: AI हेडलाइंस व वीडियो'}
+                    {homeStep === 3 && 'चरण 3: स्मार्ट टूल्स व न्यूज़रूम'}
                   </div>
 
                   <button
@@ -1984,7 +2092,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       setHomeStep(nextStep);
                       setMaxUnlockedHomeStep((prev) => Math.max(prev, nextStep));
                     }}
-                    className="px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-1.5 transition-all shadow-lg shadow-amber-500/20 active:scale-95 cursor-pointer ml-auto"
+                    className="min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-1.5 transition-all shadow-lg shadow-amber-500/20 active:scale-95 cursor-pointer ml-auto"
                   >
                     <span>
                       {homeStep === 3
@@ -1997,19 +2105,19 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               </div>
             ) : (
               /* STEP 4: RULES NOTICE, MANDATORY AGREEMENT CHECKBOX & GOOGLE LOGIN */
-              <div className="w-full bg-slate-900/95 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl backdrop-blur-xl text-left space-y-4 animate-in fade-in zoom-in-95 duration-200">
+              <div className="w-full bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl text-left space-y-3.5 sm:space-y-4 animate-in fade-in zoom-in-95 duration-200">
                 {/* Step Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <span className="text-xs sm:text-sm font-black text-amber-300 uppercase tracking-wide">
-                      अंतिम चरण: चैनल दिशा-निर्देश व लॉगिन
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-800 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span className="text-xs sm:text-sm font-black text-amber-300 tracking-wide truncate">
+                      अंतिम चरण: नियम सहमति व लॉगिन
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setHomeStep(3)}
-                    className="text-[11px] font-bold text-slate-400 hover:text-amber-300 flex items-center gap-1 transition-colors cursor-pointer"
+                    className="text-[11px] font-bold text-slate-300 hover:text-amber-300 bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700 flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>फीचर्स देखें</span>
@@ -2017,9 +2125,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                 </div>
 
                 {loginErrorMsg && (
-                  <div className="p-3 bg-red-950/80 border border-red-500/80 rounded-xl text-red-200 text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-                    <span>{loginErrorMsg}</span>
+                  <div className="p-3 bg-red-950/80 border border-red-500/80 rounded-xl text-red-200 text-xs flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
+                    <span className="leading-relaxed">{loginErrorMsg}</span>
                   </div>
                 )}
 
@@ -2028,9 +2136,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   <ShieldAlert className="w-5 h-5 sm:w-6 sm:h-6 text-amber-400 shrink-0 mt-0.5" />
                   <div className="text-xs sm:text-sm leading-relaxed space-y-1">
                     <strong className="text-amber-300 block font-black text-xs sm:text-sm">
-                      ⚠️ कृपया किसी अन्य चैनल का लोगो या नाम का उपयोग न करें
+                      कृपया किसी अन्य चैनल का लोगो या नाम का उपयोग न करें
                     </strong>
-                    <p className="text-slate-300 text-[11px] sm:text-xs">
+                    <p className="text-slate-300 text-[11px] sm:text-xs leading-relaxed">
                       राष्ट्रीय व बड़े समाचार चैनलों (जैसे आज तक, एबीपी, एनडीटीवी, ज़ी न्यूज़ आदि) के नाम, वेबसाइट व लोगो प्रतिबंधित हैं। केवल अपने अधिकृत चैनल का उपयोग करें।
                     </p>
                   </div>
@@ -2056,22 +2164,20 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   </div>
                   <div className="space-y-0.5 text-left">
                     <p
-                      className={`text-xs sm:text-sm font-bold ${
+                      className={`text-xs sm:text-sm font-bold leading-snug ${
                         channelRulesAgreed ? 'text-emerald-300' : 'text-slate-200'
                       }`}
                     >
                       हाँ, मैं इस बात से सहमत हूँ कि मैं केवल अपने अधिकृत चैनल की ही जानकारी, नाम व लोगो का उपयोग करूँगा।
                     </p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-slate-400 leading-snug">
                       मैं किसी अन्य समाचार चैनल के नाम, लोगो या कॉपीराइट सामग्री का उपयोग नहीं करूँगा।
                     </p>
                   </div>
                 </div>
 
-
-
                 {/* Google / Gmail Sign In (Single Gated Login Option) */}
-                <div className="space-y-3 pt-1">
+                <div className="space-y-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -2082,16 +2188,16 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       handleGoogleSignIn();
                     }}
                     disabled={isLoggingIn || !channelRulesAgreed}
-                    className={`w-full py-3.5 sm:py-4 px-4 font-black text-sm rounded-xl shadow-2xl flex items-center justify-center gap-3 transition-all duration-200 ${
+                    className={`w-full min-h-[56px] py-3 px-4 font-black text-sm rounded-2xl shadow-2xl flex items-center justify-center gap-3 transition-all duration-200 ${
                       channelRulesAgreed
-                        ? 'bg-white hover:bg-slate-100 text-slate-900 border-2 border-amber-400 ring-4 ring-amber-400/30 hover:ring-amber-400/50 cursor-pointer transform active:scale-98'
-                        : 'bg-slate-800/80 text-slate-400 border border-slate-700/80 opacity-50 cursor-not-allowed'
+                        ? 'bg-white hover:bg-slate-100 text-slate-900 border-2 border-amber-400 ring-4 ring-amber-400/25 hover:ring-amber-400/50 cursor-pointer transform active:scale-98'
+                        : 'bg-slate-800/80 text-slate-400 border border-slate-700/80 opacity-60 cursor-not-allowed'
                     }`}
                   >
                     {isLoggingIn ? (
                       <Loader2 className="w-5 h-5 text-slate-900 animate-spin shrink-0" />
                     ) : (
-                      <svg className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" viewBox="0 0 24 24">
+                      <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24">
                         <path
                           fill="#4285F4"
                           d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -2110,32 +2216,31 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         />
                       </svg>
                     )}
-                    <div className="flex flex-col items-start leading-tight">
+                    <div className="flex flex-col items-start text-left leading-tight min-w-0">
                       <span className={`text-sm sm:text-base font-black ${channelRulesAgreed ? 'text-slate-900' : 'text-slate-300'}`}>
                         Google / Gmail से लॉगिन करें
                       </span>
-                      <span className={`text-[11px] font-bold ${channelRulesAgreed ? 'text-amber-700' : 'text-slate-400'}`}>
+                      <span className={`text-[11px] font-bold leading-snug ${channelRulesAgreed ? 'text-amber-700' : 'text-slate-400'}`}>
                         {isLoggingIn
                           ? 'Google से कनेक्ट हो रहा है...'
                           : channelRulesAgreed
-                          ? 'नया खाता स्वतः बन जाएगा • पुराने यूज़र्स सीधे स्टूडियो में'
-                          : 'लॉगिन के लिए कृपया पहले ऊपर चेकबॉक्स पर सहमति दें'}
+                          ? 'नया खाता स्वतः बनेगा • पुराने यूज़र्स सीधे होम स्क्रीन पर'
+                          : 'लॉगिन के लिए पहले ऊपर सहमति बॉक्स टिक करें'}
                       </span>
                     </div>
                   </button>
 
                   {!channelRulesAgreed && (
                     <p className="text-[11px] text-amber-400/90 text-center font-medium">
-                      👆 Google लॉगिन बटन सक्रिय करने के लिए पहले ऊपर दिए गए सहमति चेकबॉक्स को टिक करें।
+                      Google लॉगिन सक्रिय करने के लिए पहले ऊपर सहमति चेकबॉक्स को टिक करें।
                     </p>
                   )}
-
 
                   {isPopupBlocked && (
                     <div className="p-3.5 bg-amber-500/15 border-2 border-amber-500/60 rounded-xl space-y-2 text-left animate-in fade-in">
                       <div className="flex items-center gap-2 text-amber-300 font-bold text-xs sm:text-sm">
                         <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Google लॉगिन पॉप-अप अवरुद्ध या Origin Mismatch</span>
+                        <span>Google लॉगिन पॉप-अप अवरुद्ध</span>
                       </div>
                       <p className="text-[11px] text-slate-300 leading-relaxed">
                         कृपया सुनिश्चित करें कि ब्राउज़र में पॉप-अप विंडो की अनुमति है। यदि समस्या बनी रहे तो पेज रीलोड करें।
@@ -2144,15 +2249,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   )}
                 </div>
 
-                {/* Back to Features link */}
-                <div className="pt-2 text-center">
+                {/* Back to Features link (Single Clean Arrow) */}
+                <div className="pt-1 text-center">
                   <button
                     type="button"
                     onClick={() => setHomeStep(3)}
-                    className="text-xs text-slate-400 hover:text-amber-300 transition-colors inline-flex items-center gap-1 font-bold cursor-pointer"
+                    className="text-xs text-slate-400 hover:text-amber-300 transition-colors inline-flex items-center gap-1.5 font-bold cursor-pointer py-1 px-3 rounded-lg hover:bg-slate-800/50"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>← 12 मुख्य फीचर्स दोबारा देखें</span>
+                    <span>12 मुख्य फीचर्स दोबारा देखें</span>
                   </button>
                 </div>
               </div>
@@ -2368,67 +2473,67 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   </div>
                 </div>
 
-                {/* 2-Step Progress Indicator */}
-                <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-2.5 sm:p-3 shadow-lg flex items-center justify-between">
-                  <div className="flex items-center gap-2 sm:gap-3">
+                {/* 2-Step Progress Indicator (Mobile Balanced) */}
+                <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-2 sm:p-3 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
                     <button
                       type="button"
                       onClick={() => {
                         setStep2ErrorMsg('');
                         setSetupWizardStep(1);
                       }}
-                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl transition cursor-pointer ${
+                      className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-2 rounded-xl transition cursor-pointer min-w-0 ${
                         setupWizardStep === 1
                           ? 'bg-amber-400/15 border border-amber-400 text-amber-300 ring-1 ring-amber-400/40'
-                          : 'text-slate-400 hover:text-white'
+                          : 'bg-slate-950/60 border border-slate-800 text-slate-300 hover:text-white'
                       }`}
                     >
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-black ${
+                      <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
                         setupWizardStep === 1
                           ? 'bg-amber-400 text-slate-950'
                           : 'bg-emerald-500 text-white'
                       }`}>
                         {setupWizardStep > 1 ? '✓' : '1'}
                       </div>
-                      <span className="text-xs font-bold font-['Noto_Sans_Devanagari']">
-                        1. प्रोफाइल व संपर्क विवरण
+                      <span className="text-[11px] sm:text-xs font-bold font-['Noto_Sans_Devanagari'] truncate">
+                        प्रोफ़ाइल व संपर्क
                       </span>
                     </button>
 
-                    <div className="w-4 sm:w-8 h-0.5 bg-slate-700" />
+                    <div className="hidden sm:block w-6 h-0.5 bg-slate-700" />
 
-                    <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl transition ${
+                    <div className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-2 rounded-xl transition min-w-0 ${
                       setupWizardStep === 2
                         ? 'bg-amber-400/15 border border-amber-400 text-amber-300 ring-1 ring-amber-400/40'
-                        : 'text-slate-500'
+                        : 'bg-slate-950/40 border border-slate-800/80 text-slate-400'
                     }`}>
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-black ${
+                      <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
                         setupWizardStep === 2
                           ? 'bg-amber-400 text-slate-950'
                           : 'bg-slate-800 text-slate-400 border border-slate-700'
                       }`}>
                         2
                       </div>
-                      <span className="text-xs font-bold font-['Noto_Sans_Devanagari']">
-                        2. चैनल नाम व ब्रांडिंग
+                      <span className="text-[11px] sm:text-xs font-bold font-['Noto_Sans_Devanagari'] truncate">
+                        चैनल व ब्रांडिंग
                       </span>
                     </div>
                   </div>
-                  <span className="text-[10px] font-black font-mono text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-lg border border-amber-400/30 shrink-0">
-                    {setupWizardStep === 1 ? 'STEP 1/2' : 'STEP 2/2'}
+                  <span className="hidden sm:inline-block text-[10px] font-black font-mono text-amber-400 bg-amber-400/10 px-2.5 py-1 rounded-lg border border-amber-400/30 shrink-0">
+                    {setupWizardStep === 1 ? 'चरण 1 / 2' : 'चरण 2 / 2'}
                   </span>
                 </div>
 
                 {/* Form Container */}
                 <form
                   onSubmit={handleCompleteSetupSubmit}
-                  className="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3"
+                  className="bg-slate-900/95 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl space-y-3"
                 >
               {setupWizardStep === 1 ? (
-                <div className="space-y-4 animate-in fade-in duration-200">
+                <div className="space-y-3.5 animate-in fade-in duration-200">
                   {/* ACCOUNT TYPE SELECTION: CHANNEL vs REPORTER */}
-              <div className="p-3.5 bg-slate-950/90 border border-amber-500/40 rounded-xl space-y-2.5">
-                <div className="flex items-center justify-between">
+              <div className="p-3 sm:p-3.5 bg-slate-950/90 border border-amber-500/40 rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-amber-400" />
                     <span>खाता प्रकार चुनें *</span>
@@ -2437,7 +2542,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     {accountType === 'channel' ? '📺 चैनल मोड' : '🎙️ रिपोर्टर मोड'}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => setAccountType('channel')}
@@ -2451,10 +2556,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       <Tv className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="font-black text-xs sm:text-sm text-white flex items-center gap-1.5 whitespace-nowrap">
-                        <span>समाचार चैनल के रूप में</span>
+                      <div className="font-black text-xs sm:text-sm text-white leading-snug">
+                        समाचार चैनल के रूप में
                       </div>
-                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug line-clamp-2">
+                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
                         अपने न्यूज़ चैनल, डिजिटल पोर्टल या मीडिया संस्थान की पहचान के साथ खाता बनाएँ।
                       </p>
                     </div>
@@ -2473,10 +2578,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       <User className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="font-black text-xs sm:text-sm text-white flex items-center gap-1.5 whitespace-nowrap">
-                        <span>पत्रकार / रिपोर्टर के रूप में</span>
+                      <div className="font-black text-xs sm:text-sm text-white leading-snug">
+                        पत्रकार / रिपोर्टर के रूप में
                       </div>
-                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug line-clamp-2">
+                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
                         अपनी व्यक्तिगत पत्रकार पहचान के साथ समाचार एवं रिपोर्टिंग संबंधी कार्यों के लिए खाता बनाएँ।
                       </p>
                     </div>
@@ -2492,10 +2597,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                 </h3>
 
                 {/* Google Authenticated Primary Email (Read-Only) */}
-                <div className="p-3 bg-slate-900/90 rounded-xl border border-blue-500/40 flex items-center justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="p-3 bg-slate-900/90 rounded-xl border border-blue-500/40 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <Mail className="w-4 h-4 text-blue-400 shrink-0" />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <span className="text-[10px] text-slate-400 block">सत्यापित ईमेल (Google Primary Email):</span>
                       <span className="text-xs font-mono font-bold text-white truncate block">
                         {(currentUser?.email || tempRegisteredUser?.email || '').toLowerCase() || 'authenticated@gmail.com'}
@@ -2621,10 +2726,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   </div>
 
                   {subscription.isMobileLocked || (isWhatsappVerified && verifiedWhatsappNumber && primaryMobileNumber.replace(/\D/g, '').slice(-10) === verifiedWhatsappNumber) ? (
-                    <div className="p-2.5 bg-emerald-950/70 rounded-xl border border-emerald-500/70 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <div className="p-2.5 bg-emerald-950/70 rounded-xl border border-emerald-500/70 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span className="text-xs font-bold text-emerald-300 shrink-0">WhatsApp (प्राइमरी नंबर):</span>
+                        <span className="text-xs font-bold text-emerald-300 shrink-0">WhatsApp (प्राइमरी):</span>
                         <span className="text-xs font-mono font-black text-white truncate">+91 {verifiedWhatsappNumber || subscription.primaryMobile || primaryMobileNumber}</span>
                       </div>
                       <span className="text-[10px] text-emerald-300 font-bold bg-emerald-900/90 px-2 py-0.5 rounded-full border border-emerald-600 flex items-center gap-1 shrink-0">
@@ -2634,7 +2739,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     </div>
                   ) : (
                     <div className="p-2.5 bg-slate-900 rounded-xl border border-slate-700 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
                           <Lock className="w-3.5 h-3.5 text-amber-400" />
                           <span>5. WhatsApp नंबर (प्राइमरी नंबर) *</span>
@@ -2644,37 +2749,39 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         </span>
                       </div>
                       
-                      {/* Number Input with Country Code and Send OTP button in ONE Single Line */}
-                      <div className="flex items-center gap-2">
-                        <div className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-slate-300 text-xs font-mono font-bold shrink-0">
-                          +91
-                        </div>
-                        <div className="relative flex-1">
-                          <Phone className="absolute left-2.5 top-2 w-3.5 h-3.5 text-slate-500" />
-                          <input
-                            type="tel"
-                            maxLength={10}
-                            required
-                            value={primaryMobileNumber}
-                            onChange={(e) => {
-                              const val = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
-                              setPrimaryMobileNumber(val);
-                              if (!graphicContactNumber) {
-                                setGraphicContactNumber(val);
-                              }
-                              if (isWhatsappVerified && val !== verifiedWhatsappNumber) {
-                                setIsWhatsappVerified(false);
-                              }
-                            }}
-                            placeholder="10-अंकों का WhatsApp नंबर दर्ज करें"
-                            className="w-full pl-8 pr-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm font-mono text-white placeholder:text-slate-500/80 focus:border-amber-400 focus:outline-hidden"
-                          />
+                      {/* Number Input with Country Code and Send OTP button (Responsive Mobile Wrap) */}
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                          <div className="px-2.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-slate-300 text-xs font-mono font-bold shrink-0">
+                            +91
+                          </div>
+                          <div className="relative flex-1 min-w-0">
+                            <Phone className="absolute left-2.5 top-3 w-3.5 h-3.5 text-slate-500" />
+                            <input
+                              type="tel"
+                              maxLength={10}
+                              required
+                              value={primaryMobileNumber}
+                              onChange={(e) => {
+                                const val = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
+                                setPrimaryMobileNumber(val);
+                                if (!graphicContactNumber) {
+                                  setGraphicContactNumber(val);
+                                }
+                                if (isWhatsappVerified && val !== verifiedWhatsappNumber) {
+                                  setIsWhatsappVerified(false);
+                                }
+                              }}
+                              placeholder="10-अंकों का WhatsApp नंबर"
+                              className="w-full pl-8 pr-2.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm font-mono text-white placeholder:text-slate-500/80 focus:border-amber-400 focus:outline-hidden"
+                            />
+                          </div>
                         </div>
                         <button
                           type="button"
                           onClick={handleSendWhatsAppOtp}
                           disabled={isSendingOtp || otpCooldown > 0 || primaryMobileNumber.replace(/\D/g, '').length !== 10}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
+                          className={`w-full sm:w-auto justify-center min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
                             isSendingOtp || otpCooldown > 0 || primaryMobileNumber.replace(/\D/g, '').length !== 10
                               ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700'
                               : 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white shadow-md active:scale-95'
@@ -2693,22 +2800,22 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         </button>
                       </div>
 
-                      {/* OTP Input & Verification Row (Appears once OTP is requested) */}
+                      {/* OTP Input & Verification Row (Responsive Mobile Wrap) */}
                       {otpSent && !isWhatsappVerified && (
-                        <div className="pt-2 border-t border-slate-800 flex items-center gap-2">
+                        <div className="pt-2 border-t border-slate-800 flex flex-wrap sm:flex-nowrap items-center gap-2">
                           <input
                             type="text"
                             maxLength={6}
                             value={whatsappOtp}
                             onChange={(e) => setWhatsappOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="6-अंकों का OTP (उदा. 123456)"
-                            className="flex-1 px-3 py-1.5 bg-slate-950 border border-emerald-500/60 rounded-xl text-xs sm:text-sm font-mono font-bold tracking-widest text-center text-white focus:border-emerald-400 focus:outline-hidden"
+                            placeholder="6-अंकों का OTP"
+                            className="flex-1 min-w-[140px] px-3 py-2.5 bg-slate-950 border border-emerald-500/60 rounded-xl text-xs sm:text-sm font-mono font-bold tracking-widest text-center text-white focus:border-emerald-400 focus:outline-hidden"
                           />
                           <button
                             type="button"
                             onClick={handleVerifyWhatsAppOtp}
                             disabled={isVerifyingOtp || whatsappOtp.trim().length !== 6}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-black shrink-0 transition-all flex items-center gap-1.5 ${
+                            className={`w-full sm:w-auto justify-center min-h-[42px] px-4 py-2 rounded-xl text-xs font-black shrink-0 transition-all flex items-center gap-1.5 ${
                               isVerifyingOtp || whatsappOtp.trim().length !== 6
                                 ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700'
                                 : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-md font-bold active:scale-95'
@@ -2720,7 +2827,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                                 <span>सत्यापित हो रहा है...</span>
                               </>
                             ) : (
-                              <span>सत्यापित करें</span>
+                              <span>OTP सत्यापित करें</span>
                             )}
                           </button>
                         </div>
@@ -2839,17 +2946,17 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               ) : (
                 <div className="space-y-4 animate-in fade-in duration-200">
                   {/* SECTION A: CHANNEL NAME (HINDI & ENGLISH) - MOVED TO STEP 2 WITH STRICT LINGUISTIC VALIDATION */}
-                  <div className="p-3.5 bg-slate-950/80 rounded-xl border border-amber-500/40 space-y-3">
-                    <div className="flex items-center justify-between">
+                  <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-amber-500/40 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                        <Tv className="w-4 h-4 text-amber-400" />
+                        <Tv className="w-4 h-4 text-amber-400 shrink-0" />
                         <span>
                           {accountType === 'channel'
                             ? 'A. चैनल नाम (हिन्दी व English में) *'
                             : 'A. न्यूज़ संस्था / चैनल संबद्धता (वैकल्पिक)'}
                         </span>
                       </h3>
-                      <span className="text-[10px] text-amber-400 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/40 font-bold">
+                      <span className="text-[10px] text-amber-400 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/40 font-bold shrink-0">
                         भाषाई शुद्धता अनिवार्य
                       </span>
                     </div>
@@ -2933,24 +3040,24 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   </div>
 
                   {/* SECTION B: CHANNEL LOGO (PNG/JPEG & OPTIONAL ANIMATED GIF) */}
-              <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-4">
-                <div className="flex items-center justify-between">
+              <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4" />
+                    <ImageIcon className="w-4 h-4 shrink-0" />
                     <span>
                       {accountType === 'channel'
                         ? 'B. चैनल लोगो (PNG / JPEG अनिवार्य) *'
                         : 'B. प्रोफ़ाइल फोटो / लोगो (वैकल्पिक)'}
                     </span>
                   </h3>
-                  <span className="text-[10px] text-slate-400 font-bold">
+                  <span className="text-[10px] text-slate-400 font-bold shrink-0">
                     {accountType === 'channel' ? 'PNG / GIF अनिवार्य' : 'वैकल्पिक'}
                   </span>
                 </div>
 
                 {/* 1. Main PNG / Full Size Logo */}
                 <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className="text-xs font-bold text-slate-200">
                       {accountType === 'channel' ? '1. मुख्य लोगो (PNG / JPEG) *' : '1. प्रोफ़ाइल फोटो या लोगो (वैकल्पिक)'}
                     </span>
@@ -2984,9 +3091,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       )}
                     </div>
 
-                    {/* Logo Controls */}
+                    {/* Logo Controls (Mobile Balanced Grid) */}
                     <div className="flex-1 w-full space-y-2">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="grid grid-cols-1 xs:grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap">
                         <input
                           type="file"
                           ref={fileInputRef}
@@ -2997,10 +3104,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="px-3.5 py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition"
+                          className="w-full sm:w-auto justify-center min-h-[42px] px-3.5 py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition"
                         >
-                          <Upload className="w-4 h-4 text-slate-950" />
-                          <span>लोगो चुनें (Full Size Image)</span>
+                          <Upload className="w-4 h-4 text-slate-950 shrink-0" />
+                          <span>लोगो चुनें</span>
                         </button>
 
                         {detailChannelLogoUrl && (
@@ -3010,10 +3117,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                               setCropperRawImage(detailChannelLogoUrl);
                               setIsCropperOpen(true);
                             }}
-                            className="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
                           >
-                            <Crop className="w-3.5 h-3.5 text-amber-400" />
-                            <span>मैनुअल क्रॉप करें</span>
+                            <Crop className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            <span>क्रॉप करें</span>
                           </button>
                         )}
 
@@ -3021,11 +3128,11 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           <button
                             type="button"
                             onClick={handleDirectRemoveWhiteBg}
-                            className="px-3 py-2 bg-emerald-950/80 hover:bg-emerald-900/80 border border-emerald-600 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-emerald-950/80 hover:bg-emerald-900/80 border border-emerald-600 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
                             title="सफेद बैकग्राउंड हटाकर पारदर्शी PNG बनाएं"
                           >
-                            <Wand2 className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>बैकग्राउंड हटाएं (PNG)</span>
+                            <Wand2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>PNG पारदर्शी बनाएं</span>
                           </button>
                         )}
 
@@ -3036,14 +3143,14 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                               setDetailChannelLogoUrl('');
                               setDetailChannelLogoGifUrl('');
                             }}
-                            className="px-3 py-2 bg-red-950/60 hover:bg-red-900/60 border border-red-700/60 text-red-300 text-xs rounded-xl transition cursor-pointer"
+                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-red-950/60 hover:bg-red-900/60 border border-red-700/60 text-red-300 text-xs font-bold rounded-xl transition cursor-pointer"
                           >
-                            लोगो हटाएं (ब्लैंक करें)
+                            लोगो हटाएं
                           </button>
                         )}
                       </div>
 
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
                         💡 फुल साइज़ लोगो सीधे लोड होता है — यदि लोगो के चारों तरफ बॉर्डर या ट्रांसपेरेंट बैकग्राउंड है तो वह कटेगा नहीं।
                       </p>
                     </div>
@@ -3052,12 +3159,12 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
                 {/* 2. Optional Animated GIF Logo */}
                 <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                       <span>🎬</span>
                       <span>2. एनीमेटेड GIF लोगो (वैकल्पिक / Optional)</span>
                     </span>
-                    <span className="text-[10px] text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20 font-bold">
+                    <span className="text-[10px] text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20 font-bold shrink-0">
                       वैकल्पिक (Optional)
                     </span>
                   </div>
@@ -3124,28 +3231,28 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               </div>
 
               {/* SECTION D: SOCIAL MEDIA ICONS SELECTION */}
-              <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" />
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span>D. सोशल मीडिया आइकन्स (कार्ड पर दिखाने के लिए चुनें)</span>
                   </h3>
-                  <span className="text-[10px] text-slate-400">ऑन / ऑफ टॉगल</span>
+                  <span className="text-[10px] text-slate-400 shrink-0">ऑन / ऑफ टॉगल</span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
                   {[
-                    { key: 'youtube', label: 'YouTube (यूट्यूब)', color: 'text-red-500' },
-                    { key: 'facebook', label: 'Facebook (फेसबुक)', color: 'text-blue-500' },
-                    { key: 'instagram', label: 'Instagram (इंस्टा)', color: 'text-pink-500' },
-                    { key: 'twitter', label: 'X / Twitter (ट्विटर)', color: 'text-slate-200' },
-                    { key: 'linkedin', label: 'LinkedIn (लिंक्डइन)', color: 'text-sky-400' },
+                    { key: 'youtube', label: 'YouTube', color: 'text-red-500' },
+                    { key: 'facebook', label: 'Facebook', color: 'text-blue-500' },
+                    { key: 'instagram', label: 'Instagram', color: 'text-pink-500' },
+                    { key: 'twitter', label: 'X / Twitter', color: 'text-slate-200' },
+                    { key: 'linkedin', label: 'LinkedIn', color: 'text-sky-400' },
                   ].map((soc) => {
                     const isChecked = (socialIcons as any)[soc.key];
                     return (
                       <label
                         key={soc.key}
-                        className={`flex items-center gap-2 p-2 rounded-xl border cursor-pointer transition select-none ${
+                        className={`flex items-center gap-2 p-2.5 min-h-[42px] rounded-xl border cursor-pointer transition select-none ${
                           isChecked
                             ? 'bg-slate-900 border-amber-400/80 text-white'
                             : 'bg-slate-950 border-slate-800 text-slate-500'
@@ -3160,9 +3267,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                               [soc.key]: e.target.checked,
                             }));
                           }}
-                          className="accent-amber-400 rounded w-4 h-4"
+                          className="accent-amber-400 rounded w-4 h-4 shrink-0"
                         />
-                        <span className={`text-xs font-bold ${isChecked ? soc.color : ''}`}>
+                        <span className={`text-xs font-bold truncate ${isChecked ? soc.color : ''}`}>
                           {soc.label}
                         </span>
                       </label>
@@ -3172,15 +3279,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               </div>
 
               {/* SECTION E: USERNAME, GRAPHIC CONTACT NUMBER & VISIBILITY TICKMARK */}
-              <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
+              <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
                 <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <AtSign className="w-4 h-4" />
+                  <AtSign className="w-4 h-4 shrink-0" />
                   <span>E. यूज़रनेम, ग्राफ़िक संपर्क नंबर व वेबसाइट</span>
                 </h3>
 
                 {/* Username */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                     <label className="text-xs font-bold text-slate-300">
                       6. फाइनल यूज़रनेम (चैनल सोशल हैंडल)
                     </label>
@@ -3241,9 +3348,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
                 {/* Website URL */}
                 <div className="pt-1">
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                     <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
-                      <Globe className="w-3.5 h-3.5 text-blue-400" />
+                      <Globe className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                       <span>8. वेबसाइट एड्रेस (बिना https:// या www के)</span>
                     </label>
                     <span className="text-[10px] text-slate-400">उदा. yourchannel.com</span>
@@ -3259,13 +3366,13 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               </div>
 
               {/* SECTION F: MANDATORY 7-DAY FREE TRIAL & TERMS ACCEPTANCE CHECKBOX (Step 2) */}
-              <div className="p-3.5 bg-slate-950/90 rounded-xl border border-amber-500/40 space-y-2.5">
-                <div className="flex items-center justify-between pb-1 border-b border-slate-800">
+              <div className="p-3 sm:p-3.5 bg-slate-950/90 rounded-xl border border-amber-500/40 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-slate-800">
                   <span className="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    <span>7-दिवसीय फ्री ट्रायल व सेवा नियम (Mandatory Check) *</span>
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>7-दिवसीय फ्री ट्रायल व सेवा नियम *</span>
                   </span>
-                  <span className="text-[10px] text-amber-400 font-bold bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/40">
+                  <span className="text-[10px] text-amber-400 font-bold bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/40 shrink-0">
                     अनिवार्य
                   </span>
                 </div>
@@ -3311,7 +3418,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               )}
 
               {/* Step 2 Action Submit Buttons */}
-              <div className="pt-2 sticky bottom-0 bg-slate-900/95 py-2 flex items-center gap-3">
+              <div className="pt-2 sticky bottom-0 bg-slate-900/95 py-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -3319,7 +3426,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     setSetupWizardStep(1);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm rounded-xl border border-slate-700 transition cursor-pointer shrink-0"
+                  className="min-h-[44px] py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm rounded-xl border border-slate-700 transition cursor-pointer shrink-0 flex items-center justify-center"
                 >
                   ← पिछला चरण
                 </button>
@@ -3327,9 +3434,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   type="button"
                   onClick={handleCompleteSetupSubmit}
                   disabled={isSubmitting}
-                  className="flex-1 py-3 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-base rounded-xl shadow-xl flex items-center justify-center gap-2 transition-all transform active:scale-98 cursor-pointer disabled:opacity-60 animate-button-shine"
+                  className="flex-1 min-h-[46px] py-3 px-4 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-base rounded-xl shadow-xl flex items-center justify-center gap-2 transition-all transform active:scale-98 cursor-pointer disabled:opacity-60 animate-button-shine"
                 >
-                  <Sparkles className={`w-4 h-4 text-slate-950 ${isSubmitting ? 'animate-spin' : ''}`} />
+                  <Sparkles className={`w-4 h-4 text-slate-950 shrink-0 ${isSubmitting ? 'animate-spin' : ''}`} />
                   <span>{isSubmitting ? 'सहेजा जा रहा है...' : '✓ सेव करें एवं होम फ़ीड शुरू करें →'}</span>
                 </button>
               </div>

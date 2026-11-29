@@ -5566,31 +5566,31 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
           {subTab === 'rss' && (
             <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200">
         <div className="space-y-6">
-          {/* Within RSS Links Area: 2 Clearly Named Sections */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+          {/* Within RSS Links Area: 2 Clearly Named Sections (Single balanced line on mobile) */}
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 border-b border-slate-800 pb-3">
             <button
               type="button"
               onClick={() => setRssActiveSection('dashboard')}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-2 ${
+              className={`w-full sm:w-auto justify-center px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                 rssActiveSection === 'dashboard'
                   ? 'bg-gradient-to-r from-red-600 to-amber-600 text-white shadow-lg shadow-red-600/30'
                   : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
               }`}
             >
-              <Rss className="w-4 h-4" />
-              <span>RSS लिंक्स डैशबोर्ड</span>
+              <Rss className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>RSS Dashboard</span>
             </button>
             <button
               type="button"
               onClick={() => setRssActiveSection('converter')}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-2 ${
+              className={`w-full sm:w-auto justify-center px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                 rssActiveSection === 'converter'
                   ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-lg shadow-cyan-600/30'
                   : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
               }`}
             >
-              <Globe className="w-4 h-4" />
-              <span>Web to RSS Link Converter</span>
+              <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Web to RSS Converter</span>
             </button>
           </div>
 
