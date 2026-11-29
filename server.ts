@@ -8466,6 +8466,9 @@ interface StoredVideoItem {
   category?: string;
   isBonus?: boolean;
   rewardCoins?: number;
+  isHighlighted?: boolean;
+  highlightLabel?: string;
+  highlightedAt?: number;
   coinValue?: number;
   coinCost?: number;
   restrictedPlans?: string[];
@@ -8714,6 +8717,9 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       category: videoData.category || "वायरल",
       isBonus: Boolean(videoData.isBonus),
       rewardCoins: videoData.rewardCoins ? Number(videoData.rewardCoins) : (videoData.isBonus ? 50 : undefined),
+      isHighlighted: Boolean(videoData.isHighlighted),
+      highlightLabel: videoData.highlightLabel ? String(videoData.highlightLabel).trim().slice(0, 80) : undefined,
+      highlightedAt: videoData.isHighlighted ? (Number(videoData.highlightedAt) || Date.now()) : undefined,
       coinValue: videoData.coinValue ? Number(videoData.coinValue) : undefined,
       coinCost: videoData.coinCost ? Number(videoData.coinCost) : undefined,
       restrictedPlans: Array.isArray(videoData.restrictedPlans) ? videoData.restrictedPlans : undefined,

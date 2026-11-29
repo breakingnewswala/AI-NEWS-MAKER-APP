@@ -12800,9 +12800,9 @@ function trimHeadlineToCompleteClause(rawHeadline, maxWords = 22, maxChars = 200
     let searchFrom = working.length;
     while (searchFrom > 0) {
       const idx = working.lastIndexOf(sep, searchFrom - 1);
-      if (idx < 20) break;
+      if (idx < 28) break;
       const prefix = cleanCandidateClause(working.substring(0, idx));
-      if (fitsCleanly(prefix) && prefix.split(/\s+/).filter(Boolean).length >= 5) {
+      if (fitsCleanly(prefix) && prefix.split(/\s+/).filter(Boolean).length >= 9) {
         if (countCharacters(prefix) > countCharacters(bestClausePrefix)) {
           bestClausePrefix = prefix;
         }
@@ -12915,13 +12915,14 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   for (const cand of candidates) {
     let candidate = removeRedundantClauses(cleanCandidateClause(ensureCriticalEntities(cand)));
     let charLen = countCharacters(candidate);
-    if (charLen > target.max) {
+    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(candidate)) {
       candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), 22, target.max);
       charLen = countCharacters(candidate);
-      if (charLen > target.max || charLen < Math.min(target.min, 35)) {
+      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > 22) {
         continue;
       }
     }
+    if (candidate.split(/\s+/).filter(Boolean).length < 7) continue;
     if (hasBlockedMediaBrand(candidate, sourcePublisherNames)) continue;
     if (hasInvalidHeadlineEnding(candidate)) continue;
     const isDup = existingHeadlines.some((ex) => {
@@ -12938,45 +12939,73 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   if (validCandidates.length > 0) {
     return validCandidates[0].text;
   }
-  const fact0 = cleanFacts[0] || "";
-  const fact1 = cleanFacts[1] || "";
-  const opt5Fallback = fact0 && fact1 ? `${cleanBase}: ${fact0}` : fact0 ? `${cleanBase}: ${fact0}` : loc ? `${loc} \u0938\u0947 \u092C\u0921\u093C\u0940 \u0916\u092C\u0930: ${cleanBase}, \u091C\u093E\u0902\u091A \u0924\u0947\u091C` : `\u092C\u0921\u093C\u0940 \u0916\u092C\u0930: ${cleanBase}, \u092A\u0942\u0930\u0947 \u092E\u093E\u092E\u0932\u0947 \u0915\u0940 \u091C\u093E\u0902\u091A \u0924\u0947\u091C`;
-  const angleVariants = [
-    cleanBase,
-    loc ? `${loc}: ${cleanBase}` : `\u092C\u0921\u093C\u0940 \u0916\u092C\u0930: ${cleanBase}`,
-    loc ? `${loc} \u092E\u0947\u0902 \u092C\u0921\u093C\u093E \u090F\u0915\u094D\u0936\u0928: ${cleanBase}` : `\u092C\u0921\u093C\u093E \u090F\u0915\u094D\u0936\u0928: ${cleanBase}`,
-    loc ? `${loc} \u0938\u0947 \u092C\u0921\u093C\u093E \u0905\u092A\u0921\u0947\u091F: ${cleanBase}` : `\u092E\u0941\u0916\u094D\u092F \u0905\u092A\u0921\u0947\u091F: ${cleanBase}`,
-    opt5Fallback,
-    loc ? `${loc} \u092E\u0947\u0902 \u0939\u0921\u093C\u0915\u0902\u092A: ${cleanBase}` : `\u092E\u093E\u092E\u0932\u0947 \u092E\u0947\u0902 \u0928\u092F\u093E \u092E\u094B\u0921\u093C: ${cleanBase}`,
-    fact0 ? ensureCriticalEntities(fact0) : `\u0924\u093E\u091C\u093C\u093E \u0918\u091F\u0928\u093E\u0915\u094D\u0930\u092E: ${cleanBase}`,
-    fact1 ? ensureCriticalEntities(fact1) : loc ? `${loc} \u092E\u0947\u0902 \u091A\u0930\u094D\u091A\u093E \u0924\u0947\u091C: ${cleanBase}` : `\u0935\u093F\u0936\u0947\u0937 \u0930\u093F\u092A\u094B\u0930\u094D\u091F: ${cleanBase}`,
-    loc ? `\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F: ${loc} \u092E\u0947\u0902 ${cleanBase}` : `\u0935\u093F\u0938\u094D\u0924\u0943\u0924 \u092A\u0921\u093C\u0924\u093E\u0932: ${cleanBase}`,
-    loc ? `${loc} \u0915\u0940 \u092A\u094D\u0930\u092E\u0941\u0916 \u0916\u092C\u0930: ${cleanBase}` : `\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930: ${cleanBase}`
+  const angleVariants = [];
+  const genericPrefixes = [
+    "\u092C\u0921\u093C\u0940 \u0916\u092C\u0930",
+    "\u092C\u0921\u093C\u093E \u090F\u0915\u094D\u0936\u0928",
+    "\u092C\u0921\u093C\u093E \u0916\u0941\u0932\u093E\u0938\u093E",
+    "\u0924\u093E\u091C\u093C\u093E \u0905\u092A\u0921\u0947\u091F",
+    "\u092A\u094D\u0930\u0936\u093E\u0938\u0928\u093F\u0915 \u0938\u0916\u094D\u0924\u0940",
+    "\u092E\u093E\u092E\u0932\u0947 \u092E\u0947\u0902 \u0928\u092F\u093E \u092E\u094B\u0921\u093C",
+    "\u0935\u093F\u0936\u0947\u0937 \u0930\u093F\u092A\u094B\u0930\u094D\u091F",
+    "\u092A\u094D\u0930\u092E\u0941\u0916 \u0938\u092E\u093E\u091A\u093E\u0930"
   ];
-  let chosen = trimHeadlineToCompleteClause(angleVariants[optionIndex % angleVariants.length] || cleanBase, 22, target.max);
-  if (loc && !chosen.includes(loc) && optionIndex === 0) {
-    chosen = trimHeadlineToCompleteClause(`${loc}: ${chosen}`, 22, target.max);
-  }
-  const isChosenDup = existingHeadlines.some((ex) => {
-    if (!ex) return false;
-    return normalizeText(ex) === normalizeText(chosen) || checkHeadlineSimilarity(ex, chosen) >= 0.85;
+  const locPrefixes = loc ? [
+    `${loc} \u0938\u0947 \u092C\u0921\u093C\u0940 \u0916\u092C\u0930`,
+    `${loc} \u092E\u0947\u0902 \u092C\u0921\u093C\u093E \u090F\u0915\u094D\u0936\u0928`,
+    `${loc} \u092E\u0947\u0902 \u092C\u0921\u093C\u093E \u0916\u0941\u0932\u093E\u0938\u093E`,
+    `${loc} \u0938\u0947 \u0924\u093E\u091C\u093C\u093E \u0905\u092A\u0921\u0947\u091F`,
+    `${loc} \u092E\u0947\u0902 \u0939\u0921\u093C\u0915\u0902\u092A`,
+    `${loc} \u0915\u0940 \u092A\u094D\u0930\u092E\u0941\u0916 \u0916\u092C\u0930`
+  ] : genericPrefixes;
+  cleanFacts.forEach((f, idx) => {
+    const anchored = ensureCriticalEntities(f);
+    const hasLoc = Boolean(loc && anchored.includes(loc));
+    const hasColon = anchored.includes(":");
+    const prefix = hasLoc ? genericPrefixes[idx % genericPrefixes.length] : locPrefixes[idx % locPrefixes.length];
+    if (!hasColon) {
+      angleVariants.push(`${prefix}: ${anchored}`);
+    } else if (!hasLoc && loc) {
+      angleVariants.push(`${loc} \u092E\u0947\u0902 ${anchored}`);
+    }
+    angleVariants.push(anchored);
   });
-  if (isChosenDup || hasInvalidHeadlineEnding(chosen)) {
-    for (const alt of angleVariants) {
+  const baseHasLoc = Boolean(loc && cleanBase.includes(loc));
+  (baseHasLoc ? genericPrefixes : locPrefixes).forEach((prefix) => {
+    angleVariants.push(`${prefix}: ${cleanBase}`);
+  });
+  angleVariants.push(cleanBase);
+  const isExactDup = (cand) => existingHeadlines.some((ex) => ex && normalizeText(ex) === normalizeText(cand));
+  const isNearDup = (cand) => existingHeadlines.some(
+    (ex) => ex && (normalizeText(ex) === normalizeText(cand) || checkHeadlineSimilarity(ex, cand) >= 0.85)
+  );
+  let chosen = "";
+  const rotatedVariants = [
+    ...angleVariants.slice(optionIndex % Math.max(1, angleVariants.length)),
+    ...angleVariants.slice(0, optionIndex % Math.max(1, angleVariants.length))
+  ];
+  for (const alt of rotatedVariants) {
+    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
+    const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
+    if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
+    if (!isNearDup(cleanedAlt)) {
+      chosen = cleanedAlt;
+      break;
+    }
+  }
+  if (!chosen) {
+    for (const alt of rotatedVariants) {
       const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
-      if (!cleanedAlt || hasInvalidHeadlineEnding(cleanedAlt)) continue;
-      const isAltDup = existingHeadlines.some((ex) => {
-        if (!ex) return false;
-        return normalizeText(ex) === normalizeText(cleanedAlt) || checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85;
-      });
-      if (!isAltDup) {
+      const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
+      if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
+      if (!isExactDup(cleanedAlt)) {
         chosen = cleanedAlt;
         break;
       }
     }
   }
-  if (countCharacters(chosen) > target.max || hasInvalidHeadlineEnding(chosen)) {
-    chosen = trimHeadlineToCompleteClause(chosen, 22, target.max);
+  if (!chosen) {
+    chosen = trimHeadlineToCompleteClause(cleanBase, 22, target.max);
   }
   return chosen;
 }
@@ -20721,6 +20750,9 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       category: videoData.category || "\u0935\u093E\u092F\u0930\u0932",
       isBonus: Boolean(videoData.isBonus),
       rewardCoins: videoData.rewardCoins ? Number(videoData.rewardCoins) : videoData.isBonus ? 50 : void 0,
+      isHighlighted: Boolean(videoData.isHighlighted),
+      highlightLabel: videoData.highlightLabel ? String(videoData.highlightLabel).trim().slice(0, 80) : void 0,
+      highlightedAt: videoData.isHighlighted ? Number(videoData.highlightedAt) || Date.now() : void 0,
       coinValue: videoData.coinValue ? Number(videoData.coinValue) : void 0,
       coinCost: videoData.coinCost ? Number(videoData.coinCost) : void 0,
       restrictedPlans: Array.isArray(videoData.restrictedPlans) ? videoData.restrictedPlans : void 0,

@@ -92,6 +92,7 @@ interface VideoStudioWebProps {
   onShowToast?: (msg: string) => void;
   onBackToGraphic?: () => void;
   onNavigateHome?: () => void;
+  onMobileFocusDownloadChange?: (active: boolean) => void;
 }
 
 function getSavedProfile(): ChannelProfile | null {
@@ -148,10 +149,13 @@ interface DrawCompositionOptions {
  */
 function injectWebmDuration(blob: Blob, durationMs: number): Promise<Blob> {
   return new Promise((resolve) => {
-    if (!blob || !blob.type.includes('webm')) {
+    if (!blob || !blob.type.includes('webm') || blob.size < 64) {
       resolve(blob);
       return;
     }
+    // Zero-copy mobile-safe header patch: read ONLY the first 8 KB (never load full 40MB+ video into RAM)
+    const headerLen = Math.min(blob.size, 8192);
+    const headSlice = blob.slice(0, headerLen);
     const reader = new FileReader();
     reader.onload = () => {
       try {
@@ -186,13 +190,13 @@ function injectWebmDuration(blob: Blob, durationMs: number): Promise<Blob> {
 
           if (durPos !== -1) {
             const floatLen = bytes[durPos + 2];
-            if (floatLen === 0x84) {
+            if (floatLen === 0x84 && durPos + 7 <= bytes.length) {
               view.setFloat32(durPos + 3, durationMs, false);
-              resolve(new Blob([buffer], { type: blob.type }));
+              resolve(new Blob([buffer, blob.slice(headerLen)], { type: blob.type }));
               return;
-            } else if (floatLen === 0x88) {
+            } else if (floatLen === 0x88 && durPos + 11 <= bytes.length) {
               view.setFloat64(durPos + 3, durationMs, false);
-              resolve(new Blob([buffer], { type: blob.type }));
+              resolve(new Blob([buffer, blob.slice(headerLen)], { type: blob.type }));
               return;
             }
           }
@@ -203,7 +207,7 @@ function injectWebmDuration(blob: Blob, durationMs: number): Promise<Blob> {
       }
     };
     reader.onerror = () => resolve(blob);
-    reader.readAsArrayBuffer(blob);
+    reader.readAsArrayBuffer(headSlice);
   });
 }
 
@@ -1599,6 +1603,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   onShowToast,
   onBackToGraphic,
   onNavigateHome,
+  onMobileFocusDownloadChange,
 }) => {
   const showToast = onShowToast || ((msg: string) => console.log(msg));
 
@@ -1811,6 +1816,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           try { bridge.cancelVideoDownload?.(transferId); } catch {}
           return false;
         }
+        // Yield to UI thread between chunks so Android WebView stays responsive on large videos
+        await new Promise((r) => setTimeout(r, 0));
       }
       const saved = bridge.finishVideoDownload(transferId);
       return Boolean(saved);
@@ -2106,6 +2113,26 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       setIsReadyToUseMode(true);
     }
   }, [isMobile, initialVideo]);
+
+  // Mobile Step 7 Focused Download Mode: hide top template/studio switcher bar, pause preview video, and scroll to preview
+  useEffect(() => {
+    const isFocusedDownload = Boolean(isMobile && quickStep === 7);
+    onMobileFocusDownloadChange?.(isFocusedDownload);
+    if (isFocusedDownload) {
+      try {
+        if (videoRef.current && !videoRef.current.paused) {
+          videoRef.current.pause();
+        }
+      } catch {}
+      setIsPlaying(false);
+      try {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch {}
+    }
+    return () => {
+      onMobileFocusDownloadChange?.(false);
+    };
+  }, [isMobile, quickStep, onMobileFocusDownloadChange]);
 
   // Genuinely blank social & footer information per Section 2 (no dummy @AINewsMaker / ainewsmaker.online)
   const [socialHandle, setSocialHandle] = useState<string>(
@@ -2705,6 +2732,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   }, [trimStart, trimEnd, isPlaying, transitionType, transitionDuration]);
 
   const togglePlay = () => {
+    if (isExportingRef.current || isExporting) return;
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
@@ -3116,7 +3144,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     // If video is already rendered and ready, instantly download without re-rendering or consuming additional quota!
     if (!shouldForceRerender && (completedDownloadUrl || completedBlobRef.current)) {
       handleImmediateDownload();
-      setIsVideoSuccessModalOpen(true);
+      if (!isMobile) {
+        setIsVideoSuccessModalOpen(true);
+      }
       return;
     }
 
@@ -3245,7 +3275,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         return;
       }
 
-      // CORS-Safe Video Guarantee: if preview video taints canvas (remote URL without CORS), load via /api/proxy-video
+      // Dedicated IN-VIEWPORT offscreen export <video>:
+      // 1. Keeps visible preview <video ref={videoRef}> 100% PAUSED (never plays in background during rendering)
+      // 2. Stays inside viewport (2x2px, opacity 0.001, z-index -1) so Android Chrome / WebView NEVER throttles hardware decoding
+      // 3. Automatically routes cross-origin remote videos through /api/proxy-video so canvas never taints
       const rawSourceUrl = (video.currentSrc || video.src || videoUrl || '').trim();
       const needsCorsProxy =
         rawSourceUrl.startsWith('http://') || rawSourceUrl.startsWith('https://')
@@ -3258,23 +3291,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             })())
           : false;
 
-      if (needsCorsProxy && rawSourceUrl) {
+      if (rawSourceUrl) {
         setVideoExportProgress(10);
-        setVideoExportStatus('सुरक्षित वीडियो स्ट्रीम तैयार हो रही है...');
+        setVideoExportStatus(
+          needsCorsProxy
+            ? 'सुरक्षित वीडियो स्ट्रीम तैयार हो रही है...'
+            : 'बैकग्राउंड रेंडरिंग इंजन तैयार हो रहा है...'
+        );
         try {
-          const proxiedVideoUrl = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(rawSourceUrl)}`);
           const offscreenVid = document.createElement('video');
           offscreenVid.crossOrigin = 'anonymous';
           offscreenVid.playsInline = true;
+          offscreenVid.setAttribute('playsinline', '');
+          offscreenVid.setAttribute('webkit-playsinline', '');
           offscreenVid.preload = 'auto';
           offscreenVid.muted = false;
           offscreenVid.style.position = 'fixed';
-          offscreenVid.style.left = '-9999px';
-          offscreenVid.style.top = '0px';
+          offscreenVid.style.right = '0px';
+          offscreenVid.style.bottom = '0px';
           offscreenVid.style.width = '2px';
           offscreenVid.style.height = '2px';
-          offscreenVid.style.opacity = '0.01';
+          offscreenVid.style.opacity = '0.001';
           offscreenVid.style.pointerEvents = 'none';
+          offscreenVid.style.zIndex = '-1';
           document.body.appendChild(offscreenVid);
           tempExportVideoEl = offscreenVid;
 
@@ -3299,24 +3338,37 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               setTimeout(() => finish(offscreenVid.readyState >= 2), 12000);
             });
 
-          let proxyLoaded = await loadViaSrc(proxiedVideoUrl);
-          if (!proxyLoaded) {
+          const primarySrc = needsCorsProxy
+            ? getApiUrl(`/api/proxy-video?url=${encodeURIComponent(rawSourceUrl)}`)
+            : rawSourceUrl;
+
+          let offscreenLoaded = await loadViaSrc(primarySrc);
+          if (!offscreenLoaded && needsCorsProxy) {
             // Fallback: fetch proxied video as Blob URL
-            const resp = await fetch(proxiedVideoUrl);
+            const resp = await fetch(primarySrc);
             if (resp.ok) {
               const vBlob = await resp.blob();
               if (vBlob.size > 1024) {
                 tempExportBlobUrl = URL.createObjectURL(vBlob);
-                proxyLoaded = await loadViaSrc(tempExportBlobUrl);
+                offscreenLoaded = await loadViaSrc(tempExportBlobUrl);
               }
             }
           }
 
-          if (proxyLoaded && offscreenVid.readyState >= 2 && isVideoCanvasSafe(offscreenVid)) {
+          if (offscreenLoaded && offscreenVid.readyState >= 2 && isVideoCanvasSafe(offscreenVid)) {
             exportVideoEl = offscreenVid;
+          } else {
+            // Cleanup unused offscreen element if fallback to preview video is needed
+            try {
+              offscreenVid.pause();
+              offscreenVid.removeAttribute('src');
+              offscreenVid.load();
+              if (offscreenVid.parentNode) offscreenVid.parentNode.removeChild(offscreenVid);
+            } catch {}
+            tempExportVideoEl = null;
           }
         } catch (proxyErr) {
-          console.warn('[VideoExport] CORS proxy video setup notice:', proxyErr);
+          console.warn('[VideoExport] Offscreen export video setup notice:', proxyErr);
         }
       }
 
@@ -3325,7 +3377,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       exportVideoEl.loop = false;
 
       // Smart Resolution & Bitrate Scaling:
-      // Match natural source HD resolution (720p for mobile or <=720p sources -> 56% less encoder load & zero lag; 1080p for true Full-HD desktop sources)
+      // Mobile: 720p @ 24fps, 2.2 Mbps -> crisp HD, ~45% lower RAM & zero OOM/tab-reload crashes on Android Chrome & WebView
+      // Desktop: 720p @ 30fps (3.6 Mbps) for <=720p sources, 1080p @ 30fps (5.5 Mbps) for true Full-HD sources
       const isAndroidWebView = typeof window !== 'undefined' && Boolean((window as any).AndroidBridge);
       const isMobileExportDevice =
         isAndroidWebView ||
@@ -3345,8 +3398,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       width = width - (width % 2);
       height = height - (height % 2);
 
-      const exportFps = isMobileExportDevice ? 25 : 30;
-      const exportBitrate = useCrisp720p ? 3600000 : 5500000;
+      const exportFps = isMobileExportDevice ? 24 : 30;
+      const exportBitrate = isMobileExportDevice ? 2200000 : (useCrisp720p ? 3600000 : 5500000);
 
       canvas = document.createElement('canvas');
       canvas.width = width;
@@ -3356,7 +3409,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       canvas.style.top = '0px';
       canvas.style.width = '1px';
       canvas.style.height = '1px';
-      canvas.style.opacity = '0.01';
+      canvas.style.opacity = '0.001';
       canvas.style.pointerEvents = 'none';
       canvas.style.zIndex = '-1';
       document.body.appendChild(canvas);
@@ -3438,6 +3491,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       }
       let combinedStream: MediaStream = canvasStream;
       let audioCtx: AudioContext | null = null;
+      let isAudioRoutedSilently = false;
 
       try {
         const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
@@ -3466,7 +3520,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             tempAudioNodes.push(silentGain);
           } catch {}
 
-          // 1. Video audio source (with caching per element)
+          // 1. Video audio source (routed ONLY into MediaStreamDestination, NEVER to speakers, so rendering stays silent!)
           let mediaSource = (exportVideoEl as any).__audioSourceNode as MediaElementAudioSourceNode | null;
           if (!mediaSource) {
             try {
@@ -3479,10 +3533,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           if (mediaSource) {
             try {
               const videoGain = audioCtx.createGain();
-              videoGain.gain.setValueAtTime(videoVolume / 100, audioCtx.currentTime);
+              const effectiveVideoGain = audioOption === 'none' ? 0 : (videoVolume / 100);
+              videoGain.gain.setValueAtTime(effectiveVideoGain, audioCtx.currentTime);
               mediaSource.connect(videoGain);
               videoGain.connect(dest);
               tempAudioNodes.push(videoGain);
+              isAudioRoutedSilently = true;
             } catch {}
           }
 
@@ -3654,7 +3710,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             if (settled) return;
             settled = true;
             const recordedType = recorder.mimeType || chosenMime || 'video/webm';
-            resolve(new Blob(chunks, { type: recordedType }));
+            const outBlob = new Blob(chunks, { type: recordedType });
+            chunks.length = 0;
+            resolve(outBlob);
           }, watchdogMs);
 
           recorder.onstop = () => {
@@ -3662,7 +3720,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             settled = true;
             clearTimeout(fallbackTimer);
             const recordedType = recorder.mimeType || chosenMime || 'video/webm';
-            resolve(new Blob(chunks, { type: recordedType }));
+            const outBlob = new Blob(chunks, { type: recordedType });
+            chunks.length = 0;
+            resolve(outBlob);
           };
           recorder.onerror = (e) => {
             if (settled) return;
@@ -3705,8 +3765,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         setVideoExportProgress(20);
         setVideoExportStatus('वीडियो फ्रेम व जैकेट रेंडर हो रहे हैं...');
 
-        // Play export video (unmuted first for audio capture; fallback to muted if autoplay restricted)
-        exportVideoEl.muted = false;
+        // Play background offscreen export decoder (silent to speakers: audio routed into MediaStreamDestination, or muted if fallback)
+        exportVideoEl.muted = !isAudioRoutedSilently;
         exportVideoEl.playbackRate = 1.0;
         try {
           await exportVideoEl.play();
@@ -3854,8 +3914,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         console.warn('[VideoExport] Pass 1 failed, preparing safe fallback pass:', pass1Err);
       }
 
-      // Automatic Pass 2 Recovery: if combined audio+video MP4 stalled/returned 0 bytes, retry cleanly with video-only safe stream
-      if ((!rawBlob || rawBlob.size < 1024) && !cancelExportRef.current && activeExportIdRef.current === currentExportId) {
+      // Automatic Pass 2 Recovery: if combined audio+video MP4 stalled/returned tiny/0 bytes, retry cleanly with video-only safe stream
+      if ((!rawBlob || rawBlob.size < 4096) && !cancelExportRef.current && activeExportIdRef.current === currentExportId) {
         setVideoExportProgress(25);
         setVideoExportStatus('कम्पैटिबल वीडियो फॉर्मेट में पुनः रेंडर हो रहा है...');
         const safeFallbackMimes = [
@@ -3864,8 +3924,40 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           'video/mp4',
           '',
         ];
-        rawBlob = await executeRecordingPass(canvasStream, safeFallbackMimes, Math.min(exportBitrate, 2800000));
+        rawBlob = await executeRecordingPass(canvasStream, safeFallbackMimes, Math.min(exportBitrate, 2200000));
       }
+
+      // Immediately release GPU canvases, media streams, and offscreen decoder BEFORE post-processing & download
+      // Prevents 80-120MB peak RAM OOM crashes / page reloads on Android Chrome & WebView!
+      try {
+        canvasStream.getTracks().forEach((t) => t.stop());
+        combinedStream.getTracks().forEach((t) => t.stop());
+      } catch {}
+      try {
+        overlayCanvas.width = 0;
+        overlayCanvas.height = 0;
+      } catch {}
+      try {
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+          if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+          canvas = null;
+        }
+      } catch {}
+      try {
+        if (tempExportVideoEl) {
+          tempExportVideoEl.pause();
+          tempExportVideoEl.removeAttribute('src');
+          tempExportVideoEl.load();
+          if (tempExportVideoEl.parentNode) tempExportVideoEl.parentNode.removeChild(tempExportVideoEl);
+          tempExportVideoEl = null;
+        }
+        if (tempExportBlobUrl) {
+          URL.revokeObjectURL(tempExportBlobUrl);
+          tempExportBlobUrl = null;
+        }
+      } catch {}
 
       // Cancellation check before finalizing
       if (cancelExportRef.current || activeExportIdRef.current !== currentExportId) {
@@ -3879,24 +3971,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       setVideoExportProgress(96);
       setVideoExportStatus('अंतिम वीडियो फाइल प्रोसेस हो रही है...');
 
-      try {
-        canvasStream.getTracks().forEach((t) => t.stop());
-        combinedStream.getTracks().forEach((t) => t.stop());
-      } catch {}
-
-      if (cancelExportRef.current || activeExportIdRef.current !== currentExportId) {
-        setIsExporting(false);
-        isExportingRef.current = false;
-        setVideoExportStatus('');
-        setVideoExportProgress(0);
-        return;
-      }
-
       if (!rawBlob || rawBlob.size < 1024) {
         throw new Error('रेंडरिंग फ़ाइल शून्य या बहुत छोटी प्राप्त हुई।');
       }
 
-      // Fix WebM duration header so Mobile Chrome & Android players display exact duration
+      // Fix WebM duration header using zero-copy 8KB slice so Mobile Chrome & Android players display exact duration
       let finalBlob = rawBlob;
       try {
         finalBlob = await Promise.race([
@@ -3906,20 +3985,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       } catch {
         finalBlob = rawBlob;
       }
+      rawBlob = null;
 
-      // Validate video stream existence before download (Priority 0)
+      // Zero-copy MP4 header slice validation (only reads first 256KB instead of full 40MB video!)
       const isMp4 = finalBlob.type.includes('mp4') || finalBlob.type.includes('avc1');
       if (isMp4) {
-        const ab = await finalBlob.arrayBuffer();
-        const hasVideo = validateMp4HasVideoStream(ab);
-        if (!hasVideo && ab.byteLength < 1024) {
+        const headBytes = await finalBlob.slice(0, Math.min(finalBlob.size, 262144)).arrayBuffer();
+        const hasVideo = validateMp4HasVideoStream(headBytes);
+        if (!hasVideo && finalBlob.size < 1024) {
           throw new Error('वीडियो रेंडरिंग सत्यापन विफल: MP4 में वीडियो स्ट्रीम अनुपस्थित पाई गई। कृपया पुनः प्रयास करें।');
         }
       }
-
-      setVideoExportProgress(100);
-      setVideoExportStatus('सफलतापूर्वक डाउनलोड!');
-      setIsProjectCompleted(true);
 
       const ext = isMp4 ? 'mp4' : 'webm';
       const filename = generateVideoDownloadFileName(ext);
@@ -3928,6 +4004,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         try { URL.revokeObjectURL(completedDownloadUrl); } catch {}
       }
       const downloadUrl = URL.createObjectURL(finalBlob);
+
+      completedBlobRef.current = finalBlob;
+      setCompletedDownloadUrl(downloadUrl);
+      setCompletedDownloadFilename(filename);
+      setCompletedFileSizeLabel(formatExportBytes(finalBlob.size));
+
+      // Trigger direct device download cleanly
+      if (isAndroidWebView && (window as any).AndroidBridge?.beginVideoDownload) {
+        setVideoExportProgress(98);
+        setVideoExportStatus('वीडियो मोबाइल गैलरी में सेव हो रहा है...');
+        const savedOk = await streamVideoBlobToAndroidBridge(finalBlob, filename);
+        if (!savedOk) {
+          triggerBrowserDownload(finalBlob, filename);
+        }
+      } else {
+        triggerBrowserDownload(finalBlob, filename);
+      }
+
+      setVideoExportProgress(100);
+      setVideoExportStatus('सफलतापूर्वक डाउनलोड!');
+      setIsProjectCompleted(true);
+
+      // Record analytics & local project history asynchronously (non-blocking so download starts immediately)
       try {
         fetch('/api/analytics/track', {
           method: 'POST',
@@ -3949,10 +4048,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         }).catch(() => {});
       } catch {}
 
-      // Automatically record Video in Local-Only Project History (Module 2)
       try {
         const headlineText = headline || initialVideo?.title || 'वीडियो न्यूज़ बुलेटिन';
-        await addProjectToHistory(currentUser?.uid || currentUser?.email, {
+        addProjectToHistory(currentUser?.uid || currentUser?.email, {
           id: 'proj_vid_' + Date.now(),
           title: headlineText,
           type: 'video',
@@ -3967,36 +4065,27 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             headline: headlineText,
             exportedAt: new Date().toISOString(),
           },
-        });
-      } catch (vHistErr) {
-        console.warn('Saving video to local project history failed:', vHistErr);
+        }).catch(() => {});
+      } catch {}
+
+      // On Desktop, open the full Success Modal; on Mobile, stay cleanly on Step 7 Preview with instant green Save/Share card (prevents mobile 2nd-<video> OOM reload!)
+      if (!isMobileExportDevice) {
+        setIsVideoSuccessModalOpen(true);
       }
 
-      completedBlobRef.current = finalBlob;
-      setCompletedDownloadUrl(downloadUrl);
-      setCompletedDownloadFilename(filename);
-      setCompletedFileSizeLabel(formatExportBytes(finalBlob.size));
-
-      // Trigger file download using unified Desktop / Mobile Web / Android Native Bridge helper
-      triggerBrowserDownload(finalBlob, filename);
-
-      // Open Success Modal directly so the user has an immediate preview, 1-click Save & Share button
-      setIsVideoSuccessModalOpen(true);
-
-      showToast(`✅ ${ext.toUpperCase()} वीडियो पूरी न्यूज़ जैकेट के साथ तैयार हुआ (${Math.round(totalDuration)}s)!`);
+      showToast(`✅ ${ext.toUpperCase()} वीडियो डाउनलोड हो रहा है (${Math.round(totalDuration)}s)!`);
       triggerVideoWelcomeReward();
     } catch (err: any) {
       console.error('Video download error:', err);
       try {
-        if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+          if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        }
       } catch {}
-      setVideoExportError(err?.message || 'वीडियो डाउनलोड करने में समस्या आई');
-      try {
-        handleDownloadSnapshot();
-        showToast('⚠️ वीडियो रिकॉर्डिंग में समस्या आई, उच्च-गुणवत्ता फ्रेम स्नैपशॉट सेव किया गया — कृपया पुनः प्रयास करें');
-      } catch {
-        showToast('❌ वीडियो डाउनलोड में समस्या आई');
-      }
+      setVideoExportError(err?.message || 'वीडियो डाउनलोड करने में समस्या आई — कृपया पुनः प्रयास करें');
+      showToast('❌ वीडियो एक्सपोर्ट में समस्या आई — कृपया पुनः प्रयास करें');
     } finally {
       try {
         if (keepAliveOsc) {
@@ -4018,12 +4107,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         activeCombinedStream?.getTracks().forEach((t) => t.stop());
       } catch {}
       try {
-        if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+          if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        }
       } catch {}
       try {
         if (tempExportVideoEl) {
           tempExportVideoEl.pause();
-          tempExportVideoEl.src = '';
+          tempExportVideoEl.removeAttribute('src');
+          tempExportVideoEl.load();
           if (tempExportVideoEl.parentNode) tempExportVideoEl.parentNode.removeChild(tempExportVideoEl);
         }
         if (tempExportBlobUrl) URL.revokeObjectURL(tempExportBlobUrl);
@@ -4043,7 +4137,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           setVideoExportStatus('');
           setVideoExportProgress(0);
         }
-      }, 1500);
+      }, 900);
     }
   };
 
@@ -4232,7 +4326,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
   return (
     <div className="w-full max-w-full overflow-x-clip flex flex-col gap-4 pb-24 text-slate-100">
-      {initialVideo && (
+      {initialVideo && !(isMobile && quickStep === 7) && (
         <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 px-3.5 py-2 rounded-xl text-xs text-neutral-300">
           <div className="flex items-center gap-2">
             <Film className="w-4 h-4 text-red-500" />
@@ -4249,23 +4343,26 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay */}
         <aside className="w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] z-20 flex flex-col gap-3 lg:overflow-y-auto">
           <div className="w-full bg-black p-3 sm:p-4 rounded-2xl border border-neutral-800 shadow-2xl flex flex-col items-center">
-            {/* Top Status: Live Canvas, stable indicator (no ping), adjacent Reset & Draft buttons */}
+            {/* Top Status: Clean Preview Header (hides template/reset clutter on Mobile Step 7 Download/Export) */}
             <div className="w-full flex items-center justify-between mb-2 px-1 gap-1">
               <div className="flex items-center gap-1.5 text-xs text-neutral-300 font-bold shrink-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-600 shadow-sm" />
-                <span className="text-red-400 font-black">लाइव कैनवास</span>
+                <span className={`w-2.5 h-2.5 rounded-full shadow-sm ${isExporting ? 'bg-amber-400 animate-pulse' : 'bg-red-600'}`} />
+                <span className={`font-black ${isExporting ? 'text-amber-300' : 'text-red-400'}`}>
+                  {isExporting ? 'वीडियो रेंडरिंग जारी...' : (isMobile && quickStep === 7 ? 'फाइनल वीडियो प्रीव्यू' : 'लाइव कैनवास')}
+                </span>
               </div>
               <div className="flex items-center gap-1.5">
-                {/* Adjacent Reset Button (Section 5) */}
-                <button
-                  type="button"
-                  onClick={handleResetTask}
-                  className="px-2 py-0.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-bold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer transition active:scale-95"
-                  title="वर्तमान संपादन रीसेट करें"
-                >
-                  <RotateCcw className="w-3 h-3 text-neutral-400" />
-                  <span className="hidden sm:inline">रीसेट</span>
-                </button>
+                {!(isMobile && quickStep === 7) && (
+                  <button
+                    type="button"
+                    onClick={handleResetTask}
+                    className="px-2 py-0.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-bold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer transition active:scale-95"
+                    title="वर्तमान संपादन रीसेट करें"
+                  >
+                    <RotateCcw className="w-3 h-3 text-neutral-400" />
+                    <span className="hidden sm:inline">रीसेट</span>
+                  </button>
+                )}
 
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-neutral-900 border border-neutral-700 text-amber-400 flex items-center gap-1 shrink-0">
                   {isRatioLocked ? '🔒 9:16' : `📺 ${aspect}`}
@@ -4278,19 +4375,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               className={`relative w-full ${aspectClass} rounded-2xl overflow-hidden shadow-2xl bg-black border border-neutral-800 flex items-center justify-center group select-none`}
               onClick={togglePlay}
             >
-              {/* Still Overlay during video export to keep preview still and reduce CPU/GPU load */}
+              {/* Translucent Still Overlay during video export: background preview video stays strictly PAUSED while rendering runs */}
               {isExporting && (
                 <div
-                  className="absolute inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-4 text-center select-none pointer-events-auto"
+                  className="absolute inset-0 z-50 bg-slate-950/80 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 text-center select-none pointer-events-auto"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <Sparkles className="w-8 h-8 text-amber-400 animate-spin mb-3" />
                   <span className="text-sm sm:text-base font-black text-white">🎬 वीडियो रेंडरिंग व एन्कोडिंग जारी है...</span>
                   <span className="text-xs text-amber-300 font-bold mt-1.5">{videoExportProgress}% पूर्ण</span>
-                  <span className="text-[11px] text-slate-400 mt-1 max-w-[220px]">
-                    {videoExportStatus || 'रेंडरिंग के दौरान प्रीव्यू सुरक्षित पॉज़/स्टिल रखा गया है'}
+                  <span className="text-[11px] text-slate-300 mt-1 max-w-[240px]">
+                    {videoExportStatus || 'रेंडरिंग के दौरान प्रीव्यू वीडियो पॉज़ है — प्रोसेस पूर्ण होते ही डाउनलोड शुरू होगा'}
                   </span>
-                  <div className="w-44 bg-slate-800 rounded-full h-2 mt-3 overflow-hidden border border-slate-700">
+                  <div className="w-48 bg-slate-800 rounded-full h-2 mt-3 overflow-hidden border border-slate-700">
                     <div
                       className="bg-gradient-to-r from-amber-400 via-yellow-400 to-emerald-400 h-full transition-all duration-300 rounded-full"
                       style={{ width: `${Math.max(5, videoExportProgress)}%` }}
@@ -5206,29 +5303,42 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </div>
             )}
 
-            {/* Direct Clickable Download Card (Part G.21) */}
+            {/* Direct Clickable Download & Share Card (Part G.21) */}
             {completedDownloadUrl && (
               <div className="w-full mt-2.5 p-3 bg-emerald-950/80 border border-emerald-500 rounded-xl space-y-2">
-                <div className="text-xs font-bold text-emerald-300 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle className="w-4 h-4 text-emerald-400" />
-                    <span>वीडियो डाउनलोड तैयार है!</span>
+                <div className="text-xs font-bold text-emerald-300 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="truncate">वीडियो डाउनलोड तैयार है!</span>
                   </span>
-                  <span className="text-[10px] bg-emerald-900 text-emerald-200 px-2 py-0.5 rounded font-mono">
-                    100% रेंडर पूर्ण
+                  <span className="text-[10px] bg-emerald-900 text-emerald-200 px-2 py-0.5 rounded font-mono shrink-0">
+                    {completedFileSizeLabel || '100% पूर्ण'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleImmediateDownload();
-                  }}
-                  className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>यहाँ क्लिक करके वीडियो डाउनलोड करें</span>
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleImmediateDownload();
+                    }}
+                    className="py-2 px-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">वीडियो सेव करें</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleShareExportedVideo();
+                    }}
+                    className="py-2 px-2 bg-sky-600 hover:bg-sky-500 text-white font-black text-xs rounded-lg flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">शेयर करें</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -5271,8 +5381,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           </div>
         </aside>
 
-        {/* RIGHT COLUMN (64% Desktop / 66% XL): Video Controls & Overlay Customization Form */}
-        <section className="w-full lg:w-[64%] xl:w-[66%] flex flex-col gap-4 min-w-0">
+        {/* RIGHT COLUMN (64% Desktop / 66% XL): Hidden on Mobile Step 7 so only the clean Preview + Download screen is shown (no template/stepper header!) */}
+        <section className={`${isMobile && quickStep === 7 ? 'hidden lg:flex' : 'flex'} w-full lg:w-[64%] xl:w-[66%] flex-col gap-4 min-w-0`}>
           {/* Hidden File Inputs */}
           <input
             type="file"

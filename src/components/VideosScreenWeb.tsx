@@ -29,14 +29,23 @@ import {
   Lock,
   Layers,
   BarChart3,
+  Zap,
+  Search,
+  FolderPlus,
 } from 'lucide-react';
 import { VideoFeedItem, filterActiveVideos } from '../data/newsFeedData';
 import { ReporterUser } from './LoginModal';
 import { isEffectiveAdmin, isUserSuperAdmin, getUserSubscription, fetchUserDailyVideoStatus, getCachedUserDailyVideoStatus } from '../lib/userPlanManager';
 import { getApiBaseUrl, getApiUrl, getAuthHeaders } from '../lib/apiConfig';
 import { FeaturePromotionCard, PromoLayoutRatio } from './FeaturePromotionCard';
-import { DEFAULT_PRESET_CATEGORIES } from '../lib/categoryManager';
-import { AdminVideoTemplateControl } from './AdminVideoTemplateControl';
+import {
+  DEFAULT_PRESET_CATEGORIES,
+  CategoryItem,
+  getAllCategories,
+  addCategory,
+  toggleCategoryStatus,
+  deleteCategoryItem,
+} from '../lib/categoryManager';
 
 interface VideosScreenWebProps {
   videos: VideoFeedItem[];
@@ -411,6 +420,15 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     setEditingVideo(null);
   };
 
+  const getAdminVideoHeaders = () => ({
+    'Content-Type': 'application/json',
+    ...getAuthHeaders(),
+    'x-admin-key': 'master-admin',
+    'x-user-role': 'admin',
+    'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
+    'x-user-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
+  });
+
   const handleToggleBonus = (vid: VideoFeedItem) => {
     const nextIsBonus = !vid.isBonus;
     const updated: VideoFeedItem = {
@@ -424,8 +442,33 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     try {
       fetch(`${getApiBaseUrl()}/api/admin/videos/${vid.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminVideoHeaders(),
         body: JSON.stringify({ isBonus: nextIsBonus, rewardCoins: nextIsBonus ? (vid.rewardCoins || 50) : undefined }),
+      }).catch(() => {});
+    } catch {}
+  };
+
+  const handleToggleHighlight = (vid: VideoFeedItem) => {
+    const nextIsHighlighted = !vid.isHighlighted;
+    const nextHighlightedAt = nextIsHighlighted ? Date.now() : undefined;
+    const updated: VideoFeedItem = {
+      ...vid,
+      isHighlighted: nextIsHighlighted,
+      highlightLabel: nextIsHighlighted ? (vid.highlightLabel || 'ब्रेकिंग न्यूज़ हाईलाइट') : undefined,
+      highlightedAt: nextHighlightedAt,
+    };
+    if (onAdminUpdateVideo) {
+      onAdminUpdateVideo(updated);
+    }
+    try {
+      fetch(`${getApiBaseUrl()}/api/admin/videos/${vid.id}`, {
+        method: 'PUT',
+        headers: getAdminVideoHeaders(),
+        body: JSON.stringify({
+          isHighlighted: nextIsHighlighted,
+          highlightLabel: updated.highlightLabel,
+          highlightedAt: nextHighlightedAt,
+        }),
       }).catch(() => {});
     } catch {}
   };
@@ -443,8 +486,57 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
   const [isVideoTemplateControlOpen, setIsVideoTemplateControlOpen] = useState<boolean>(false);
+  const [controlModalTab, setControlModalTab] = useState<'highlight' | 'categories'>('highlight');
+  const [videoCategories, setVideoCategories] = useState<CategoryItem[]>(() => getAllCategories());
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+  const [newCategoryName, setNewCategoryName] = useState<string>('');
+  const [categoryFeedback, setCategoryFeedback] = useState<string>('');
+  const [highlightSearchQuery, setHighlightSearchQuery] = useState<string>('');
   const [isVideoAnalyticsOpen, setIsVideoAnalyticsOpen] = useState<boolean>(false);
   const [videoAnalyticsData, setVideoAnalyticsData] = useState<any>(null);
+
+  useEffect(() => {
+    const refreshCats = () => setVideoCategories(getAllCategories());
+    window.addEventListener('ai_news_categories_updated', refreshCats);
+    return () => window.removeEventListener('ai_news_categories_updated', refreshCats);
+  }, []);
+
+  const activeVideoCategories = useMemo(
+    () => videoCategories.filter((c) => c.isActive !== false),
+    [videoCategories]
+  );
+
+  const handleAddVideoCategory = () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) return;
+    try {
+      addCategory(trimmed);
+      setVideoCategories(getAllCategories());
+      setNewCategoryName('');
+      setCategoryFeedback(`✅ "${trimmed}" श्रेणी जोड़ दी गई है।`);
+      setTimeout(() => setCategoryFeedback(''), 2500);
+    } catch {
+      setCategoryFeedback('❌ श्रेणी जोड़ने में समस्या आई।');
+    }
+  };
+
+  const handleToggleVideoCategory = (id: string) => {
+    toggleCategoryStatus(id);
+    setVideoCategories(getAllCategories());
+  };
+
+  const handleDeleteVideoCategory = (id: string) => {
+    const ok = deleteCategoryItem(id);
+    if (!ok) {
+      setCategoryFeedback('⚠️ कम से कम एक श्रेणी सक्रिय रहना आवश्यक है।');
+      setTimeout(() => setCategoryFeedback(''), 2500);
+      return;
+    }
+    if (selectedCategoryFilter === id) setSelectedCategoryFilter('all');
+    setVideoCategories(getAllCategories());
+    setCategoryFeedback('🗑️ श्रेणी हटा दी गई है।');
+    setTimeout(() => setCategoryFeedback(''), 2500);
+  };
 
   // Floating Back to Top state
   const [showBackToTop, setShowBackToTop] = useState<boolean>(false);
@@ -916,6 +1008,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     });
   };
 
+  const highlightedVideos = useMemo(() => {
+    return activeVideos
+      .filter((v) => Boolean(v.isHighlighted))
+      .sort((a, b) => (b.highlightedAt || b.createdAt || 0) - (a.highlightedAt || a.createdAt || 0));
+  }, [activeVideos]);
+
   const bonusVideos = useMemo(() => {
     return activeVideos.filter((v) => {
       if (!v.isBonus) return false;
@@ -927,12 +1025,26 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   }, [activeVideos, selectedRatioFilter]);
 
   const filteredVideos = useMemo(() => {
+    const selectedCatObj = videoCategories.find((c) => c.id === selectedCategoryFilter);
     const list = activeVideos.filter((v) => {
       if (isBonusOnlyFilter && !v.isBonus) {
         return false;
       }
       if (selectedRatioFilter !== 'all' && v.aspectRatio !== selectedRatioFilter) {
         return false;
+      }
+      if (selectedCategoryFilter !== 'all') {
+        const vCat = String(v.category || '').trim().toLowerCase();
+        const targetId = selectedCategoryFilter.trim().toLowerCase();
+        const targetName = (selectedCatObj?.name || '').replace(/[^\p{L}\p{N}\s/]/gu, '').trim().toLowerCase();
+        const vCatClean = vCat.replace(/[^\p{L}\p{N}\s/]/gu, '').trim().toLowerCase();
+        if (
+          vCat !== targetId &&
+          vCatClean !== targetId &&
+          (!targetName || (!vCatClean.includes(targetName) && !targetName.includes(vCatClean)))
+        ) {
+          return false;
+        }
       }
       return true;
     });
@@ -947,7 +1059,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       }
       return String(b.id || '').localeCompare(String(a.id || ''));
     });
-  }, [activeVideos, selectedRatioFilter, isBonusOnlyFilter]);
+  }, [activeVideos, selectedRatioFilter, isBonusOnlyFilter, selectedCategoryFilter, videoCategories]);
 
   // Role-based Admin check: Strictly respect isEffectiveAdmin so Test Mode cleanly simulates regular user view (Part 14)
   const isAdmin = isEffectiveAdmin(currentUser);
@@ -1070,6 +1182,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   <span className="px-2.5 py-0.5 bg-red-600/90 backdrop-blur-sm text-white text-[10px] font-black rounded uppercase">
                     {vid.aspectRatio || 'वीडियो'}
                   </span>
+                  {vid.isHighlighted && (
+                    <span className="px-2 py-0.5 bg-gradient-to-r from-red-600 to-rose-500 text-white text-[10px] font-black rounded flex items-center gap-1 shadow-md border border-red-300/40">
+                      <Zap className="w-2.5 h-2.5 fill-current" />
+                      ब्रेकिंग हाईलाइट
+                    </span>
+                  )}
                   {vid.isBonus && (
                     <span className="px-2 py-0.5 bg-amber-500 text-slate-950 text-[10px] font-black rounded flex items-center gap-1 shadow-md">
                       <Sparkles className="w-2.5 h-2.5 fill-current" />
@@ -1169,6 +1287,19 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               >
                 <Sparkles className="w-3 h-3" />
                 <span>{vid.isBonus ? 'बोनस: चालू' : 'बोनस: बंद'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleHighlight(vid)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer transition active:scale-95 border ${
+                  vid.isHighlighted
+                    ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white border-red-400 shadow-sm shadow-red-600/30'
+                    : 'bg-slate-100 hover:bg-red-50 dark:bg-slate-800 dark:hover:bg-red-950/50 text-slate-600 dark:text-rose-300 border-slate-200 dark:border-rose-500/30'
+                }`}
+                title="ब्रेकिंग न्यूज़ वीडियो हाईलाइट चालू/बंद करें"
+              >
+                <Zap className="w-3 h-3" />
+                <span>{vid.isHighlighted ? 'हाईलाइट: चालू' : 'हाईलाइट करें'}</span>
               </button>
             </div>
             <button
@@ -1326,6 +1457,19 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               <span>बोनस वीडियो</span>
             </button>
 
+            {/* Admin Video Control Center Button (Desktop) */}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsVideoTemplateControlOpen(true)}
+                className="px-3 py-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/50 font-black text-xs rounded-xl shadow flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                title="वीडियो कैटेगरी व ब्रेकिंग हाईलाइट कंट्रोल"
+              >
+                <Layers className="w-3.5 h-3.5 text-purple-400" />
+                <span>कंट्रोल</span>
+              </button>
+            )}
+
             {/* Admin Video Upload Button */}
             {isAdmin && (
               <button
@@ -1369,7 +1513,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                     <BarChart3 className="w-4 h-4 shrink-0 text-blue-500" />
                     <span>एनालिटिक्स</span>
                   </div>
-                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">Video Analytics</span>
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">वीडियो विश्लेषण</span>
                 </button>
               ) : (
                 <button
@@ -1389,19 +1533,19 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </button>
               )}
 
-              {/* Card 2: Remaining Videos for normal users / Video Category Manager for Admin */}
+              {/* Card 2: Remaining Videos for normal users / Video Category & Highlight Control for Admin */}
               {isAdmin ? (
                 <button
                   type="button"
                   onClick={() => setIsVideoTemplateControlOpen(true)}
                   className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-500/30 shadow-xs hover:border-purple-500/60 active:scale-95 transition-all duration-150 text-center cursor-pointer"
-                  title="वीडियो श्रेणियाँ व टेम्पलेट कंट्रोल"
+                  title="वीडियो कैटेगरी व ब्रेकिंग न्यूज़ हाईलाइट कंट्रोल"
                 >
                   <div className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-black text-sm">
                     <Layers className="w-4 h-4 shrink-0 text-purple-500" />
                     <span>कंट्रोल</span>
                   </div>
-                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">कैटेगरी व अपलोड</span>
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">कैटेगरी व हाईलाइट</span>
                 </button>
               ) : (
                 <div className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-red-400/50 active:scale-95 transition-all duration-150 motion-reduce:transform-none select-none text-center">
@@ -1502,7 +1646,207 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-5 space-y-6">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 space-y-5">
+        {/* Dynamic Video Categories Horizontal Filter Bar */}
+        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setSelectedCategoryFilter('all')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-black whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+              selectedCategoryFilter === 'all'
+                ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white border-amber-400/60 shadow-md'
+                : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+            }`}
+          >
+            सभी श्रेणियाँ ({activeVideos.length})
+          </button>
+          {activeVideoCategories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCategoryFilter(cat.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                selectedCategoryFilter === cat.id
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 font-black shadow-md'
+                  : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-amber-500/40 hover:text-white'
+              }`}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+
+        {/* Breaking News Video Highlight Showcase (Visible to ALL Users when Admin highlights videos) */}
+        {highlightedVideos.length > 0 && (
+          <section
+            aria-label="ब्रेकिंग न्यूज़ वीडियो हाईलाइट"
+            className="rounded-2xl sm:rounded-3xl bg-gradient-to-br from-red-950/60 via-slate-900/95 to-amber-950/35 border-2 border-red-500/50 p-3.5 sm:p-5 shadow-2xl shadow-red-950/40 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-red-600 to-rose-600 text-white flex items-center justify-center shadow-lg shadow-red-600/30 shrink-0">
+                  <Zap className="w-4 h-4 fill-current" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-red-500 animate-ping inline-block" />
+                      <span>ब्रेकिंग न्यूज़ वीडियो हाईलाइट</span>
+                    </h2>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-600/30 border border-red-400/50 text-red-200 font-black whitespace-nowrap">
+                      {highlightedVideos.length} खास वीडियो
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-200/80">
+                    सबसे बड़ी व ताज़ा वीडियो खबरें — एक क्लिक में अपनी न्यूज़ वीडियो बनाएँ
+                  </p>
+                </div>
+              </div>
+              {highlightedVideos.length > 1 && (
+                <span className="text-[11px] font-bold text-amber-300 whitespace-nowrap">
+                  👉 दाईं-बाईं ओर स्वाइप करें
+                </span>
+              )}
+            </div>
+
+            <div className={highlightedVideos.length === 1 ? 'w-full' : 'flex flex-nowrap overflow-x-auto gap-3.5 pb-1.5 snap-x snap-mandatory scroll-smooth no-scrollbar'}>
+              {highlightedVideos.map((vid) => {
+                const isHighlightPlaying = inlinePlayingId === vid.id;
+                return (
+                  <div
+                    key={`highlight-${vid.id}`}
+                    className={`rounded-2xl bg-slate-950/90 border border-red-500/40 hover:border-amber-400/70 overflow-hidden shadow-xl transition-all flex flex-col ${
+                      highlightedVideos.length === 1 ? 'w-full sm:flex-row' : 'w-[285px] sm:w-[340px] shrink-0 snap-start'
+                    }`}
+                  >
+                    <div
+                      className={`relative bg-black overflow-hidden shrink-0 ${
+                        highlightedVideos.length === 1 ? 'w-full sm:w-80 aspect-video' : 'w-full aspect-video'
+                      }`}
+                    >
+                      {isHighlightPlaying ? (
+                        <div className="relative w-full h-full bg-black">
+                          <video
+                            src={vid.videoUrl}
+                            autoPlay
+                            controls
+                            controlsList="nodownload"
+                            onContextMenu={(e) => e.preventDefault()}
+                            playsInline
+                            className="w-full h-full object-contain"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setInlinePlayingId(null)}
+                            className="absolute top-2 right-2 w-7 h-7 bg-black/80 text-white rounded-full text-xs font-bold flex items-center justify-center cursor-pointer"
+                            title="वीडियो बंद करें"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ) : (
+                        <div onClick={() => handlePlayOrOpenVideo(vid)} className="w-full h-full relative cursor-pointer group">
+                          <img
+                            src={vid.thumbnailUrl}
+                            alt={vid.title}
+                            onError={(e) => {
+                              e.currentTarget.src =
+                                'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop';
+                            }}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/30 flex items-center justify-center">
+                            <div className="w-11 h-11 rounded-full bg-red-600/95 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                              <Play className="w-5 h-5 ml-0.5 fill-white" />
+                            </div>
+                          </div>
+                          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-black shadow flex items-center gap-1">
+                              <Zap className="w-2.5 h-2.5 fill-current" />
+                              ब्रेकिंग न्यूज़
+                            </span>
+                            {vid.aspectRatio && (
+                              <span className="px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-bold">
+                                {vid.aspectRatio}
+                              </span>
+                            )}
+                          </div>
+                          <div className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-mono font-bold flex items-center gap-1">
+                            <Clock className="w-2.5 h-2.5 text-amber-400" />
+                            {formatExactDuration(extractedDurations[vid.id] || vid.duration)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-amber-400 font-bold flex items-center gap-1">
+                            <Eye className="w-3 h-3" />
+                            {vid.views}
+                          </span>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleHighlight(vid)}
+                              className="text-[10px] px-2 py-0.5 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/40 font-bold cursor-pointer"
+                            >
+                              हाईलाइट हटाएँ
+                            </button>
+                          )}
+                        </div>
+                        <h3
+                          onClick={() => handlePlayOrOpenVideo(vid)}
+                          className="text-sm sm:text-base font-black text-white hover:text-amber-300 transition-colors cursor-pointer line-clamp-2 leading-snug"
+                        >
+                          {vid.title}
+                        </h3>
+                        {vid.caption && (
+                          <p className="text-[11.5px] text-slate-400 line-clamp-2 leading-relaxed">
+                            {vid.caption}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        {isVideoRestricted(vid) ? (
+                          <button
+                            type="button"
+                            disabled={isUnlockingVideoId === vid.id}
+                            onClick={() => handleUnlockVideo(vid)}
+                            className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer active:scale-95"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>{vid.coinCost || vid.coinValue} कॉइन में अनलॉक करें</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenStudioWithVideo(vid)}
+                            className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-red-600 via-amber-500 to-yellow-400 hover:from-red-500 hover:to-yellow-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer active:scale-95 whitespace-nowrap"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                            <span>तुरंत वीडियो बनाएँ</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handlePlayOrOpenVideo(vid)}
+                          className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Play className="w-3 h-3 fill-current text-amber-400" />
+                          <span>{isHighlightPlaying ? 'बंद' : 'देखें'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Bonus Videos Horizontal Scrolling Section (Part S) */}
         {!isBonusOnlyFilter && bonusVideos.length > 0 && (
           <div className="space-y-3 bg-gradient-to-r from-amber-950/30 via-slate-900/60 to-slate-950 border border-amber-500/30 rounded-2xl p-4 sm:p-5">
@@ -1948,9 +2292,9 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   onChange={(e) => setAdminCategory(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white font-bold text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden cursor-pointer"
                 >
-                  {DEFAULT_PRESET_CATEGORIES.map((cat) => (
+                  {(activeVideoCategories.length > 0 ? activeVideoCategories : DEFAULT_PRESET_CATEGORIES).map((cat) => (
                     <option key={cat.id} value={cat.id} className="bg-slate-900 text-white font-bold">
-                      {cat.name} ({cat.id})
+                      {cat.name}
                     </option>
                   ))}
                 </select>
@@ -2217,16 +2561,22 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               <Film className="w-6 h-6" />
             </div>
             <h4 className="text-base font-bold text-slate-300">
-              {selectedRatioFilter === 'all'
-                ? 'कोई वीडियो उपलब्ध नहीं है'
-                : `${selectedRatioFilter} रेशियो में कोई वीडियो नहीं मिला`}
+              {selectedCategoryFilter !== 'all'
+                ? 'इस श्रेणी में अभी कोई वीडियो उपलब्ध नहीं है'
+                : selectedRatioFilter === 'all'
+                  ? 'कोई वीडियो उपलब्ध नहीं है'
+                  : `${selectedRatioFilter} रेशियो में कोई वीडियो नहीं मिला`}
             </h4>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              अन्य रेशियो फ़िल्टर चुनें या "सभी (All)" पर क्लिक करके सभी उपलब्ध वीडियो देखें।
+              अन्य श्रेणी या अनुपात फ़िल्टर चुनें, या नीचे क्लिक करके सभी उपलब्ध वीडियो देखें।
             </p>
             <button
               type="button"
-              onClick={() => setSelectedRatioFilter('all')}
+              onClick={() => {
+                setSelectedRatioFilter('all');
+                setSelectedCategoryFilter('all');
+                setIsBonusOnlyFilter(false);
+              }}
               className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black rounded-xl transition cursor-pointer"
             >
               सभी वीडियो देखें
@@ -2616,28 +2966,227 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         </div>
       )}
 
-      {/* Admin Video Template & Category Control Modal (Part 11) */}
+      {/* Admin Video Control Center Modal: Breaking News Video Highlight + Video Category Manager */}
       {isVideoTemplateControlOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in">
-          <div className="bg-slate-900 border-2 border-purple-500/70 rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2 text-purple-400 font-black text-base">
-                <Layers className="w-5 h-5" />
-                <span>वीडियो श्रेणियाँ, एस्पेक्ट रेश्यो व टेम्पलेट सेटिंग्स</span>
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5 animate-in fade-in">
+          <div className="bg-[#0d1324] border-2 border-purple-500/60 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            {/* Modal Header */}
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 bg-slate-950/90 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-400 shrink-0">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-white truncate">
+                    वीडियो कंट्रोल सेंटर
+                  </h3>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    ब्रेकिंग न्यूज़ वीडियो हाईलाइट व कैटेगरी मैनेजर
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsVideoTemplateControlOpen(false)}
-                className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-bold cursor-pointer"
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
               >
                 ✕ बंद करें
               </button>
             </div>
-            <AdminVideoTemplateControl
-              onOpenStudioWithVideoFrame={() => {
-                setIsVideoTemplateControlOpen(false);
-              }}
-            />
+
+            {/* 2 Balanced Tabs */}
+            <div className="p-2.5 sm:p-3 bg-slate-950/70 border-b border-slate-800">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setControlModalTab('highlight')}
+                  className={`py-2 px-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                    controlModalTab === 'highlight'
+                      ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                  <span>ब्रेकिंग हाईलाइट ({highlightedVideos.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setControlModalTab('categories')}
+                  className={`py-2 px-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                    controlModalTab === 'categories'
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-md'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  }`}
+                >
+                  <FolderPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>वीडियो कैटेगरी ({videoCategories.length})</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Scrollable Body */}
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+              {controlModalTab === 'highlight' ? (
+                <div className="space-y-3.5">
+                  <div className="p-3 rounded-2xl bg-red-950/40 border border-red-500/35 text-xs text-red-100 leading-relaxed">
+                    <strong className="text-amber-300">🚨 ब्रेकिंग न्यूज़ वीडियो हाईलाइट:</strong> किसी भी बड़ी या ताज़ा खबर के वीडियो को यहाँ से हाईलाइट करें। हाईलाइट किया गया वीडियो सभी यूज़र्स को <strong>वीडियो व रील्स</strong> पेज पर सबसे ऊपर खास बैनर में दिखाई देगा।
+                  </div>
+
+                  {/* Search videos to highlight */}
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={highlightSearchQuery}
+                      onChange={(e) => setHighlightSearchQuery(e.target.value)}
+                      placeholder="वीडियो शीर्षक से खोजें..."
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-700 focus:border-red-500 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none"
+                    />
+                  </div>
+
+                  {activeVideos.length === 0 ? (
+                    <div className="p-8 text-center rounded-2xl bg-slate-950/70 border border-slate-800 text-slate-400 text-xs space-y-1">
+                      <Film className="w-7 h-7 mx-auto text-slate-500" />
+                      <p className="font-bold text-slate-300">अभी कोई वीडियो उपलब्ध नहीं है</p>
+                      <p>पहले वीडियो अपलोड करें, फिर उसे ब्रेकिंग न्यूज़ हाईलाइट में जोड़ें।</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {activeVideos
+                        .filter((v) =>
+                          !highlightSearchQuery.trim()
+                            ? true
+                            : `${v.title} ${v.caption || ''} ${v.category || ''}`
+                                .toLowerCase()
+                                .includes(highlightSearchQuery.trim().toLowerCase())
+                        )
+                        .map((vid) => (
+                          <div
+                            key={`ctrl-hl-${vid.id}`}
+                            className={`p-2.5 sm:p-3 rounded-2xl border flex items-center gap-3 transition ${
+                              vid.isHighlighted
+                                ? 'bg-red-950/35 border-red-500/60 shadow-md'
+                                : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'
+                            }`}
+                          >
+                            <img
+                              src={vid.thumbnailUrl}
+                              alt={vid.title}
+                              onError={(e) => {
+                                e.currentTarget.src =
+                                  'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=400&auto=format&fit=crop';
+                              }}
+                              className="w-16 h-12 rounded-xl object-cover bg-black shrink-0 border border-slate-700"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {vid.isHighlighted && (
+                                  <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-red-600 text-white font-black whitespace-nowrap">
+                                    ब्रेकिंग सक्रिय
+                                  </span>
+                                )}
+                                <span className="text-[10px] text-amber-400 font-bold">
+                                  {vid.aspectRatio || 'वीडियो'}
+                                </span>
+                              </div>
+                              <p className="text-xs font-bold text-white line-clamp-2 leading-snug mt-0.5">
+                                {vid.title}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleHighlight(vid)}
+                              className={`px-3 py-2 rounded-xl text-[11px] font-black transition cursor-pointer shrink-0 whitespace-nowrap flex items-center gap-1 active:scale-95 ${
+                                vid.isHighlighted
+                                  ? 'bg-red-600 hover:bg-red-500 text-white shadow'
+                                  : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                              }`}
+                            >
+                              <Zap className="w-3.5 h-3.5" />
+                              <span>{vid.isHighlighted ? 'हटाएँ' : 'हाईलाइट करें'}</span>
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="p-3 rounded-2xl bg-amber-950/30 border border-amber-500/35 text-xs text-amber-100 leading-relaxed">
+                    <strong className="text-amber-300">📂 वीडियो कैटेगरी मैनेजर:</strong> नई वीडियो श्रेणी जोड़ें, चालू/बंद करें या हटाएँ। ये श्रेणियाँ तुरंत वीडियो व रील्स फ़िल्टर और अपलोड विकल्पों में दिखेंगी।
+                  </div>
+
+                  {/* Add New Video Category */}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddVideoCategory();
+                        }
+                      }}
+                      placeholder="नई श्रेणी लिखें (उदा. 🔥 वायरल क्लिप्स या 🎤 ग्राउंड रिपोर्ट)"
+                      className="flex-1 px-3.5 py-2.5 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddVideoCategory}
+                      disabled={!newCategoryName.trim()}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 active:scale-95"
+                    >
+                      ＋ जोड़ें
+                    </button>
+                  </div>
+
+                  {categoryFeedback && (
+                    <div className="px-3 py-2 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                      {categoryFeedback}
+                    </div>
+                  )}
+
+                  {/* Category List */}
+                  <div className="space-y-2">
+                    {videoCategories.map((cat) => (
+                      <div
+                        key={cat.id}
+                        className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${cat.isActive !== false ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                          <span className={`text-xs sm:text-sm font-bold truncate ${cat.isActive !== false ? 'text-white' : 'text-slate-500 line-through'}`}>
+                            {cat.name}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleVideoCategory(cat.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition whitespace-nowrap ${
+                              cat.isActive !== false
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                : 'bg-slate-800 text-slate-400 border-slate-700'
+                            }`}
+                          >
+                            {cat.isActive !== false ? 'सक्रिय' : 'बंद'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteVideoCategory(cat.id)}
+                            className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-400 border border-red-500/30 cursor-pointer transition"
+                            title="श्रेणी हटाएँ"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

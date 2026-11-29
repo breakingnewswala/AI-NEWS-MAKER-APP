@@ -1586,6 +1586,7 @@ export default function App() {
     }
   });
   const [isMobileFocusedEditing, setIsMobileFocusedEditing] = useState<boolean>(false);
+  const [isVideoStudioFocusedDownload, setIsVideoStudioFocusedDownload] = useState<boolean>(false);
 
   // Welcome flow - default false to preserve public website access without modal interruptions (Rule A, E)
   const [showAuthWelcomeScreen, setShowAuthWelcomeScreen] = useState<boolean>(() => {
@@ -3498,6 +3499,9 @@ export default function App() {
   };
 
   const updateStudioMode = (mode: 'graphic' | 'video') => {
+    if (mode !== 'video') {
+      setIsVideoStudioFocusedDownload(false);
+    }
     setStudioMode(mode);
     try {
       (window as any).AndroidBridge?.onStudioModeChanged?.(mode);
@@ -5234,9 +5238,9 @@ export default function App() {
             </div>
           </div>
 
-          {/* Universal Mobile Studio Mode Switcher (hidden when focused step editing is active in Graphic Photo Studio per Part 3.1) */}
+          {/* Universal Mobile Studio Mode Switcher (hidden when focused step editing is active in Graphic Photo Studio or on Step 7 Download/Export in Video Studio) */}
           <div className={`lg:hidden w-full bg-slate-950 px-2.5 pt-2 pb-1 transition-all ${
-            studioMode === 'graphic' && isMobileFocusedEditing ? 'hidden' : 'block'
+            (studioMode === 'graphic' && isMobileFocusedEditing) || (studioMode === 'video' && isVideoStudioFocusedDownload) ? 'hidden' : 'block'
           }`}>
             <div className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl p-1 max-w-md mx-auto">
               <button
@@ -5287,6 +5291,7 @@ export default function App() {
                     initialHeadline={studioInitialHeadline || undefined}
                     onBackToGraphic={() => updateStudioMode('graphic')}
                     onNavigateHome={() => setCurrentTab('home')}
+                    onMobileFocusDownloadChange={setIsVideoStudioFocusedDownload}
                   />
                 </Suspense>
               </div>
@@ -6140,11 +6145,21 @@ export default function App() {
         )}
       </Suspense>
 
-      {/* Website Footer — Shared on Home, Video & Reels, and Drafts (Excluded from Newsroom) */}
+      {/* Website Footer — Shared on Home, Video & Reels, and Drafts (Excluded from full 12-features showcase on Newsroom) */}
       {(currentTab === 'home' || currentTab === 'videos' || currentTab === 'drafts') && (
         <AppFooterWeb
           onNavigateToTab={navigateToTab}
           onOpenPlans={() => navigateToTab('profile')}
+          hideFeaturesShowcase={currentTab === 'drafts'}
+        />
+      )}
+
+      {/* Newsroom Compact Footer: Keeps AI News Maker Brand, Support Inbox & 2-Row Copyright only (Hides 12-Features Showcase) */}
+      {currentTab === 'newsroom' && (
+        <AppFooterWeb
+          onNavigateToTab={navigateToTab}
+          onOpenPlans={() => navigateToTab('profile')}
+          hideFeaturesShowcase={true}
         />
       )}
 
