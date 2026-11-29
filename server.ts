@@ -123,6 +123,7 @@ app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "frame-ancestors 'self' https://*.ainewsmaker.online https://ainewsmaker.online;");
   res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
@@ -17403,8 +17404,8 @@ app.post("/api/dynamic-frames/verify-export-permission", async (req, res) => {
 // --- SECURE AUTHENTICATION ENDPOINT ---
 app.post("/api/auth/login", authRateLimiter, async (req, res) => {
   try {
-    const { identifier, password, googleUid, firebaseToken, idToken, accessToken, authToken, token: bodyToken, profileData } = req.body;
-    const cleanId = (identifier || "").replace(/\s+/g, "").toLowerCase().trim();
+    const { identifier, email: bodyEmail, password, googleUid, firebaseToken, idToken, accessToken, authToken, token: bodyToken, profileData } = req.body;
+    const cleanId = (identifier || bodyEmail || "").replace(/\s+/g, "").toLowerCase().trim();
     const hasPassword = Boolean(password && typeof password === "string" && password.trim().length > 0);
 
     // 1. Google OAuth / Firebase ID Token / Session Token Authentication (Only when not logging in with explicit credentials)

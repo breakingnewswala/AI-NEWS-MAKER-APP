@@ -1446,8 +1446,8 @@ export default function App() {
   // Enterprise Firebase Auth listener for background session re-validation
   useEffect(() => {
     let isMounted = true;
-    const explicitLogout = localStorage.getItem('user_explicitly_logged_out');
-    const redirectPending = (() => {
+    const initialExplicitLogout = localStorage.getItem('user_explicitly_logged_out');
+    const initialRedirectPending = (() => {
       try {
         return Boolean(
           sessionStorage.getItem('google_login_redirect_pending') ||
@@ -1457,9 +1457,8 @@ export default function App() {
         return false;
       }
     })();
-    if (explicitLogout === 'true' && !redirectPending) {
+    if (initialExplicitLogout === 'true' && !initialRedirectPending) {
       setIsAuthChecking(false);
-      return;
     }
 
     import('./lib/firebaseConfig').then(({ auth }) => {
@@ -1468,7 +1467,17 @@ export default function App() {
           if (!isMounted) return;
           if (fbUser) {
             const explicitOut = localStorage.getItem('user_explicitly_logged_out');
-            if (explicitOut === 'true' && !redirectPending) {
+            const redirectPendingNow = (() => {
+              try {
+                return Boolean(
+                  sessionStorage.getItem('google_login_redirect_pending') ||
+                  localStorage.getItem('google_login_redirect_pending')
+                );
+              } catch {
+                return false;
+              }
+            })();
+            if (explicitOut === 'true' && !redirectPendingNow) {
               setIsAuthChecking(false);
               return;
             }
@@ -1518,6 +1527,7 @@ export default function App() {
                       localStorage.setItem(`onboarding_completed_${verifiedUser.email.toLowerCase().trim()}`, 'true');
                       hydrateCloudUserProfile(verifiedUser.email.toLowerCase().trim());
                     }
+                    navigateToTab('home');
                   } else {
                     setIsOnboardingCompleted(false);
                     localStorage.removeItem('is_onboarding_completed');
@@ -4327,6 +4337,12 @@ export default function App() {
         <AuthWelcomeScreen
           initialStep={currentUser && !isOnboardingCompleted ? 2 : 1}
           currentUser={currentUser}
+          onPendingUserAuth={(pendingUser) => {
+            localStorage.removeItem('user_explicitly_logged_out');
+            localStorage.setItem('auth_current_step', '2');
+            setCurrentUser(pendingUser);
+            setIsOnboardingCompleted(false);
+          }}
           onLoginSuccess={(user) => {
             localStorage.removeItem('user_explicitly_logged_out');
             localStorage.removeItem('show_auth_welcome_screen');
