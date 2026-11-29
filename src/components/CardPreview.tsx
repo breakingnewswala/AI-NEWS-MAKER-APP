@@ -10,7 +10,7 @@ import { getEffectiveSpeaker, cleanHeadlineText } from '../lib/speakerUtils';
 import { getFormattedHindiDate } from '../lib/dateUtils';
 import { shouldShowAppWatermark } from '../lib/userPlanManager';
 import { getApiUrl } from '../lib/apiConfig';
-import { getDynamicFrameById, normalizeDynamicFrame, getAssetLibraryItemById } from '../lib/dynamicFramesManager';
+import { getDynamicFrameById, normalizeDynamicFrame, getAssetLibraryItemById, getDefaultAssetLibrariesFallback } from '../lib/dynamicFramesManager';
 import { resolveEffectivePhotoSlots } from '../types/dynamicFrame';
 import { formatCleanLocationText, calculateDynamicLocationMetrics, toSafeSvgDataUrl } from '../lib/locationUtils';
 import {
@@ -21,6 +21,34 @@ import {
   resolveEffectiveHeadline,
 } from '../lib/canonicalLayoutEngine';
 import { getBasicNewsTheme, isBasicNewsTheme } from '../lib/basicNewsThemes';
+
+function getSavedChannelProfile(): { channelLogoPngUrl?: string; channelLogoUrl?: string } | null {
+  try {
+    if (typeof window !== 'undefined') {
+      if ((window as any).AndroidBridge?.getChannelProfile) {
+        const nativeJson = (window as any).AndroidBridge.getChannelProfile();
+        if (nativeJson && nativeJson !== '{}') {
+          const parsed = JSON.parse(nativeJson);
+          if (parsed) return parsed;
+        }
+      }
+      const raw = localStorage.getItem('ai_news_channel_profile_v1') || localStorage.getItem('channel_profile');
+      if (raw) return JSON.parse(raw);
+    }
+  } catch {}
+  return null;
+}
+
+function getHexLuminance(hex?: string): number {
+  if (!hex || typeof hex !== 'string') return 0.5;
+  const clean = hex.trim().replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return 0.5;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
 
 interface CardPreviewProps {
   card: NewsCardData;
@@ -635,7 +663,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       headline: effectiveHeadline,
       highlightWords: card.highlightWords,
       fontFamily: activeFont,
-      templateId: card.frameDesign || 'graphic_001',
+      templateId: (!card.frameDesign || isBasicNewsTheme(card.frameDesign)) ? 'graphic_001' : card.frameDesign,
       aspectRatio: (activeDf?.aspectRatio as any) || card.aspectRatio || '4:5',
       userFontSize: card.headlineFontSize || activeDf?.typographyConfig?.primaryFontSize,
       customBounds,
@@ -690,17 +718,19 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
     const isMorning = card.frameDesign === 'jacket-morning';
     const isIvory = isMorning && card.morningDesignStyle === 'editorial-ivory';
     const isEmerald = isMorning && card.morningDesignStyle === 'emerald-zen';
-    const isLightTemplate = isGraphic2 || isGraphic4 || isDefault || isSuperBreaking || isTextBreaking || isIvory || (isBasicTheme && basicTheme.isLightPlate);
+    const isLightTemplate = isBasicTheme
+      ? Boolean(basicTheme.isLightPlate)
+      : (isGraphic2 || isGraphic4 || isDefault || isSuperBreaking || isTextBreaking || isIvory);
 
     // Base and highlight colors
     const baseTextColor = customColor || (isBasicTheme
-      ? (basicTheme.isLightPlate ? '#0B132B' : '#FFFFFF')
+      ? (basicTheme.isLightPlate ? '#0B132B' : (basicTheme.headlineTextColor || '#FFFFFF'))
       : ((isGraphic2 || isGraphic4 || isIvory || isDefault)
         ? '#000000'
         : (isGraphic1 || isGraphic3 ? '#FFFFFF' : (isMorning ? '#FFFFFF' : (isLightTemplate ? '#000000' : '#FFFFFF')))));
 
     const defaultTemplateHighlight = df?.primaryHighlightColor || df?.quoteHighlightColor || (isBasicTheme
-      ? (basicTheme.isLightPlate ? '#DC2626' : (basicTheme.headlineHighlightColor || '#FFE600'))
+      ? (basicTheme.isLightPlate ? (basicTheme.headlineHighlightColor || '#DC2626') : (basicTheme.headlineHighlightColor || '#FFE600'))
       : (isGraphic4
         ? '#DC2626'
         : isGraphic2
@@ -721,8 +751,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
 
     let highlightColor = customHighlight || card.highlightColor || defaultTemplateHighlight;
     if (isLightTemplate || (isBasicTheme && basicTheme.isLightPlate)) {
-      if (!customHighlight || isYellowish(highlightColor)) {
-        highlightColor = '#DC2626';
+      if (!customHighlight && (isYellowish(highlightColor) || getHexLuminance(highlightColor) > 0.55)) {
+        highlightColor = (isBasicTheme && basicTheme.headlineHighlightColor) ? basicTheme.headlineHighlightColor : '#DC2626';
+      }
+    } else if (isBasicTheme && !basicTheme.isLightPlate) {
+      if (!customHighlight && getHexLuminance(highlightColor) < 0.42) {
+        highlightColor = basicTheme.headlineHighlightColor || '#FFE600';
       }
     }
     const isBlackText = baseTextColor.toLowerCase() === '#000000' || baseTextColor.toLowerCase() === 'black' || baseTextColor.toLowerCase() === '#0f172a' || baseTextColor.toLowerCase() === '#0b132b';
@@ -839,7 +873,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
     <div
       ref={containerRef}
       id="news-card-container"
-      className={`relative w-full mx-auto overflow-hidden rounded-2xl shadow-2xl bg-neutral-900 select-none ${aspectClass} ${card.frameDesign === 'graphic_002' ? 'border-[5px] sm:border-[8px] border-[#EA580C]' : card.frameDesign === 'graphic_004' ? 'border-[4px] sm:border-[6px] border-black bg-white' : ''} ${className || ''}`}
+      className={`relative w-full mx-auto overflow-hidden rounded-2xl shadow-2xl bg-neutral-900 select-none ${aspectClass} ${!isBasicNewsTheme(card.frameDesign) && card.frameDesign === 'graphic_002' ? 'border-[5px] sm:border-[8px] border-[#EA580C]' : !isBasicNewsTheme(card.frameDesign) && card.frameDesign === 'graphic_004' ? 'border-[4px] sm:border-[6px] border-black bg-white' : ''} ${className || ''}`}
       style={{
         boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
         aspectRatio: aspectCssRatio,
@@ -1135,11 +1169,11 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       <div
         className={`absolute inset-x-0 z-10 overflow-hidden transition-all duration-150 ${(!card.frameDesign || card.frameDesign === 'graphic_001' || isBasicNewsTheme(card.frameDesign)) ? 'bg-transparent' : 'bg-neutral-950'}`}
         style={{
-          top: card.frameDesign === 'graphic_004' ? '33.2%' : '0px',
-          bottom: card.frameDesign === 'graphic_003'
-            ? '0px'
-            : (!card.frameDesign || card.frameDesign === 'graphic_001' || isBasicNewsTheme(card.frameDesign))
+          top: (!isBasicNewsTheme(card.frameDesign) && card.frameDesign === 'graphic_004') ? '33.2%' : '0px',
+          bottom: (!card.frameDesign || card.frameDesign === 'graphic_001' || isBasicNewsTheme(card.frameDesign))
             ? dynamicBannerMetrics.photoBottom
+            : card.frameDesign === 'graphic_003'
+            ? '0px'
             : card.frameDesign === 'graphic_002'
             ? '47%'
             : card.frameDesign === 'graphic_004'
@@ -1151,8 +1185,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
             : '84px',
         }}
       >
-        {/* Graphic 4 Special Photo Treatment: Supports Dual Photo Collage or Single Photo */}
-        {card.frameDesign === 'graphic_004' ? (
+        {/* Graphic 4 Special Photo Treatment: Supports Dual Photo Collage or Single Photo (Legacy non-basic only) */}
+        {!isBasicNewsTheme(card.frameDesign) && card.frameDesign === 'graphic_004' ? (
           (card.secondaryPhoto || card.images?.second) ? (
             <div className="w-full h-full flex overflow-hidden">
               <div className="w-1/2 h-full overflow-hidden relative border-r-2 border-white">
@@ -1209,7 +1243,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         {hasUploadedPhoto ? (
           <>
             {/* Layout 1: Single Image (Clear, Bright, Prominent) & Inset Circle Base */}
-            {card.frameDesign !== 'graphic_004' && (card.layout === 'single' || !card.layout || card.layout === 'inset-circle') && (
+            {(isBasicNewsTheme(card.frameDesign) || card.frameDesign !== 'graphic_004') && (card.layout === 'single' || !card.layout || card.layout === 'inset-circle') && (
               <div className="w-full h-full overflow-hidden relative">
             <img
               src={mainPhotoSrc}
@@ -2267,8 +2301,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   />
                 </div>
                 <span
-                  className="font-bold text-neutral-950 tracking-wide whitespace-nowrap leading-none text-center"
+                  className="font-bold tracking-wide whitespace-nowrap leading-none text-center"
                   style={{
+                    color: card.locationTextColor || '#090A0E',
                     fontSize: `${scaledFontSize}px`,
                     fontFamily: card.locationFont ? `"${card.locationFont}", "Noto Sans Devanagari", sans-serif` : undefined,
                   }}

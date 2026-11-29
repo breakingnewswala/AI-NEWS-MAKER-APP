@@ -10754,6 +10754,7 @@ interface AdminRssSourceRecord {
   id: string;
   name: string;
   url: string;
+  originalWebUrl?: string;
   type: "rss" | "web";
   category: string;
   isActive: boolean;
@@ -11623,6 +11624,478 @@ function decodeHtmlEntities(str: string): string {
 const MAX_RSS_ITEMS_PER_SOURCE = parseInt(process.env.MAX_RSS_ITEMS_PER_SOURCE || "200", 10);
 const MAX_PAGES_PER_SOURCE = parseInt(process.env.MAX_PAGES_PER_SOURCE || "10", 10);
 
+interface ScrapedWebArticle {
+  title: string;
+  link: string;
+  description?: string;
+  imageUrl?: string;
+  pubDate?: string;
+  timestamp?: number;
+}
+
+function extractUrlDateTimestamp(urlStr: string): number | undefined {
+  try {
+    const m = urlStr.match(/\/(202[4-9])\/(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])(?:\/|$)/);
+    if (m) {
+      const ts = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+      if (!isNaN(ts)) return ts;
+    }
+    const m2 = urlStr.match(/(202[4-9])-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/);
+    if (m2) {
+      const ts = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]), 12, 0, 0);
+      if (!isNaN(ts)) return ts;
+    }
+  } catch {}
+  return undefined;
+}
+
+function extractBestArticleTimestamp(dateStr?: string, urlStr?: string): number | undefined {
+  if (dateStr) {
+    const clean = dateStr.trim();
+    const parsed = Date.parse(clean);
+    if (!isNaN(parsed) && parsed > Date.UTC(2024, 0, 1)) {
+      return parsed;
+    }
+  }
+  if (urlStr) {
+    return extractUrlDateTimestamp(urlStr);
+  }
+  return undefined;
+}
+
+function isLikelyNewsArticleHref(resolvedHref: string, baseUrl: string): boolean {
+  try {
+    const parsed = new URL(resolvedHref);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    if (isPrivateOrInternalUrl(resolvedHref)) return false;
+
+    const baseHost = new URL(baseUrl).hostname.replace(/^www\./, "").toLowerCase();
+    const linkHost = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    // Stay on same site or subdomain unless it's clearly an article URL
+    if (linkHost !== baseHost && !linkHost.endsWith("." + baseHost) && !baseHost.endsWith("." + linkHost)) {
+      return false;
+    }
+
+    const pathname = parsed.pathname.toLowerCase();
+    if (!pathname || pathname === "/") return false;
+
+    // Exclude obvious non-article utility, media, tag, and category endpoints
+    if (
+      /\/(login|signin|signup|register|subscribe|epaper|privacy|terms|contact|about|advertise|careers|feedback|sitemap|rss|feed|search|tag|tags|topic|topics|author|authors|web-stories|live-tv|podcasts?|quiz)\b/i.test(pathname) ||
+      /\.(jpg|jpeg|png|gif|webp|svg|pdf|css|js|xml|json|mp4|mp3|zip)$/i.test(pathname)
+    ) {
+      return false;
+    }
+
+    const segments = pathname.split("/").filter(Boolean);
+    const lastSeg = segments[segments.length - 1] || "";
+    if (!lastSeg || lastSeg === "index.html" || lastSeg === "default.aspx") return false;
+
+    if (/\.(html?|cms|amp|php|aspx)$/i.test(lastSeg) && lastSeg.length >= 10) return true;
+    if (/[-/]\d{4,}/.test(pathname)) return true;
+    if (/(\/news\/|\/article\/|\/articles\/|\/story\/|\/stories\/|\/khabar\/|\/detail\/|\/post\/|\/\d{4}\/\d{2}\/)/i.test(pathname) && lastSeg.length >= 10) return true;
+    if ((lastSeg.match(/-/g) || []).length >= 3 && lastSeg.length >= 16) return true;
+    if (segments.length >= 2 && pathname.length >= 26 && (lastSeg.match(/-/g) || []).length >= 2) return true;
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function extractImageFromHtmlSnippet(snippet: string, baseUrl: string): string {
+  if (!snippet) return "";
+  const imgRegex = /<img[^>]+(?:data-src|data-original|data-lazy-src|src)=["']([^"']+)["']/i;
+  const m = snippet.match(imgRegex);
+  if (m && m[1] && !m[1].startsWith("data:image/svg") && !m[1].includes("placeholder")) {
+    const resolved = resolveUrl(m[1].trim().replace(/&amp;/g, "&"), baseUrl);
+    if (resolved && isValidNewsImage(resolved)) return resolved;
+  }
+  const srcSetM = snippet.match(/<(?:source|img)[^>]+(?:data-srcset|srcset)=["']([^"'\s,]+)/i);
+  if (srcSetM && srcSetM[1] && !srcSetM[1].startsWith("data:image/svg")) {
+    const resolved = resolveUrl(srcSetM[1].trim().replace(/&amp;/g, "&"), baseUrl);
+    if (resolved && isValidNewsImage(resolved)) return resolved;
+  }
+  return "";
+}
+
+function extractArticlesFromSingleHtml(html: string, baseUrl: string, limit: number = 60): ScrapedWebArticle[] {
+  const items: ScrapedWebArticle[] = [];
+  const seenLinks = new Set<string>();
+  const seenTitles = new Set<string>();
+  const cutoffMs = Date.now() - 72 * 3600 * 1000;
+
+  const tryAddItem = (heading: string, rawHref: string, desc?: string, imgUrl?: string, dateStr?: string) => {
+    if (items.length >= limit) return false;
+    const cleanH = decodeHtmlEntities((heading || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    const cleanHref = (rawHref || "").trim();
+    if (cleanH.length < 10 || !cleanHref || cleanHref.startsWith("#") || cleanHref.startsWith("javascript:")) {
+      return false;
+    }
+    try {
+      const resolvedLink = new URL(cleanHref, baseUrl).toString();
+      if (isPrivateOrInternalUrl(resolvedLink)) return false;
+      const canonicalLink = resolvedLink.split("#")[0].replace(/\/+$/, "").toLowerCase();
+      const titleKey = cleanH.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
+      if (!titleKey || seenLinks.has(canonicalLink) || seenTitles.has(titleKey)) return false;
+
+      const parsedTs = extractBestArticleTimestamp(dateStr, resolvedLink);
+      if (parsedTs && parsedTs < cutoffMs) {
+        return false; // Drop explicitly stale (>72h) archived articles
+      }
+
+      seenLinks.add(canonicalLink);
+      seenTitles.add(titleKey);
+      const resolvedImg = imgUrl ? resolveUrl(imgUrl.trim().replace(/&amp;/g, "&"), baseUrl) : "";
+      const validImg = resolvedImg && isValidNewsImage(resolvedImg) ? resolvedImg : "";
+      const effectiveTs = parsedTs || Date.now();
+
+      items.push({
+        title: cleanH,
+        link: resolvedLink,
+        description: desc ? decodeHtmlEntities(desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 320) : cleanH,
+        imageUrl: validImg,
+        pubDate: new Date(effectiveTs).toUTCString(),
+        timestamp: effectiveTs,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Tier 1: JSON-LD Structured Data (ItemList / NewsArticle / Article)
+  const jsonLdRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let jsonMatch: RegExpExecArray | null;
+  while ((jsonMatch = jsonLdRegex.exec(html)) !== null && items.length < limit) {
+    try {
+      const parsedData = JSON.parse(jsonMatch[1].trim());
+      const entries = Array.isArray(parsedData)
+        ? parsedData
+        : parsedData["@graph"] && Array.isArray(parsedData["@graph"])
+        ? parsedData["@graph"]
+        : [parsedData];
+
+      for (const entry of entries) {
+        if (!entry || typeof entry !== "object") continue;
+        const type = entry["@type"];
+        if (type === "ItemList" && Array.isArray(entry.itemListElement)) {
+          for (const elem of entry.itemListElement) {
+            const item = elem?.item || elem;
+            if (item && (item.name || item.headline) && (item.url || item["@id"])) {
+              tryAddItem(
+                item.headline || item.name,
+                item.url || item["@id"],
+                item.description,
+                typeof item.image === "string" ? item.image : item.image?.url || item.image?.[0]?.url || item.image?.[0],
+                item.datePublished || item.dateModified
+              );
+            }
+          }
+        } else if (
+          typeof type === "string" &&
+          (type.includes("Article") || type.includes("News") || type.includes("Posting") || type.includes("Reportage"))
+        ) {
+          if ((entry.headline || entry.name) && (entry.url || entry["@id"])) {
+            tryAddItem(
+              entry.headline || entry.name,
+              entry.url || entry["@id"],
+              entry.description,
+              typeof entry.image === "string" ? entry.image : itemImgFromEntry(entry.image),
+              entry.datePublished || entry.dateModified
+            );
+          }
+        }
+      }
+    } catch {}
+  }
+
+  function itemImgFromEntry(img: any): string {
+    if (!img) return "";
+    if (typeof img === "string") return img;
+    if (Array.isArray(img)) return typeof img[0] === "string" ? img[0] : img[0]?.url || "";
+    return img.url || "";
+  }
+
+  // Tier 2: <article> blocks (ALWAYS run regardless of Tier 1 count)
+  const articleRegex = /<article[\s\S]*?<\/article>/gi;
+  let artMatch: RegExpExecArray | null;
+  while ((artMatch = articleRegex.exec(html)) !== null && items.length < limit) {
+    const artBlock = artMatch[0];
+    const headingMatch =
+      artBlock.match(/<h[1-6][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-6]>/i) ||
+      artBlock.match(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>[\s\S]*?<\/a>/i) ||
+      artBlock.match(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (headingMatch) {
+      const rawHref = headingMatch[1].trim();
+      const rawHeading = headingMatch[2];
+      const imgUrl = extractImageFromHtmlSnippet(artBlock, baseUrl);
+      const pM = artBlock.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+      const timeM = artBlock.match(/<time[^>]+datetime=["']([^"']+)["']/i);
+      tryAddItem(rawHeading, rawHref, pM ? pM[1] : undefined, imgUrl, timeM ? timeM[1] : undefined);
+    }
+  }
+
+  // Tier 3: ALL heading-linked stories across entire document (<h1..h6><a> and <a><h1..h6>)
+  const headingPatterns = [
+    /<h[1-6][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-6]>/gi,
+    /<a\s+[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>[\s\S]*?<\/a>/gi,
+  ];
+  for (const hRegex of headingPatterns) {
+    let hMatch: RegExpExecArray | null;
+    while ((hMatch = hRegex.exec(html)) !== null && items.length < limit) {
+      const rawHref = hMatch[1].trim();
+      const rawHeading = hMatch[2];
+      const resolvedHref = resolveUrl(rawHref, baseUrl);
+      // Accept if it looks like an article OR has a substantial headline (>= 18 chars)
+      const stripped = decodeHtmlEntities(rawHeading.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+      if (stripped.length >= 14 && (isLikelyNewsArticleHref(resolvedHref, baseUrl) || stripped.length >= 24)) {
+        const idx = hMatch.index;
+        const contextWindow = html.slice(Math.max(0, idx - 450), Math.min(html.length, idx + hMatch[0].length + 450));
+        const imgUrl = extractImageFromHtmlSnippet(contextWindow, baseUrl);
+        const timeM = contextWindow.match(/<time[^>]+datetime=["']([^"']+)["']/i);
+        tryAddItem(stripped, resolvedHref, undefined, imgUrl, timeM ? timeM[1] : undefined);
+      }
+    }
+  }
+
+  // Tier 4: Deep article anchor scan across the entire page (cards, list items, "more news" blocks below fold)
+  const aRegex = /<a\s+([^>]*href=["']([^"']+)["'][^>]*)>([\s\S]*?)<\/a>/gi;
+  let aMatch: RegExpExecArray | null;
+  while ((aMatch = aRegex.exec(html)) !== null && items.length < limit) {
+    const attrs = aMatch[1] || "";
+    const rawHref = (aMatch[2] || "").trim();
+    const innerHtml = aMatch[3] || "";
+    const resolvedHref = resolveUrl(rawHref, baseUrl);
+    if (!resolvedHref || !isLikelyNewsArticleHref(resolvedHref, baseUrl)) continue;
+
+    let textCandidate = decodeHtmlEntities(innerHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    if (textCandidate.length < 14) {
+      const attrTitle = attrs.match(/(?:title|aria-label)=["']([^"']+)["']/i) || innerHtml.match(/alt=["']([^"']+)["']/i);
+      if (attrTitle && attrTitle[1]) {
+        textCandidate = decodeHtmlEntities(attrTitle[1].trim());
+      }
+    }
+    if (textCandidate.length < 14) continue;
+
+    const idx = aMatch.index;
+    const contextWindow = html.slice(Math.max(0, idx - 300), Math.min(html.length, idx + aMatch[0].length + 300));
+    const imgUrl = extractImageFromHtmlSnippet(innerHtml, baseUrl) || extractImageFromHtmlSnippet(contextWindow, baseUrl);
+    const timeM = contextWindow.match(/<time[^>]+datetime=["']([^"']+)["']/i);
+    tryAddItem(textCandidate, resolvedHref, undefined, imgUrl, timeM ? timeM[1] : undefined);
+  }
+
+  return items;
+}
+
+function parseNewsSitemapXml(xmlText: string, baseUrl: string, cutoffMs: number, limit: number = 60): ScrapedWebArticle[] {
+  const results: ScrapedWebArticle[] = [];
+  const seen = new Set<string>();
+  const urlBlocks = xmlText.match(/<url[\s\S]*?<\/url>/gi) || [];
+  for (const block of urlBlocks) {
+    if (results.length >= limit) break;
+    const locM = block.match(/<loc>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/loc>/i);
+    const loc = (locM ? locM[1] || locM[2] || "" : "").trim();
+    if (!loc || !loc.startsWith("http") || isPrivateOrInternalUrl(loc)) continue;
+
+    const dateM =
+      block.match(/<news:publication_date>\s*([\s\S]*?)\s*<\/news:publication_date>/i) ||
+      block.match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i);
+    const dateStr = dateM ? dateM[1].trim() : "";
+    const ts = extractBestArticleTimestamp(dateStr, loc);
+    if (ts && ts < cutoffMs) continue;
+
+    const titleM = block.match(/<news:title>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/news:title>/i);
+    let title = titleM ? decodeHtmlEntities((titleM[1] || titleM[2] || "").trim()) : "";
+    if (!title || title.length < 10) continue;
+
+    const imgM = block.match(/<image:loc>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/image:loc>/i);
+    const imgUrl = imgM ? (imgM[1] || imgM[2] || "").trim() : "";
+
+    const canon = loc.split("#")[0].replace(/\/+$/, "").toLowerCase();
+    if (seen.has(canon)) continue;
+    seen.add(canon);
+
+    results.push({
+      title,
+      link: loc,
+      description: title,
+      imageUrl: imgUrl && isValidNewsImage(imgUrl) ? imgUrl : "",
+      pubDate: new Date(ts || Date.now()).toUTCString(),
+      timestamp: ts || Date.now(),
+    });
+  }
+  return results;
+}
+
+function extractDeepCandidateSubpages(html: string, baseUrl: string): string[] {
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const baseObj = new URL(baseUrl);
+  const baseCanon = baseUrl.split("#")[0].replace(/\/+$/, "").toLowerCase();
+  seen.add(baseCanon);
+
+  const pushCandidate = (href: string) => {
+    try {
+      const resolved = new URL(href, baseUrl).toString();
+      if (isPrivateOrInternalUrl(resolved)) return;
+      const u = new URL(resolved);
+      if (u.hostname.replace(/^www\./, "").toLowerCase() !== baseObj.hostname.replace(/^www\./, "").toLowerCase()) return;
+      const canon = resolved.split("#")[0].replace(/\/+$/, "").toLowerCase();
+      if (seen.has(canon) || isIndividualArticleUrl(resolved)) return;
+      seen.add(canon);
+      candidates.push(resolved);
+    } catch {}
+  };
+
+  // 1. rel="next" or page 2 pagination links
+  const nextM = html.match(/<link[^>]+rel=["']next["'][^>]+href=["']([^"']+)["']/i) ||
+    html.match(/<a[^>]+rel=["']next["'][^>]+href=["']([^"']+)["']/i);
+  if (nextM && nextM[1]) pushCandidate(nextM[1]);
+
+  // 2. Prominent latest/breaking/news section links in nav/page
+  const linkRegex = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = linkRegex.exec(html)) !== null && candidates.length < 4) {
+    const href = (m[1] || "").trim();
+    const label = decodeHtmlEntities((m[2] || "").replace(/<[^>]+>/g, " ").trim()).toLowerCase();
+    if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
+    if (
+      /\/(latest|taaza|taza|breaking|national|india|madhya-pradesh|state|city|news|page\/2)(\/|$|\?)/i.test(href) ||
+      /ताजा|ताज़ा|ब्रेकिंग|देश|मध्य\s*प्रदेश|राज्य|प्रमुख|latest/i.test(label)
+    ) {
+      pushCandidate(href);
+    }
+  }
+  return candidates.slice(0, 4);
+}
+
+async function scrapeDeepArticlesFromWebPage(
+  rawUrl: string,
+  _category: string,
+  channelName: string,
+  preloadedHtml?: string,
+  maxItems: number = 60
+): Promise<{ items: ScrapedWebArticle[]; channelTitle: string; html: string }> {
+  const browserHeaders = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "hi,en-US;q=0.9,en;q=0.8",
+  };
+
+  let html = preloadedHtml || "";
+  if (!html) {
+    if (isPrivateOrInternalUrl(rawUrl)) {
+      return { items: [], channelTitle: channelName || rawUrl, html: "" };
+    }
+    const resp = await fetch(rawUrl, { headers: browserHeaders, redirect: "follow", signal: AbortSignal.timeout(10000) });
+    if (!resp.ok) {
+      return { items: [], channelTitle: channelName || rawUrl, html: "" };
+    }
+    html = await resp.text();
+  }
+
+  const parsedBase = new URL(rawUrl);
+  const pageTitleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  const rawPageTitle = pageTitleMatch ? decodeHtmlEntities(pageTitleMatch[1].trim()) : parsedBase.hostname;
+  const cleanTitle = rawPageTitle.replace(/[\r\n\t]/g, " ").replace(/\s+/g, " ").slice(0, 100);
+  const channelTitle = (channelName || cleanTitle).trim();
+
+  const merged: ScrapedWebArticle[] = [];
+  const seenLinks = new Set<string>();
+  const seenTitles = new Set<string>();
+  const cutoff24h = Date.now() - 24 * 3600 * 1000;
+  const cutoff72h = Date.now() - 72 * 3600 * 1000;
+
+  const pushUnique = (art: ScrapedWebArticle) => {
+    if (merged.length >= maxItems) return;
+    const canon = art.link.split("#")[0].replace(/\/+$/, "").toLowerCase();
+    const titleKey = art.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
+    if (!canon || !titleKey || seenLinks.has(canon) || seenTitles.has(titleKey)) return;
+    if (art.timestamp && art.timestamp < cutoff72h) return;
+    seenLinks.add(canon);
+    seenTitles.add(titleKey);
+    merged.push(art);
+  };
+
+  // Step 1: Extract deep multi-tier articles from main page HTML
+  for (const it of extractArticlesFromSingleHtml(html, rawUrl, maxItems)) {
+    pushUnique(it);
+  }
+
+  // Step 2: If fewer than 25 articles on initial HTML, probe same-origin News Sitemaps & subpages (Latest / Category / Page 2)
+  if (merged.length < 25) {
+    const origin = parsedBase.origin;
+    const sitemapPaths = ["/news-sitemap.xml", "/sitemap-news.xml", "/sitemap_news.xml", "/news_sitemap.xml"];
+    const sitemapPromises = sitemapPaths.map(async (sp) => {
+      try {
+        const smUrl = `${origin}${sp}`;
+        const r = await fetch(smUrl, { headers: browserHeaders, signal: AbortSignal.timeout(4500) });
+        if (!r.ok) return [];
+        const xml = await r.text();
+        if (!xml.includes("<urlset") && !xml.includes("<url>")) return [];
+        return parseNewsSitemapXml(xml, rawUrl, cutoff24h, 45);
+      } catch {
+        return [];
+      }
+    });
+
+    const subpageUrls = extractDeepCandidateSubpages(html, rawUrl).slice(0, 3);
+    const subpagePromises = subpageUrls.map(async (subUrl) => {
+      try {
+        const r = await fetch(subUrl, { headers: browserHeaders, signal: AbortSignal.timeout(5000) });
+        if (!r.ok) return [];
+        const subHtml = await r.text();
+        return extractArticlesFromSingleHtml(subHtml, subUrl, 30);
+      } catch {
+        return [];
+      }
+    });
+
+    const extraBatches = await Promise.allSettled([...sitemapPromises, ...subpagePromises]);
+    for (const batch of extraBatches) {
+      if (batch.status === "fulfilled" && Array.isArray(batch.value)) {
+        for (const it of batch.value) {
+          pushUnique(it);
+        }
+      }
+    }
+  }
+
+  // Prioritize articles within last 24h cleanly at the top while keeping insertion order within recent items
+  merged.sort((a, b) => {
+    const aRecent24 = (a.timestamp || 0) >= cutoff24h ? 1 : 0;
+    const bRecent24 = (b.timestamp || 0) >= cutoff24h ? 1 : 0;
+    if (bRecent24 !== aRecent24) return bRecent24 - aRecent24;
+    return (b.timestamp || 0) - (a.timestamp || 0);
+  });
+
+  return { items: merged.slice(0, maxItems), channelTitle, html };
+}
+
+function buildWebRssXml(channelTitle: string, sourceUrl: string, category: string, items: ScrapedWebArticle[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>${escapeXmlChars(channelTitle)}</title>
+    <link>${escapeXmlChars(sourceUrl)}</link>
+    <description>RSS 2.0 Feed generated by AI News Maker Web to RSS Link Converter</description>
+    <language>hi</language>
+    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+    <generator>AI News Maker Web to RSS Converter v2.5 Deep24h</generator>
+${items.map((it) => `    <item>
+      <title><![CDATA[${it.title}]]></title>
+      <link>${escapeXmlChars(it.link)}</link>
+      <guid isPermaLink="true">${escapeXmlChars(it.link)}</guid>
+      <description><![CDATA[${it.description || it.title}]]></description>
+      <category>${escapeXmlChars(category)}</category>
+      <pubDate>${it.pubDate || new Date(it.timestamp || Date.now()).toUTCString()}</pubDate>
+${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="image/jpeg" />` : ""}
+    </item>`).join("\n")}
+  </channel>
+</rss>`;
+}
+
 interface ParsedRssResult extends Array<StoredNewsPost> {
   items: StoredNewsPost[];
   encounteredOlderThanCutoff: boolean;
@@ -11640,34 +12113,21 @@ async function parseRssItemsFromXml(
   const itemRegex = /<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi;
   let items = xmlText.match(itemRegex) || [];
 
-  // Fallback for HTML category listing pages (e.g. https://www.naidunia.com/entertainment) when no <item> XML tags exist
+  // Fallback for HTML category listing pages when no <item> XML tags exist
   if (items.length === 0 && /<html|<body|<a\s/i.test(xmlText)) {
-    const syntheticItems: string[] = [];
-    const seenUrls = new Set<string>();
-    const anchorMatches = xmlText.matchAll(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi);
-    for (const m of anchorMatches) {
-      if (syntheticItems.length >= 30) break;
-      const href = resolveUrl(m[1] || "", source.url);
-      if (!href || !href.startsWith("http") || seenUrls.has(href)) continue;
-      if (href === source.url || href.endsWith("/entertainment") || href.endsWith("/madhya-pradesh")) continue;
-      // Only match article links (typically ending in digits/slug or having a long path)
-      const pathPart = (() => { try { return new URL(href).pathname; } catch { return ""; } })();
-      if (pathPart.length < 18 || !/[-/]\d{4,}|[-][a-z0-9]{4,}/i.test(pathPart)) continue;
-      const innerHtml = m[2] || "";
-      const imgMatch = innerHtml.match(/<img[^>]+(?:data-src|src)=["']([^"']+)["']/i);
-      const imgTag = imgMatch && imgMatch[1] ? `<media:content url="${resolveUrl(imgMatch[1], source.url)}" />` : "";
-      const textContent = decodeHtmlEntities(innerHtml.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
-      if (!textContent || textContent.length < 18 || !/[\u0900-\u097F]/.test(textContent)) continue;
-      seenUrls.add(href);
-      syntheticItems.push(`<item><title><![CDATA[${textContent}]]></title><link>${href}</link><description><![CDATA[${textContent}]]></description>${imgTag}</item>`);
-    }
-    items = syntheticItems;
+    const deepHtmlArticles = extractArticlesFromSingleHtml(xmlText, source.url, 60);
+    items = deepHtmlArticles.map((it) =>
+      `<item><title><![CDATA[${it.title}]]></title><link>${escapeXmlChars(it.link)}</link><description><![CDATA[${it.description || it.title}]]></description><pubDate>${it.pubDate || new Date().toUTCString()}</pubDate>${it.imageUrl ? `<media:content url="${escapeXmlChars(it.imageUrl)}" />` : ""}</item>`
+    );
   }
 
   let encounteredOlderThanCutoff = false;
+  let olderThanCutoffCount = 0;
+  let freshCount = 0;
   const seventyTwoHoursAgo = Date.now() - 72 * 3600 * 1000; // 72 hours (3 days >= 24h minimum) freshness window
   const candidateXmls = items.slice(0, maxItems);
-  const parsedPromises = candidateXmls.map(async (itemXml) => {
+
+  const parseSingleItemXml = async (itemXml: string): Promise<StoredNewsPost | null> => {
     try {
       const titleMatch = itemXml.match(/<title[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
       const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1] || titleMatch[2] || "") : "";
@@ -11694,11 +12154,12 @@ async function parseRssItemsFromXml(
         if (!isNaN(parsedTime)) timestamp = parsedTime;
       }
 
-      // 12-Hour Freshness Window: Skip RSS articles older than 12 hours (Part 21)
+      // 72-Hour Freshness Window (>= 24h): Skip archived articles older than 72 hours
       if (timestamp < seventyTwoHoursAgo) {
-        encounteredOlderThanCutoff = true;
+        olderThanCutoffCount++;
         return null;
       }
+      freshCount++;
 
       const guidMatch = itemXml.match(/<guid[^>]*>([\s\S]*?)<\/guid>/i);
       const itemGuid = guidMatch ? (guidMatch[1] || "").trim() : "";
@@ -11795,13 +12256,23 @@ async function parseRssItemsFromXml(
     } catch {
       return null;
     }
-  });
+  };
 
-  const settled = await Promise.allSettled(parsedPromises);
-  for (const s of settled) {
-    if (s.status === "fulfilled" && s.value) {
-      posts.push(s.value);
+  // Process candidate items in controlled batches of 10 so deep 50-60 item feeds don't time out sockets/APIs
+  const BATCH_SIZE = 10;
+  for (let i = 0; i < candidateXmls.length; i += BATCH_SIZE) {
+    const batch = candidateXmls.slice(i, i + BATCH_SIZE);
+    const settled = await Promise.allSettled(batch.map(parseSingleItemXml));
+    for (const s of settled) {
+      if (s.status === "fulfilled" && s.value) {
+        posts.push(s.value);
+      }
     }
+  }
+
+  // Only treat page as reaching the freshness cutoff if multiple old items appeared or no fresh items remain on page
+  if (olderThanCutoffCount >= 3 || (olderThanCutoffCount > 0 && freshCount === 0)) {
+    encounteredOlderThanCutoff = true;
   }
 
   return Object.assign(posts, {
@@ -11813,15 +12284,82 @@ async function parseRssItemsFromXml(
 
 async function fetchAndParseWebLink(source: AdminRssSourceRecord): Promise<StoredNewsPost[]> {
   try {
+    if (isPrivateOrInternalUrl(source.url)) return [];
     const resp = await fetch(source.url, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 AI-News-Maker/1.0",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0",
       },
-      signal: AbortSignal.timeout(9000),
-
+      redirect: "follow",
+      signal: AbortSignal.timeout(10000),
     });
     if (!resp.ok) return [];
     const html = await resp.text();
+
+    // If URL is a homepage / category / listing page (not a single article), extract ALL deep 24h articles
+    if (!isIndividualArticleUrl(source.url)) {
+      const deepResult = await scrapeDeepArticlesFromWebPage(source.url, source.category, source.name, html, 50);
+      if (deepResult.items.length > 0) {
+        const deepPosts: StoredNewsPost[] = [];
+        const BATCH_SIZE = 10;
+        for (let i = 0; i < deepResult.items.length; i += BATCH_SIZE) {
+          const chunk = deepResult.items.slice(i, i + BATCH_SIZE);
+          const settled = await Promise.allSettled(
+            chunk.map(async (it) => {
+              let imageUrl = it.imageUrl || "";
+              if (!imageUrl) {
+                imageUrl = await extractBestNewsImage("", it.description || "", it.link, source.category);
+              }
+              let imageState = "SOURCE_IMAGE";
+              if (!imageUrl) {
+                imageUrl = getCategoryFallbackImage(source.category);
+                imageState = "INTERNET_SEARCH_PLACEHOLDER";
+              }
+              const editorial = await processRssItemWithAiEditorial(it.title, it.description || it.title, source.category, it.link);
+              const catName = editorial.categoryName || source.category || "देश";
+              const catKey = resolveCategoryKeyFromName(catName, it.link || source.url);
+              const hashStr = Buffer.from(editorial.title.slice(0, 30) + it.link).toString("base64url").slice(0, 14);
+              const ts = it.timestamp || Date.now();
+              return {
+                id: `web-${source.id}-${hashStr}`,
+                sourceId: source.id,
+                sourceFeedUrl: source.url,
+                sourceChannel: source.name || deepResult.channelTitle,
+                sourceChannelId: (source as any).channelId || source.name,
+                sourceCategoryId: source.category,
+                title: editorial.title,
+                summary: cleanNewsDescription(editorial.summary || it.description || editorial.title),
+                sourceUrl: it.link,
+                category: catKey,
+                categoryName: catName,
+                publishedTime: formatRelativeTime(ts),
+                imageUrl,
+                imageState,
+                breaking: editorial.title.includes("बड़ा") || editorial.title.includes("फैसला") || editorial.title.includes("कार्रवाई"),
+                isExclusive: false,
+                isBonus: false,
+                rewardCoins: 0,
+                timestamp: ts,
+                fullContent: editorial.summary ? `${editorial.title}\n\n${editorial.summary}\n\nवेब लिंक स्रोतः ${it.link}` : editorial.title,
+                location: editorial.location || "",
+                ingestionStatus: "PARSED",
+                approvalStatus: "pending_review",
+                publicationStatus: "draft",
+                status: "pending_review",
+                isApproved: false,
+                isPrePublished: false,
+                isPublished: false,
+                editorialApproved: false,
+                visibility: "draft",
+              } as StoredNewsPost;
+            })
+          );
+          for (const s of settled) {
+            if (s.status === "fulfilled" && s.value) deepPosts.push(s.value);
+          }
+        }
+        if (deepPosts.length > 0) return deepPosts;
+      }
+    }
 
     let rawTitle = "";
     let rawDesc = "";
@@ -11997,6 +12535,7 @@ app.post("/api/admin/rss-sources", requireAdminMiddleware, (req, res) => {
         id: payload.id || `src_${now}_${Math.random().toString(36).slice(2, 6)}`,
         name: (payload.name || (payload.type === 'web' ? 'Web Link' : 'RSS Source')).trim(),
         url: payload.url.trim(),
+        originalWebUrl: payload.originalWebUrl ? String(payload.originalWebUrl).trim() : undefined,
         type: payload.type === "web" ? "web" : "rss",
         category: payload.category || "देश",
         isActive: payload.isActive !== false,
@@ -12189,6 +12728,7 @@ interface GeneratedRssFeedRecord {
   category: string;
   xmlContent: string;
   createdAt: number;
+  updatedAt?: number;
 }
 const GENERATED_WEB_RSS_FEEDS_FILE = path.join(process.cwd(), "generated_web_rss_feeds.json");
 const GENERATED_WEB_RSS_FEEDS = new Map<string, GeneratedRssFeedRecord>();
@@ -12327,6 +12867,34 @@ function escapeXmlChars(unsafe: string): string {
     .replace(/'/g, '&apos;');
 }
 
+async function refreshGeneratedWebRssFeed(
+  feedId: string,
+  targetWebUrl: string,
+  channelName: string,
+  category: string,
+  preloadedHtml?: string
+): Promise<GeneratedRssFeedRecord | null> {
+  if (!targetWebUrl || isPrivateOrInternalUrl(targetWebUrl)) return null;
+  const scraped = await scrapeDeepArticlesFromWebPage(targetWebUrl, category || "देश", channelName || "Web Feed", preloadedHtml, 60);
+  if (scraped.items.length === 0) return null;
+  const finalTitle = channelName || scraped.channelTitle || "Web Feed";
+  const finalCategory = category || "देश";
+  const xmlContent = buildWebRssXml(finalTitle, targetWebUrl, finalCategory, scraped.items);
+  const existing = GENERATED_WEB_RSS_FEEDS.get(feedId);
+  const rec: GeneratedRssFeedRecord = {
+    feedId,
+    sourceUrl: targetWebUrl,
+    channelTitle: finalTitle,
+    category: finalCategory,
+    xmlContent,
+    createdAt: existing?.createdAt || Date.now(),
+    updatedAt: Date.now(),
+  };
+  GENERATED_WEB_RSS_FEEDS.set(feedId, rec);
+  saveGeneratedWebRssFeedsToDisk();
+  return rec;
+}
+
 app.post("/api/convert-web-to-rss", async (req, res) => {
   try {
     const rawUrl = (req.body?.url || "").trim();
@@ -12356,9 +12924,10 @@ app.post("/api/convert-web-to-rss", async (req, res) => {
 
     const response = await fetch(rawUrl, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 AI-News-Maker/1.0",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
       },
+      redirect: "follow",
       signal: AbortSignal.timeout(10000)
     });
 
@@ -12370,158 +12939,46 @@ app.post("/api/convert-web-to-rss", async (req, res) => {
 
     const html = await response.text();
 
-    // Check for native RSS feed link in head
+    // Check for native RSS feed link in head — ONLY adopt directly if verified reachable & containing >= 10 items
     const rssLinkMatch = html.match(/<link[^>]+type=["']application\/(rss\+xml|atom\+xml)["'][^>]+href=["']([^"']+)["']/i) ||
                          html.match(/<link[^>]+href=["']([^"']+)["'][^>]+type=["']application\/(rss\+xml|atom\+xml)["']/i);
     if (rssLinkMatch) {
       const rawFeedHref = rssLinkMatch[2] || rssLinkMatch[1];
-      if (rawFeedHref) {
-        const resolvedFeedUrl = new URL(rawFeedHref, rawUrl).toString();
-        if (!isPrivateOrInternalUrl(resolvedFeedUrl)) {
-          return res.json({
-            success: true,
-            feedUrl: resolvedFeedUrl,
-            isNativeFeed: true,
-            message: "इस वेबसाइट पर पहले से ही आधिकारिक RSS 2.0 फ़ीड उपलब्ध है।"
-          });
-        }
-      }
-    }
-
-    // Extract page title
-    // Extract page title and channel name
-    const pageTitleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    const rawPageTitle = pageTitleMatch ? pageTitleMatch[1].trim() : parsedUrl.hostname;
-    const cleanTitle = rawPageTitle.replace(/[\r\n\t]/g, ' ').replace(/\s+/g, ' ').slice(0, 100);
-    const finalChannelName = (req.body?.channelName || req.body?.channel || cleanTitle).trim();
-
-    // Parse articles from HTML listing
-    interface ScrapedItem {
-      title: string;
-      link: string;
-      description?: string;
-      imageUrl?: string;
-      pubDate?: string;
-    }
-    const items: ScrapedItem[] = [];
-    const seenLinks = new Set<string>();
-    const seenTitles = new Set<string>();
-
-    const tryAddItem = (heading: string, rawHref: string, desc?: string, imgUrl?: string, pubDate?: string) => {
-      const cleanH = (heading || "").replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-      const cleanHref = (rawHref || "").trim();
-      if (cleanH.length >= 8 && !cleanHref.startsWith('#') && !cleanHref.startsWith('javascript:')) {
+      if (rawFeedHref && !rawFeedHref.includes("application/")) {
         try {
-          const resolvedLink = new URL(cleanHref, rawUrl).toString();
-          const titleKey = cleanH.toLowerCase().slice(0, 30);
-          if (!seenLinks.has(resolvedLink) && !seenTitles.has(titleKey)) {
-            seenLinks.add(resolvedLink);
-            seenTitles.add(titleKey);
-            items.push({
-              title: cleanH,
-              link: resolvedLink,
-              description: desc || cleanH,
-              imageUrl: imgUrl ? new URL(imgUrl, rawUrl).toString() : '',
-              pubDate: pubDate || new Date().toUTCString(),
-            });
-            return true;
+          const resolvedFeedUrl = new URL(rawFeedHref, rawUrl).toString();
+          if (!isPrivateOrInternalUrl(resolvedFeedUrl)) {
+            const feedProbe = await fetch(resolvedFeedUrl, {
+              headers: { "User-Agent": "Mozilla/5.0 AI-News-Maker/1.0" },
+              signal: AbortSignal.timeout(5000),
+            }).catch(() => null);
+            if (feedProbe && feedProbe.ok) {
+              const feedXml = await feedProbe.text();
+              const nativeCount = (feedXml.match(/<(?:item|entry)\b/gi) || []).length;
+              if (nativeCount >= 10) {
+                return res.json({
+                  success: true,
+                  feedUrl: resolvedFeedUrl,
+                  originalWebUrl: rawUrl,
+                  isNativeFeed: true,
+                  totalArticles: nativeCount,
+                  itemsCount: nativeCount,
+                  message: `इस वेबसाइट का आधिकारिक RSS 2.0 फ़ीड सत्यापित (${nativeCount} खबरें) और जुड़ गया है।`
+                });
+              }
+            }
           }
         } catch {}
       }
-      return false;
-    };
-
-    // Tier 1: JSON-LD Structured Data
-    const jsonLdRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-    let jsonMatch: RegExpExecArray | null;
-    while ((jsonMatch = jsonLdRegex.exec(html)) !== null) {
-      try {
-        const rawJsonText = jsonMatch[1].trim();
-        const parsedData = JSON.parse(rawJsonText);
-        const entries = Array.isArray(parsedData)
-          ? parsedData
-          : parsedData["@graph"] && Array.isArray(parsedData["@graph"])
-          ? parsedData["@graph"]
-          : [parsedData];
-
-        for (const entry of entries) {
-          if (!entry || typeof entry !== "object") continue;
-          const type = entry["@type"];
-          if (type === "ItemList" && Array.isArray(entry.itemListElement)) {
-            for (const elem of entry.itemListElement) {
-              const item = elem.item || elem;
-              if (item && (item.name || item.headline) && (item.url || item["@id"])) {
-                tryAddItem(
-                  item.headline || item.name,
-                  item.url || item["@id"],
-                  item.description,
-                  typeof item.image === "string" ? item.image : item.image?.url || item.image?.[0],
-                  item.datePublished || item.dateModified
-                );
-              }
-            }
-          } else if (
-            typeof type === "string" &&
-            (type.includes("Article") || type.includes("News") || type.includes("Posting") || type.includes("Reportage"))
-          ) {
-            if ((entry.headline || entry.name) && (entry.url || entry["@id"])) {
-              tryAddItem(
-                entry.headline || entry.name,
-                entry.url || entry["@id"],
-                entry.description,
-                typeof entry.image === "string" ? entry.image : entry.image?.url || entry.image?.[0],
-                entry.datePublished || entry.dateModified
-              );
-            }
-          }
-        }
-      } catch {}
     }
 
-    // Tier 2: <article> tags
-    const articleRegex = /<article[\s\S]*?<\/article>/gi;
-    let artMatch: RegExpExecArray | null;
-    while ((artMatch = articleRegex.exec(html)) !== null) {
-      const artBlock = artMatch[0];
-      const headingMatch = artBlock.match(/<h[1-5][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-5]>/i) ||
-                           artBlock.match(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<h[1-5][^>]*>([\s\S]*?)<\/h[1-5]>[\s\S]*?<\/a>/i);
-      if (headingMatch) {
-        const rawHref = headingMatch[1].trim();
-        const rawHeading = headingMatch[2].replace(/<[^>]+>/g, '').trim();
-        const imgM = artBlock.match(/<img[^>]+(?:src|data-src)=["']([^"']+)["']/i);
-        const imgUrl = imgM ? imgM[1] : '';
-        const pM = artBlock.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
-        const desc = pM ? pM[1].replace(/<[^>]+>/g, '').trim().slice(0, 250) : '';
+    const pageTitleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const rawPageTitle = pageTitleMatch ? decodeHtmlEntities(pageTitleMatch[1].trim()) : parsedUrl.hostname;
+    const cleanTitle = rawPageTitle.replace(/[\r\n\t]/g, ' ').replace(/\s+/g, ' ').slice(0, 100);
+    const finalChannelName = (req.body?.channelName || req.body?.channel || cleanTitle).trim();
 
-        tryAddItem(rawHeading, rawHref, desc, imgUrl);
-      }
-    }
-
-    // Tier 3: If fewer than 2 items, search headers with links across the document
-    if (items.length < 2) {
-      const hRegex = /<h[1-5][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-5]>/gi;
-      let hMatch: RegExpExecArray | null;
-      while ((hMatch = hRegex.exec(html)) !== null) {
-        const rawHref = hMatch[1].trim();
-        const rawHeading = hMatch[2].replace(/<[^>]+>/g, '').trim();
-        tryAddItem(rawHeading, rawHref);
-        if (items.length >= 25) break;
-      }
-    }
-
-    // Tier 4: Anchors with news slugs or patterns (/news/, /article/, /story/, /khabar/, etc.)
-    if (items.length < 2) {
-      const aRegex = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-      let aMatch: RegExpExecArray | null;
-      while ((aMatch = aRegex.exec(html)) !== null) {
-        const rawHref = aMatch[1].trim();
-        const rawText = aMatch[2].replace(/<[^>]+>/g, '').trim();
-        if (rawText.length >= 12 && /(\/news\/|\/article\/|\/story\/|\/khabar\/|-\d+\.html|\/\d{4}\/\d{2}\/)/i.test(rawHref)) {
-          tryAddItem(rawText, rawHref);
-        }
-        if (items.length >= 25) break;
-      }
-    }
+    const deepScraped = await scrapeDeepArticlesFromWebPage(rawUrl, category, finalChannelName, html, 60);
+    const items = deepScraped.items;
 
     if (items.length < 2) {
       return res.status(400).json({
@@ -12530,26 +12987,7 @@ app.post("/api/convert-web-to-rss", async (req, res) => {
     }
 
     const feedId = `wf_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-    const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>${escapeXmlChars(finalChannelName)}</title>
-    <link>${escapeXmlChars(rawUrl)}</link>
-    <description>RSS 2.0 Feed generated by AI News Maker Web to RSS Link Converter</description>
-    <language>hi</language>
-    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
-    <generator>AI News Maker Web to RSS Converter v2.0</generator>
-${items.map(it => `    <item>
-      <title><![CDATA[${it.title}]]></title>
-      <link>${escapeXmlChars(it.link)}</link>
-      <guid isPermaLink="true">${escapeXmlChars(it.link)}</guid>
-      <description><![CDATA[${it.description || it.title}]]></description>
-      <category>${escapeXmlChars(category)}</category>
-      <pubDate>${it.pubDate || new Date().toUTCString()}</pubDate>
-${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="image/jpeg" />` : ''}
-    </item>`).join('\n')}
-  </channel>
-</rss>`;
+    const xmlContent = buildWebRssXml(finalChannelName, rawUrl, category, items);
 
     GENERATED_WEB_RSS_FEEDS.set(feedId, {
       feedId,
@@ -12557,7 +12995,8 @@ ${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="ima
       channelTitle: finalChannelName,
       category,
       xmlContent,
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     });
     saveGeneratedWebRssFeedsToDisk();
 
@@ -12569,19 +13008,20 @@ ${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="ima
       success: true,
       feedId,
       feedUrl: generatedFeedUrl,
+      originalWebUrl: rawUrl,
       title: finalChannelName,
       channelName: finalChannelName,
       category,
       totalArticles: items.length,
       itemsCount: items.length,
-      sampleItems: items.slice(0, 3)
+      sampleItems: items.slice(0, 5)
     });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
 
-// GET /api/rss/web-feed - Serves dynamically generated RSS 2.0 XML
+// GET /api/rss/web-feed - Serves live-refreshed dynamic RSS 2.0 XML (deep 24h coverage)
 app.get("/api/rss/web-feed", async (req, res) => {
   try {
     const feedId = String(req.query.feedId || "").trim();
@@ -12589,49 +13029,26 @@ app.get("/api/rss/web-feed", async (req, res) => {
       return res.status(400).set("Content-Type", "text/plain; charset=utf-8").send("feedId query parameter is required");
     }
     let record = GENERATED_WEB_RSS_FEEDS.get(feedId);
-    if (!record) {
-      // Dynamic recovery on container restart: check registered sources in database
-      const allSources = loadRssSourcesDatabase();
-      const matchedSource = allSources.find((s) => (s.url && s.url.includes(feedId)) || s.id === feedId || (s as any).originalWebUrl);
-      if (matchedSource) {
-        try {
-          const webItems = await fetchAndParseWebLink({
-            ...matchedSource,
-            url: (matchedSource as any).originalWebUrl || matchedSource.url,
-          });
-          const channelTitle = matchedSource.name || "Web Feed";
-          const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>${escapeXmlChars(channelTitle)}</title>
-    <link>${escapeXmlChars((matchedSource as any).originalWebUrl || matchedSource.url)}</link>
-    <description><![CDATA[${escapeXmlChars(channelTitle)} Live Dynamic Feed]]></description>
-    <language>hi</language>
-    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
-${webItems.map((it) => `    <item>
-      <title><![CDATA[${it.title}]]></title>
-      <link>${escapeXmlChars(it.sourceUrl || (matchedSource as any).originalWebUrl || matchedSource.url)}</link>
-      <guid isPermaLink="false">${escapeXmlChars(it.id)}</guid>
-      <description><![CDATA[${it.summary || it.title}]]></description>
-      <category>${escapeXmlChars(it.categoryName || matchedSource.category || 'समाचार')}</category>
-      <pubDate>${new Date(it.timestamp || Date.now()).toUTCString()}</pubDate>
-${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="image/jpeg" />` : ''}
-    </item>`).join('\n')}
-  </channel>
-</rss>`;
-          record = {
-            feedId,
-            sourceUrl: (matchedSource as any).originalWebUrl || matchedSource.url,
-            channelTitle,
-            category: matchedSource.category,
-            xmlContent,
-            createdAt: Date.now(),
-          };
-          GENERATED_WEB_RSS_FEEDS.set(feedId, record);
-          saveGeneratedWebRssFeedsToDisk();
-        } catch {}
-      }
+    const allSources = loadRssSourcesDatabase();
+    const matchedSource = allSources.find((s) => (s.url && s.url.includes(feedId)) || s.id === feedId);
+    const targetWebUrl =
+      record?.sourceUrl ||
+      (matchedSource as any)?.originalWebUrl ||
+      (matchedSource?.url && !matchedSource.url.includes("/api/rss/web-feed") ? matchedSource.url : "");
+
+    const isStale = !record || Date.now() - (record.updatedAt || record.createdAt || 0) > 5 * 60 * 1000 || req.query.refresh === "1";
+    if (isStale && targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
+      try {
+        const refreshed = await refreshGeneratedWebRssFeed(
+          feedId,
+          targetWebUrl,
+          record?.channelTitle || matchedSource?.name || "Web Feed",
+          record?.category || matchedSource?.category || "देश"
+        );
+        if (refreshed) record = refreshed;
+      } catch {}
     }
+
     if (!record) {
       const fallbackXml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -12740,6 +13157,45 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
       activeSources.map(async (src) => {
         try {
           if (src.type === "rss" || !src.type) {
+            // If source is a Web-to-RSS converted URL (/api/rss/web-feed?feedId=...), resolve & refresh locally
+            const feedIdMatch = (src.url || "").match(/[?&]feedId=([^&]+)/);
+            if (feedIdMatch && feedIdMatch[1]) {
+              const feedId = decodeURIComponent(feedIdMatch[1]).trim();
+              let targetWebUrl = src.originalWebUrl || (src as any).webUrl || GENERATED_WEB_RSS_FEEDS.get(feedId)?.sourceUrl || "";
+              if (!targetWebUrl && src.url.startsWith("http")) {
+                try {
+                  const remoteProbe = await fetch(src.url, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+                  if (remoteProbe && remoteProbe.ok) {
+                    const remoteXml = await remoteProbe.text();
+                    const chanLinkM = remoteXml.match(/<channel>[\s\S]*?<link>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/link>/i);
+                    const candidate = (chanLinkM ? chanLinkM[1] || chanLinkM[2] || "" : "").trim();
+                    if (candidate && candidate.startsWith("http") && !candidate.includes("ainewsmaker.online") && !isPrivateOrInternalUrl(candidate)) {
+                      targetWebUrl = candidate;
+                      src.originalWebUrl = candidate;
+                    }
+                  }
+                } catch {}
+              }
+
+              if (targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
+                const refreshedRecord = await refreshGeneratedWebRssFeed(feedId, targetWebUrl, src.name, src.category);
+                if (refreshedRecord && refreshedRecord.xmlContent) {
+                  const parseResult = await parseRssItemsFromXml(refreshedRecord.xmlContent, src, knownFilter, MAX_RSS_ITEMS_PER_SOURCE);
+                  const localItems = parseResult.items || parseResult;
+                  if (localItems.length > 0) {
+                    src.lastFetchedAt = Date.now();
+                    src.itemsFetchedCount = (src.itemsFetchedCount || 0) + localItems.length;
+                    (src as any).lastSyncStatus = "success";
+                    (src as any).lastError = undefined;
+                    (src as any).truncated = false;
+                    (src as any).pagesFetched = 1;
+                    fetchedPosts.push(...localItems);
+                    return;
+                  }
+                }
+              }
+            }
+
             let pageUrl = src.url;
             let pageIndex = 0;
             const visitedPageUrls = new Set<string>();
@@ -12950,7 +13406,7 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
       }
 
       if (trulyNew.length > 0) {
-        existingPosts = [...trulyNew, ...existingPosts].slice(0, 300);
+        existingPosts = [...trulyNew, ...existingPosts].slice(0, 1000);
         saveNewsDatabase(existingPosts);
       }
       saveRssSourcesDatabase(sources);
@@ -13271,7 +13727,7 @@ async function executeWebScrapeSynchronization(): Promise<RssSyncResult> {
       }
 
       if (trulyNew.length > 0) {
-        existingPosts = [...trulyNew, ...existingPosts].slice(0, 300);
+        existingPosts = [...trulyNew, ...existingPosts].slice(0, 1000);
         saveNewsDatabase(existingPosts);
       }
       saveRssSourcesDatabase(sources);
@@ -16127,7 +16583,7 @@ app.delete("/api/dynamic-frames/:id", requireMasterAdminMiddleware, async (req, 
   try {
     const { id } = req.params;
     if (id === 'graphic_001') {
-      return res.status(400).json({ error: "सुरक्षित डिफ़ॉल्ट फ्रेम 'Regular Clean News Frame' को हटाया नहीं जा सकता।" });
+      return res.status(400).json({ error: "सुरक्षित डिफ़ॉल्ट फ्रेम 'थीम 1: प्राइम क्लासिक रेड' को हटाया नहीं जा सकता।" });
     }
 
     // Durable Firestore and local tombstone recording + document deletion
@@ -28945,70 +29401,102 @@ function getCascadingAllowedPlans(selectedTier: string): string[] {
   return ["BASIC", "ADVANCED", "PRO", "VIP DESK"];
 }
 
-function getStoredTemplateConfigs(): Record<string, any> {
-  if (centralDb && centralDb.useFirestore && centralDb.cache.templateConfigs.size > 0) {
-    const dict: Record<string, any> = {};
-    for (const [k, v] of centralDb.cache.templateConfigs.entries()) dict[k] = v;
-    return dict;
-  }
-  try {
-    if (fs.existsSync(TEMPLATE_CONFIGS_FILE)) {
-      const data = fs.readFileSync(TEMPLATE_CONFIGS_FILE, "utf-8");
-      return JSON.parse(data);
-    }
-  } catch (e) {
-    console.warn("Failed to read news_template_configs.json:", e);
-  }
-  return {
-    graphic_001: {
-      customName: "Regular Clean News Frame",
+const DEFAULT_BASIC_THEME_ENTRIES: Array<[string, string]> = [
+  ["graphic_001", "थीम 1: प्राइम क्लासिक रेड (Prime Classic Red)"],
+  ["graphic_002", "थीम 2: भारत 24 नेवी ब्लू (Bharat 24 Navy)"],
+  ["graphic_003", "थीम 3: रॉयल गोल्ड इम्पैक्ट (Royal Gold Impact)"],
+  ["graphic_004", "थीम 4: क्लीन ब्रॉडकास्ट व्हाइट (Clean Broadcast White)"],
+  ["graphic_005", "थीम 5: क्रिम्सन डार्क रूबी (Crimson Dark Ruby)"],
+  ["graphic_006", "थीम 6: एमराल्ड ग्रीन लाइव (Emerald Green Live)"],
+  ["graphic_007", "थीम 7: चारकोल ब्लैक प्रेस्टीज (Charcoal Black Prestige)"],
+  ["graphic_008", "थीम 8: सनसेट ऑरेंज एक्सप्रेस (Sunset Orange Express)"],
+  ["graphic_009", "थीम 9: इलेक्ट्रिक पर्पल प्राइम (Electric Purple Prime)"],
+  ["graphic_010", "थीम 10: सिल्वर मेटैलिक न्यूज़ (Silver Metallic Light)"],
+  ["graphic_011", "थीम 11: डीप ओशन टील (Deep Ocean Teal)"],
+  ["graphic_012", "थीम 12: मारून नेशनल फ्लैश (Maroon National Flash)"],
+  ["graphic_013", "थीम 13: सफायर कोबाल्ट 360 (Sapphire Cobalt 360)"],
+  ["graphic_014", "थीम 14: सॉफ्ट क्रीम एलिगेंस (Soft Cream Elegance)"],
+  ["graphic_015", "थीम 15: डार्क मैजेंटा बुलेटिन (Dark Magenta Bulletin)"],
+  ["graphic_016", "थीम 16: गोल्डन सनशाइन (Golden Sunshine Light)"],
+  ["graphic_017", "थीम 17: ग्रेफाइट स्लेट प्रो (Graphite Slate Pro)"],
+  ["graphic_018", "थीम 18: वॉर्म एम्बर हेडलाइन (Warm Amber Headline)"],
+  ["graphic_019", "थीम 19: मिडनाइट डार्क ब्लू (Midnight Dark Blue)"],
+  ["graphic_020", "थीम 20: सॉफ्ट आइवरी मिनिमल (Soft Ivory Minimal)"],
+  ["graphic_021", "थीम 21: कॉपर ब्रॉन्ज़ स्पेशल (Copper Bronze Special)"],
+  ["graphic_022", "थीम 22: नेवी और गोल्ड प्रीमियम (Navy & Gold Premium)"],
+];
+
+const LEGACY_TEMPLATE_NAMES = new Set([
+  "Regular Clean News Frame",
+  "Package Standard Frame",
+  "Super Breaking News Frame",
+  "Special Edition Frame",
+  "Basic Graphic — Default",
+  "Graphic 1",
+  "Graphic 2",
+  "Graphic 3",
+  "Graphic 4",
+]);
+
+function getDefaultBasicThemeConfigsMap(): Record<string, any> {
+  const map: Record<string, any> = {};
+  for (const [id, name] of DEFAULT_BASIC_THEME_ENTRIES) {
+    map[id] = {
+      customName: name,
       category: "Regular Frame",
       selectedTier: "BASIC",
       allowedPlans: ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
       coinPrice: 0,
       isActive: true,
       version: "v1.0",
-      headlineArea: "3-Line Headline Area (बॉटम व्हाईट पॉलीगॉन)",
-      locationArea: "top_left_box",
-      logoArea: "top_right_box",
-    },
-    graphic_002: {
-      customName: "Package Standard Frame",
-      category: "Package Frame",
-      selectedTier: "ADVANCED",
-      allowedPlans: ["ADVANCED", "PRO", "VIP DESK"],
-      coinPrice: 50,
-      isActive: true,
-      version: "v1.0",
-      headlineArea: "2-Line Headline Area (डार्क ब्लू स्ट्रिप)",
-      locationArea: "top_left_box",
-      logoArea: "top_right_box",
-    },
-    graphic_003: {
-      customName: "Super Breaking News Frame",
-      category: "Super Breaking Frame",
-      selectedTier: "PRO",
-      allowedPlans: ["PRO", "VIP DESK"],
-      coinPrice: 100,
-      isActive: true,
-      version: "v1.0",
-      headlineArea: "3-Line Red Ribbon Headline Area",
-      locationArea: "top_strip",
-      logoArea: "top_right_box",
-    },
-    graphic_004: {
-      customName: "Special Edition Frame",
-      category: "Special Frame",
-      selectedTier: "VIP DESK",
-      allowedPlans: ["VIP DESK"],
-      coinPrice: 150,
-      isActive: true,
-      version: "v1.0",
-      headlineArea: "2-Line Premium Gold Headline Area",
-      locationArea: "top_left_box",
-      logoArea: "top_right_box",
-    },
-  };
+      headlineArea: "3-Line Headline Area",
+      locationArea: "top_right_box",
+      logoArea: "top_left_box",
+    };
+  }
+  return map;
+}
+
+function getStoredTemplateConfigs(): Record<string, any> {
+  const defaults = getDefaultBasicThemeConfigsMap();
+  let stored: Record<string, any> = {};
+  if (centralDb && centralDb.useFirestore && centralDb.cache.templateConfigs.size > 0) {
+    for (const [k, v] of centralDb.cache.templateConfigs.entries()) stored[k] = v;
+  } else {
+    try {
+      if (fs.existsSync(TEMPLATE_CONFIGS_FILE)) {
+        const data = fs.readFileSync(TEMPLATE_CONFIGS_FILE, "utf-8");
+        stored = JSON.parse(data) || {};
+      }
+    } catch (e) {
+      console.warn("Failed to read news_template_configs.json:", e);
+    }
+  }
+  const merged: Record<string, any> = { ...defaults, ...stored };
+  for (const [id] of DEFAULT_BASIC_THEME_ENTRIES) {
+    const existing = merged[id];
+    const hasLegacyName =
+      !existing ||
+      !existing.customName ||
+      LEGACY_TEMPLATE_NAMES.has(String(existing.customName).trim()) ||
+      String(existing.customName).trim().startsWith("Frame graphic_");
+    if (hasLegacyName) {
+      merged[id] = { ...defaults[id] };
+    } else {
+      merged[id] = {
+        ...defaults[id],
+        ...existing,
+        isActive: existing.isActive !== false,
+        category: existing.category && !["Package Frame", "Super Breaking Frame", "Special Frame"].includes(existing.category)
+          ? existing.category
+          : "Regular Frame",
+        selectedTier: "BASIC",
+        allowedPlans: ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
+        coinPrice: 0,
+      };
+    }
+  }
+  return merged;
 }
 
 app.get("/api/template-configs", (_req, res) => {

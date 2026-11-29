@@ -5982,7 +5982,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   } else {
                     setConverterResult(data);
                     // Automatic Single-Click Direct Save to RSS Links Dashboard
-                    const addRes = await addAdminRssSource(targetChannel, data.feedUrl, 'rss', targetCat);
+                    const addRes = await addAdminRssSource(targetChannel, data.feedUrl, 'rss', targetCat, data.originalWebUrl || rawUrl);
                     if (!addRes.success) {
                       setConverterError(addRes.error || 'कन्वर्टेड RSS स्रोत जोड़ने में विफलता।');
                     } else {

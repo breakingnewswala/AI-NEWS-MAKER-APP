@@ -60,7 +60,7 @@ try {
   if (fs.existsSync(rootSrc)) {
     fs.cpSync(rootSrc, studioSrc, { recursive: true, force: true });
   }
-  for (const file of ['server.ts', 'whatsapp_integration.ts', 'index.html']) {
+  for (const file of ['server.ts', 'whatsapp_integration.ts', 'index.html', 'news_template_configs.json']) {
     const srcFile = path.resolve(rootDir, file);
     const destFile = path.resolve(__dirname, file);
     if (fs.existsSync(srcFile)) {

@@ -23314,41 +23314,405 @@ function decodeHtmlEntities(str) {
 }
 var MAX_RSS_ITEMS_PER_SOURCE = parseInt(process.env.MAX_RSS_ITEMS_PER_SOURCE || "200", 10);
 var MAX_PAGES_PER_SOURCE = parseInt(process.env.MAX_PAGES_PER_SOURCE || "10", 10);
+function extractUrlDateTimestamp(urlStr) {
+  try {
+    const m = urlStr.match(/\/(202[4-9])\/(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])(?:\/|$)/);
+    if (m) {
+      const ts = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+      if (!isNaN(ts)) return ts;
+    }
+    const m2 = urlStr.match(/(202[4-9])-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/);
+    if (m2) {
+      const ts = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]), 12, 0, 0);
+      if (!isNaN(ts)) return ts;
+    }
+  } catch {
+  }
+  return void 0;
+}
+function extractBestArticleTimestamp(dateStr, urlStr) {
+  if (dateStr) {
+    const clean = dateStr.trim();
+    const parsed = Date.parse(clean);
+    if (!isNaN(parsed) && parsed > Date.UTC(2024, 0, 1)) {
+      return parsed;
+    }
+  }
+  if (urlStr) {
+    return extractUrlDateTimestamp(urlStr);
+  }
+  return void 0;
+}
+function isLikelyNewsArticleHref(resolvedHref, baseUrl) {
+  try {
+    const parsed = new URL(resolvedHref);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    if (isPrivateOrInternalUrl(resolvedHref)) return false;
+    const baseHost = new URL(baseUrl).hostname.replace(/^www\./, "").toLowerCase();
+    const linkHost = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    if (linkHost !== baseHost && !linkHost.endsWith("." + baseHost) && !baseHost.endsWith("." + linkHost)) {
+      return false;
+    }
+    const pathname = parsed.pathname.toLowerCase();
+    if (!pathname || pathname === "/") return false;
+    if (/\/(login|signin|signup|register|subscribe|epaper|privacy|terms|contact|about|advertise|careers|feedback|sitemap|rss|feed|search|tag|tags|topic|topics|author|authors|web-stories|live-tv|podcasts?|quiz)\b/i.test(pathname) || /\.(jpg|jpeg|png|gif|webp|svg|pdf|css|js|xml|json|mp4|mp3|zip)$/i.test(pathname)) {
+      return false;
+    }
+    const segments = pathname.split("/").filter(Boolean);
+    const lastSeg = segments[segments.length - 1] || "";
+    if (!lastSeg || lastSeg === "index.html" || lastSeg === "default.aspx") return false;
+    if (/\.(html?|cms|amp|php|aspx)$/i.test(lastSeg) && lastSeg.length >= 10) return true;
+    if (/[-/]\d{4,}/.test(pathname)) return true;
+    if (/(\/news\/|\/article\/|\/articles\/|\/story\/|\/stories\/|\/khabar\/|\/detail\/|\/post\/|\/\d{4}\/\d{2}\/)/i.test(pathname) && lastSeg.length >= 10) return true;
+    if ((lastSeg.match(/-/g) || []).length >= 3 && lastSeg.length >= 16) return true;
+    if (segments.length >= 2 && pathname.length >= 26 && (lastSeg.match(/-/g) || []).length >= 2) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+function extractImageFromHtmlSnippet(snippet, baseUrl) {
+  if (!snippet) return "";
+  const imgRegex = /<img[^>]+(?:data-src|data-original|data-lazy-src|src)=["']([^"']+)["']/i;
+  const m = snippet.match(imgRegex);
+  if (m && m[1] && !m[1].startsWith("data:image/svg") && !m[1].includes("placeholder")) {
+    const resolved = resolveUrl(m[1].trim().replace(/&amp;/g, "&"), baseUrl);
+    if (resolved && isValidNewsImage(resolved)) return resolved;
+  }
+  const srcSetM = snippet.match(/<(?:source|img)[^>]+(?:data-srcset|srcset)=["']([^"'\s,]+)/i);
+  if (srcSetM && srcSetM[1] && !srcSetM[1].startsWith("data:image/svg")) {
+    const resolved = resolveUrl(srcSetM[1].trim().replace(/&amp;/g, "&"), baseUrl);
+    if (resolved && isValidNewsImage(resolved)) return resolved;
+  }
+  return "";
+}
+function extractArticlesFromSingleHtml(html, baseUrl, limit = 60) {
+  const items = [];
+  const seenLinks = /* @__PURE__ */ new Set();
+  const seenTitles = /* @__PURE__ */ new Set();
+  const cutoffMs = Date.now() - 72 * 3600 * 1e3;
+  const tryAddItem = (heading, rawHref, desc, imgUrl, dateStr) => {
+    if (items.length >= limit) return false;
+    const cleanH = decodeHtmlEntities((heading || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    const cleanHref = (rawHref || "").trim();
+    if (cleanH.length < 10 || !cleanHref || cleanHref.startsWith("#") || cleanHref.startsWith("javascript:")) {
+      return false;
+    }
+    try {
+      const resolvedLink = new URL(cleanHref, baseUrl).toString();
+      if (isPrivateOrInternalUrl(resolvedLink)) return false;
+      const canonicalLink = resolvedLink.split("#")[0].replace(/\/+$/, "").toLowerCase();
+      const titleKey = cleanH.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
+      if (!titleKey || seenLinks.has(canonicalLink) || seenTitles.has(titleKey)) return false;
+      const parsedTs = extractBestArticleTimestamp(dateStr, resolvedLink);
+      if (parsedTs && parsedTs < cutoffMs) {
+        return false;
+      }
+      seenLinks.add(canonicalLink);
+      seenTitles.add(titleKey);
+      const resolvedImg = imgUrl ? resolveUrl(imgUrl.trim().replace(/&amp;/g, "&"), baseUrl) : "";
+      const validImg = resolvedImg && isValidNewsImage(resolvedImg) ? resolvedImg : "";
+      const effectiveTs = parsedTs || Date.now();
+      items.push({
+        title: cleanH,
+        link: resolvedLink,
+        description: desc ? decodeHtmlEntities(desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 320) : cleanH,
+        imageUrl: validImg,
+        pubDate: new Date(effectiveTs).toUTCString(),
+        timestamp: effectiveTs
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const jsonLdRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let jsonMatch;
+  while ((jsonMatch = jsonLdRegex.exec(html)) !== null && items.length < limit) {
+    try {
+      const parsedData = JSON.parse(jsonMatch[1].trim());
+      const entries = Array.isArray(parsedData) ? parsedData : parsedData["@graph"] && Array.isArray(parsedData["@graph"]) ? parsedData["@graph"] : [parsedData];
+      for (const entry of entries) {
+        if (!entry || typeof entry !== "object") continue;
+        const type = entry["@type"];
+        if (type === "ItemList" && Array.isArray(entry.itemListElement)) {
+          for (const elem of entry.itemListElement) {
+            const item = elem?.item || elem;
+            if (item && (item.name || item.headline) && (item.url || item["@id"])) {
+              tryAddItem(
+                item.headline || item.name,
+                item.url || item["@id"],
+                item.description,
+                typeof item.image === "string" ? item.image : item.image?.url || item.image?.[0]?.url || item.image?.[0],
+                item.datePublished || item.dateModified
+              );
+            }
+          }
+        } else if (typeof type === "string" && (type.includes("Article") || type.includes("News") || type.includes("Posting") || type.includes("Reportage"))) {
+          if ((entry.headline || entry.name) && (entry.url || entry["@id"])) {
+            tryAddItem(
+              entry.headline || entry.name,
+              entry.url || entry["@id"],
+              entry.description,
+              typeof entry.image === "string" ? entry.image : itemImgFromEntry(entry.image),
+              entry.datePublished || entry.dateModified
+            );
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  function itemImgFromEntry(img) {
+    if (!img) return "";
+    if (typeof img === "string") return img;
+    if (Array.isArray(img)) return typeof img[0] === "string" ? img[0] : img[0]?.url || "";
+    return img.url || "";
+  }
+  const articleRegex = /<article[\s\S]*?<\/article>/gi;
+  let artMatch;
+  while ((artMatch = articleRegex.exec(html)) !== null && items.length < limit) {
+    const artBlock = artMatch[0];
+    const headingMatch = artBlock.match(/<h[1-6][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-6]>/i) || artBlock.match(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>[\s\S]*?<\/a>/i) || artBlock.match(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (headingMatch) {
+      const rawHref = headingMatch[1].trim();
+      const rawHeading = headingMatch[2];
+      const imgUrl = extractImageFromHtmlSnippet(artBlock, baseUrl);
+      const pM = artBlock.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+      const timeM = artBlock.match(/<time[^>]+datetime=["']([^"']+)["']/i);
+      tryAddItem(rawHeading, rawHref, pM ? pM[1] : void 0, imgUrl, timeM ? timeM[1] : void 0);
+    }
+  }
+  const headingPatterns = [
+    /<h[1-6][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-6]>/gi,
+    /<a\s+[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>[\s\S]*?<\/a>/gi
+  ];
+  for (const hRegex of headingPatterns) {
+    let hMatch;
+    while ((hMatch = hRegex.exec(html)) !== null && items.length < limit) {
+      const rawHref = hMatch[1].trim();
+      const rawHeading = hMatch[2];
+      const resolvedHref = resolveUrl(rawHref, baseUrl);
+      const stripped = decodeHtmlEntities(rawHeading.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+      if (stripped.length >= 14 && (isLikelyNewsArticleHref(resolvedHref, baseUrl) || stripped.length >= 24)) {
+        const idx = hMatch.index;
+        const contextWindow = html.slice(Math.max(0, idx - 450), Math.min(html.length, idx + hMatch[0].length + 450));
+        const imgUrl = extractImageFromHtmlSnippet(contextWindow, baseUrl);
+        const timeM = contextWindow.match(/<time[^>]+datetime=["']([^"']+)["']/i);
+        tryAddItem(stripped, resolvedHref, void 0, imgUrl, timeM ? timeM[1] : void 0);
+      }
+    }
+  }
+  const aRegex = /<a\s+([^>]*href=["']([^"']+)["'][^>]*)>([\s\S]*?)<\/a>/gi;
+  let aMatch;
+  while ((aMatch = aRegex.exec(html)) !== null && items.length < limit) {
+    const attrs = aMatch[1] || "";
+    const rawHref = (aMatch[2] || "").trim();
+    const innerHtml = aMatch[3] || "";
+    const resolvedHref = resolveUrl(rawHref, baseUrl);
+    if (!resolvedHref || !isLikelyNewsArticleHref(resolvedHref, baseUrl)) continue;
+    let textCandidate = decodeHtmlEntities(innerHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    if (textCandidate.length < 14) {
+      const attrTitle = attrs.match(/(?:title|aria-label)=["']([^"']+)["']/i) || innerHtml.match(/alt=["']([^"']+)["']/i);
+      if (attrTitle && attrTitle[1]) {
+        textCandidate = decodeHtmlEntities(attrTitle[1].trim());
+      }
+    }
+    if (textCandidate.length < 14) continue;
+    const idx = aMatch.index;
+    const contextWindow = html.slice(Math.max(0, idx - 300), Math.min(html.length, idx + aMatch[0].length + 300));
+    const imgUrl = extractImageFromHtmlSnippet(innerHtml, baseUrl) || extractImageFromHtmlSnippet(contextWindow, baseUrl);
+    const timeM = contextWindow.match(/<time[^>]+datetime=["']([^"']+)["']/i);
+    tryAddItem(textCandidate, resolvedHref, void 0, imgUrl, timeM ? timeM[1] : void 0);
+  }
+  return items;
+}
+function parseNewsSitemapXml(xmlText, baseUrl, cutoffMs, limit = 60) {
+  const results = [];
+  const seen = /* @__PURE__ */ new Set();
+  const urlBlocks = xmlText.match(/<url[\s\S]*?<\/url>/gi) || [];
+  for (const block of urlBlocks) {
+    if (results.length >= limit) break;
+    const locM = block.match(/<loc>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/loc>/i);
+    const loc = (locM ? locM[1] || locM[2] || "" : "").trim();
+    if (!loc || !loc.startsWith("http") || isPrivateOrInternalUrl(loc)) continue;
+    const dateM = block.match(/<news:publication_date>\s*([\s\S]*?)\s*<\/news:publication_date>/i) || block.match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i);
+    const dateStr = dateM ? dateM[1].trim() : "";
+    const ts = extractBestArticleTimestamp(dateStr, loc);
+    if (ts && ts < cutoffMs) continue;
+    const titleM = block.match(/<news:title>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/news:title>/i);
+    let title = titleM ? decodeHtmlEntities((titleM[1] || titleM[2] || "").trim()) : "";
+    if (!title || title.length < 10) continue;
+    const imgM = block.match(/<image:loc>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/image:loc>/i);
+    const imgUrl = imgM ? (imgM[1] || imgM[2] || "").trim() : "";
+    const canon = loc.split("#")[0].replace(/\/+$/, "").toLowerCase();
+    if (seen.has(canon)) continue;
+    seen.add(canon);
+    results.push({
+      title,
+      link: loc,
+      description: title,
+      imageUrl: imgUrl && isValidNewsImage(imgUrl) ? imgUrl : "",
+      pubDate: new Date(ts || Date.now()).toUTCString(),
+      timestamp: ts || Date.now()
+    });
+  }
+  return results;
+}
+function extractDeepCandidateSubpages(html, baseUrl) {
+  const candidates = [];
+  const seen = /* @__PURE__ */ new Set();
+  const baseObj = new URL(baseUrl);
+  const baseCanon = baseUrl.split("#")[0].replace(/\/+$/, "").toLowerCase();
+  seen.add(baseCanon);
+  const pushCandidate = (href) => {
+    try {
+      const resolved = new URL(href, baseUrl).toString();
+      if (isPrivateOrInternalUrl(resolved)) return;
+      const u = new URL(resolved);
+      if (u.hostname.replace(/^www\./, "").toLowerCase() !== baseObj.hostname.replace(/^www\./, "").toLowerCase()) return;
+      const canon = resolved.split("#")[0].replace(/\/+$/, "").toLowerCase();
+      if (seen.has(canon) || isIndividualArticleUrl(resolved)) return;
+      seen.add(canon);
+      candidates.push(resolved);
+    } catch {
+    }
+  };
+  const nextM = html.match(/<link[^>]+rel=["']next["'][^>]+href=["']([^"']+)["']/i) || html.match(/<a[^>]+rel=["']next["'][^>]+href=["']([^"']+)["']/i);
+  if (nextM && nextM[1]) pushCandidate(nextM[1]);
+  const linkRegex = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = linkRegex.exec(html)) !== null && candidates.length < 4) {
+    const href = (m[1] || "").trim();
+    const label = decodeHtmlEntities((m[2] || "").replace(/<[^>]+>/g, " ").trim()).toLowerCase();
+    if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
+    if (/\/(latest|taaza|taza|breaking|national|india|madhya-pradesh|state|city|news|page\/2)(\/|$|\?)/i.test(href) || /ताजा|ताज़ा|ब्रेकिंग|देश|मध्य\s*प्रदेश|राज्य|प्रमुख|latest/i.test(label)) {
+      pushCandidate(href);
+    }
+  }
+  return candidates.slice(0, 4);
+}
+async function scrapeDeepArticlesFromWebPage(rawUrl, _category, channelName, preloadedHtml, maxItems = 60) {
+  const browserHeaders = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "hi,en-US;q=0.9,en;q=0.8"
+  };
+  let html = preloadedHtml || "";
+  if (!html) {
+    if (isPrivateOrInternalUrl(rawUrl)) {
+      return { items: [], channelTitle: channelName || rawUrl, html: "" };
+    }
+    const resp = await fetch(rawUrl, { headers: browserHeaders, redirect: "follow", signal: AbortSignal.timeout(1e4) });
+    if (!resp.ok) {
+      return { items: [], channelTitle: channelName || rawUrl, html: "" };
+    }
+    html = await resp.text();
+  }
+  const parsedBase = new URL(rawUrl);
+  const pageTitleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  const rawPageTitle = pageTitleMatch ? decodeHtmlEntities(pageTitleMatch[1].trim()) : parsedBase.hostname;
+  const cleanTitle = rawPageTitle.replace(/[\r\n\t]/g, " ").replace(/\s+/g, " ").slice(0, 100);
+  const channelTitle = (channelName || cleanTitle).trim();
+  const merged = [];
+  const seenLinks = /* @__PURE__ */ new Set();
+  const seenTitles = /* @__PURE__ */ new Set();
+  const cutoff24h = Date.now() - 24 * 3600 * 1e3;
+  const cutoff72h = Date.now() - 72 * 3600 * 1e3;
+  const pushUnique = (art) => {
+    if (merged.length >= maxItems) return;
+    const canon = art.link.split("#")[0].replace(/\/+$/, "").toLowerCase();
+    const titleKey = art.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
+    if (!canon || !titleKey || seenLinks.has(canon) || seenTitles.has(titleKey)) return;
+    if (art.timestamp && art.timestamp < cutoff72h) return;
+    seenLinks.add(canon);
+    seenTitles.add(titleKey);
+    merged.push(art);
+  };
+  for (const it of extractArticlesFromSingleHtml(html, rawUrl, maxItems)) {
+    pushUnique(it);
+  }
+  if (merged.length < 25) {
+    const origin = parsedBase.origin;
+    const sitemapPaths = ["/news-sitemap.xml", "/sitemap-news.xml", "/sitemap_news.xml", "/news_sitemap.xml"];
+    const sitemapPromises = sitemapPaths.map(async (sp) => {
+      try {
+        const smUrl = `${origin}${sp}`;
+        const r = await fetch(smUrl, { headers: browserHeaders, signal: AbortSignal.timeout(4500) });
+        if (!r.ok) return [];
+        const xml = await r.text();
+        if (!xml.includes("<urlset") && !xml.includes("<url>")) return [];
+        return parseNewsSitemapXml(xml, rawUrl, cutoff24h, 45);
+      } catch {
+        return [];
+      }
+    });
+    const subpageUrls = extractDeepCandidateSubpages(html, rawUrl).slice(0, 3);
+    const subpagePromises = subpageUrls.map(async (subUrl) => {
+      try {
+        const r = await fetch(subUrl, { headers: browserHeaders, signal: AbortSignal.timeout(5e3) });
+        if (!r.ok) return [];
+        const subHtml = await r.text();
+        return extractArticlesFromSingleHtml(subHtml, subUrl, 30);
+      } catch {
+        return [];
+      }
+    });
+    const extraBatches = await Promise.allSettled([...sitemapPromises, ...subpagePromises]);
+    for (const batch of extraBatches) {
+      if (batch.status === "fulfilled" && Array.isArray(batch.value)) {
+        for (const it of batch.value) {
+          pushUnique(it);
+        }
+      }
+    }
+  }
+  merged.sort((a, b) => {
+    const aRecent24 = (a.timestamp || 0) >= cutoff24h ? 1 : 0;
+    const bRecent24 = (b.timestamp || 0) >= cutoff24h ? 1 : 0;
+    if (bRecent24 !== aRecent24) return bRecent24 - aRecent24;
+    return (b.timestamp || 0) - (a.timestamp || 0);
+  });
+  return { items: merged.slice(0, maxItems), channelTitle, html };
+}
+function buildWebRssXml(channelTitle, sourceUrl, category, items) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>${escapeXmlChars(channelTitle)}</title>
+    <link>${escapeXmlChars(sourceUrl)}</link>
+    <description>RSS 2.0 Feed generated by AI News Maker Web to RSS Link Converter</description>
+    <language>hi</language>
+    <lastBuildDate>${(/* @__PURE__ */ new Date()).toUTCString()}</lastBuildDate>
+    <generator>AI News Maker Web to RSS Converter v2.5 Deep24h</generator>
+${items.map((it) => `    <item>
+      <title><![CDATA[${it.title}]]></title>
+      <link>${escapeXmlChars(it.link)}</link>
+      <guid isPermaLink="true">${escapeXmlChars(it.link)}</guid>
+      <description><![CDATA[${it.description || it.title}]]></description>
+      <category>${escapeXmlChars(category)}</category>
+      <pubDate>${it.pubDate || new Date(it.timestamp || Date.now()).toUTCString()}</pubDate>
+${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="image/jpeg" />` : ""}
+    </item>`).join("\n")}
+  </channel>
+</rss>`;
+}
 async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX_RSS_ITEMS_PER_SOURCE) {
   const posts = [];
   const itemRegex = /<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi;
   let items = xmlText.match(itemRegex) || [];
   if (items.length === 0 && /<html|<body|<a\s/i.test(xmlText)) {
-    const syntheticItems = [];
-    const seenUrls = /* @__PURE__ */ new Set();
-    const anchorMatches = xmlText.matchAll(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi);
-    for (const m of anchorMatches) {
-      if (syntheticItems.length >= 30) break;
-      const href = resolveUrl(m[1] || "", source.url);
-      if (!href || !href.startsWith("http") || seenUrls.has(href)) continue;
-      if (href === source.url || href.endsWith("/entertainment") || href.endsWith("/madhya-pradesh")) continue;
-      const pathPart = (() => {
-        try {
-          return new URL(href).pathname;
-        } catch {
-          return "";
-        }
-      })();
-      if (pathPart.length < 18 || !/[-/]\d{4,}|[-][a-z0-9]{4,}/i.test(pathPart)) continue;
-      const innerHtml = m[2] || "";
-      const imgMatch = innerHtml.match(/<img[^>]+(?:data-src|src)=["']([^"']+)["']/i);
-      const imgTag = imgMatch && imgMatch[1] ? `<media:content url="${resolveUrl(imgMatch[1], source.url)}" />` : "";
-      const textContent = decodeHtmlEntities(innerHtml.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
-      if (!textContent || textContent.length < 18 || !/[\u0900-\u097F]/.test(textContent)) continue;
-      seenUrls.add(href);
-      syntheticItems.push(`<item><title><![CDATA[${textContent}]]></title><link>${href}</link><description><![CDATA[${textContent}]]></description>${imgTag}</item>`);
-    }
-    items = syntheticItems;
+    const deepHtmlArticles = extractArticlesFromSingleHtml(xmlText, source.url, 60);
+    items = deepHtmlArticles.map(
+      (it) => `<item><title><![CDATA[${it.title}]]></title><link>${escapeXmlChars(it.link)}</link><description><![CDATA[${it.description || it.title}]]></description><pubDate>${it.pubDate || (/* @__PURE__ */ new Date()).toUTCString()}</pubDate>${it.imageUrl ? `<media:content url="${escapeXmlChars(it.imageUrl)}" />` : ""}</item>`
+    );
   }
   let encounteredOlderThanCutoff = false;
+  let olderThanCutoffCount = 0;
+  let freshCount = 0;
   const seventyTwoHoursAgo = Date.now() - 72 * 3600 * 1e3;
   const candidateXmls = items.slice(0, maxItems);
-  const parsedPromises = candidateXmls.map(async (itemXml) => {
+  const parseSingleItemXml = async (itemXml) => {
     try {
       const titleMatch = itemXml.match(/<title[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/i);
       const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1] || titleMatch[2] || "") : "";
@@ -23365,9 +23729,10 @@ async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX
         if (!isNaN(parsedTime)) timestamp = parsedTime;
       }
       if (timestamp < seventyTwoHoursAgo) {
-        encounteredOlderThanCutoff = true;
+        olderThanCutoffCount++;
         return null;
       }
+      freshCount++;
       const guidMatch = itemXml.match(/<guid[^>]*>([\s\S]*?)<\/guid>/i);
       const itemGuid = guidMatch ? (guidMatch[1] || "").trim() : "";
       if (isArticleDeletedByTombstone({ url: link, sourceUrl: link, title: rawTitle, guid: itemGuid })) {
@@ -23453,12 +23818,19 @@ ${editorial.summary}
     } catch {
       return null;
     }
-  });
-  const settled = await Promise.allSettled(parsedPromises);
-  for (const s of settled) {
-    if (s.status === "fulfilled" && s.value) {
-      posts.push(s.value);
+  };
+  const BATCH_SIZE = 10;
+  for (let i = 0; i < candidateXmls.length; i += BATCH_SIZE) {
+    const batch = candidateXmls.slice(i, i + BATCH_SIZE);
+    const settled = await Promise.allSettled(batch.map(parseSingleItemXml));
+    for (const s of settled) {
+      if (s.status === "fulfilled" && s.value) {
+        posts.push(s.value);
+      }
     }
+  }
+  if (olderThanCutoffCount >= 3 || olderThanCutoffCount > 0 && freshCount === 0) {
+    encounteredOlderThanCutoff = true;
   }
   return Object.assign(posts, {
     items: posts,
@@ -23468,14 +23840,84 @@ ${editorial.summary}
 }
 async function fetchAndParseWebLink(source) {
   try {
+    if (isPrivateOrInternalUrl(source.url)) return [];
     const resp = await fetch(source.url, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 AI-News-Maker/1.0"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0"
       },
-      signal: AbortSignal.timeout(9e3)
+      redirect: "follow",
+      signal: AbortSignal.timeout(1e4)
     });
     if (!resp.ok) return [];
     const html = await resp.text();
+    if (!isIndividualArticleUrl(source.url)) {
+      const deepResult = await scrapeDeepArticlesFromWebPage(source.url, source.category, source.name, html, 50);
+      if (deepResult.items.length > 0) {
+        const deepPosts = [];
+        const BATCH_SIZE = 10;
+        for (let i = 0; i < deepResult.items.length; i += BATCH_SIZE) {
+          const chunk = deepResult.items.slice(i, i + BATCH_SIZE);
+          const settled = await Promise.allSettled(
+            chunk.map(async (it) => {
+              let imageUrl2 = it.imageUrl || "";
+              if (!imageUrl2) {
+                imageUrl2 = await extractBestNewsImage("", it.description || "", it.link, source.category);
+              }
+              let imageState2 = "SOURCE_IMAGE";
+              if (!imageUrl2) {
+                imageUrl2 = getCategoryFallbackImage(source.category);
+                imageState2 = "INTERNET_SEARCH_PLACEHOLDER";
+              }
+              const editorial2 = await processRssItemWithAiEditorial(it.title, it.description || it.title, source.category, it.link);
+              const catName2 = editorial2.categoryName || source.category || "\u0926\u0947\u0936";
+              const catKey2 = resolveCategoryKeyFromName(catName2, it.link || source.url);
+              const hashStr2 = Buffer.from(editorial2.title.slice(0, 30) + it.link).toString("base64url").slice(0, 14);
+              const ts = it.timestamp || Date.now();
+              return {
+                id: `web-${source.id}-${hashStr2}`,
+                sourceId: source.id,
+                sourceFeedUrl: source.url,
+                sourceChannel: source.name || deepResult.channelTitle,
+                sourceChannelId: source.channelId || source.name,
+                sourceCategoryId: source.category,
+                title: editorial2.title,
+                summary: cleanNewsDescription(editorial2.summary || it.description || editorial2.title),
+                sourceUrl: it.link,
+                category: catKey2,
+                categoryName: catName2,
+                publishedTime: formatRelativeTime(ts),
+                imageUrl: imageUrl2,
+                imageState: imageState2,
+                breaking: editorial2.title.includes("\u092C\u0921\u093C\u093E") || editorial2.title.includes("\u092B\u0948\u0938\u0932\u093E") || editorial2.title.includes("\u0915\u093E\u0930\u094D\u0930\u0935\u093E\u0908"),
+                isExclusive: false,
+                isBonus: false,
+                rewardCoins: 0,
+                timestamp: ts,
+                fullContent: editorial2.summary ? `${editorial2.title}
+
+${editorial2.summary}
+
+\u0935\u0947\u092C \u0932\u093F\u0902\u0915 \u0938\u094D\u0930\u094B\u0924\u0903 ${it.link}` : editorial2.title,
+                location: editorial2.location || "",
+                ingestionStatus: "PARSED",
+                approvalStatus: "pending_review",
+                publicationStatus: "draft",
+                status: "pending_review",
+                isApproved: false,
+                isPrePublished: false,
+                isPublished: false,
+                editorialApproved: false,
+                visibility: "draft"
+              };
+            })
+          );
+          for (const s of settled) {
+            if (s.status === "fulfilled" && s.value) deepPosts.push(s.value);
+          }
+        }
+        if (deepPosts.length > 0) return deepPosts;
+      }
+    }
     let rawTitle = "";
     let rawDesc = "";
     let fullArticleText = "";
@@ -23621,6 +24063,7 @@ app.post("/api/admin/rss-sources", requireAdminMiddleware, (req, res) => {
         id: payload.id || `src_${now}_${Math.random().toString(36).slice(2, 6)}`,
         name: (payload.name || (payload.type === "web" ? "Web Link" : "RSS Source")).trim(),
         url: payload.url.trim(),
+        originalWebUrl: payload.originalWebUrl ? String(payload.originalWebUrl).trim() : void 0,
         type: payload.type === "web" ? "web" : "rss",
         category: payload.category || "\u0926\u0947\u0936",
         isActive: payload.isActive !== false,
@@ -23875,6 +24318,27 @@ function isIndividualArticleUrl(targetUrl) {
 function escapeXmlChars(unsafe) {
   return (unsafe || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
+async function refreshGeneratedWebRssFeed(feedId, targetWebUrl, channelName, category, preloadedHtml) {
+  if (!targetWebUrl || isPrivateOrInternalUrl(targetWebUrl)) return null;
+  const scraped = await scrapeDeepArticlesFromWebPage(targetWebUrl, category || "\u0926\u0947\u0936", channelName || "Web Feed", preloadedHtml, 60);
+  if (scraped.items.length === 0) return null;
+  const finalTitle = channelName || scraped.channelTitle || "Web Feed";
+  const finalCategory = category || "\u0926\u0947\u0936";
+  const xmlContent = buildWebRssXml(finalTitle, targetWebUrl, finalCategory, scraped.items);
+  const existing = GENERATED_WEB_RSS_FEEDS.get(feedId);
+  const rec = {
+    feedId,
+    sourceUrl: targetWebUrl,
+    channelTitle: finalTitle,
+    category: finalCategory,
+    xmlContent,
+    createdAt: existing?.createdAt || Date.now(),
+    updatedAt: Date.now()
+  };
+  GENERATED_WEB_RSS_FEEDS.set(feedId, rec);
+  saveGeneratedWebRssFeedsToDisk();
+  return rec;
+}
 app.post("/api/convert-web-to-rss", async (req, res) => {
   try {
     const rawUrl = (req.body?.url || "").trim();
@@ -23898,9 +24362,10 @@ app.post("/api/convert-web-to-rss", async (req, res) => {
     }
     const response = await fetch(rawUrl, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 AI-News-Maker/1.0",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
       },
+      redirect: "follow",
       signal: AbortSignal.timeout(1e4)
     });
     if (!response.ok) {
@@ -23912,157 +24377,55 @@ app.post("/api/convert-web-to-rss", async (req, res) => {
     const rssLinkMatch = html.match(/<link[^>]+type=["']application\/(rss\+xml|atom\+xml)["'][^>]+href=["']([^"']+)["']/i) || html.match(/<link[^>]+href=["']([^"']+)["'][^>]+type=["']application\/(rss\+xml|atom\+xml)["']/i);
     if (rssLinkMatch) {
       const rawFeedHref = rssLinkMatch[2] || rssLinkMatch[1];
-      if (rawFeedHref) {
-        const resolvedFeedUrl = new URL(rawFeedHref, rawUrl).toString();
-        if (!isPrivateOrInternalUrl(resolvedFeedUrl)) {
-          return res.json({
-            success: true,
-            feedUrl: resolvedFeedUrl,
-            isNativeFeed: true,
-            message: "\u0907\u0938 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u092A\u0930 \u092A\u0939\u0932\u0947 \u0938\u0947 \u0939\u0940 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 RSS 2.0 \u092B\u093C\u0940\u0921 \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0964"
-          });
-        }
-      }
-    }
-    const pageTitleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    const rawPageTitle = pageTitleMatch ? pageTitleMatch[1].trim() : parsedUrl.hostname;
-    const cleanTitle = rawPageTitle.replace(/[\r\n\t]/g, " ").replace(/\s+/g, " ").slice(0, 100);
-    const finalChannelName = (req.body?.channelName || req.body?.channel || cleanTitle).trim();
-    const items = [];
-    const seenLinks = /* @__PURE__ */ new Set();
-    const seenTitles = /* @__PURE__ */ new Set();
-    const tryAddItem = (heading, rawHref, desc, imgUrl, pubDate) => {
-      const cleanH = (heading || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-      const cleanHref = (rawHref || "").trim();
-      if (cleanH.length >= 8 && !cleanHref.startsWith("#") && !cleanHref.startsWith("javascript:")) {
+      if (rawFeedHref && !rawFeedHref.includes("application/")) {
         try {
-          const resolvedLink = new URL(cleanHref, rawUrl).toString();
-          const titleKey = cleanH.toLowerCase().slice(0, 30);
-          if (!seenLinks.has(resolvedLink) && !seenTitles.has(titleKey)) {
-            seenLinks.add(resolvedLink);
-            seenTitles.add(titleKey);
-            items.push({
-              title: cleanH,
-              link: resolvedLink,
-              description: desc || cleanH,
-              imageUrl: imgUrl ? new URL(imgUrl, rawUrl).toString() : "",
-              pubDate: pubDate || (/* @__PURE__ */ new Date()).toUTCString()
-            });
-            return true;
+          const resolvedFeedUrl = new URL(rawFeedHref, rawUrl).toString();
+          if (!isPrivateOrInternalUrl(resolvedFeedUrl)) {
+            const feedProbe = await fetch(resolvedFeedUrl, {
+              headers: { "User-Agent": "Mozilla/5.0 AI-News-Maker/1.0" },
+              signal: AbortSignal.timeout(5e3)
+            }).catch(() => null);
+            if (feedProbe && feedProbe.ok) {
+              const feedXml = await feedProbe.text();
+              const nativeCount = (feedXml.match(/<(?:item|entry)\b/gi) || []).length;
+              if (nativeCount >= 10) {
+                return res.json({
+                  success: true,
+                  feedUrl: resolvedFeedUrl,
+                  originalWebUrl: rawUrl,
+                  isNativeFeed: true,
+                  totalArticles: nativeCount,
+                  itemsCount: nativeCount,
+                  message: `\u0907\u0938 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0915\u093E \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 RSS 2.0 \u092B\u093C\u0940\u0921 \u0938\u0924\u094D\u092F\u093E\u092A\u093F\u0924 (${nativeCount} \u0916\u092C\u0930\u0947\u0902) \u0914\u0930 \u091C\u0941\u0921\u093C \u0917\u092F\u093E \u0939\u0948\u0964`
+                });
+              }
+            }
           }
         } catch {
         }
       }
-      return false;
-    };
-    const jsonLdRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-    let jsonMatch;
-    while ((jsonMatch = jsonLdRegex.exec(html)) !== null) {
-      try {
-        const rawJsonText = jsonMatch[1].trim();
-        const parsedData = JSON.parse(rawJsonText);
-        const entries = Array.isArray(parsedData) ? parsedData : parsedData["@graph"] && Array.isArray(parsedData["@graph"]) ? parsedData["@graph"] : [parsedData];
-        for (const entry of entries) {
-          if (!entry || typeof entry !== "object") continue;
-          const type = entry["@type"];
-          if (type === "ItemList" && Array.isArray(entry.itemListElement)) {
-            for (const elem of entry.itemListElement) {
-              const item = elem.item || elem;
-              if (item && (item.name || item.headline) && (item.url || item["@id"])) {
-                tryAddItem(
-                  item.headline || item.name,
-                  item.url || item["@id"],
-                  item.description,
-                  typeof item.image === "string" ? item.image : item.image?.url || item.image?.[0],
-                  item.datePublished || item.dateModified
-                );
-              }
-            }
-          } else if (typeof type === "string" && (type.includes("Article") || type.includes("News") || type.includes("Posting") || type.includes("Reportage"))) {
-            if ((entry.headline || entry.name) && (entry.url || entry["@id"])) {
-              tryAddItem(
-                entry.headline || entry.name,
-                entry.url || entry["@id"],
-                entry.description,
-                typeof entry.image === "string" ? entry.image : entry.image?.url || entry.image?.[0],
-                entry.datePublished || entry.dateModified
-              );
-            }
-          }
-        }
-      } catch {
-      }
     }
-    const articleRegex = /<article[\s\S]*?<\/article>/gi;
-    let artMatch;
-    while ((artMatch = articleRegex.exec(html)) !== null) {
-      const artBlock = artMatch[0];
-      const headingMatch = artBlock.match(/<h[1-5][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-5]>/i) || artBlock.match(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<h[1-5][^>]*>([\s\S]*?)<\/h[1-5]>[\s\S]*?<\/a>/i);
-      if (headingMatch) {
-        const rawHref = headingMatch[1].trim();
-        const rawHeading = headingMatch[2].replace(/<[^>]+>/g, "").trim();
-        const imgM = artBlock.match(/<img[^>]+(?:src|data-src)=["']([^"']+)["']/i);
-        const imgUrl = imgM ? imgM[1] : "";
-        const pM = artBlock.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
-        const desc = pM ? pM[1].replace(/<[^>]+>/g, "").trim().slice(0, 250) : "";
-        tryAddItem(rawHeading, rawHref, desc, imgUrl);
-      }
-    }
-    if (items.length < 2) {
-      const hRegex = /<h[1-5][^>]*>[\s\S]*?<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h[1-5]>/gi;
-      let hMatch;
-      while ((hMatch = hRegex.exec(html)) !== null) {
-        const rawHref = hMatch[1].trim();
-        const rawHeading = hMatch[2].replace(/<[^>]+>/g, "").trim();
-        tryAddItem(rawHeading, rawHref);
-        if (items.length >= 25) break;
-      }
-    }
-    if (items.length < 2) {
-      const aRegex = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-      let aMatch;
-      while ((aMatch = aRegex.exec(html)) !== null) {
-        const rawHref = aMatch[1].trim();
-        const rawText = aMatch[2].replace(/<[^>]+>/g, "").trim();
-        if (rawText.length >= 12 && /(\/news\/|\/article\/|\/story\/|\/khabar\/|-\d+\.html|\/\d{4}\/\d{2}\/)/i.test(rawHref)) {
-          tryAddItem(rawText, rawHref);
-        }
-        if (items.length >= 25) break;
-      }
-    }
+    const pageTitleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const rawPageTitle = pageTitleMatch ? decodeHtmlEntities(pageTitleMatch[1].trim()) : parsedUrl.hostname;
+    const cleanTitle = rawPageTitle.replace(/[\r\n\t]/g, " ").replace(/\s+/g, " ").slice(0, 100);
+    const finalChannelName = (req.body?.channelName || req.body?.channel || cleanTitle).trim();
+    const deepScraped = await scrapeDeepArticlesFromWebPage(rawUrl, category, finalChannelName, html, 60);
+    const items = deepScraped.items;
     if (items.length < 2) {
       return res.status(400).json({
         error: "\u0907\u0938 \u0935\u0947\u092C\u092A\u0947\u091C \u0938\u0947 \u0915\u094B\u0908 \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0942\u091A\u0940 (Article Listings) \u0928\u0939\u0940\u0902 \u092E\u093F\u0932 \u0938\u0915\u0940\u0964 \u0915\u0943\u092A\u092F\u093E \u092E\u093E\u0928\u094D\u092F \u0939\u094B\u092E\u092A\u0947\u091C \u092F\u093E \u0936\u094D\u0930\u0947\u0923\u0940 \u092A\u0947\u091C \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930\u0947\u0902\u0964"
       });
     }
     const feedId = `wf_${Date.now()}_${import_crypto2.default.randomBytes(3).toString("hex")}`;
-    const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>${escapeXmlChars(finalChannelName)}</title>
-    <link>${escapeXmlChars(rawUrl)}</link>
-    <description>RSS 2.0 Feed generated by AI News Maker Web to RSS Link Converter</description>
-    <language>hi</language>
-    <lastBuildDate>${(/* @__PURE__ */ new Date()).toUTCString()}</lastBuildDate>
-    <generator>AI News Maker Web to RSS Converter v2.0</generator>
-${items.map((it) => `    <item>
-      <title><![CDATA[${it.title}]]></title>
-      <link>${escapeXmlChars(it.link)}</link>
-      <guid isPermaLink="true">${escapeXmlChars(it.link)}</guid>
-      <description><![CDATA[${it.description || it.title}]]></description>
-      <category>${escapeXmlChars(category)}</category>
-      <pubDate>${it.pubDate || (/* @__PURE__ */ new Date()).toUTCString()}</pubDate>
-${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="image/jpeg" />` : ""}
-    </item>`).join("\n")}
-  </channel>
-</rss>`;
+    const xmlContent = buildWebRssXml(finalChannelName, rawUrl, category, items);
     GENERATED_WEB_RSS_FEEDS.set(feedId, {
       feedId,
       sourceUrl: rawUrl,
       channelTitle: finalChannelName,
       category,
       xmlContent,
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      updatedAt: Date.now()
     });
     saveGeneratedWebRssFeedsToDisk();
     const host = req.get("host") || "localhost:8080";
@@ -24072,12 +24435,13 @@ ${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="ima
       success: true,
       feedId,
       feedUrl: generatedFeedUrl,
+      originalWebUrl: rawUrl,
       title: finalChannelName,
       channelName: finalChannelName,
       category,
       totalArticles: items.length,
       itemsCount: items.length,
-      sampleItems: items.slice(0, 3)
+      sampleItems: items.slice(0, 5)
     });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -24090,47 +24454,20 @@ app.get("/api/rss/web-feed", async (req, res) => {
       return res.status(400).set("Content-Type", "text/plain; charset=utf-8").send("feedId query parameter is required");
     }
     let record = GENERATED_WEB_RSS_FEEDS.get(feedId);
-    if (!record) {
-      const allSources = loadRssSourcesDatabase();
-      const matchedSource = allSources.find((s) => s.url && s.url.includes(feedId) || s.id === feedId || s.originalWebUrl);
-      if (matchedSource) {
-        try {
-          const webItems = await fetchAndParseWebLink({
-            ...matchedSource,
-            url: matchedSource.originalWebUrl || matchedSource.url
-          });
-          const channelTitle = matchedSource.name || "Web Feed";
-          const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>${escapeXmlChars(channelTitle)}</title>
-    <link>${escapeXmlChars(matchedSource.originalWebUrl || matchedSource.url)}</link>
-    <description><![CDATA[${escapeXmlChars(channelTitle)} Live Dynamic Feed]]></description>
-    <language>hi</language>
-    <lastBuildDate>${(/* @__PURE__ */ new Date()).toUTCString()}</lastBuildDate>
-${webItems.map((it) => `    <item>
-      <title><![CDATA[${it.title}]]></title>
-      <link>${escapeXmlChars(it.sourceUrl || matchedSource.originalWebUrl || matchedSource.url)}</link>
-      <guid isPermaLink="false">${escapeXmlChars(it.id)}</guid>
-      <description><![CDATA[${it.summary || it.title}]]></description>
-      <category>${escapeXmlChars(it.categoryName || matchedSource.category || "\u0938\u092E\u093E\u091A\u093E\u0930")}</category>
-      <pubDate>${new Date(it.timestamp || Date.now()).toUTCString()}</pubDate>
-${it.imageUrl ? `      <enclosure url="${escapeXmlChars(it.imageUrl)}" type="image/jpeg" />` : ""}
-    </item>`).join("\n")}
-  </channel>
-</rss>`;
-          record = {
-            feedId,
-            sourceUrl: matchedSource.originalWebUrl || matchedSource.url,
-            channelTitle,
-            category: matchedSource.category,
-            xmlContent,
-            createdAt: Date.now()
-          };
-          GENERATED_WEB_RSS_FEEDS.set(feedId, record);
-          saveGeneratedWebRssFeedsToDisk();
-        } catch {
-        }
+    const allSources = loadRssSourcesDatabase();
+    const matchedSource = allSources.find((s) => s.url && s.url.includes(feedId) || s.id === feedId);
+    const targetWebUrl = record?.sourceUrl || matchedSource?.originalWebUrl || (matchedSource?.url && !matchedSource.url.includes("/api/rss/web-feed") ? matchedSource.url : "");
+    const isStale = !record || Date.now() - (record.updatedAt || record.createdAt || 0) > 5 * 60 * 1e3 || req.query.refresh === "1";
+    if (isStale && targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
+      try {
+        const refreshed = await refreshGeneratedWebRssFeed(
+          feedId,
+          targetWebUrl,
+          record?.channelTitle || matchedSource?.name || "Web Feed",
+          record?.category || matchedSource?.category || "\u0926\u0947\u0936"
+        );
+        if (refreshed) record = refreshed;
+      } catch {
       }
     }
     if (!record) {
@@ -24216,6 +24553,43 @@ async function executeRssSynchronization() {
       activeSources.map(async (src) => {
         try {
           if (src.type === "rss" || !src.type) {
+            const feedIdMatch = (src.url || "").match(/[?&]feedId=([^&]+)/);
+            if (feedIdMatch && feedIdMatch[1]) {
+              const feedId = decodeURIComponent(feedIdMatch[1]).trim();
+              let targetWebUrl = src.originalWebUrl || src.webUrl || GENERATED_WEB_RSS_FEEDS.get(feedId)?.sourceUrl || "";
+              if (!targetWebUrl && src.url.startsWith("http")) {
+                try {
+                  const remoteProbe = await fetch(src.url, { signal: AbortSignal.timeout(5e3) }).catch(() => null);
+                  if (remoteProbe && remoteProbe.ok) {
+                    const remoteXml = await remoteProbe.text();
+                    const chanLinkM = remoteXml.match(/<channel>[\s\S]*?<link>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/link>/i);
+                    const candidate = (chanLinkM ? chanLinkM[1] || chanLinkM[2] || "" : "").trim();
+                    if (candidate && candidate.startsWith("http") && !candidate.includes("ainewsmaker.online") && !isPrivateOrInternalUrl(candidate)) {
+                      targetWebUrl = candidate;
+                      src.originalWebUrl = candidate;
+                    }
+                  }
+                } catch {
+                }
+              }
+              if (targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
+                const refreshedRecord = await refreshGeneratedWebRssFeed(feedId, targetWebUrl, src.name, src.category);
+                if (refreshedRecord && refreshedRecord.xmlContent) {
+                  const parseResult = await parseRssItemsFromXml(refreshedRecord.xmlContent, src, knownFilter, MAX_RSS_ITEMS_PER_SOURCE);
+                  const localItems = parseResult.items || parseResult;
+                  if (localItems.length > 0) {
+                    src.lastFetchedAt = Date.now();
+                    src.itemsFetchedCount = (src.itemsFetchedCount || 0) + localItems.length;
+                    src.lastSyncStatus = "success";
+                    src.lastError = void 0;
+                    src.truncated = false;
+                    src.pagesFetched = 1;
+                    fetchedPosts.push(...localItems);
+                    return;
+                  }
+                }
+              }
+            }
             let pageUrl = src.url;
             let pageIndex = 0;
             const visitedPageUrls = /* @__PURE__ */ new Set();
@@ -24389,7 +24763,7 @@ async function executeRssSynchronization() {
         }
       }
       if (trulyNew.length > 0) {
-        existingPosts = [...trulyNew, ...existingPosts].slice(0, 300);
+        existingPosts = [...trulyNew, ...existingPosts].slice(0, 1e3);
         saveNewsDatabase(existingPosts);
       }
       saveRssSourcesDatabase(sources);
@@ -24678,7 +25052,7 @@ async function executeWebScrapeSynchronization() {
         }
       }
       if (trulyNew.length > 0) {
-        existingPosts = [...trulyNew, ...existingPosts].slice(0, 300);
+        existingPosts = [...trulyNew, ...existingPosts].slice(0, 1e3);
         saveNewsDatabase(existingPosts);
       }
       saveRssSourcesDatabase(sources);
@@ -27058,7 +27432,7 @@ app.delete("/api/dynamic-frames/:id", requireMasterAdminMiddleware, async (req, 
   try {
     const { id } = req.params;
     if (id === "graphic_001") {
-      return res.status(400).json({ error: "\u0938\u0941\u0930\u0915\u094D\u0937\u093F\u0924 \u0921\u093F\u092B\u093C\u0949\u0932\u094D\u091F \u092B\u094D\u0930\u0947\u092E 'Regular Clean News Frame' \u0915\u094B \u0939\u091F\u093E\u092F\u093E \u0928\u0939\u0940\u0902 \u091C\u093E \u0938\u0915\u0924\u093E\u0964" });
+      return res.status(400).json({ error: "\u0938\u0941\u0930\u0915\u094D\u0937\u093F\u0924 \u0921\u093F\u092B\u093C\u0949\u0932\u094D\u091F \u092B\u094D\u0930\u0947\u092E '\u0925\u0940\u092E 1: \u092A\u094D\u0930\u093E\u0907\u092E \u0915\u094D\u0932\u093E\u0938\u093F\u0915 \u0930\u0947\u0921' \u0915\u094B \u0939\u091F\u093E\u092F\u093E \u0928\u0939\u0940\u0902 \u091C\u093E \u0938\u0915\u0924\u093E\u0964" });
     }
     await deleteSingleDynamicFrameAsync(id);
     const newsTemplateFile = import_path2.default.join(process.cwd(), "news_template_configs.json");
@@ -37049,70 +37423,93 @@ function getCascadingAllowedPlans(selectedTier) {
   if (t === "VIP DESK" || t === "ULTRA") return ["VIP DESK"];
   return ["BASIC", "ADVANCED", "PRO", "VIP DESK"];
 }
-function getStoredTemplateConfigs() {
-  if (centralDb && centralDb.useFirestore && centralDb.cache.templateConfigs.size > 0) {
-    const dict = {};
-    for (const [k, v] of centralDb.cache.templateConfigs.entries()) dict[k] = v;
-    return dict;
-  }
-  try {
-    if (import_fs2.default.existsSync(TEMPLATE_CONFIGS_FILE)) {
-      const data = import_fs2.default.readFileSync(TEMPLATE_CONFIGS_FILE, "utf-8");
-      return JSON.parse(data);
-    }
-  } catch (e) {
-    console.warn("Failed to read news_template_configs.json:", e);
-  }
-  return {
-    graphic_001: {
-      customName: "Regular Clean News Frame",
+var DEFAULT_BASIC_THEME_ENTRIES = [
+  ["graphic_001", "\u0925\u0940\u092E 1: \u092A\u094D\u0930\u093E\u0907\u092E \u0915\u094D\u0932\u093E\u0938\u093F\u0915 \u0930\u0947\u0921 (Prime Classic Red)"],
+  ["graphic_002", "\u0925\u0940\u092E 2: \u092D\u093E\u0930\u0924 24 \u0928\u0947\u0935\u0940 \u092C\u094D\u0932\u0942 (Bharat 24 Navy)"],
+  ["graphic_003", "\u0925\u0940\u092E 3: \u0930\u0949\u092F\u0932 \u0917\u094B\u0932\u094D\u0921 \u0907\u092E\u094D\u092A\u0948\u0915\u094D\u091F (Royal Gold Impact)"],
+  ["graphic_004", "\u0925\u0940\u092E 4: \u0915\u094D\u0932\u0940\u0928 \u092C\u094D\u0930\u0949\u0921\u0915\u093E\u0938\u094D\u091F \u0935\u094D\u0939\u093E\u0907\u091F (Clean Broadcast White)"],
+  ["graphic_005", "\u0925\u0940\u092E 5: \u0915\u094D\u0930\u093F\u092E\u094D\u0938\u0928 \u0921\u093E\u0930\u094D\u0915 \u0930\u0942\u092C\u0940 (Crimson Dark Ruby)"],
+  ["graphic_006", "\u0925\u0940\u092E 6: \u090F\u092E\u0930\u093E\u0932\u094D\u0921 \u0917\u094D\u0930\u0940\u0928 \u0932\u093E\u0907\u0935 (Emerald Green Live)"],
+  ["graphic_007", "\u0925\u0940\u092E 7: \u091A\u093E\u0930\u0915\u094B\u0932 \u092C\u094D\u0932\u0948\u0915 \u092A\u094D\u0930\u0947\u0938\u094D\u091F\u0940\u091C (Charcoal Black Prestige)"],
+  ["graphic_008", "\u0925\u0940\u092E 8: \u0938\u0928\u0938\u0947\u091F \u0911\u0930\u0947\u0902\u091C \u090F\u0915\u094D\u0938\u092A\u094D\u0930\u0947\u0938 (Sunset Orange Express)"],
+  ["graphic_009", "\u0925\u0940\u092E 9: \u0907\u0932\u0947\u0915\u094D\u091F\u094D\u0930\u093F\u0915 \u092A\u0930\u094D\u092A\u0932 \u092A\u094D\u0930\u093E\u0907\u092E (Electric Purple Prime)"],
+  ["graphic_010", "\u0925\u0940\u092E 10: \u0938\u093F\u0932\u094D\u0935\u0930 \u092E\u0947\u091F\u0948\u0932\u093F\u0915 \u0928\u094D\u092F\u0942\u091C\u093C (Silver Metallic Light)"],
+  ["graphic_011", "\u0925\u0940\u092E 11: \u0921\u0940\u092A \u0913\u0936\u0928 \u091F\u0940\u0932 (Deep Ocean Teal)"],
+  ["graphic_012", "\u0925\u0940\u092E 12: \u092E\u093E\u0930\u0942\u0928 \u0928\u0947\u0936\u0928\u0932 \u092B\u094D\u0932\u0948\u0936 (Maroon National Flash)"],
+  ["graphic_013", "\u0925\u0940\u092E 13: \u0938\u092B\u093E\u092F\u0930 \u0915\u094B\u092C\u093E\u0932\u094D\u091F 360 (Sapphire Cobalt 360)"],
+  ["graphic_014", "\u0925\u0940\u092E 14: \u0938\u0949\u092B\u094D\u091F \u0915\u094D\u0930\u0940\u092E \u090F\u0932\u093F\u0917\u0947\u0902\u0938 (Soft Cream Elegance)"],
+  ["graphic_015", "\u0925\u0940\u092E 15: \u0921\u093E\u0930\u094D\u0915 \u092E\u0948\u091C\u0947\u0902\u091F\u093E \u092C\u0941\u0932\u0947\u091F\u093F\u0928 (Dark Magenta Bulletin)"],
+  ["graphic_016", "\u0925\u0940\u092E 16: \u0917\u094B\u0932\u094D\u0921\u0928 \u0938\u0928\u0936\u093E\u0907\u0928 (Golden Sunshine Light)"],
+  ["graphic_017", "\u0925\u0940\u092E 17: \u0917\u094D\u0930\u0947\u092B\u093E\u0907\u091F \u0938\u094D\u0932\u0947\u091F \u092A\u094D\u0930\u094B (Graphite Slate Pro)"],
+  ["graphic_018", "\u0925\u0940\u092E 18: \u0935\u0949\u0930\u094D\u092E \u090F\u092E\u094D\u092C\u0930 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 (Warm Amber Headline)"],
+  ["graphic_019", "\u0925\u0940\u092E 19: \u092E\u093F\u0921\u0928\u093E\u0907\u091F \u0921\u093E\u0930\u094D\u0915 \u092C\u094D\u0932\u0942 (Midnight Dark Blue)"],
+  ["graphic_020", "\u0925\u0940\u092E 20: \u0938\u0949\u092B\u094D\u091F \u0906\u0907\u0935\u0930\u0940 \u092E\u093F\u0928\u093F\u092E\u0932 (Soft Ivory Minimal)"],
+  ["graphic_021", "\u0925\u0940\u092E 21: \u0915\u0949\u092A\u0930 \u092C\u094D\u0930\u0949\u0928\u094D\u091C\u093C \u0938\u094D\u092A\u0947\u0936\u0932 (Copper Bronze Special)"],
+  ["graphic_022", "\u0925\u0940\u092E 22: \u0928\u0947\u0935\u0940 \u0914\u0930 \u0917\u094B\u0932\u094D\u0921 \u092A\u094D\u0930\u0940\u092E\u093F\u092F\u092E (Navy & Gold Premium)"]
+];
+var LEGACY_TEMPLATE_NAMES = /* @__PURE__ */ new Set([
+  "Regular Clean News Frame",
+  "Package Standard Frame",
+  "Super Breaking News Frame",
+  "Special Edition Frame",
+  "Basic Graphic \u2014 Default",
+  "Graphic 1",
+  "Graphic 2",
+  "Graphic 3",
+  "Graphic 4"
+]);
+function getDefaultBasicThemeConfigsMap() {
+  const map = {};
+  for (const [id, name] of DEFAULT_BASIC_THEME_ENTRIES) {
+    map[id] = {
+      customName: name,
       category: "Regular Frame",
       selectedTier: "BASIC",
       allowedPlans: ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
       coinPrice: 0,
       isActive: true,
       version: "v1.0",
-      headlineArea: "3-Line Headline Area (\u092C\u0949\u091F\u092E \u0935\u094D\u0939\u093E\u0908\u091F \u092A\u0949\u0932\u0940\u0917\u0949\u0928)",
-      locationArea: "top_left_box",
-      logoArea: "top_right_box"
-    },
-    graphic_002: {
-      customName: "Package Standard Frame",
-      category: "Package Frame",
-      selectedTier: "ADVANCED",
-      allowedPlans: ["ADVANCED", "PRO", "VIP DESK"],
-      coinPrice: 50,
-      isActive: true,
-      version: "v1.0",
-      headlineArea: "2-Line Headline Area (\u0921\u093E\u0930\u094D\u0915 \u092C\u094D\u0932\u0942 \u0938\u094D\u091F\u094D\u0930\u093F\u092A)",
-      locationArea: "top_left_box",
-      logoArea: "top_right_box"
-    },
-    graphic_003: {
-      customName: "Super Breaking News Frame",
-      category: "Super Breaking Frame",
-      selectedTier: "PRO",
-      allowedPlans: ["PRO", "VIP DESK"],
-      coinPrice: 100,
-      isActive: true,
-      version: "v1.0",
-      headlineArea: "3-Line Red Ribbon Headline Area",
-      locationArea: "top_strip",
-      logoArea: "top_right_box"
-    },
-    graphic_004: {
-      customName: "Special Edition Frame",
-      category: "Special Frame",
-      selectedTier: "VIP DESK",
-      allowedPlans: ["VIP DESK"],
-      coinPrice: 150,
-      isActive: true,
-      version: "v1.0",
-      headlineArea: "2-Line Premium Gold Headline Area",
-      locationArea: "top_left_box",
-      logoArea: "top_right_box"
+      headlineArea: "3-Line Headline Area",
+      locationArea: "top_right_box",
+      logoArea: "top_left_box"
+    };
+  }
+  return map;
+}
+function getStoredTemplateConfigs() {
+  const defaults = getDefaultBasicThemeConfigsMap();
+  let stored = {};
+  if (centralDb && centralDb.useFirestore && centralDb.cache.templateConfigs.size > 0) {
+    for (const [k, v] of centralDb.cache.templateConfigs.entries()) stored[k] = v;
+  } else {
+    try {
+      if (import_fs2.default.existsSync(TEMPLATE_CONFIGS_FILE)) {
+        const data = import_fs2.default.readFileSync(TEMPLATE_CONFIGS_FILE, "utf-8");
+        stored = JSON.parse(data) || {};
+      }
+    } catch (e) {
+      console.warn("Failed to read news_template_configs.json:", e);
     }
-  };
+  }
+  const merged = { ...defaults, ...stored };
+  for (const [id] of DEFAULT_BASIC_THEME_ENTRIES) {
+    const existing = merged[id];
+    const hasLegacyName = !existing || !existing.customName || LEGACY_TEMPLATE_NAMES.has(String(existing.customName).trim()) || String(existing.customName).trim().startsWith("Frame graphic_");
+    if (hasLegacyName) {
+      merged[id] = { ...defaults[id] };
+    } else {
+      merged[id] = {
+        ...defaults[id],
+        ...existing,
+        isActive: existing.isActive !== false,
+        category: existing.category && !["Package Frame", "Super Breaking Frame", "Special Frame"].includes(existing.category) ? existing.category : "Regular Frame",
+        selectedTier: "BASIC",
+        allowedPlans: ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
+        coinPrice: 0
+      };
+    }
+  }
+  return merged;
 }
 app.get("/api/template-configs", (_req, res) => {
   res.json({

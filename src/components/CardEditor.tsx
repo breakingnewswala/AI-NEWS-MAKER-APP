@@ -65,6 +65,7 @@ import {
   GraphicPlanCategory,
   FRAME_CATEGORIES,
 } from '../lib/graphicTemplatesRegistry';
+import { getBasicNewsTheme, isBasicNewsTheme } from '../lib/basicNewsThemes';
 import {
   isTierSufficient,
   isEffectiveAdmin,
@@ -1969,7 +1970,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     <div
                       key={f.id}
                       onClick={() => {
-                        const rawMatch = dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id);
+                        const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
                         const updates: any = {
                           frameDesign: f.id,
@@ -2031,7 +2032,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           // Basic News Themes (graphic_001..022)
                           const basicTheme = getBasicNewsTheme(f.id);
                           const isLight = Boolean(basicTheme?.isLightPlate || f.id === 'graphic_004' || f.id === 'graphic_010' || f.id === 'graphic_014' || f.id === 'graphic_016' || f.id === 'graphic_020');
-                          updates.highlightColor = isLight ? '#DC2626' : (basicTheme?.headlineHighlightColor || '#FFE600');
+                          updates.headlineTextColor = basicTheme?.headlineTextColor || (isLight ? '#0B132B' : '#FFFFFF');
+                          updates.highlightColor = isLight ? (basicTheme?.headlineHighlightColor || '#DC2626') : (basicTheme?.headlineHighlightColor || '#FFE600');
+                          updates.footerBgColor = basicTheme?.footerBgColor || '#FFFFFF';
+                          updates.footerTextColor = basicTheme?.footerTextColor || '#0B132B';
                           updates.selectedCalloutId = 'callout_story_details_hindi';
                           const ribbonItem = getAssetLibraryItemById('callout_story_details_hindi');
                           updates.customCalloutAssetUrl = ribbonItem?.url;
@@ -2265,7 +2269,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     <div
                       key={`fav_${f.id}`}
                       onClick={() => {
-                        const rawMatch = dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id);
+                        const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
                         const updates: any = {
                           frameDesign: f.id,
@@ -2325,7 +2329,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           // Basic News Themes (graphic_001..022)
                           const basicTheme = getBasicNewsTheme(f.id);
                           const isLight = Boolean(basicTheme?.isLightPlate || f.id === 'graphic_004' || f.id === 'graphic_010' || f.id === 'graphic_014' || f.id === 'graphic_016' || f.id === 'graphic_020');
-                          updates.highlightColor = isLight ? '#DC2626' : (basicTheme?.headlineHighlightColor || '#FFE600');
+                          updates.headlineTextColor = basicTheme?.headlineTextColor || (isLight ? '#0B132B' : '#FFFFFF');
+                          updates.highlightColor = isLight ? (basicTheme?.headlineHighlightColor || '#DC2626') : (basicTheme?.headlineHighlightColor || '#FFE600');
+                          updates.footerBgColor = basicTheme?.footerBgColor || '#FFFFFF';
+                          updates.footerTextColor = basicTheme?.footerTextColor || '#0B132B';
                           updates.selectedCalloutId = 'callout_story_details_hindi';
                           const ribbonItem = getAssetLibraryItemById('callout_story_details_hindi');
                           updates.customCalloutAssetUrl = ribbonItem?.url;

@@ -8,6 +8,7 @@ export interface AdminRssSource {
   id: string;
   name: string;
   url: string;
+  originalWebUrl?: string;
   type: 'rss' | 'web';
   category: string;
   isActive: boolean;
@@ -179,12 +180,14 @@ export async function addAdminRssSourceAsync(
   name: string,
   url: string,
   type: 'rss' | 'web',
-  category: string
+  category: string,
+  originalWebUrl?: string
 ): Promise<AdminRssSource> {
   const newSource: AdminRssSource = {
     id: `src_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     name: name.trim() || (type === 'rss' ? 'RSS News Feed' : 'Web Article Link'),
     url: url.trim(),
+    ...(originalWebUrl ? { originalWebUrl: originalWebUrl.trim() } : {}),
     type,
     category: category || 'देश',
     isActive: true,
@@ -226,7 +229,8 @@ export async function addAdminRssSource(
   name: string,
   url: string,
   type: 'rss' | 'web',
-  category: string
+  category: string,
+  originalWebUrl?: string
 ): Promise<{ success: boolean; source?: AdminRssSource; error?: string }> {
   const cleanUrl = url.trim();
   const cleanName = name.trim() || (type === 'rss' ? 'RSS News Feed' : 'Web Article Link');
@@ -248,6 +252,7 @@ export async function addAdminRssSource(
     id: `src_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     name: cleanName,
     url: cleanUrl,
+    ...(originalWebUrl ? { originalWebUrl: originalWebUrl.trim() } : {}),
     type,
     category: category || 'देश',
     isActive: true,

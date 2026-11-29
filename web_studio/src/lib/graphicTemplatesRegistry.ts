@@ -1,6 +1,7 @@
 // AI News Graphic Template System - Registry & Access Control
 // Strictly 4:5 Ratio, Modular & Independent Graphic Templates
 import { getDynamicFrameById } from './dynamicFramesManager';
+import { BASIC_NEWS_THEMES, isBasicNewsTheme } from './basicNewsThemes';
 
 export type GraphicPlanCategory = 'BASIC' | 'ADVANCED' | 'PRO' | 'VIP DESK';
 
@@ -108,9 +109,9 @@ export interface TemplatePlanConfig {
 export const GRAPHIC_1_DEFINITION: GraphicTemplateDefinition = {
   graphicNumber: 1,
   id: 'graphic_001',
-  name: 'Basic Graphic — Default',
-  titleHi: 'Basic Graphic — Default',
-  subtitle: 'बेसिक प्लान: 4:5 पोर्ट्रेट, डिफॉल्ट ग्राफिक',
+  name: 'थीम 1: प्राइम क्लासिक रेड (Prime Classic Red)',
+  titleHi: 'थीम 1: प्राइम क्लासिक रेड (Prime Classic Red)',
+  subtitle: 'बेसिक प्लान: 4:5 पोर्ट्रेट, थीम 1 ब्रॉडकास्ट रेड',
   planCategory: 'BASIC',
   aspectRatio: '4:5',
   headlineMaxLines: 3,
@@ -125,46 +126,46 @@ export const GRAPHIC_1_DEFINITION: GraphicTemplateDefinition = {
   logoPlacement: 'top_right_box',
   photoLayout: 'top_half',
   footerType: 'fixed_yellow',
-  description: 'Graphic 1 (BASIC PLAN): शीर्ष 53% न्यूज़ फोटो, टॉप-लेफ्ट लोकेशन बॉक्स, टॉप-राइट लोगो बॉक्स, वाटरमार्क व डेट, बॉटम 3-लाइन हेडलाइन एरिया और सोशल फुटर।',
-  tags: ['basic', '4:5', 'photo-news', 'fixed-footer', 'graphic-1', 'default'],
+  description: 'थीम 1 (BASIC PLAN): शीर्ष न्यूज़ फोटो, टॉप-लेफ्ट लोगो, टॉप-राइट लोकेशन, बॉटम हेडलाइन प्लेट और सोशल फुटर।',
+  tags: ['basic', '4:5', 'photo-news', 'graphic-1', 'default'],
 };
 
 export const GRAPHIC_2_DEFINITION: GraphicTemplateDefinition = {
   graphicNumber: 2,
   id: 'graphic_002',
-  name: 'Graphic 2',
-  titleHi: 'Graphic 2 (एडवांस 4:5 न्यूज़ जैकेट)',
-  subtitle: 'एडवांस प्लान: 4:5 पोर्ट्रेट, आउटर ऑरेंज बॉर्डर, 3-लाइन हेडलाइन, कमेंट बॉक्स CTA, फिक्स्ड येलो फुटर',
-  planCategory: 'ADVANCED',
+  name: 'थीम 2: भारत 24 नेवी ब्लू (Bharat 24 Navy)',
+  titleHi: 'थीम 2: भारत 24 नेवी ब्लू (Bharat 24 Navy)',
+  subtitle: 'बेसिक प्लान: 4:5 पोर्ट्रेट, थीम 2 नेवी ब्लू',
+  planCategory: 'BASIC',
   aspectRatio: '4:5',
   headlineMaxLines: 3,
   headline_max_lines: 3,
   headline_line_count: 3,
-  headline_area: '3-Line Headline Area (ऑरेंज बॉर्डर फ्रेम)',
+  headline_area: '3-Line Headline Area (नेवी ब्लू प्लेट)',
   hasDescriptionCTA: true,
-  descriptionCTAText: 'पूरी खबर कमेंट बॉक्स में',
+  descriptionCTAText: 'पूरी खबर डिस्क्रिप्शन में',
   descriptionCTAPosition: 'below_headline',
   dateFormat: 'none',
   locationStyle: 'top_left_box',
   logoPlacement: 'top_right_box',
   photoLayout: 'top_half',
   footerType: 'fixed_yellow',
-  description: 'Graphic 2 (ADVANCED PLAN): आउटर ऑरेंज बॉर्डर, 3-लाइन हेडलाइन एरिया, कमेंट बॉक्स CTA और फिक्स्ड सोशल फुटर।',
-  tags: ['advanced', '4:5', 'photo-news', 'graphic-2'],
+  description: 'थीम 2 (BASIC PLAN): गंभीर राष्ट्रीय समाचारों हेतु गहरा नेवी ब्लू ब्रॉडकास्ट बैकग्राउंड।',
+  tags: ['basic', '4:5', 'photo-news', 'graphic-2'],
 };
 
 export const GRAPHIC_3_DEFINITION: GraphicTemplateDefinition = {
   graphicNumber: 3,
   id: 'graphic_003',
-  name: 'Graphic 3',
-  titleHi: 'Graphic 3 (प्रो 4:5 न्यूज़ जैकेट - 2 लाइन हेडलाइन)',
-  subtitle: 'प्रो प्लान: 4:5 पोर्ट्रेट, 2-लाइन हेडलाइन एरिया, मॉडर्न मिनिमल डिज़ाइन',
-  planCategory: 'PRO',
+  name: 'थीम 3: रॉयल गोल्ड इम्पैक्ट (Royal Gold Impact)',
+  titleHi: 'थीम 3: रॉयल गोल्ड इम्पैक्ट (Royal Gold Impact)',
+  subtitle: 'बेसिक प्लान: 4:5 पोर्ट्रेट, थीम 3 रॉयल गोल्ड',
+  planCategory: 'BASIC',
   aspectRatio: '4:5',
-  headlineMaxLines: 2,
-  headline_max_lines: 2,
-  headline_line_count: 2,
-  headline_area: '2-Line Headline Area (प्रो मिनिमल)',
+  headlineMaxLines: 3,
+  headline_max_lines: 3,
+  headline_line_count: 3,
+  headline_area: '3-Line Headline Area (रॉयल गोल्ड प्लेट)',
   hasDescriptionCTA: true,
   descriptionCTAText: 'पूरी खबर डिस्क्रिप्शन में',
   descriptionCTAPosition: 'below_headline',
@@ -173,30 +174,32 @@ export const GRAPHIC_3_DEFINITION: GraphicTemplateDefinition = {
   logoPlacement: 'top_right_box',
   photoLayout: 'top_half',
   footerType: 'dark_minimal',
-  description: 'Graphic 3 (PRO PLAN): 2-लाइन हेडलाइन क्षमता, मॉडर्न मिनिमल स्टाइल, हाई-इम्पैक्ट विज़ुअल।',
-  tags: ['pro', '4:5', '2-line-headline', 'graphic-3'],
+  description: 'थीम 3 (BASIC PLAN): भव्य एम्बर व 24K गोल्ड प्लेट — ब्रेकिंग व एक्सक्लूसिव खुलासों के लिए।',
+  tags: ['basic', '4:5', 'photo-news', 'graphic-3'],
 };
 
 export const GRAPHIC_4_DEFINITION: GraphicTemplateDefinition = {
   graphicNumber: 4,
   id: 'graphic_004',
-  name: 'Graphic 4',
-  titleHi: 'Graphic 4 (वीआईपी डेस्क 4:5 जैकेट - 2 लाइन हेडलाइन)',
-  subtitle: 'वीआईपी डेस्क: 4:5 पोर्ट्रेट, 2-लाइन हेडलाइन एरिया, अल्टीमेट फिनिश',
-  planCategory: 'VIP DESK',
+  name: 'थीम 4: क्लीन ब्रॉडकास्ट व्हाइट (Clean Broadcast White)',
+  titleHi: 'थीम 4: क्लीन ब्रॉडकास्ट व्हाइट (Clean Broadcast White)',
+  subtitle: 'बेसिक प्लान: 4:5 पोर्ट्रेट, थीम 4 लाइट व्हाइट प्लेट',
+  planCategory: 'BASIC',
   aspectRatio: '4:5',
-  headlineMaxLines: 2,
-  headline_max_lines: 2,
-  headline_line_count: 2,
-  headline_area: '2-Line Headline Area (वीआईपी कॉम्पैक्ट)',
-  hasDescriptionCTA: false,
+  headlineMaxLines: 3,
+  headline_max_lines: 3,
+  headline_line_count: 3,
+  headline_area: '3-Line Headline Area (क्लीन व्हाइट लाइट प्लेट)',
+  hasDescriptionCTA: true,
+  descriptionCTAText: 'पूरी खबर डिस्क्रिप्शन में',
+  descriptionCTAPosition: 'below_headline',
   dateFormat: 'badge',
-  locationStyle: 'headline_tag',
-  logoPlacement: 'top_center',
-  photoLayout: 'split_35_65',
+  locationStyle: 'top_left_box',
+  logoPlacement: 'top_right_box',
+  photoLayout: 'top_half',
   footerType: 'custom_bar',
-  description: 'Graphic 4 (VIP DESK): 2-लाइन हेडलाइन, कॉम्पैक्ट फोटो लेआउट, कस्टम ब्रांडिंग।',
-  tags: ['vip', '4:5', '2-line-headline', 'graphic-4'],
+  description: 'थीम 4 (BASIC PLAN): प्योर व्हाइट लाइट प्लेट — डार्क क्रिस्प हेडलाइन और रेड एक्सेंट के साथ।',
+  tags: ['basic', '4:5', 'photo-news', 'graphic-4'],
 };
 
 export interface TemplateHeadlineConfig {
@@ -210,50 +213,50 @@ export const TEMPLATE_CONFIG_REGISTRY: Record<string, TemplateConfig> = {
   graphic_001: {
     id: 'graphic_001',
     template_id: 'graphic_001',
-    name: 'Graphic 1',
+    name: 'थीम 1: प्राइम क्लासिक रेड (Prime Classic Red)',
     headline_max_lines: 3,
     headline_line_count: 3,
-    headline_area: '3-Line Headline Area (बॉटम व्हाइट पॉलीगॉन)',
+    headline_area: '3-Line Headline Area (प्राइम क्लासिक रेड)',
     aspect_ratio: '4:5',
-    description: 'बेसिक 4:5 न्यूज़ जैकेट - 3 लाइन हेडलाइन क्षमता',
+    description: 'बेसिक 4:5 न्यूज़ जैकेट - थीम 1',
     plan_category: 'BASIC',
     has_description_cta: true,
   },
   graphic_002: {
     id: 'graphic_002',
     template_id: 'graphic_002',
-    name: 'Graphic 2',
+    name: 'थीम 2: भारत 24 नेवी ब्लू (Bharat 24 Navy)',
     headline_max_lines: 3,
     headline_line_count: 3,
-    headline_area: '3-Line Headline Area (ऑरेंज बॉर्डर फ्रेम)',
+    headline_area: '3-Line Headline Area (भारत 24 नेवी ब्लू)',
     aspect_ratio: '4:5',
-    description: 'एडवांस 4:5 न्यूज़ जैकेट - 3 लाइन हेडलाइन क्षमता',
-    plan_category: 'ADVANCED',
+    description: 'बेसिक 4:5 न्यूज़ जैकेट - थीम 2',
+    plan_category: 'BASIC',
     has_description_cta: true,
   },
   graphic_003: {
     id: 'graphic_003',
     template_id: 'graphic_003',
-    name: 'Graphic 3',
-    headline_max_lines: 2,
-    headline_line_count: 2,
-    headline_area: '2-Line Headline Area (प्रो मिनिमल)',
+    name: 'थीम 3: रॉयल गोल्ड इम्पैक्ट (Royal Gold Impact)',
+    headline_max_lines: 3,
+    headline_line_count: 3,
+    headline_area: '3-Line Headline Area (रॉयल गोल्ड इम्पैक्ट)',
     aspect_ratio: '4:5',
-    description: 'प्रो 4:5 न्यूज़ जैकेट - 2 लाइन हेडलाइन क्षमता',
-    plan_category: 'PRO',
+    description: 'बेसिक 4:5 न्यूज़ जैकेट - थीम 3',
+    plan_category: 'BASIC',
     has_description_cta: true,
   },
   graphic_004: {
     id: 'graphic_004',
     template_id: 'graphic_004',
-    name: 'Graphic 4',
-    headline_max_lines: 2,
-    headline_line_count: 2,
-    headline_area: '2-Line Headline Area (वीआईपी कॉम्पैक्ट)',
+    name: 'थीम 4: क्लीन ब्रॉडकास्ट व्हाइट (Clean Broadcast White)',
+    headline_max_lines: 3,
+    headline_line_count: 3,
+    headline_area: '3-Line Headline Area (क्लीन ब्रॉडकास्ट व्हाइट)',
     aspect_ratio: '4:5',
-    description: 'वीआईपी डेस्क 4:5 जैकेट - 2 लाइन हेडलाइन क्षमता',
-    plan_category: 'VIP DESK',
-    has_description_cta: false,
+    description: 'बेसिक 4:5 न्यूज़ जैकेट - थीम 4',
+    plan_category: 'BASIC',
+    has_description_cta: true,
   },
   'jacket-default': {
     id: 'jacket-default',
@@ -367,20 +370,66 @@ export function getTemplateHeadlineConfig(templateId?: string): TemplateConfig &
   return getGraphicTemplateConfig(templateId);
 }
 
-export const DEFAULT_TEMPLATE_PLAN_CONFIGS: Record<string, TemplatePlanConfig> = {
-  graphic_001: {
-    customName: 'Regular Clean News Frame',
-    category: 'Regular Frame',
-    selectedTier: 'BASIC',
-    allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'],
-    coinPrice: 0,
-    isActive: true,
-    version: 'v1.0',
-    headlineArea: '3-Line Headline Area (बॉटम व्हाईट पॉलीगॉन)',
-    locationArea: 'top_left_box',
-    logoArea: 'top_right_box',
-  },
-};
+export const DEFAULT_TEMPLATE_PLAN_CONFIGS: Record<string, TemplatePlanConfig> = Object.fromEntries(
+  BASIC_NEWS_THEMES.map((theme) => [
+    theme.id,
+    {
+      customName: theme.name,
+      category: 'Regular Frame',
+      selectedTier: 'BASIC',
+      allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'] as GraphicPlanCategory[],
+      coinPrice: 0,
+      isActive: true,
+      version: 'v1.0',
+      headlineArea: '3-Line Headline Area',
+      locationArea: 'top_right_box',
+      logoArea: 'top_left_box',
+    },
+  ])
+);
+
+const LEGACY_BASIC_THEME_NAMES = new Set([
+  'Regular Clean News Frame',
+  'Package Standard Frame',
+  'Super Breaking News Frame',
+  'Special Edition Frame',
+  'Basic Graphic — Default',
+  'Graphic 1',
+  'Graphic 2',
+  'Graphic 3',
+  'Graphic 4',
+]);
+
+function normalizeBasicThemeConfigs(
+  configs: Record<string, TemplatePlanConfig>
+): Record<string, TemplatePlanConfig> {
+  const normalized: Record<string, TemplatePlanConfig> = { ...DEFAULT_TEMPLATE_PLAN_CONFIGS, ...configs };
+  for (const theme of BASIC_NEWS_THEMES) {
+    const existing = normalized[theme.id];
+    const hasLegacyName =
+      !existing ||
+      !existing.customName ||
+      LEGACY_BASIC_THEME_NAMES.has(existing.customName.trim()) ||
+      existing.customName.trim().startsWith('Frame graphic_');
+    const canonical = DEFAULT_TEMPLATE_PLAN_CONFIGS[theme.id];
+    if (hasLegacyName) {
+      normalized[theme.id] = { ...canonical };
+    } else {
+      normalized[theme.id] = {
+        ...canonical,
+        ...existing,
+        isActive: existing.isActive !== false,
+        category: existing.category && !['Package Frame', 'Super Breaking Frame', 'Special Frame'].includes(existing.category)
+          ? existing.category
+          : 'Regular Frame',
+        allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'],
+        selectedTier: 'BASIC',
+        coinPrice: 0,
+      };
+    }
+  }
+  return normalized;
+}
 
 const STORAGE_KEY_TEMPLATE_CONFIGS = 'admin_template_configs_v3';
 
@@ -391,7 +440,7 @@ export async function syncTemplateConfigsFromBackend(): Promise<Record<string, T
     if (res.ok) {
       const data = await res.json();
       if (data && data.configs && typeof data.configs === 'object') {
-        const merged = { ...DEFAULT_TEMPLATE_PLAN_CONFIGS, ...data.configs };
+        const merged = normalizeBasicThemeConfigs(data.configs);
         localStorage.setItem(STORAGE_KEY_TEMPLATE_CONFIGS, JSON.stringify(merged));
         window.dispatchEvent(new CustomEvent('template_plans_updated'));
         return merged;
@@ -415,7 +464,7 @@ export function getAllTemplateConfigs(): Record<string, TemplatePlanConfig> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_TEMPLATE_CONFIGS);
     if (!raw) return DEFAULT_TEMPLATE_PLAN_CONFIGS;
-    return { ...DEFAULT_TEMPLATE_PLAN_CONFIGS, ...JSON.parse(raw) };
+    return normalizeBasicThemeConfigs(JSON.parse(raw));
   } catch (e) {
     return DEFAULT_TEMPLATE_PLAN_CONFIGS;
   }
@@ -510,8 +559,8 @@ export function isTemplateAvailableForUserPlan(
   isAdmin: boolean = false
 ): boolean {
   if (isAdmin) return true;
-  // Primary Graphic Template (graphic_001) is available for all four user categories (Basic to VIP Desk)
-  if (templateId === 'graphic_001') return true;
+  // All 22 Basic News Themes (graphic_001..graphic_022) are eligible for all user categories (Basic to VIP Desk)
+  if (templateId === 'graphic_001' || isBasicNewsTheme(templateId)) return true;
   if (templateId === 'custom-png') {
     const userCat = normalizeUserPlanTier(userPlanTier);
     return userCat === 'PRO' || userCat === 'VIP DESK';

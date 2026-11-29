@@ -1447,7 +1447,17 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
     const explicitLogout = localStorage.getItem('user_explicitly_logged_out');
-    if (explicitLogout === 'true') {
+    const redirectPending = (() => {
+      try {
+        return Boolean(
+          sessionStorage.getItem('google_login_redirect_pending') ||
+          localStorage.getItem('google_login_redirect_pending')
+        );
+      } catch {
+        return false;
+      }
+    })();
+    if (explicitLogout === 'true' && !redirectPending) {
       setIsAuthChecking(false);
       return;
     }
@@ -1458,7 +1468,7 @@ export default function App() {
           if (!isMounted) return;
           if (fbUser) {
             const explicitOut = localStorage.getItem('user_explicitly_logged_out');
-            if (explicitOut === 'true') {
+            if (explicitOut === 'true' && !redirectPending) {
               setIsAuthChecking(false);
               return;
             }
@@ -1475,6 +1485,7 @@ export default function App() {
                   const verifiedUser = data.user;
                   setCurrentUser(verifiedUser);
                   localStorage.setItem('reporter_auth_session', JSON.stringify(verifiedUser));
+                  localStorage.removeItem('user_explicitly_logged_out');
                   if (data.token) {
                     localStorage.setItem('reporter_auth_token', data.token);
                     localStorage.setItem('auth_token', data.token);
@@ -1496,13 +1507,21 @@ export default function App() {
                   if (data.isProfileComplete || (localCompleted && localProfileComplete)) {
                     setIsOnboardingCompleted(true);
                     setShowAuthWelcomeScreen(false);
+                    localStorage.removeItem('show_auth_welcome_screen');
+                    localStorage.removeItem('auth_current_step');
+                    try {
+                      sessionStorage.removeItem('google_login_redirect_pending');
+                      localStorage.removeItem('google_login_redirect_pending');
+                    } catch {}
                     localStorage.setItem('is_onboarding_completed', 'true');
                     if (verifiedUser.email) {
                       localStorage.setItem(`onboarding_completed_${verifiedUser.email.toLowerCase().trim()}`, 'true');
+                      hydrateCloudUserProfile(verifiedUser.email.toLowerCase().trim());
                     }
                   } else {
                     setIsOnboardingCompleted(false);
                     localStorage.removeItem('is_onboarding_completed');
+                    localStorage.setItem('auth_current_step', '2');
                   }
                 }
               }
@@ -1581,17 +1600,20 @@ export default function App() {
       const userProfileStr = localStorage.getItem(`user_profile_${cleanEmail}`) || localStorage.getItem('user_channel_profile');
       if (!userProfileStr) return false;
       const profile = JSON.parse(userProfileStr);
-      const hasValidChannelName = Boolean(
-        profile.channelNameHi &&
-        profile.channelNameHi.trim() &&
-        profile.channelNameHi.trim() !== 'सेटअप अधूरा (Incomplete)'
-      );
+      const isReporterAcc = profile.accountType === 'reporter';
+      const hasValidChannelName = isReporterAcc
+        ? Boolean(profile.fullName || parsedUser.name || profile.channelNameHi)
+        : Boolean(
+            profile.channelNameHi &&
+            profile.channelNameHi.trim() &&
+            profile.channelNameHi.trim() !== 'सेटअप अधूरा (Incomplete)'
+          );
       const rawPhone = (profile.whatsappNumber || profile.mobileNumber || profile.mobile || getUserSubscription().primaryMobile || '').replace(/\D/g, '').slice(-10);
       const isPhoneVerified = Boolean(
         rawPhone.length === 10 &&
         (profile.whatsappVerified === true || getUserSubscription().isMobileLocked === true)
       );
-      if (!hasValidChannelName || !profile.username) {
+      if (!hasValidChannelName || !profile.username || !isPhoneVerified) {
         return false;
       }
       return true;
@@ -4308,6 +4330,11 @@ export default function App() {
           onLoginSuccess={(user) => {
             localStorage.removeItem('user_explicitly_logged_out');
             localStorage.removeItem('show_auth_welcome_screen');
+            localStorage.removeItem('auth_current_step');
+            try {
+              sessionStorage.removeItem('google_login_redirect_pending');
+              localStorage.removeItem('google_login_redirect_pending');
+            } catch {}
             const isAdmin = isUserAdmin(user);
             setCurrentUser(user);
             setShowAuthWelcomeScreen(false);
@@ -4395,6 +4422,11 @@ export default function App() {
             const userToSet = updatedUser || currentUser;
             localStorage.removeItem('user_explicitly_logged_out');
             localStorage.removeItem('show_auth_welcome_screen');
+            localStorage.removeItem('auth_current_step');
+            try {
+              sessionStorage.removeItem('google_login_redirect_pending');
+              localStorage.removeItem('google_login_redirect_pending');
+            } catch {}
             if (updatedUser) {
               setCurrentUser(userToSet);
             }

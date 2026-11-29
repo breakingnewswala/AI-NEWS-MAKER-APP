@@ -272,7 +272,7 @@ export const AdminTemplatePlanManager: React.FC<AdminTemplatePlanManagerProps> =
 
   const handleDeleteFrame = async (frameId: string) => {
     if (frameId === 'graphic_001') {
-      alert("सुरक्षित डिफ़ॉल्ट फ्रेम 'Regular Clean News Frame' को हटाया नहीं जा सकता।");
+      alert("सुरक्षित डिफ़ॉल्ट फ्रेम 'थीम 1: प्राइम क्लासिक रेड' को हटाया नहीं जा सकता।");
       setDeletingFrame(null);
       return;
     }

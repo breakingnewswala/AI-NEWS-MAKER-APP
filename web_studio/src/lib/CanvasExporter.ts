@@ -28,6 +28,34 @@ import { getBasicNewsTheme, isBasicNewsTheme } from './basicNewsThemes';
 
 const FALLBACK_NEWS_BG = '/assets/preview_placeholder.jpg';
 
+function getSavedChannelProfile(): { channelLogoPngUrl?: string; channelLogoUrl?: string } | null {
+  try {
+    if (typeof window !== 'undefined') {
+      if ((window as any).AndroidBridge?.getChannelProfile) {
+        const nativeJson = (window as any).AndroidBridge.getChannelProfile();
+        if (nativeJson && nativeJson !== '{}') {
+          const parsed = JSON.parse(nativeJson);
+          if (parsed) return parsed;
+        }
+      }
+      const raw = localStorage.getItem('ai_news_channel_profile_v1') || localStorage.getItem('channel_profile');
+      if (raw) return JSON.parse(raw);
+    }
+  } catch {}
+  return null;
+}
+
+function getHexLuminance(hex?: string): number {
+  if (!hex || typeof hex !== 'string') return 0.5;
+  const clean = hex.trim().replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return 0.5;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
 // Polyfill CanvasRenderingContext2D.prototype.roundRect for all browsers and Android WebViews
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
   CanvasRenderingContext2D.prototype.roundRect = function (
@@ -3272,14 +3300,16 @@ async function drawGraphic001Canvas(
     // Render headline text using Canonical Layout & Safe-Zone Engine (Part E: Up to 4 lines support)
     const rawHeadline = resolveEffectiveHeadline(card.headline, card.formattedHeadline);
     const fontFam = card.headlineFontFamily || 'Baloo 2';
-    let highlightColor = card.highlightColor || (activeBasicTheme.isLightPlate ? '#DC2626' : (activeBasicTheme.headlineHighlightColor || '#FFE600'));
+    let highlightColor = card.highlightColor || (activeBasicTheme.isLightPlate ? (activeBasicTheme.headlineHighlightColor || '#DC2626') : (activeBasicTheme.headlineHighlightColor || '#FFE600'));
     if (activeBasicTheme.isLightPlate) {
       const lower = (highlightColor || '').toLowerCase();
-      if (!card.highlightColor || lower.includes('ffe600') || lower.includes('facc15') || lower.includes('fde047') || lower.includes('yellow') || lower.includes('fef08a')) {
-        highlightColor = '#DC2626';
+      if (!card.highlightColor || lower.includes('ffe600') || lower.includes('facc15') || lower.includes('fde047') || lower.includes('yellow') || lower.includes('fef08a') || getHexLuminance(highlightColor) > 0.55) {
+        highlightColor = activeBasicTheme.headlineHighlightColor || '#DC2626';
       }
+    } else if (getHexLuminance(highlightColor) < 0.42) {
+      highlightColor = activeBasicTheme.headlineHighlightColor || '#FFE600';
     }
-    const defaultTextColor = activeBasicTheme.isLightPlate ? '#0B132B' : (card.headlineColor || '#FFFFFF');
+    const defaultTextColor = activeBasicTheme.isLightPlate ? '#0B132B' : (activeBasicTheme.headlineTextColor || '#FFFFFF');
 
     // Use previewHeadlineLayout to maintain 100% WYSIWYG line-break parity with CardPreview
     const layout = (previewHeadlineLayout && previewHeadlineLayout.lines && previewHeadlineLayout.lines.length > 0)
