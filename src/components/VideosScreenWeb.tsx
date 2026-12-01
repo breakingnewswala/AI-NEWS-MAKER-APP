@@ -37,6 +37,7 @@ import { VideoFeedItem, filterActiveVideos } from '../data/newsFeedData';
 import { ReporterUser } from './LoginModal';
 import { isEffectiveAdmin, isUserSuperAdmin, getUserSubscription, fetchUserDailyVideoStatus, getCachedUserDailyVideoStatus } from '../lib/userPlanManager';
 import { getApiBaseUrl, getApiUrl, getAuthHeaders } from '../lib/apiConfig';
+import { showAppConfirm } from '../lib/notificationService';
 import { FeaturePromotionCard, PromoLayoutRatio } from './FeaturePromotionCard';
 import {
   DEFAULT_PRESET_CATEGORIES,
@@ -249,45 +250,50 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       handlePlayOrOpenVideo(vid);
       return;
     }
-    const confirmUnlock = window.confirm(`क्या आप ${cost} कॉइन खर्च करके यह वीडियो अनलॉक करना चाहते हैं?`);
-    if (!confirmUnlock) return;
-
-    setIsUnlockingVideoId(vid.id);
-    try {
-      const res = await fetch(getApiUrl('/api/wallet/unlock-item'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: currentUser.email,
-          itemId: vid.id,
-          itemType: 'video',
-          coinCost: cost,
-          coinValue: cost,
-          title: vid.title,
-          itemTitle: vid.title,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setUnlockedVideoIds((prev) => {
-          const updated = new Set(prev);
-          updated.add(vid.id);
-          try {
-            localStorage.setItem(`app_unlocked_video_ids_${currentUser.email}`, JSON.stringify(Array.from(updated)));
-          } catch {}
-          return updated;
-        });
-        window.dispatchEvent(new CustomEvent('wallet_balance_updated'));
-        alert(`🎉 बधाई! ${cost} कॉइन में वीडियो अनलॉक हो गया।`);
-        handlePlayOrOpenVideo(vid);
-      } else {
-        alert(data.error || 'अनलॉक विफल रहा। कृपया पर्याप्त कॉइन बैलेंस सुनिश्चित करें।');
-      }
-    } catch {
-      alert('नेटवर्क त्रुटि। कृपया पुनः प्रयास करें।');
-    } finally {
-      setIsUnlockingVideoId(null);
-    }
+    showAppConfirm({
+      title: 'वीडियो अनलॉक करें',
+      message: `क्या आप ${cost} कॉइन खर्च करके यह वीडियो अनलॉक करना चाहते हैं?`,
+      confirmText: 'हाँ, अनलॉक करें',
+      cancelText: 'रद्द करें',
+      onConfirm: async () => {
+        setIsUnlockingVideoId(vid.id);
+        try {
+          const res = await fetch(getApiUrl('/api/wallet/unlock-item'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: currentUser.email,
+              itemId: vid.id,
+              itemType: 'video',
+              coinCost: cost,
+              coinValue: cost,
+              title: vid.title,
+              itemTitle: vid.title,
+            }),
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            setUnlockedVideoIds((prev) => {
+              const updated = new Set(prev);
+              updated.add(vid.id);
+              try {
+                localStorage.setItem(`app_unlocked_video_ids_${currentUser.email}`, JSON.stringify(Array.from(updated)));
+              } catch {}
+              return updated;
+            });
+            window.dispatchEvent(new CustomEvent('wallet_balance_updated'));
+            alert(`🎉 बधाई! ${cost} कॉइन में वीडियो अनलॉक हो गया।`);
+            handlePlayOrOpenVideo(vid);
+          } else {
+            alert(data.error || 'अनलॉक विफल रहा। कृपया पर्याप्त कॉइन बैलेंस सुनिश्चित करें।');
+          }
+        } catch {
+          alert('नेटवर्क त्रुटि। कृपया पुनः प्रयास करें।');
+        } finally {
+          setIsUnlockingVideoId(null);
+        }
+      },
+    });
   };
 
   const handleSaveVideoCoinConfig = async () => {

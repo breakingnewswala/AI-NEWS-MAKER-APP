@@ -33,26 +33,21 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes('node_modules')) {
-              if (id.includes('firebase') || id.includes('@firebase')) {
+            const normId = id.replace(/\\/g, '/');
+            if (normId.includes('/node_modules/')) {
+              if (/\/node_modules\/(firebase|@firebase)\//.test(normId)) {
                 return 'vendor-firebase';
               }
-              if (id.includes('lucide-react')) {
+              if (/\/node_modules\/lucide-react\//.test(normId)) {
                 return 'vendor-icons';
               }
-              if (id.includes('remotion') || id.includes('@remotion')) {
+              if (/\/node_modules\/(remotion|@remotion)\//.test(normId)) {
                 return 'vendor-remotion';
               }
-              if (id.includes('html2canvas')) {
+              if (/\/node_modules\/html2canvas\//.test(normId)) {
                 return 'vendor-canvas';
               }
-              if (
-                id.includes('react') ||
-                id.includes('react-dom') ||
-                id.includes('scheduler') ||
-                id.includes('motion') ||
-                id.includes('framer-motion')
-              ) {
+              if (/\/node_modules\/(react|react-dom|scheduler)\//.test(normId)) {
                 return 'vendor-react';
               }
               return 'vendor';

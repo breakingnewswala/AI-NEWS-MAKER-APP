@@ -208,6 +208,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         (user as any).state = 'मध्य प्रदेश';
       }
 
+      let isServerProfileComplete = false;
       // Authenticate & sync with Cloud backend /api/auth/login
       try {
         const candidateLocalToken = typeof localStorage !== 'undefined' ? localStorage.getItem('reporter_auth_token') : null;
@@ -240,7 +241,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           return;
         }
 
-        let isServerProfileComplete = false;
         if (res.ok) {
           const data = await res.json();
           if (data.isBlocked || data.user?.isBlocked) {

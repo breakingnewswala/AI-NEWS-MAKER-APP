@@ -13,13 +13,13 @@ import org.json.JSONObject
 import java.io.File
 
 data class AuthUser(
-    val id: String = "usr_627265616b69",
-    val name: String = "मुख्य संपादक",
-    val email: String = "breakingnewswala.com@gmail.com",
-    val role: UserRole = UserRole.ADMIN,
-    val district: String = "सेंट्रल डेस्क / भोपाल",
-    val channelName: String = "ब्रेकिंग न्यूज़ वाला",
-    val mobileNumber: String = "9669802408",
+    val id: String = "",
+    val name: String = "रिपोर्टर",
+    val email: String = "",
+    val role: UserRole = UserRole.USER,
+    val district: String = "",
+    val channelName: String = "",
+    val mobileNumber: String = "",
     val token: String = ""
 )
 
@@ -74,23 +74,23 @@ object AuthManager {
     private const val KEY_ADMIN_VIEW_AS_MODE = "key_admin_view_as_mode"
     private const val KEY_USER_PLAN_TIER = "key_user_plan_tier"
 
-    private val _appMode = MutableStateFlow(AppMode.ADMIN_MODE)
+    private val _appMode = MutableStateFlow(AppMode.USER_MODE)
     val appMode: StateFlow<AppMode> = _appMode.asStateFlow()
 
-    private val _isLoggedIn = MutableStateFlow(true)
+    private val _isLoggedIn = MutableStateFlow(false)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
-    private val _isOnboardingCompleted = MutableStateFlow(true)
+    private val _isOnboardingCompleted = MutableStateFlow(false)
     val isOnboardingCompleted: StateFlow<Boolean> = _isOnboardingCompleted.asStateFlow()
 
-    private val _currentUser = MutableStateFlow<AuthUser?>(AuthUser())
+    private val _currentUser = MutableStateFlow<AuthUser?>(null)
     val currentUser: StateFlow<AuthUser?> = _currentUser.asStateFlow()
 
     // Test Mode / View As Mode for Admin ("admin" | "user")
-    private val _adminViewAsMode = MutableStateFlow("admin")
+    private val _adminViewAsMode = MutableStateFlow("user")
     val adminViewAsMode: StateFlow<String> = _adminViewAsMode.asStateFlow()
 
-    private val _userPlanTier = MutableStateFlow("ultra")
+    private val _userPlanTier = MutableStateFlow("basic")
     val userPlanTier: StateFlow<String> = _userPlanTier.asStateFlow()
 
     private val _channelLogoPng = MutableStateFlow("")
@@ -102,13 +102,13 @@ object AuthManager {
     private val _isLogoLocked = MutableStateFlow(false)
     val isLogoLocked: StateFlow<Boolean> = _isLogoLocked.asStateFlow()
 
-    private val _channelNameHi = MutableStateFlow("ब्रेकिंग न्यूज़ वाला")
+    private val _channelNameHi = MutableStateFlow("")
     val channelNameHi: StateFlow<String> = _channelNameHi.asStateFlow()
 
-    private val _channelNameEn = MutableStateFlow("BREAKING NEWS WALA")
+    private val _channelNameEn = MutableStateFlow("")
     val channelNameEn: StateFlow<String> = _channelNameEn.asStateFlow()
 
-    private val _channelLogoUrl = MutableStateFlow("/assets/breaking_news_wala_logo.png")
+    private val _channelLogoUrl = MutableStateFlow("")
     val channelLogoUrl: StateFlow<String> = _channelLogoUrl.asStateFlow()
 
     private val _channelLogoType = MutableStateFlow("png")
@@ -129,10 +129,10 @@ object AuthManager {
     private val _socialWhatsapp = MutableStateFlow("")
     val socialWhatsapp: StateFlow<String> = _socialWhatsapp.asStateFlow()
 
-    private val _whatsappNumber = MutableStateFlow("9669802408")
+    private val _whatsappNumber = MutableStateFlow("")
     val whatsappNumber: StateFlow<String> = _whatsappNumber.asStateFlow()
 
-    private val _websiteUrl = MutableStateFlow("breakingnewswala.com")
+    private val _websiteUrl = MutableStateFlow("ainewsmaker.online")
     val websiteUrl: StateFlow<String> = _websiteUrl.asStateFlow()
 
     private val _googleClientId = MutableStateFlow("")
@@ -174,75 +174,42 @@ object AuthManager {
     }
 
     fun ensureMasterAdminSession(context: Context) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        val masterName = prefs.getString(KEY_USER_NAME, "मुख्य संपादक")?.takeIf { it.isNotBlank() } ?: "मुख्य संपादक"
-        val masterEmail = "breakingnewswala.com@gmail.com"
-        val masterDistrict = prefs.getString(KEY_USER_DISTRICT, "सेंट्रल डेस्क / भोपाल")?.takeIf { it.isNotBlank() } ?: "सेंट्रल डेस्क / भोपाल"
-        val masterMobile = prefs.getString(KEY_USER_MOBILE, "9669802408")?.takeIf { it.isNotBlank() } ?: "9669802408"
-        val channelHi = prefs.getString(KEY_CHANNEL_NAME_HI, "ब्रेकिंग न्यूज़ वाला")?.takeIf { it.isNotBlank() } ?: "ब्रेकिंग न्यूज़ वाला"
-        val channelEn = prefs.getString(KEY_CHANNEL_NAME_EN, "BREAKING NEWS WALA")?.takeIf { it.isNotBlank() } ?: "BREAKING NEWS WALA"
-        val logoUrl = prefs.getString(KEY_CHANNEL_LOGO_URL, "/assets/breaking_news_wala_logo.png")?.takeIf { it.isNotBlank() } ?: "/assets/breaking_news_wala_logo.png"
-
-        prefs.edit()
-            .putBoolean(KEY_IS_LOGGED_IN, true)
-            .putBoolean(KEY_ONBOARDING_COMPLETED, true)
-            .putString(KEY_USER_NAME, masterName)
-            .putString(KEY_USER_EMAIL, masterEmail)
-            .putString(KEY_USER_ROLE, UserRole.ADMIN.name)
-            .putString(KEY_USER_DISTRICT, masterDistrict)
-            .putString(KEY_USER_MOBILE, masterMobile)
-            .putString(KEY_CHANNEL_NAME_HI, channelHi)
-            .putString(KEY_CHANNEL_NAME_EN, channelEn)
-            .putString(KEY_CHANNEL_LOGO_URL, logoUrl)
-            .putString(KEY_USER_PLAN_TIER, "ultra")
-            .putString(KEY_ADMIN_VIEW_AS_MODE, "admin")
-            .apply()
-
-        _appMode.value = AppMode.ADMIN_MODE
-        _isLoggedIn.value = true
-        _isOnboardingCompleted.value = true
-        _channelNameHi.value = channelHi
-        _channelNameEn.value = channelEn
-        _channelLogoUrl.value = logoUrl
-        _userPlanTier.value = "ultra"
-        _adminViewAsMode.value = "admin"
-        _currentUser.value = AuthUser(
-            id = "usr_627265616b69",
-            name = masterName,
-            email = masterEmail,
-            role = UserRole.ADMIN,
-            district = masterDistrict,
-            channelName = channelHi,
-            mobileNumber = masterMobile
-        )
-        NewsRepository.setUserRole(UserRole.ADMIN)
+        // Play Store security compliance: do not auto-provision Master Admin credentials on user devices.
+        init(context)
     }
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        _isLoggedIn.value = prefs.getBoolean(KEY_IS_LOGGED_IN, true)
-        _isOnboardingCompleted.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, true)
-        _channelNameHi.value = prefs.getString(KEY_CHANNEL_NAME_HI, "ब्रेकिंग न्यूज़ वाला") ?: "ब्रेकिंग न्यूज़ वाला"
-        _channelNameEn.value = prefs.getString(KEY_CHANNEL_NAME_EN, "BREAKING NEWS WALA") ?: "BREAKING NEWS WALA"
-        _channelLogoUrl.value = prefs.getString(KEY_CHANNEL_LOGO_URL, "/assets/breaking_news_wala_logo.png") ?: "/assets/breaking_news_wala_logo.png"
-        _whatsappNumber.value = prefs.getString(KEY_WHATSAPP_NUMBER, "9669802408") ?: "9669802408"
-        _websiteUrl.value = prefs.getString(KEY_WEBSITE_URL, "breakingnewswala.com") ?: "breakingnewswala.com"
+        val savedCloudUrl = prefs.getString(KEY_CLOUD_SERVER_URL, "") ?: ""
+        if (savedCloudUrl.contains("ais-dev-vhpz665wuo3aifiyjrbnrh")) {
+            prefs.edit().remove(KEY_CLOUD_SERVER_URL).apply()
+        }
+        _cloudServerUrl.value = DEFAULT_CLOUD_SERVER_URL
+
+        _isLoggedIn.value = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
+        _isOnboardingCompleted.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        _channelNameHi.value = prefs.getString(KEY_CHANNEL_NAME_HI, "") ?: ""
+        _channelNameEn.value = prefs.getString(KEY_CHANNEL_NAME_EN, "") ?: ""
+        _channelLogoUrl.value = prefs.getString(KEY_CHANNEL_LOGO_URL, "") ?: ""
+        _whatsappNumber.value = prefs.getString(KEY_WHATSAPP_NUMBER, "") ?: ""
+        _websiteUrl.value = prefs.getString(KEY_WEBSITE_URL, "ainewsmaker.online") ?: "ainewsmaker.online"
         val resolvedClientId = resolveDefaultWebClientId(context)
         if (resolvedClientId.isNotBlank()) {
             _googleClientId.value = resolvedClientId
         } else {
             _googleClientId.value = prefs.getString(KEY_GOOGLE_CLIENT_ID, "") ?: ""
         }
-        _userPlanTier.value = prefs.getString(KEY_USER_PLAN_TIER, "ultra") ?: "ultra"
-        _adminViewAsMode.value = prefs.getString(KEY_ADMIN_VIEW_AS_MODE, "admin") ?: "admin"
+        _userPlanTier.value = prefs.getString(KEY_USER_PLAN_TIER, "basic") ?: "basic"
+        _adminViewAsMode.value = prefs.getString(KEY_ADMIN_VIEW_AS_MODE, "user") ?: "user"
 
-        if (_isLoggedIn.value) {
-            val userName = prefs.getString(KEY_USER_NAME, "मुख्य संपादक") ?: "मुख्य संपादक"
-            val userEmail = prefs.getString(KEY_USER_EMAIL, "breakingnewswala.com@gmail.com") ?: "breakingnewswala.com@gmail.com"
-            val userRoleStr = prefs.getString(KEY_USER_ROLE, UserRole.ADMIN.name) ?: UserRole.ADMIN.name
-            val userRole = try { UserRole.valueOf(userRoleStr) } catch (_: Exception) { UserRole.ADMIN }
-            val district = prefs.getString(KEY_USER_DISTRICT, "सेंट्रल डेस्क / भोपाल") ?: "सेंट्रल डेस्क / भोपाल"
-            val mobile = prefs.getString(KEY_USER_MOBILE, "9669802408") ?: "9669802408"
+        val userEmail = prefs.getString(KEY_USER_EMAIL, "")?.trim() ?: ""
+        if (_isLoggedIn.value && userEmail.isNotBlank()) {
+            val userName = prefs.getString(KEY_USER_NAME, "रिपोर्टर") ?: "रिपोर्टर"
+            val userRoleStr = prefs.getString(KEY_USER_ROLE, UserRole.USER.name) ?: UserRole.USER.name
+            val userRole = try { UserRole.valueOf(userRoleStr) } catch (_: Exception) { UserRole.USER }
+            val district = prefs.getString(KEY_USER_DISTRICT, "") ?: ""
+            val mobile = prefs.getString(KEY_USER_MOBILE, "") ?: ""
+            _appMode.value = if (userRole == UserRole.ADMIN) AppMode.ADMIN_MODE else AppMode.USER_MODE
 
             _currentUser.value = AuthUser(
                 name = userName,
@@ -252,8 +219,12 @@ object AuthManager {
                 mobileNumber = mobile,
                 channelName = _channelNameHi.value
             )
+            NewsRepository.setUserRole(userRole)
         } else {
+            _isLoggedIn.value = false
+            _appMode.value = AppMode.USER_MODE
             _currentUser.value = null
+            NewsRepository.setUserRole(UserRole.USER)
         }
     }
 
@@ -483,6 +454,66 @@ object AuthManager {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_USER_MOBILE, mobile).apply()
         _currentUser.value = _currentUser.value?.copy(mobileNumber = mobile)
+    }
+
+    fun syncFromWebSession(context: Context, jsonStr: String) {
+        if (jsonStr.isBlank() || jsonStr.trim() == "{}") return
+        val obj = try { JSONObject(jsonStr) } catch (_: Exception) { return }
+        val email = obj.optString("email", "").trim().lowercase()
+        if (email.isBlank()) return
+
+        val name = obj.optString("name", "").ifBlank { "रिपोर्टर" }
+        val roleStr = obj.optString("role", "user").trim().lowercase()
+        val mappedRole = when (roleStr) {
+            "superadmin", "admin" -> UserRole.ADMIN
+            "reporter" -> UserRole.REPORTER
+            else -> UserRole.USER
+        }
+        val district = obj.optString("district", _currentUser.value?.district ?: "डिजिटल डेस्क")
+        val mobile = obj.optString("mobileNumber", "").ifBlank { _currentUser.value?.mobileNumber ?: "" }
+        val tier = obj.optString("tier", "").ifBlank { obj.optString("planTier", _userPlanTier.value) }
+        val channelHi = obj.optString("channelNameHi", "").ifBlank { obj.optString("channelName", _channelNameHi.value) }
+        val channelEn = obj.optString("channelNameEn", _channelNameEn.value)
+        val logoUrl = obj.optString("channelLogoUrl", _channelLogoUrl.value)
+        val whatsappNum = obj.optString("whatsappNumber", _whatsappNumber.value)
+        val website = obj.optString("websiteUrl", "").ifBlank { obj.optString("channelWebsite", _websiteUrl.value) }
+
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(KEY_IS_LOGGED_IN, true)
+            .putBoolean(KEY_ONBOARDING_COMPLETED, true)
+            .putString(KEY_USER_NAME, name)
+            .putString(KEY_USER_EMAIL, email)
+            .putString(KEY_USER_ROLE, mappedRole.name)
+            .putString(KEY_USER_DISTRICT, district)
+            .putString(KEY_USER_MOBILE, mobile)
+            .putString(KEY_USER_PLAN_TIER, tier)
+            .putString(KEY_CHANNEL_NAME_HI, channelHi)
+            .putString(KEY_CHANNEL_NAME_EN, channelEn)
+            .putString(KEY_CHANNEL_LOGO_URL, logoUrl)
+            .putString(KEY_WHATSAPP_NUMBER, whatsappNum)
+            .putString(KEY_WEBSITE_URL, website)
+            .apply()
+
+        _isLoggedIn.value = true
+        _isOnboardingCompleted.value = true
+        _userPlanTier.value = tier
+        _channelNameHi.value = channelHi
+        _channelNameEn.value = channelEn
+        _channelLogoUrl.value = logoUrl
+        _whatsappNumber.value = whatsappNum
+        _websiteUrl.value = website
+        _appMode.value = if (mappedRole == UserRole.ADMIN) AppMode.ADMIN_MODE else AppMode.USER_MODE
+        _currentUser.value = AuthUser(
+            id = obj.optString("userId", email),
+            name = name,
+            email = email,
+            role = mappedRole,
+            district = district,
+            channelName = channelHi,
+            mobileNumber = mobile
+        )
+        NewsRepository.setUserRole(mappedRole)
     }
 
     fun getUserSessionJson(): String {

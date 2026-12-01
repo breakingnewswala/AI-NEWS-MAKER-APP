@@ -129,6 +129,7 @@ import {
   getAdminTestPlanTier,
   getUserSubscription,
   fetchAuthoritativeSubscription,
+  setUserPlanTier,
   isUserActionAllowed,
   fetchUserDailyDownloadStatus,
 } from './lib/userPlanManager';
@@ -727,8 +728,16 @@ export default function App() {
     if (isCurrentlyBlocked && tab !== 'support' && tab !== 'home' && tab !== 'profile') {
       return;
     }
-    const target = tab === ('epaper' as any) ? 'newsroom' : tab;
+    const target = tab === ('epaper' as any) ? 'newsroom' : tab === ('plans' as any) ? 'profile' : tab;
     setCurrentTab(target);
+    if (tab === ('plans' as any) && typeof document !== 'undefined') {
+      setTimeout(() => {
+        const plansEl = document.getElementById('plans_section') || document.getElementById('plans');
+        if (plansEl) {
+          plansEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 150);
+    }
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('last_active_tab', target);
@@ -1201,12 +1210,6 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (currentUser?.email || currentUser?.role) {
-      fetchLiveNews();
-    }
-  }, [currentUser?.email, currentUser?.role]);
-
   const syncPostsToServer = (updatedPosts: NewsFeedPost[]) => {
     // Authoritative backend API sync (Firebase dual-write removed to prevent divergence)
     try {
@@ -1419,6 +1422,8 @@ export default function App() {
 
   const hydrateCloudUserProfile = async (cleanEmail: string) => {
     if (!cleanEmail) return;
+    import('./lib/draftsManager').then(({ syncDraftsFromCloud }) => syncDraftsFromCloud(cleanEmail)).catch(() => {});
+    import('./lib/userFavoritesManager').then(({ fetchUserFavorites }) => fetchUserFavorites(cleanEmail)).catch(() => {});
     try {
       let token = await ensureAuthToken().catch(() => '');
       if (!token) token = getAuthToken();
@@ -1583,6 +1588,61 @@ export default function App() {
     // Routine mount/refresh must NEVER automatically open the Login Modal (Strict Rule A, B)
   }, [currentUser?.role, currentUser?.email]);
 
+  // Verify returning Cashfree redirect checkouts (?cf_order_id=...) cleanly across Web and Android WebView
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search || '');
+    const cfOrderId = params.get('cf_order_id') || params.get('order_id');
+    if (!cfOrderId) return;
+
+    const cleanOrderId = cfOrderId.trim();
+    if (!cleanOrderId) return;
+
+    const cleanParamsUrl = () => {
+      try {
+        params.delete('cf_order_id');
+        params.delete('order_id');
+        const nextQs = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}`;
+        window.history.replaceState(null, '', nextUrl);
+      } catch {}
+    };
+
+    const targetEmail = (
+      currentUser?.email ||
+      localStorage.getItem('reporter_email') ||
+      localStorage.getItem('user_email') ||
+      ''
+    ).toLowerCase().trim();
+
+    fetch(getApiUrl('/api/cashfree/verify-order'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: cleanOrderId, userEmail: targetEmail }),
+    })
+      .then((res) => res.json())
+      .then((verifyData) => {
+        cleanParamsUrl();
+        if (verifyData?.success && verifyData?.status === 'PAID') {
+          if (verifyData.tier) {
+            setUserPlanTier(verifyData.tier as any);
+          } else if (verifyData.planId && !String(verifyData.planId).startsWith('coin') && verifyData.planId !== 'GRAPHIC_PACK_20_7D') {
+            setUserPlanTier(verifyData.planId as any);
+          }
+          if (targetEmail) {
+            fetchAuthoritativeSubscription(targetEmail).catch(() => {});
+          }
+          window.dispatchEvent(new CustomEvent('ai_news_plans_updated'));
+          window.dispatchEvent(new CustomEvent('template_plans_updated'));
+          window.dispatchEvent(new CustomEvent('ai_news_wallet_updated'));
+          showAppSuccess(verifyData.message || 'भुगतान सफलतापूर्वक सत्यापित और सक्रिय हो गया है!', 'भुगतान सफल');
+        }
+      })
+      .catch(() => {
+        cleanParamsUrl();
+      });
+  }, [currentUser?.email]);
+
   // Onboarding completion status (Login -> Details setup -> App) - Strict Profile + Logo + WhatsApp OTP Gate (Part 10)
   const [isOnboardingCompleted, setIsOnboardingCompleted] = useState<boolean>(() => {
     try {
@@ -1651,7 +1711,10 @@ export default function App() {
   });
 
   useEffect(() => {
-    const handleOpenWelcome = () => setShowAuthWelcomeScreen(true);
+    const handleOpenWelcome = () => {
+      setShowAuthWelcomeScreen(true);
+      navigateToTab('home');
+    };
     const handleOpenInstall = () => setIsInstallModalOpen(true);
     window.addEventListener('open_auth_welcome_screen', handleOpenWelcome);
     window.addEventListener('open_install_pwa_modal', handleOpenInstall);
@@ -1659,7 +1722,7 @@ export default function App() {
       window.removeEventListener('open_auth_welcome_screen', handleOpenWelcome);
       window.removeEventListener('open_install_pwa_modal', handleOpenInstall);
     };
-  }, []);
+  }, [navigateToTab]);
 
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(false);
   const [isSheetsModalOpen, setIsSheetsModalOpen] = useState<boolean>(false);
@@ -2105,6 +2168,11 @@ export default function App() {
     localStorage.removeItem('ai_news_user');
     localStorage.removeItem('user_profile_data');
     clearAuthTokens();
+    if (typeof window !== 'undefined' && (window as any).AndroidBridge?.signOutFirebase) {
+      try {
+        (window as any).AndroidBridge.signOutFirebase();
+      } catch {}
+    }
     import('./lib/firebaseConfig').then(({ auth }) => {
       import('firebase/auth').then(({ signOut }) => {
         signOut(auth).catch(() => {});
@@ -2289,6 +2357,30 @@ export default function App() {
     };
   }, [currentUser?.email, currentTab]);
 
+  // Keep native Android AuthManager synchronized whenever authoritative Web session or plan updates
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentUser?.email) return;
+    const syncFn = (window as any).AndroidBridge?.syncUserSession;
+    if (typeof syncFn !== 'function') return;
+    try {
+      syncFn(JSON.stringify({
+        userId: currentUser.userId || currentUser.email,
+        name: currentUser.name,
+        email: currentUser.email,
+        role: currentUser.role,
+        district: currentUser.district,
+        mobileNumber: currentUser.mobileNumber || userSubscription?.primaryMobile || '',
+        whatsappNumber: userSubscription?.primaryMobile || currentUser.mobileNumber || '',
+        tier: userSubscription?.planTier || 'trial',
+        planTier: userSubscription?.planTier || 'trial',
+        channelName: currentUser.channelName || '',
+        channelNameHi: currentUser.channelName || '',
+        channelLogoUrl: currentUser.channelLogoUrl || '',
+        websiteUrl: currentUser.channelWebsite || '',
+      }));
+    } catch {}
+  }, [currentUser, userSubscription]);
+
   // Deep linking listeners for notifications & external triggers
   useEffect(() => {
     const handleDeepLinkPost = async (e: any) => {
@@ -2327,7 +2419,7 @@ export default function App() {
         updateStudioMode('video');
         navigateToTab('studio');
       } else {
-        navigateToTab('video_feed');
+        navigateToTab('videos');
         showToast('🎬 वीडियो सेक्शन खोला गया');
       }
     };
@@ -2378,14 +2470,6 @@ export default function App() {
     }
   });
 
-  const [isTrialDay6ModalDismissed, setIsTrialDay6ModalDismissed] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('trial_day6_modal_dismissed') === 'true';
-    } catch {
-      return false;
-    }
-  });
-
   const [showPackagePurchaseModal, setShowPackagePurchaseModal] = useState<boolean>(false);
 
   // Global listener to open package purchase modal from anywhere in the app
@@ -2394,23 +2478,6 @@ export default function App() {
     window.addEventListener('open_package_purchase_modal', handleOpenModal);
     return () => window.removeEventListener('open_package_purchase_modal', handleOpenModal);
   }, []);
-
-  // Periodic Trial Reminder Notification for authenticated, onboarded active trial users ONLY
-  useEffect(() => {
-    const hasAuthUser = Boolean(currentUser && (currentUser.email || currentUser.userId || currentUser.username));
-    const onboarded = hasAuthUser && (isUserAdmin(currentUser) || isOnboardingCompleted);
-    if (hasAuthUser && onboarded && !showAuthWelcomeScreen && !isAdminUser && userSubscription?.isTrialActive && !userSubscription?.isBlocked) {
-      const trialToastShown = sessionStorage.getItem('trial_notice_toast_shown');
-      if (!trialToastShown) {
-        sessionStorage.setItem('trial_notice_toast_shown', 'true');
-        const safeDays = Math.min(7, Math.max(1, userSubscription.daysRemaining || 7));
-        const timer = setTimeout(() => {
-          showToast(`ℹ️ आप 7-दिवसीय फ्री ट्रायल (PRO फीचर्स ₹4,199/माह मूल्य) उपयोग कर रहे हैं (${safeDays} दिन शेष)`);
-        }, 1500);
-        return () => clearTimeout(timer);
-      }
-    }
-  }, [currentUser, isOnboardingCompleted, showAuthWelcomeScreen, isAdminUser, userSubscription?.isTrialActive, userSubscription?.isBlocked, userSubscription?.daysRemaining]);
 
   // Auto-dismiss all toast notifications after exactly 2 seconds (2000 ms)
   useEffect(() => {
@@ -2883,7 +2950,6 @@ export default function App() {
           setIsCommandModalOpen(false);
           setIsCaptionModalOpen(false);
           setIsDraftsModalOpen(false);
-          setIsDynamicModalOpen(false);
           setDownloading(false);
           setIsSyncingNews(false);
           setAiResetKey((k) => k + 1);
@@ -3300,7 +3366,17 @@ export default function App() {
       const valRes = validateGeneralHeadline(currentHeadline, pubList, 200);
       if (!valRes.valid) {
         const warningMsg = `⚠️ संपादकीय चेतावनी:\n${valRes.errors.join('\n')}\n\nक्या आप फिर भी यह ग्राफिक डाउनलोड करना चाहते हैं?`;
-        if (typeof window !== 'undefined' && window.confirm && !window.confirm(warningMsg)) {
+        const confirmed = await new Promise<boolean>((resolve) => {
+          showAppConfirm({
+            title: 'संपादकीय चेतावनी',
+            message: warningMsg,
+            confirmText: 'हाँ, डाउनलोड करें',
+            cancelText: 'रद्द करें',
+            onConfirm: () => resolve(true),
+            onCancel: () => resolve(false),
+          });
+        });
+        if (!confirmed) {
           return;
         }
       }
@@ -3465,9 +3541,9 @@ export default function App() {
 
       // Silently record card into Master Admin Social Feed database (Zero Storage Bloat & Brand/User separation)
       try {
-        const chanName = String(card.channelName || 'AI News Maker');
+        const chanName = String((card as any).channelName || (card as any).channelNameHi || 'AI News Maker');
         const isOfficialBrand = Boolean(
-          isAdmin ||
+          isUserAdmin(currentUser) ||
           chanName.toLowerCase().includes('ai news maker') ||
           chanName.toLowerCase().includes('breaking news wala')
         );
@@ -5037,100 +5113,9 @@ export default function App() {
         </div>
       )}
 
-      {/* 7-Day Free Trial (Advanced Plan) Status Banner */}
-      {!isAdminUser && userSubscription?.isTrialActive && !userSubscription?.isBlocked && (
-        <div className="w-full px-3 sm:px-4 py-2 flex justify-center z-40">
-          <div className="w-full max-w-5xl bg-blue-950/95 text-white border border-blue-500/50 rounded-xl py-2 px-3 sm:px-4 shadow-xl flex items-center justify-between gap-2 text-xs font-bold animate-in fade-in">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base shrink-0">✨</span>
-              <div className="truncate">
-                <span className="font-black text-cyan-300">
-                  ट्रायल पीरियड (7-Day Free Trial):{' '}
-                </span>
-                <span className="text-slate-200 text-[11px] sm:text-xs">
-                  अभी आप ट्रायल पीरियड ({userSubscription?.daysRemaining || 7} दिन शेष) की सेवाएं उपयोग कर रहे हैं। PRO फीचर्स (₹4,199/माह मूल्य) एक्टिव हैं। 7 दिन बाद पैकेज खरीदना होगा।
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setShowPackagePurchaseModal(true);
-              }}
-              className="px-3 py-1.5 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black rounded-lg text-xs shrink-0 cursor-pointer shadow-md transition flex items-center gap-1"
-            >
-              <span>⚡</span>
-              <span>पैकेज देखें</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Day 5, 6, 7 / Expiring Soon Trial Pop-up Modal (In-place package popup without profile redirect) */}
-      {!isAdminUser && userSubscription?.isTrialActive && !userSubscription?.isBlocked && (userSubscription?.daysRemaining ?? 7) <= 3 && !isTrialDay6ModalDismissed && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="w-full max-w-md bg-slate-900 border border-amber-500/50 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 relative">
-            <button
-              type="button"
-              onClick={() => {
-                setIsTrialDay6ModalDismissed(true);
-                try { sessionStorage.setItem('trial_day6_modal_dismissed', 'true'); } catch {}
-              }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer"
-              title="बंद करें"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl shrink-0">
-                ⏳
-              </div>
-              <div>
-                <h3 className="text-base font-black text-white">
-                  ट्रायल पैकेज समाप्त होने वाला है!
-                </h3>
-                <span className="text-xs text-amber-400 font-bold">
-                  {(userSubscription?.daysRemaining ?? 0) <= 1 ? 'अंतिम दिन शेष है' : `${userSubscription?.daysRemaining} दिन शेष हैं`} — पैकेज परचेस करें
-                </span>
-              </div>
-            </div>
-
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              आप वर्तमान में 7-दिवसीय फ्री ट्रायल पीरियड पर हैं ({userSubscription?.daysRemaining || 3} दिन शेष)। 7 दिन बाद सेवा को बिना किसी रुकावट जारी रखने के लिए कृपया अपना पसंदीदा पैकेज सब्सक्राइब करें। नीचे दिए गए बटन से पैकेज स्क्रीन देखें।
-            </p>
-
-            <div className="pt-2 flex flex-col sm:flex-row gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsTrialDay6ModalDismissed(true);
-                  try { sessionStorage.setItem('trial_day6_modal_dismissed', 'true'); } catch {}
-                  setShowPackagePurchaseModal(true);
-                }}
-                className="flex-1 py-2.5 px-4 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-95 cursor-pointer"
-              >
-                <span>⚡</span>
-                <span>सभी पैकेज देखें व खरीदें</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsTrialDay6ModalDismissed(true);
-                  try { sessionStorage.setItem('trial_day6_modal_dismissed', 'true'); } catch {}
-                }}
-                className="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition cursor-pointer"
-              >
-                बाद में
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Expired Plan Users Modal Pop-up (Part 8.1) */}
       {isExpiredUser && !isExpiredModalDismissed && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain animate-in fade-in">
           <div className="w-full max-w-md bg-slate-900 border border-red-500/50 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 relative">
             <button
               type="button"

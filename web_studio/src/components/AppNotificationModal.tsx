@@ -10,12 +10,15 @@ import {
 import {
   AppNotificationOptions,
   AppConfirmOptions,
+  AppPromptOptions,
   installGlobalAlertInterceptor,
 } from '../lib/notificationService';
 
 export const AppNotificationModal: React.FC = () => {
   const [notification, setNotification] = useState<AppNotificationOptions | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<AppConfirmOptions | null>(null);
+  const [promptDialog, setPromptDialog] = useState<AppPromptOptions | null>(null);
+  const [promptValue, setPromptValue] = useState<string>('');
 
   useEffect(() => {
     installGlobalAlertInterceptor();
@@ -32,14 +35,42 @@ export const AppNotificationModal: React.FC = () => {
       setConfirmDialog(detail);
     };
 
+    const handlePrompt = (e: any) => {
+      const detail: AppPromptOptions = e.detail;
+      if (!detail || !detail.message) return;
+      setPromptValue(detail.defaultValue || '');
+      setPromptDialog(detail);
+    };
+
     window.addEventListener('app_central_notification', handleNotification);
     window.addEventListener('app_central_confirm', handleConfirm);
+    window.addEventListener('app_central_prompt', handlePrompt);
 
     return () => {
       window.removeEventListener('app_central_notification', handleNotification);
       window.removeEventListener('app_central_confirm', handleConfirm);
+      window.removeEventListener('app_central_prompt', handlePrompt);
     };
   }, []);
+
+  useEffect(() => {
+    if (!confirmDialog && !promptDialog && !notification) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (promptDialog) {
+          if (promptDialog.onCancel) promptDialog.onCancel();
+          setPromptDialog(null);
+        } else if (confirmDialog) {
+          if (confirmDialog.onCancel) confirmDialog.onCancel();
+          setConfirmDialog(null);
+        } else if (notification) {
+          setNotification(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmDialog, promptDialog, notification]);
 
   // Auto-dismiss for notification
   useEffect(() => {
@@ -150,7 +181,7 @@ export const AppNotificationModal: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[110] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overscroll-contain animate-in fade-in duration-200"
         >
           <div className="bg-slate-900 border-2 border-slate-700/80 rounded-3xl max-w-sm sm:max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-5 text-center flex flex-col items-center">
             {/* Top Centered Logo */}
@@ -219,6 +250,62 @@ export const AppNotificationModal: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 3. Centered Input Prompt Dialog */}
+      {promptDialog && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overscroll-contain animate-in fade-in duration-200"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const finalVal = promptValue.trim() || promptDialog.defaultValue || '';
+              promptDialog.onConfirm(finalVal);
+              setPromptDialog(null);
+            }}
+            className="bg-slate-900 border-2 border-amber-500/40 rounded-3xl max-w-sm sm:max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-4"
+          >
+            <div className="space-y-1.5 text-center">
+              <h3 className="text-base sm:text-lg font-black text-white">
+                {promptDialog.title || 'नाम / विवरण दर्ज करें'}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-medium">
+                {promptDialog.message}
+              </p>
+            </div>
+
+            <input
+              type="text"
+              autoFocus
+              value={promptValue}
+              onChange={(e) => setPromptValue(e.target.value)}
+              placeholder={promptDialog.placeholder || ''}
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:border-amber-400 focus:outline-hidden"
+            />
+
+            <div className="flex items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (promptDialog.onCancel) promptDialog.onCancel();
+                  setPromptDialog(null);
+                }}
+                className="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-bold rounded-xl transition cursor-pointer"
+              >
+                {promptDialog.cancelText || 'रद्द करें'}
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2.5 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs sm:text-sm font-black rounded-xl shadow-lg transition cursor-pointer"
+              >
+                {promptDialog.confirmText || 'सहेजें'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </>

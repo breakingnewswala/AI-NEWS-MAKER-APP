@@ -71,6 +71,7 @@ import {
   isEffectiveAdmin,
   isEffectiveSuperAdmin,
   getEffectiveUserTier,
+  getUserSubscription,
   PLAN_KEY_MAP,
   isChannelProfileLocked,
   getAssignedCustomHeaderFooter,
@@ -133,6 +134,8 @@ import { MorningJacketEditor } from './MorningJacketEditor';
 import { EPaperJacketEditor } from './EPaperJacketEditor';
 import { InlineAiNewsTools, AutoFillNewsData } from './InlineAiNewsTools';
 import { ReporterUser } from './LoginModal';
+import { getApiUrl } from '../lib/apiConfig';
+import { showAppConfirm, showAppPrompt, showAppWarning } from '../lib/notificationService';
 import { scrollToStepById } from './StepNavigator';
 
 function buildUnifiedFrameOptions(dynamicFrames: DynamicFrameTemplate[], isAdmin: boolean = false, isMaster: boolean = false): FrameOption[] {
@@ -661,34 +664,39 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     fetchUnlockedFrames();
   }, [fetchUnlockedFrames]);
 
-  const handleCoinUnlock = async (frameId: string, coinPrice: number) => {
+  const handleCoinUnlock = (frameId: string, coinPrice: number) => {
     if (!currentUser?.email) {
       alert('कृपया पहले लॉगिन करें।');
       return;
     }
-    if (!window.confirm(`क्या आप ${coinPrice} सिक्कों का उपयोग करके इस फ्रेम को आज के लिए अनलॉक करना चाहते हैं?`)) {
-      return;
-    }
-    try {
-      setIsUnlockingFrame(frameId);
-      const res = await fetch('/api/wallet/unlock-frame', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: currentUser.email, frameId }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || 'सिक्का अनलॉक विफल रहा। कृपया पर्याप्त सिक्के जांचें।');
-        return;
-      }
-      setUnlockedFrameIds((prev) => [...prev, frameId]);
-      onChange({ frameDesign: frameId as any });
-      alert('फ्रेम सफलतापूर्वक आज के लिए अनलॉक हो गई है!');
-    } catch (err: any) {
-      alert(err.message || 'अनलॉक में समस्या आई।');
-    } finally {
-      setIsUnlockingFrame(null);
-    }
+    showAppConfirm({
+      title: 'फ्रेम अनलॉक करें',
+      message: `क्या आप ${coinPrice} सिक्कों का उपयोग करके इस फ्रेम को आज के लिए अनलॉक करना चाहते हैं?`,
+      confirmText: 'हाँ, अनलॉक करें',
+      cancelText: 'रद्द करें',
+      onConfirm: async () => {
+        try {
+          setIsUnlockingFrame(frameId);
+          const res = await fetch(getApiUrl('/api/wallet/unlock-frame'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: currentUser.email, frameId }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            alert(data.error || 'सिक्का अनलॉक विफल रहा। कृपया पर्याप्त सिक्के जांचें।');
+            return;
+          }
+          setUnlockedFrameIds((prev) => [...prev, frameId]);
+          onChange({ frameDesign: frameId as any });
+          alert('फ्रेम सफलतापूर्वक आज के लिए अनलॉक हो गई है!');
+        } catch (err: any) {
+          alert(err.message || 'अनलॉक में समस्या आई।');
+        } finally {
+          setIsUnlockingFrame(null);
+        }
+      },
+    });
   };
 
   // 8 Frame Categories for Step 1
@@ -1271,27 +1279,33 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     reader.onload = (e) => {
       if (e.target?.result) {
         const frameDataUrl = e.target.result as string;
-        const frameName =
-          window.prompt('कृपया 4:5 कस्टम फ्रेम का नाम दर्ज करें (Enter Frame Name):', 'मेरी कस्टम 4:5 फ्रेम') ||
-          'कस्टम 4:5 फ्रेम';
+        showAppPrompt({
+          title: 'कस्टम 4:5 फ्रेम का नाम',
+          message: 'कृपया 4:5 कस्टम फ्रेम का नाम दर्ज करें:',
+          defaultValue: 'मेरी कस्टम 4:5 फ्रेम',
+          confirmText: 'सहेजें',
+          cancelText: 'रद्द करें',
+          onConfirm: (enteredName) => {
+            const frameName = enteredName?.trim() || 'कस्टम 4:5 फ्रेम';
+            saveCustomFrame({
+              userId: currentUser?.email || currentUser?.username || 'general',
+              name: frameName,
+              assetUrl: frameDataUrl,
+              frameType: 'full_4_5',
+            });
 
-        saveCustomFrame({
-          userId: currentUser?.email || currentUser?.username || 'general',
-          name: frameName.trim(),
-          assetUrl: frameDataUrl,
-          frameType: 'full_4_5',
+            // Set full frame, disable master branding, and clear header/footer so they don't overlap
+            onChange({
+              customFrameOverlayPng: frameDataUrl,
+              customHeaderPng: undefined,
+              customFooterPng: undefined,
+              frameDesign: 'custom-png',
+              showMasterBranding: false,
+            });
+
+            setSavedCustomFramesList(getCustomFrames(currentUser?.email || currentUser?.username));
+          },
         });
-
-        // Set full frame, disable master branding, and clear header/footer so they don't overlap
-        onChange({
-          customFrameOverlayPng: frameDataUrl,
-          customHeaderPng: undefined,
-          customFooterPng: undefined,
-          frameDesign: 'custom-png',
-          showMasterBranding: false,
-        });
-
-        setSavedCustomFramesList(getCustomFrames(currentUser?.email || currentUser?.username));
       }
     };
     reader.readAsDataURL(file);
@@ -1303,26 +1317,32 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       alert('कृपया पहले हेडर या फुटर PNG अपलोड करें!');
       return;
     }
-    const frameName =
-      window.prompt('कृपया हेडर+फुटर फ्रेम का नाम दर्ज करें (Enter Frame Name):', 'माय हेडर-फुटर फ्रेम') ||
-      'हेडर-फुटर कॉम्बो';
+    showAppPrompt({
+      title: 'हेडर+फुटर कॉम्बो नाम',
+      message: 'कृपया हेडर+फुटर फ्रेम का नाम दर्ज करें:',
+      defaultValue: 'माय हेडर-फुटर फ्रेम',
+      confirmText: 'सहेजें',
+      cancelText: 'रद्द करें',
+      onConfirm: (enteredName) => {
+        const frameName = enteredName?.trim() || 'हेडर-फुटर कॉम्बो';
+        saveCustomFrame({
+          userId: currentUser?.email || currentUser?.username || 'general',
+          name: frameName,
+          assetUrl: activeHeaderPng || activeFooterPng || '',
+          headerUrl: activeHeaderPng,
+          footerUrl: activeFooterPng,
+          frameType: 'header_footer',
+        });
 
-    saveCustomFrame({
-      userId: currentUser?.email || currentUser?.username || 'general',
-      name: frameName.trim(),
-      assetUrl: activeHeaderPng || activeFooterPng || '',
-      headerUrl: activeHeaderPng,
-      footerUrl: activeFooterPng,
-      frameType: 'header_footer',
+        // Clear 4:5 frame overlay so header+footer combo displays cleanly
+        onChange({
+          customFrameOverlayPng: undefined,
+          showMasterBranding: false,
+        });
+        setSavedCustomFramesList(getCustomFrames(currentUser?.email || currentUser?.username));
+        alert(`"${frameName}" कस्टम फ्रेम्स में सुरक्षित कर लिया गया है!`);
+      },
     });
-
-    // Clear 4:5 frame overlay so header+footer combo displays cleanly
-    onChange({
-      customFrameOverlayPng: undefined,
-      showMasterBranding: false,
-    });
-    setSavedCustomFramesList(getCustomFrames(currentUser?.email || currentUser?.username));
-    alert(`"${frameName}" कस्टम फ्रेम्स में सुरक्षित कर लिया गया है!`);
   };
 
   // Handle Custom Brand/Channel Logo upload
@@ -5698,10 +5718,17 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              if (window.confirm(`क्या आप फ्रेम "${f.name}" को हटाना चाहते हैं?`)) {
-                                deleteCustomFrame(f.id);
-                                setSavedCustomFramesList(getCustomFrames(currentUser?.email || currentUser?.username));
-                              }
+                              showAppConfirm({
+                                title: 'कस्टम फ्रेम हटाएं',
+                                message: `क्या आप फ्रेम "${f.name}" को हटाना चाहते हैं?`,
+                                confirmText: 'हाँ, हटाएं',
+                                cancelText: 'रद्द करें',
+                                isDestructive: true,
+                                onConfirm: () => {
+                                  deleteCustomFrame(f.id);
+                                  setSavedCustomFramesList(getCustomFrames(currentUser?.email || currentUser?.username));
+                                },
+                              });
                             }}
                             className="p-1 bg-red-900/60 hover:bg-red-800 text-red-300 rounded cursor-pointer transition shrink-0"
                             title="हटाएं"
@@ -5871,7 +5898,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
 
               {/* Callout Size Slider (Default 110% with user control up to 140%) */}
               {(() => {
-                const isBasicTier = !effectiveAdmin && (!effectiveTier || effectiveTier === 'basic') && !subscription.isTrialActive;
+                const currentSub = getUserSubscription(currentUser?.email);
+                const isBasicTier = !effectiveAdmin && (!effectiveTier || effectiveTier === 'basic') && !currentSub.isTrialActive;
                 const minScale = 1.00;
                 const maxScale = 1.40;
                 const currentScale = Math.max(minScale, Math.min(maxScale, card.calloutScale ?? 1.10));
@@ -6260,12 +6288,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                                 onClick={() => {
                                   if (isColorBanned) return;
                                   if (isLockedForTier) {
-                                    setLockedFeatureInfo({
-                                      featureName: `${p.nameHi} फ़ुटर रंग`,
-                                      requiredPlan: 'प्रो (PRO) या वीआईपी डेस्क',
-                                      description: 'अतिरिक्त 9 फ़ुटर बैकग्राउंड रंग प्रो एवं वीआईपी डेस्क प्लान में उपलब्ध हैं।',
-                                    });
-                                    setShowPermissionModal(true);
+                                    showAppWarning(
+                                      'अतिरिक्त 9 फ़ुटर बैकग्राउंड रंग प्रो (PRO) एवं वीआईपी डेस्क (VIP DESK) प्लान में उपलब्ध हैं।',
+                                      `${p.nameHi} फ़ुटर रंग लॉक है`
+                                    );
                                     return;
                                   }
                                   onChange({ footerBgColor: p.color, selectedCustomFooterId: undefined, customFooterConfig: undefined, customFooterPng: undefined });

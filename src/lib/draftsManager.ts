@@ -1,6 +1,24 @@
 import { NewsDraft, NewsCardData } from '../types';
+import { getApiUrl } from './cloudUrl';
 
 const STORAGE_KEY_DRAFTS = 'ai_news_maker_saved_drafts_v1';
+
+function getActiveDraftUserEmail(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = localStorage.getItem('reporter_auth_session');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return (parsed?.email || '').toLowerCase().trim();
+    }
+  } catch {}
+  return '';
+}
+
+function getScopedDraftsStorageKey(email?: string): string {
+  const clean = (email !== undefined ? email : getActiveDraftUserEmail()).toLowerCase().trim();
+  return clean ? `${STORAGE_KEY_DRAFTS}_${clean}` : STORAGE_KEY_DRAFTS;
+}
 
 // Initial sample drafts to showcase the feature seamlessly
 const DEFAULT_SAMPLE_DRAFTS: NewsDraft[] = [
@@ -56,12 +74,13 @@ const DEFAULT_SAMPLE_DRAFTS: NewsDraft[] = [
   }
 ];
 
-export function getSavedDrafts(): NewsDraft[] {
+export function getSavedDrafts(email?: string): NewsDraft[] {
   if (typeof window === 'undefined') return DEFAULT_SAMPLE_DRAFTS;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_DRAFTS);
+    const key = getScopedDraftsStorageKey(email);
+    const raw = localStorage.getItem(key);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEY_DRAFTS, JSON.stringify(DEFAULT_SAMPLE_DRAFTS));
+      localStorage.setItem(key, JSON.stringify(DEFAULT_SAMPLE_DRAFTS));
       return DEFAULT_SAMPLE_DRAFTS;
     }
     const parsed = JSON.parse(raw);
@@ -122,13 +141,15 @@ export function saveDraft(
 
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(STORAGE_KEY_DRAFTS, JSON.stringify(updatedDrafts));
+      const key = getScopedDraftsStorageKey();
+      localStorage.setItem(key, JSON.stringify(updatedDrafts));
       window.dispatchEvent(new CustomEvent('ai_news_drafts_updated', { detail: updatedDrafts }));
       // Background async sync with server
-      fetch('/api/drafts', {
+      const userEmail = getActiveDraftUserEmail();
+      fetch(getApiUrl('/api/drafts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newDraft),
+        body: JSON.stringify(userEmail ? { ...newDraft, userEmail } : newDraft),
       }).catch((e) => console.log('Draft server sync deferred:', e));
     } catch (err) {
       console.error('Error saving draft:', err);
@@ -184,12 +205,14 @@ export function saveVideoDraft(
 
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(STORAGE_KEY_DRAFTS, JSON.stringify(updatedDrafts));
+      const key = getScopedDraftsStorageKey();
+      localStorage.setItem(key, JSON.stringify(updatedDrafts));
       window.dispatchEvent(new CustomEvent('ai_news_drafts_updated', { detail: updatedDrafts }));
-      fetch('/api/drafts', {
+      const userEmail = getActiveDraftUserEmail();
+      fetch(getApiUrl('/api/drafts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ draft: newDraft }),
+        body: JSON.stringify(userEmail ? { ...newDraft, userEmail } : newDraft),
       }).catch(() => {});
     } catch (err) {
       console.error('Error saving video draft to localStorage:', err);
@@ -204,12 +227,54 @@ export function deleteDraft(id: string): void {
   const filtered = drafts.filter((d) => d.id !== id);
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(STORAGE_KEY_DRAFTS, JSON.stringify(filtered));
+      const key = getScopedDraftsStorageKey();
+      localStorage.setItem(key, JSON.stringify(filtered));
       window.dispatchEvent(new CustomEvent('ai_news_drafts_updated', { detail: filtered }));
-      fetch(`/api/drafts/${id}`, { method: 'DELETE' }).catch((e) => console.log('Draft server delete deferred:', e));
+      fetch(getApiUrl(`/api/drafts/${encodeURIComponent(id)}`), { method: 'DELETE' }).catch((e) =>
+        console.log('Draft server delete deferred:', e)
+      );
     } catch (err) {
       console.error('Error deleting draft:', err);
     }
+  }
+}
+
+export async function syncDraftsFromCloud(email?: string): Promise<NewsDraft[]> {
+  const cleanEmail = (email || getActiveDraftUserEmail()).toLowerCase().trim();
+  const localDrafts = getSavedDrafts(cleanEmail);
+  if (typeof window === 'undefined' || !cleanEmail) return localDrafts;
+  try {
+    const res = await fetch(getApiUrl('/api/drafts'));
+    if (!res.ok) return localDrafts;
+    const data = await res.json();
+    const remoteDrafts: NewsDraft[] = Array.isArray(data?.drafts)
+      ? data.drafts
+      : Array.isArray(data)
+        ? data
+        : [];
+
+    const byId = new Map<string, NewsDraft>();
+    for (const d of remoteDrafts) {
+      if (d && d.id) byId.set(d.id, d);
+    }
+    for (const d of localDrafts) {
+      if (!d || !d.id) continue;
+      // Only retain local drafts not on server if user-created or sample fallback when server has none
+      if (d.id.startsWith('draft-sample-') && remoteDrafts.length > 0) continue;
+      const existing = byId.get(d.id);
+      if (!existing || (d.updatedAt || 0) > (existing.updatedAt || 0)) {
+        byId.set(d.id, d);
+      }
+    }
+
+    const merged = Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const finalDrafts = merged.length > 0 ? merged : DEFAULT_SAMPLE_DRAFTS;
+    localStorage.setItem(getScopedDraftsStorageKey(cleanEmail), JSON.stringify(finalDrafts));
+    window.dispatchEvent(new CustomEvent('ai_news_drafts_updated', { detail: finalDrafts }));
+    return finalDrafts;
+  } catch (err) {
+    console.warn('Drafts cloud sync skipped:', err);
+    return localDrafts;
   }
 }
 

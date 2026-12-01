@@ -139,6 +139,7 @@ import {
   RestrictedChannel,
   getRestrictedChannels,
   addRestrictedChannel,
+  editRestrictedChannel,
   deleteRestrictedChannel,
 } from '../lib/restrictedChannelsManager';
 import {

@@ -311,6 +311,7 @@ class NewsStudioBridge(
 
     @JavascriptInterface
     fun signOutFirebase() {
+        AuthManager.logout(context)
         CoroutineScope(Dispatchers.Main).launch {
             withContext(NonCancellable) {
                 try {
@@ -321,6 +322,15 @@ class NewsStudioBridge(
                     Firebase.auth.signOut()
                 }
             }
+        }
+    }
+
+    @JavascriptInterface
+    fun syncUserSession(sessionJson: String) {
+        try {
+            AuthManager.syncFromWebSession(context, sessionJson)
+        } catch (e: Exception) {
+            Log.w("NewsStudioBridge", "syncUserSession error: ${e.message}")
         }
     }
 

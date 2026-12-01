@@ -222,47 +222,7 @@ fun PrimaryAuthWelcomeScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Quick Demo Role Chips
-            Text(
-                text = "त्वरित एक्सेस (डेमो लॉगिन चयन करें)",
-                fontSize = 12.sp,
-                color = Amber400,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PresetLogoChip("चीफ एडिटर (Admin)", Modifier.weight(1f)) {
-                    AuthManager.login(
-                        context = context,
-                        name = "मुख्य संपादक (Chief Editor)",
-                        email = "editor@ainewsmaker.online",
-                        role = UserRole.ADMIN,
-                        district = "सेंट्रल डेस्क"
-                    )
-                    Toast.makeText(context, "एडमिन लॉगिन सफल", Toast.LENGTH_SHORT).show()
-                    onLoginSuccess()
-                }
-
-                PresetLogoChip("फील्ड रिपोर्टर", Modifier.weight(1f)) {
-                    AuthManager.login(
-                        context = context,
-                        name = "राहुल शर्मा (रिपोर्टर)",
-                        email = "rahul@ainewsmaker.online",
-                        role = UserRole.REPORTER,
-                        district = "लखनऊ"
-                    )
-                    Toast.makeText(context, "रिपोर्टर लॉगिन सफल", Toast.LENGTH_SHORT).show()
-                    onLoginSuccess()
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Main Auth Form
+            // Main Auth Form — Google Sign-In is primary across Web & Android so both share one database/profile
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Slate800),
@@ -315,17 +275,8 @@ fun PrimaryAuthWelcomeScreen(
 
                     Button(
                         onClick = {
-                            val userEmail = email.ifBlank { "reporter@ainewsmaker.online" }
-                            val userName = name.ifBlank { "न्यूज़ रिपोर्टर" }
-                            AuthManager.login(
-                                context = context,
-                                name = userName,
-                                email = userEmail,
-                                role = UserRole.REPORTER,
-                                district = "सेंट्रल डेस्क"
-                            )
-                            Toast.makeText(context, "लॉगिन सफल!", Toast.LENGTH_SHORT).show()
-                            onLoginSuccess()
+                            googleError = "कृपया वेब और मोबाइल पर एकसमान प्रोफ़ाइल व पैकेज सिंक के लिए ऊपर 'Sign in with Google' का उपयोग करें।"
+                            Toast.makeText(context, "कृपया 'Sign in with Google' से लॉगिन करें", Toast.LENGTH_SHORT).show()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Red600),
                         modifier = Modifier

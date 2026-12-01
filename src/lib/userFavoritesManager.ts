@@ -37,7 +37,7 @@ export async function fetchUserFavorites(email?: string): Promise<string[]> {
   if (!clean) return local;
 
   try {
-    const url = `${getApiUrl()}/api/user-favorites?email=${encodeURIComponent(clean)}`;
+    const url = getApiUrl(`/api/user-favorites?email=${encodeURIComponent(clean)}`);
     const res = await fetch(url);
     if (res.ok) {
       const data = await res.json();
@@ -69,7 +69,7 @@ export async function toggleUserFavorite(newsId: string, email?: string): Promis
 
   if (clean) {
     try {
-      const url = `${getApiUrl()}/api/user-favorites`;
+      const url = getApiUrl('/api/user-favorites');
       fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

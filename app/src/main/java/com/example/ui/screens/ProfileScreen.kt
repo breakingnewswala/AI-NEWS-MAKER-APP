@@ -400,14 +400,22 @@ fun LegacyNativeProfileContent(
                     onOpenStudio = onNavigateToNewsroom,
                     onOpenBrandingDialog = { showEditChannelProfileDialog = true },
                     onActivatePlan = { tier ->
-                        AuthManager.setUserPlanTier(context, tier)
-                        val planName = when (tier) {
-                            "basic", "trial" -> "7-डे बेसिक ट्रायल"
-                            "advanced" -> "एडवांस्ड प्लान"
-                            "pro", "professional" -> "प्रोफेशनल प्लान"
-                            else -> "एंटरप्राइज प्लान"
+                        // Open verified web Cashfree checkout instead of offline bypass activation
+                        try {
+                            val planParam = when (tier.lowercase()) {
+                                "ultra", "vip", "vip_desk", "enterprise" -> "ultra"
+                                "pro", "professional" -> "professional"
+                                "advanced", "advance" -> "advanced"
+                                else -> "basic"
+                            }
+                            val checkoutIntent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://www.ainewsmaker.online/profile?plan=$planParam")
+                            )
+                            context.startActivity(checkoutIntent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Cashfree पेमेंट पेज खोलने में त्रुटि", Toast.LENGTH_SHORT).show()
                         }
-                        planSuccessMsg = "🎉 बधाई! आपका $planName सफलतापूर्वक सक्रिय हो गया है।"
                     },
                     onToggleTestMode = { mode ->
                         AuthManager.setAdminViewAsMode(context, mode)
@@ -931,35 +939,38 @@ fun ProfileAndPlanTabContent(
                 }
 
                 val plans = listOf(
-                    Triple("basic", "बेसिक प्लान (7-Day Trial)", "₹199 / वर्ष") to listOf(
-                        "1-यूज़र डेस्क लाइसेंस",
-                        "50+ रेडी फ्रेम्स (1:1 & 16:9)",
-                        "AI हेडलाइन्स व न्यूज़ जनरेशन",
-                        "HD इमेज एक्सपोर्ट"
+                    Triple("basic", "बेसिक प्लान (BASIC)", "₹999 / माह") to listOf(
+                        "10 ग्राफिक डाउनलोड प्रतिदिन",
+                        "720p HD ग्राफिक एक्सपोर्ट",
+                        "AI हेडलाइन्स व न्यूज़ समराइज़र",
+                        "मास्टर ब्रांडिंग के साथ सुरक्षित एक्सपोर्ट"
                     ),
-                    Triple("advanced", "एडवांस्ड प्लान (Advanced)", "₹499 / वर्ष") to listOf(
-                        "वॉटरमार्क रहित (No Watermark) एक्सपोर्ट",
-                        "सभी प्रीमियम फ्रेम्स अनलॉक",
-                        "3-यूज़र टीम एक्सेस",
-                        "AI न्यूज़ समराइज़र व फ़ीड्स"
+                    Triple("advanced", "एडवांस्ड प्लान (ADVANCE)", "₹2,499 / माह") to listOf(
+                        "25 ग्राफिक डाउनलोड प्रतिदिन",
+                        "1080p Full HD एक्सपोर्ट व कस्टम लोगो",
+                        "5 प्रमुख देवनागरी फ़ॉन्ट्स व 2-फोटो ग्रिड",
+                        "वेबसाइट डिस्प्ले नियंत्रण"
                     ),
-                    Triple("pro", "प्रोफेशनल प्लान (Pro)", "₹999 / वर्ष") to listOf(
-                        "असीमित ग्राफिक्स व वीडियो जनरेशन",
-                        "VIP एक्सक्लूसिव ब्रेकिंग फ्रेम्स",
-                        "10-यूज़र कोलैबोरेशन",
-                        "प्राथमिकता 24/7 सपोर्ट"
+                    Triple("professional", "प्रोफेशनल प्लान (PRO)", "₹4,199 / माह") to listOf(
+                        "50 ग्राफिक व 15 वीडियो प्रतिदिन",
+                        "पूर्ण स्टैंडर्ड फ़ॉन्ट्स व मल्टी-फोटो ग्रिड",
+                        "इंटरनेट फोटो सर्च व कस्टम फुटर",
+                        "कस्टम फ्रेम पर मास्टर ब्रांडिंग OFF सुविधा"
                     ),
-                    Triple("enterprise", "एंटरप्राइज प्लान (VIP Desk)", "₹1999 / वर्ष") to listOf(
-                        "पूर्ण व्हाइट-लेबल ब्रांडिंग",
-                        "कस्टम डोमेन इंटीग्रेशन",
-                        "मल्टी-डेस्क रिपोर्टर नेटवर्क",
-                        "समर्पित अकाउंट मैनेजर"
+                    Triple("ultra", "वीआईपी डेस्क (VIP DESK)", "₹6,499 / माह") to listOf(
+                        "75 दैनिक ग्राफिक व 30 वीडियो प्रतिदिन",
+                        "4K अल्ट्रा HD एक्सपोर्ट व कस्टम फ़ॉन्ट अपलोड",
+                        "VIP DESK विशेष प्रीमियम फ्रेम्स",
+                        "24x7 समर्पित वीआईपी सपोर्ट (Cashfree Payments)"
                     )
                 )
 
                 plans.forEach { (planInfo, features) ->
                     val (tierKey, name, price) = planInfo
-                    val isActive = userPlanTier == tierKey || (tierKey == "basic" && userPlanTier == "trial")
+                    val normalizedCurrent = userPlanTier.lowercase()
+                    val isActive = normalizedCurrent == tierKey ||
+                        (tierKey == "ultra" && normalizedCurrent in listOf("vip", "vip_desk", "enterprise", "vip desk")) ||
+                        (tierKey == "professional" && normalizedCurrent == "pro")
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),

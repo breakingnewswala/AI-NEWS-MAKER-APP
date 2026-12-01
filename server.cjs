@@ -2289,9 +2289,9 @@ var require_firestore_database_service = __commonJS({
           return this._loadLocalJson("news_database.json", []);
         }
       }
-      async saveNewsPost(postId2, postData) {
-        if (!postId2) return { success: false, error: "News post ID required" };
-        const cleanId = String(postId2).trim();
+      async saveNewsPost(postId, postData) {
+        if (!postId) return { success: false, error: "News post ID required" };
+        const cleanId = String(postId).trim();
         const payload = {
           ...postData,
           id: cleanId,
@@ -2312,9 +2312,9 @@ var require_firestore_database_service = __commonJS({
           return { success: true };
         }
       }
-      async deleteNewsPost(postId2) {
-        if (!postId2) return { success: false, error: "News post ID required" };
-        const cleanId = String(postId2).trim();
+      async deleteNewsPost(postId) {
+        if (!postId) return { success: false, error: "News post ID required" };
+        const cleanId = String(postId).trim();
         if (this.useFirestore) {
           this.cache.news.delete(cleanId);
           this.cacheTimestamps.set("news", Date.now());
@@ -4642,9 +4642,9 @@ var require_firestore_database_service2 = __commonJS({
           return this._loadLocalJson("news_database.json", []);
         }
       }
-      async saveNewsPost(postId2, postData) {
-        if (!postId2) return { success: false, error: "News post ID required" };
-        const cleanId = String(postId2).trim();
+      async saveNewsPost(postId, postData) {
+        if (!postId) return { success: false, error: "News post ID required" };
+        const cleanId = String(postId).trim();
         const payload = {
           ...postData,
           id: cleanId,
@@ -4665,9 +4665,9 @@ var require_firestore_database_service2 = __commonJS({
           return { success: true };
         }
       }
-      async deleteNewsPost(postId2) {
-        if (!postId2) return { success: false, error: "News post ID required" };
-        const cleanId = String(postId2).trim();
+      async deleteNewsPost(postId) {
+        if (!postId) return { success: false, error: "News post ID required" };
+        const cleanId = String(postId).trim();
         if (this.useFirestore) {
           this.cache.news.delete(cleanId);
           this.cacheTimestamps.set("news", Date.now());
@@ -6525,6 +6525,7 @@ __export(server_exports, {
   generateVideoHeadlinesInternal: () => generateVideoHeadlinesInternal,
   getAiFeaturesConfig: () => getAiFeaturesConfig,
   getHeadlineRegenCoinCost: () => getHeadlineRegenCoinCost,
+  getTierMaxWords: () => getTierMaxWords,
   getUserFirstHashtag: () => getUserFirstHashtag,
   hasBlockedMediaBrand: () => hasBlockedMediaBrand,
   hasInvalidHeadlineEnding: () => hasInvalidHeadlineEnding,
@@ -8441,8 +8442,8 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
-    const { headline, summary = "", imageUrl = "", newsId: newsId2 = "", studioUrl = "", isBreaking = false, customMessage = "" } = options2;
-    const resolvedUrl = studioUrl || (newsId2 ? `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId2)}` : "https://ainewsmaker.online/studio");
+    const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "" } = options2;
+    const resolvedUrl = studioUrl || (newsId ? `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://ainewsmaker.online/studio");
     if (newsTemplate && token && phoneNumberId) {
       try {
         const templatePayload = {
@@ -8470,7 +8471,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
                 sub_type: "url",
                 index: "0",
                 parameters: [
-                  { type: "text", text: newsId2 ? `?newsId=${encodeURIComponent(newsId2)}` : "" }
+                  { type: "text", text: newsId ? `?newsId=${encodeURIComponent(newsId)}` : "" }
                 ]
               }
             ]
@@ -10505,7 +10506,7 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
         headline = "",
         summary = "",
         articleUrl = "",
-        newsId: newsId2 = "",
+        newsId = "",
         imageUrl = "",
         thumbnailUrl = "",
         customMessage = "",
@@ -10513,8 +10514,8 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
       } = req.body;
       const resolvedImage = (imageUrl || thumbnailUrl || "").trim();
       let resolvedStudioUrl = (articleUrl || "").trim();
-      if (!resolvedStudioUrl && newsId2) {
-        resolvedStudioUrl = `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId2)}`;
+      if (!resolvedStudioUrl && newsId) {
+        resolvedStudioUrl = `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}`;
       }
       const now = Date.now();
       const campaignId = `camp_${now}_${Math.random().toString(36).slice(2, 7)}`;
@@ -10548,7 +10549,7 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
           headline,
           summary,
           imageUrl: resolvedImage,
-          newsId: newsId2,
+          newsId,
           studioUrl: resolvedStudioUrl,
           isBreaking,
           customMessage
@@ -10637,7 +10638,7 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
             headline,
             summary,
             imageUrl: resolvedImage,
-            newsId: newsId2,
+            newsId,
             studioUrl: resolvedStudioUrl,
             isBreaking,
             customMessage
@@ -12197,23 +12198,23 @@ ${parameters.join(" \u2022 ")}`;
   });
   app2.get("/api/whatsapp/news/render-graphic", async (req, res) => {
     try {
-      const newsId2 = String(req.query.newsId || "").trim();
+      const newsId = String(req.query.newsId || "").trim();
       const phone = String(req.query.phone || req.query.waId || "").trim();
       const email = String(req.query.email || "").trim().toLowerCase();
       let targetPost = null;
-      if (newsId2 && options?.getNewsDatabase) {
+      if (newsId && options?.getNewsDatabase) {
         try {
           const allNews = options.getNewsDatabase();
           if (Array.isArray(allNews)) {
-            targetPost = allNews.find((p) => p && String(p.id) === newsId2);
+            targetPost = allNews.find((p) => p && String(p.id) === newsId);
           }
         } catch {
         }
       }
-      if (!targetPost && newsId2 && options?.getApprovedEditorialDatabase) {
+      if (!targetPost && newsId && options?.getApprovedEditorialDatabase) {
         try {
           const editorial = options.getApprovedEditorialDatabase();
-          if (editorial && editorial[newsId2]) targetPost = editorial[newsId2];
+          if (editorial && editorial[newsId]) targetPost = editorial[newsId];
         } catch {
         }
       }
@@ -12358,6 +12359,13 @@ var HEADLINE_TARGETS = [
   { min: 130, max: 160 },
   { min: 150, max: 200 }
 ];
+var TIER_MAX_WORDS = [24, 28, 34, 38, 46];
+function getTierMaxWords(optionIndex) {
+  if (optionIndex >= 0 && optionIndex < TIER_MAX_WORDS.length) {
+    return TIER_MAX_WORDS[optionIndex];
+  }
+  return 36;
+}
 var BLOCKED_MEDIA_BRANDS = [
   "\u0928\u0908 \u0926\u0941\u0928\u093F\u092F\u093E",
   "\u0928\u0908\u0926\u0941\u0928\u093F\u092F\u093E",
@@ -12409,7 +12417,7 @@ function normalizeText(value) {
 }
 function countCharacters(value) {
   if (!value || typeof value !== "string") return 0;
-  const normalized = value.normalize("NFC").trim();
+  const normalized = value.replace(/\[\/?(?:yellow|highlight)\]/gi, "").normalize("NFC").trim();
   if (!normalized) return 0;
   try {
     const segmenter = new Intl.Segmenter("hi", {
@@ -12446,7 +12454,17 @@ function hasInvalidHeadlineEnding(headline) {
   )) {
     return true;
   }
-  if (/(?:^|\s)(?:(?:को|ने|में|पर|से)\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दिए|दिया|किए|किया|भेजे|भेजा|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की)|जारी\s+किए|जारी\s+किया|जारी\s+की|दिए\s+गए|दिया\s+गया|दी\s+गई|किए\s+गए|की\s+गई|भेजे\s+गए|भेजा\s+गया|भेजी\s+गई|बनाए\s+गए|बनाया\s+गया|रखे\s+गए|रखा\s+गया|बताया\s+गया|कहा\s+गया|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|करते|होते)\s*$/u.test(
+  if (/(?:^|\s)(?:(?:को|ने|में|पर|से)\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दिए|दिया|किए|किया|भेजे|भेजा|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की)|जारी\s+किए|जारी\s+किया|जारी\s+की|दिए\s+गए|दिया\s+गया|दी\s+गई|किए\s+गए|की\s+गई|भेजे\s+गए|भेजा\s+गया|भेजी\s+गई|बनाए\s+गए|बनाया\s+गया|रखे\s+गए|रखा\s+गया|बताया\s+गया|कहा\s+गया|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|बदलने|करते|होते|बदलकर|रखकर|जोड़कर|हटाकर)\s*$/u.test(
+    text
+  )) {
+    return true;
+  }
+  if (/(?:^|\s)(?:आधिकारिक|प्रस्तावित|संभावित|निर्धारित|घोषित|कथित|तथाकथित|अतिरिक्त|संबंधित|मौजूदा|वर्तमान|आगामी|अगले|पिछले|नए|नई|नया|बड़े|बड़ी|बड़ा|प्रमुख|विशेष|गंभीर|तत्काल|सख्त|शीघ्र|अस्थायी|स्थायी|राष्ट्रीय|प्रादेशिक|स्थानीय|आंशिक|पूर्ण|कुल|नव)\s*$/u.test(
+    text
+  )) {
+    return true;
+  }
+  if (/(?:बदलकर|बनाकर|हटाकर|रखकर|जोड़कर)\s+(?:[^\s]+\s+){0,3}[^\s]+$/u.test(text) && !/(?:किया|की|किए|दिया|दी|दिए|रखा|रखी|बदला|बदली|लिया|ली|बना|बनी|हुआ|हुई|हुए|घोषणा|नामकरण|निर्णय|फैसला|आदेश|कार्रवाई|अभियान|शुरू|जारी|बनेगा|बनेगी|होगा|होगी|मिला|मिली|मिले)\s*$/u.test(
     text
   )) {
     return true;
@@ -12780,7 +12798,7 @@ function cleanCandidateClause(clause) {
   }
   return text.replace(/मध्यप्रदेश/g, "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936").replace(/उत्तरप्रदेश/g, "\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936").trim();
 }
-function trimHeadlineToCompleteClause(rawHeadline, maxWords = 22, maxChars = 200) {
+function trimHeadlineToCompleteClause(rawHeadline, maxWords = 36, maxChars = 200) {
   let text = cleanCandidateClause(rawHeadline || "");
   if (!text) return "";
   const fitsCleanly = (s) => {
@@ -12802,7 +12820,7 @@ function trimHeadlineToCompleteClause(rawHeadline, maxWords = 22, maxChars = 200
       const idx = working.lastIndexOf(sep, searchFrom - 1);
       if (idx < 28) break;
       const prefix = cleanCandidateClause(working.substring(0, idx));
-      if (fitsCleanly(prefix) && prefix.split(/\s+/).filter(Boolean).length >= 9) {
+      if (fitsCleanly(prefix) && prefix.split(/\s+/).filter(Boolean).length >= 7) {
         if (countCharacters(prefix) > countCharacters(bestClausePrefix)) {
           bestClausePrefix = prefix;
         }
@@ -12822,7 +12840,13 @@ function trimHeadlineToCompleteClause(rawHeadline, maxWords = 22, maxChars = 200
       return candidate;
     }
   }
-  return cleanCandidateClause(words.slice(0, Math.min(words.length, maxWords)).join(" "));
+  let fallback = cleanCandidateClause(words.slice(0, Math.min(words.length, maxWords)).join(" "));
+  const fbWords = fallback.split(/\s+/).filter(Boolean);
+  while (fbWords.length > 4 && hasInvalidHeadlineEnding(fbWords.join(" "))) {
+    fbWords.pop();
+    fallback = cleanCandidateClause(fbWords.join(" "));
+  }
+  return fallback;
 }
 function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   let optionIndex = 0;
@@ -12912,13 +12936,14 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
     }
   }
   const validCandidates = [];
+  const tierMaxWords = getTierMaxWords(optionIndex);
   for (const cand of candidates) {
     let candidate = removeRedundantClauses(cleanCandidateClause(ensureCriticalEntities(cand)));
     let charLen = countCharacters(candidate);
-    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(candidate)) {
-      candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), 22, target.max);
+    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(candidate)) {
+      candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), tierMaxWords, target.max);
       charLen = countCharacters(candidate);
-      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > 22) {
+      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords) {
         continue;
       }
     }
@@ -12985,7 +13010,7 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
     ...angleVariants.slice(0, optionIndex % Math.max(1, angleVariants.length))
   ];
   for (const alt of rotatedVariants) {
-    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
+    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords, target.max);
     const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
     if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
     if (!isNearDup(cleanedAlt)) {
@@ -12995,7 +13020,7 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   }
   if (!chosen) {
     for (const alt of rotatedVariants) {
-      const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
+      const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords, target.max);
       const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
       if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
       if (!isExactDup(cleanedAlt)) {
@@ -13005,7 +13030,7 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
     }
   }
   if (!chosen) {
-    chosen = trimHeadlineToCompleteClause(cleanBase, 22, target.max);
+    chosen = trimHeadlineToCompleteClause(cleanBase, tierMaxWords, target.max);
   }
   return chosen;
 }
@@ -13924,6 +13949,7 @@ app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "frame-ancestors 'self' https://*.ainewsmaker.online https://ainewsmaker.online;");
   res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
@@ -19606,10 +19632,10 @@ function saveNotificationsDatabase(notifs) {
   }
   return true;
 }
-function broadcastNewsPublishedNotification(newsId2, title, location, category) {
+function broadcastNewsPublishedNotification(newsId, title, location, category) {
   try {
     const notifs = loadNotificationsDatabase();
-    const notifId = `notif_news_${newsId2}`;
+    const notifId = `notif_news_${newsId}`;
     if (!notifs.some((n) => n.id === notifId)) {
       notifs.unshift({
         id: notifId,
@@ -19621,8 +19647,8 @@ function broadcastNewsPublishedNotification(newsId2, title, location, category) 
         type: "news",
         targetUserEmail: "all",
         linkTab: "home",
-        newsId: newsId2,
-        postId: newsId2
+        newsId,
+        postId: newsId
       });
       if (notifs.length > 200) notifs.length = 200;
       saveNotificationsDatabase(notifs);
@@ -19651,7 +19677,7 @@ function broadcastNewsPublishedNotification(newsId2, title, location, category) 
           matchType = `\u091F\u0949\u092A\u093F\u0915 \u0905\u0932\u0930\u094D\u091F`;
         }
         if (matchType) {
-          const userNotifId = `notif_local_${userEmail}_${newsId2}`;
+          const userNotifId = `notif_local_${userEmail}_${newsId}`;
           if (!notifs.some((n) => n.id === userNotifId)) {
             notifs.unshift({
               id: userNotifId,
@@ -19663,8 +19689,8 @@ function broadcastNewsPublishedNotification(newsId2, title, location, category) 
               type: "local_alert",
               targetUserEmail: userEmail,
               linkTab: "home",
-              newsId: newsId2,
-              postId: newsId2
+              newsId,
+              postId: newsId
             });
           }
         }
@@ -21509,7 +21535,7 @@ app.get("/api/notifications/vapid-key", (req, res) => {
 });
 app.post(["/api/notifications/broadcast", "/api/notifications/alert"], requireAdminMiddleware, async (req, res) => {
   try {
-    const { title, message, newsId: newsId2, postId: postId2, category, imageUrl, linkTab, targetUserEmail } = req.body;
+    const { title, message, newsId, postId, category, imageUrl, linkTab, targetUserEmail } = req.body;
     if (!title) return res.status(400).json({ error: "\u0936\u0940\u0930\u094D\u0937\u0915 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948" });
     const newNotif = {
       id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -21517,8 +21543,8 @@ app.post(["/api/notifications/broadcast", "/api/notifications/alert"], requireAd
       message: message || "",
       time: (/* @__PURE__ */ new Date()).toLocaleTimeString("hi-IN", { hour: "2-digit", minute: "2-digit" }),
       unread: true,
-      newsId: newsId2 || postId2,
-      postId: newsId2 || postId2,
+      newsId: newsId || postId,
+      postId: newsId || postId,
       linkTab: linkTab || "home",
       targetUserEmail: targetUserEmail || "all",
       createdAt: Date.now()
@@ -21697,7 +21723,7 @@ app.post("/api/user-favorites", async (req, res) => {
   try {
     const user = await resolveAuthenticatedUser(req).catch(() => null);
     const rawEmail = (user?.email || req.body.email || req.headers["x-user-email"] || "").toString().toLowerCase().trim();
-    const newsId2 = (req.body.newsId || req.body.postId || "").toString().trim();
+    const newsId = (req.body.newsId || req.body.postId || "").toString().trim();
     let action = req.body.action;
     if (!action && typeof req.body.favorite === "boolean") {
       action = req.body.favorite ? "add" : "remove";
@@ -21706,24 +21732,24 @@ app.post("/api/user-favorites", async (req, res) => {
     if (!rawEmail) {
       return res.status(400).json({ error: "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E \u0908\u092E\u0947\u0932 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964" });
     }
-    if (!newsId2) {
+    if (!newsId) {
       return res.status(400).json({ error: "\u0928\u094D\u092F\u0942\u091C\u093C \u0906\u0908\u0921\u0940 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964" });
     }
     const db = loadUserFavoritesDatabase();
     const userFavs = new Set(db[rawEmail] || []);
     let isFavorite = false;
     if (action === "add") {
-      userFavs.add(newsId2);
+      userFavs.add(newsId);
       isFavorite = true;
     } else if (action === "remove") {
-      userFavs.delete(newsId2);
+      userFavs.delete(newsId);
       isFavorite = false;
     } else {
-      if (userFavs.has(newsId2)) {
-        userFavs.delete(newsId2);
+      if (userFavs.has(newsId)) {
+        userFavs.delete(newsId);
         isFavorite = false;
       } else {
-        userFavs.add(newsId2);
+        userFavs.add(newsId);
         isFavorite = true;
       }
     }
@@ -21731,7 +21757,7 @@ app.post("/api/user-favorites", async (req, res) => {
     saveUserFavoritesDatabase(db);
     return res.json({
       success: true,
-      newsId: newsId2,
+      newsId,
       isFavorite,
       favorites: db[rawEmail]
     });
@@ -21808,7 +21834,7 @@ app.post("/api/reminders", async (req, res) => {
   try {
     const user = await resolveAuthenticatedUser(req).catch(() => null);
     const rawEmail = (user?.email || req.body.email || req.headers["x-user-email"] || "").toString().toLowerCase().trim();
-    const newsId2 = (req.body.newsId || req.body.postId || "").toString().trim();
+    const newsId = (req.body.newsId || req.body.postId || "").toString().trim();
     const newsTitle = (req.body.newsTitle || req.body.title || "").toString().trim();
     const minutes = req.body.minutes || req.body.delayMinutes || 5;
     const action = req.body.action || "create";
@@ -21819,7 +21845,7 @@ app.post("/api/reminders", async (req, res) => {
     let reminders = loadUserRemindersDatabase();
     if (action === "cancel") {
       reminders = reminders.map((r) => {
-        if (id && r.id === id || newsId2 && r.newsId === newsId2 && r.userEmail === rawEmail) {
+        if (id && r.id === id || newsId && r.newsId === newsId && r.userEmail === rawEmail) {
           return { ...r, status: "cancelled" };
         }
         return r;
@@ -21827,16 +21853,16 @@ app.post("/api/reminders", async (req, res) => {
       saveUserRemindersDatabase(reminders);
       return res.json({ success: true, message: "\u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930 \u0930\u0926\u094D\u0926 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E\u0964" });
     }
-    if (!newsId2) {
+    if (!newsId) {
       return res.status(400).json({ error: "\u0928\u094D\u092F\u0942\u091C\u093C \u0906\u0908\u0921\u0940 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964" });
     }
     const mins = [5, 10, 20, 30].includes(Number(minutes)) ? Number(minutes) : 5;
     const dueAt = Date.now() + mins * 60 * 1e3;
-    reminders = reminders.filter((r) => !(r.userEmail === rawEmail && r.newsId === newsId2 && r.status === "pending"));
+    reminders = reminders.filter((r) => !(r.userEmail === rawEmail && r.newsId === newsId && r.status === "pending"));
     const newReminder = {
       id: `rem_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       userEmail: rawEmail,
-      newsId: newsId2,
+      newsId,
       newsTitle: String(newsTitle || "").trim() || "\u0938\u092E\u093E\u091A\u093E\u0930",
       minutes: mins,
       dueAt,
@@ -23028,7 +23054,7 @@ async function processRssItemWithAiEditorial(rawTitle, rawDesc, sourceCategory, 
 1. \u0915\u0947\u0935\u0932 \u0924\u0925\u094D\u092F\u093E\u0924\u094D\u092E\u0915 (factual), \u0938\u094D\u092A\u0937\u094D\u091F (clear) \u0914\u0930 \u0928\u094D\u092F\u0942\u091F\u094D\u0930\u0932 (neutral) \u092D\u093E\u0937\u093E \u0915\u093E \u092A\u094D\u0930\u092F\u094B\u0917 \u0915\u0930\u0947\u0902\u0964
 2. "\u091C\u093E\u0928\u093F\u090F", "\u0926\u0947\u0916\u093F\u090F", "Breaking News:", "Exclusive", "\u092C\u0921\u093C\u093E \u0916\u0941\u0932\u093E\u0938\u093E" \u091C\u0948\u0938\u0947 \u0915\u094D\u0932\u093F\u0915\u092C\u0947\u091F \u0936\u092C\u094D\u0926\u094B\u0902 \u0915\u093E \u092A\u094D\u0930\u092F\u094B\u0917 \u0915\u0924\u0908 \u0928 \u0915\u0930\u0947\u0902\u0964
 3. \u0905\u0928\u093E\u0935\u0936\u094D\u092F\u0915 \u0906\u0926\u0930\u0938\u0942\u091A\u0915 \u0936\u092C\u094D\u0926 (\u0936\u094D\u0930\u0940, \u092E\u093E\u0928\u0928\u0940\u092F, \u091C\u0940) \u0928 \u0932\u0917\u093E\u090F\u0902\u0964
-4. \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u090F\u0915 \u092A\u0942\u0930\u094D\u0923, \u0905\u0930\u094D\u0925\u092A\u0942\u0930\u094D\u0923 \u0914\u0930 \u0935\u094D\u092F\u093E\u0915\u0930\u0923 \u0915\u0940 \u0926\u0943\u0937\u094D\u091F\u093F \u0938\u0947 \u0936\u0941\u0926\u094D\u0927 \u0935\u093E\u0915\u094D\u092F \u0939\u094B\u0928\u0940 \u091A\u093E\u0939\u093F\u090F\u0964 \u0915\u092D\u0940 \u092D\u0940 \u0905\u0927\u0942\u0930\u093E \u0935\u093E\u0915\u094D\u092F \u092F\u093E \u0905\u0927\u0942\u0930\u093E \u0935\u093F\u091A\u093E\u0930 \u0928 \u091B\u094B\u0921\u093C\u0947\u0902 (14 \u0938\u0947 22 \u0936\u092C\u094D\u0926)\u0964
+4. \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u090F\u0915 \u092A\u0942\u0930\u094D\u0923, \u0905\u0930\u094D\u0925\u092A\u0942\u0930\u094D\u0923 \u0914\u0930 \u0935\u094D\u092F\u093E\u0915\u0930\u0923 \u0915\u0940 \u0926\u0943\u0937\u094D\u091F\u093F \u0938\u0947 \u0936\u0941\u0926\u094D\u0927 \u0935\u093E\u0915\u094D\u092F \u0939\u094B\u0928\u0940 \u091A\u093E\u0939\u093F\u090F\u0964 \u0915\u092D\u0940 \u092D\u0940 \u0905\u0927\u0942\u0930\u093E \u0935\u093E\u0915\u094D\u092F \u092F\u093E \u0905\u0927\u0942\u0930\u093E \u0935\u093F\u091A\u093E\u0930 \u0928 \u091B\u094B\u0921\u093C\u0947\u0902 (14 \u0938\u0947 40 \u0936\u092C\u094D\u0926, \u0935\u093F\u0937\u092F \u0915\u0947 \u0905\u0928\u0941\u0938\u093E\u0930 \u0938\u0902\u0924\u0941\u0932\u093F\u0924)\u0964
 5. \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0915\u093E \u0915\u094B\u0908 \u092D\u0940 \u0936\u092C\u094D\u0926 \u0906\u0927\u093E-\u0905\u0927\u0942\u0930\u093E \u0928 \u091B\u0942\u091F\u0947 \u0914\u0930 \u0935\u093E\u0915\u094D\u092F \u0915\u093E \u0905\u0902\u0924 \u0938\u094D\u0935\u093E\u092D\u093E\u0935\u093F\u0915 \u0935 \u092A\u0942\u0930\u094D\u0923 \u0939\u094B\u0964
 6. \u0906\u0909\u091F\u092A\u0941\u091F \u0915\u0947\u0935\u0932 \u0935\u0948\u0927 JSON \u092E\u0947\u0902 \u0926\u0947\u0902:
 {"headline": "\u0924\u0925\u094D\u092F\u093E\u0924\u094D\u092E\u0915 \u092A\u0942\u0930\u094D\u0923 \u0939\u0947\u0921\u0932\u093E\u0907\u0928", "summary": "\u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0938\u094D\u092A\u0937\u094D\u091F \u0935\u093F\u0935\u0930\u0923", "location": "\u091C\u093F\u0932\u0947/\u0936\u0939\u0930 \u0915\u093E \u0928\u093E\u092E"}`;
@@ -23777,9 +23803,9 @@ async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX
       const catName = editorial.categoryName || source.category || "\u0926\u0947\u0936";
       const catKey = resolveCategoryKeyFromName(catName, link || source.url);
       const hashStr = Buffer.from(editorial.title.slice(0, 30) + link).toString("base64url").slice(0, 14);
-      const postId2 = `rss-${source.id}-${hashStr}`;
+      const postId = `rss-${source.id}-${hashStr}`;
       return {
-        id: postId2,
+        id: postId,
         sourceId: source.id,
         sourceFeedUrl: source.url,
         sourceChannel: source.name,
@@ -23987,9 +24013,9 @@ ${editorial2.summary}
     const catName = editorial.categoryName || source.category || "\u0926\u0947\u0936";
     const catKey = resolveCategoryKeyFromName(catName, source.url);
     const hashStr = Buffer.from(editorial.title.slice(0, 30) + source.url).toString("base64url").slice(0, 14);
-    const postId2 = `web-${source.id}-${hashStr}`;
+    const postId = `web-${source.id}-${hashStr}`;
     return [{
-      id: postId2,
+      id: postId,
       sourceId: source.id,
       sourceFeedUrl: source.url,
       sourceChannel: source.name,
@@ -24039,10 +24065,21 @@ function formatHindiDate(timestamp) {
   return `${date.getDate()} ${monthsHindi[date.getMonth()]} ${date.getFullYear()}`;
 }
 app.get("/api/admin/rss-sources", requireAdminMiddleware, (_req, res) => {
-  const sources = loadRssSourcesDatabase().map((s) => ({
-    ...s,
-    addedDateFormatted: formatHindiDate(s.addedAt || s.createdAt)
-  }));
+  const sources = loadRssSourcesDatabase().map((s) => {
+    let resolvedOriginalWebUrl = s.originalWebUrl;
+    if (!resolvedOriginalWebUrl && s.url) {
+      const m = s.url.match(/[?&]feedId=([^&]+)/);
+      if (m && m[1]) {
+        const rec = GENERATED_WEB_RSS_FEEDS.get(decodeURIComponent(m[1]).trim());
+        if (rec?.sourceUrl) resolvedOriginalWebUrl = rec.sourceUrl;
+      }
+    }
+    return {
+      ...s,
+      ...resolvedOriginalWebUrl ? { originalWebUrl: resolvedOriginalWebUrl } : {},
+      addedDateFormatted: formatHindiDate(s.addedAt || s.createdAt)
+    };
+  });
   return res.json({ success: true, sources });
 });
 app.post("/api/admin/rss-sources", requireAdminMiddleware, (req, res) => {
@@ -24429,7 +24466,7 @@ app.post("/api/convert-web-to-rss", async (req, res) => {
     });
     saveGeneratedWebRssFeedsToDisk();
     const host = req.get("host") || "localhost:8080";
-    const proto = req.protocol || "http";
+    const proto = (req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
     const generatedFeedUrl = `${proto}://${host}/api/rss/web-feed?feedId=${feedId}`;
     return res.json({
       success: true,
@@ -24557,6 +24594,16 @@ async function executeRssSynchronization() {
             if (feedIdMatch && feedIdMatch[1]) {
               const feedId = decodeURIComponent(feedIdMatch[1]).trim();
               let targetWebUrl = src.originalWebUrl || src.webUrl || GENERATED_WEB_RSS_FEEDS.get(feedId)?.sourceUrl || "";
+              if (!targetWebUrl && src.name) {
+                const nameLower = src.name.trim().toLowerCase();
+                for (const rec of GENERATED_WEB_RSS_FEEDS.values()) {
+                  if (rec.channelTitle && rec.channelTitle.trim().toLowerCase() === nameLower && rec.sourceUrl) {
+                    targetWebUrl = rec.sourceUrl;
+                    src.originalWebUrl = rec.sourceUrl;
+                    break;
+                  }
+                }
+              }
               if (!targetWebUrl && src.url.startsWith("http")) {
                 try {
                   const remoteProbe = await fetch(src.url, { signal: AbortSignal.timeout(5e3) }).catch(() => null);
@@ -24573,20 +24620,22 @@ async function executeRssSynchronization() {
                 }
               }
               if (targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
+                src.originalWebUrl = targetWebUrl;
                 const refreshedRecord = await refreshGeneratedWebRssFeed(feedId, targetWebUrl, src.name, src.category);
                 if (refreshedRecord && refreshedRecord.xmlContent) {
                   const parseResult = await parseRssItemsFromXml(refreshedRecord.xmlContent, src, knownFilter, MAX_RSS_ITEMS_PER_SOURCE);
                   const localItems = parseResult.items || parseResult;
+                  const newLocalItems = localItems.filter((it) => it && it.status !== "DUPLICATE_SKIPPED");
+                  src.lastFetchedAt = Date.now();
+                  src.itemsFetchedCount = (src.itemsFetchedCount || 0) + newLocalItems.length;
+                  src.lastSyncStatus = "success";
+                  src.lastError = void 0;
+                  src.truncated = false;
+                  src.pagesFetched = 1;
                   if (localItems.length > 0) {
-                    src.lastFetchedAt = Date.now();
-                    src.itemsFetchedCount = (src.itemsFetchedCount || 0) + localItems.length;
-                    src.lastSyncStatus = "success";
-                    src.lastError = void 0;
-                    src.truncated = false;
-                    src.pagesFetched = 1;
                     fetchedPosts.push(...localItems);
-                    return;
                   }
+                  return;
                 }
               }
             }
@@ -24726,6 +24775,10 @@ async function executeRssSynchronization() {
       const editorialDb = loadApprovedEditorialDatabase();
       const trulyNew = [];
       for (const p of fetchedPosts) {
+        if (p.status === "DUPLICATE_SKIPPED") {
+          skippedDuplicatesCount++;
+          continue;
+        }
         if (deletedNewsIds.has(p.id) || isArticleDeletedByTombstone(p)) {
           console.log(`[RSS Ingestion Skipped Tombstone] Discarding deleted article: "${p.title.slice(0, 40)}" (${p.sourceUrl || p.id})`);
           skippedDuplicatesCount++;
@@ -24766,8 +24819,8 @@ async function executeRssSynchronization() {
         existingPosts = [...trulyNew, ...existingPosts].slice(0, 1e3);
         saveNewsDatabase(existingPosts);
       }
-      saveRssSourcesDatabase(sources);
     }
+    saveRssSourcesDatabase(sources);
     const durationMs = Date.now() - startTime;
     const result = {
       success: true,
@@ -24874,13 +24927,16 @@ ${topHeadlines}
 https://www.ainewsmaker.online
 
 _\u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930 \u0938\u092E\u092F: ${timeStr} \u2022 \u0911\u091F\u094B \u0905\u0932\u0930\u094D\u091F \u0905\u0902\u0924\u0930\u093E\u0932: \u092A\u094D\u0930\u0924\u094D\u092F\u0947\u0915 2.5 \u0918\u0902\u091F\u0947_`;
+  const waToken = (process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_BUSINESS_TOKEN || "").trim();
+  if (!waToken) {
+    return { sent: false, reason: "whatsapp_not_configured", pendingCount: pendingPosts.length, targetPhone };
+  }
   let sent = false;
   try {
     if (typeof waIntegration?.sendWhatsAppText === "function") {
       await waIntegration.sendWhatsAppText(targetPhone, msgBody);
       sent = true;
     } else {
-      const waToken = (process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_BUSINESS_TOKEN || "").trim();
       const waPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
       if (waToken && waPhoneId) {
         const waResp = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
@@ -28124,8 +28180,8 @@ app.post("/api/dynamic-frames/verify-export-permission", async (req, res) => {
 });
 app.post("/api/auth/login", authRateLimiter, async (req, res) => {
   try {
-    const { identifier, password, googleUid, firebaseToken, idToken, accessToken, authToken, token: bodyToken, profileData } = req.body;
-    const cleanId = (identifier || "").replace(/\s+/g, "").toLowerCase().trim();
+    const { identifier, email: bodyEmail, password, googleUid, firebaseToken, idToken, accessToken, authToken, token: bodyToken, profileData } = req.body;
+    const cleanId = (identifier || bodyEmail || "").replace(/\s+/g, "").toLowerCase().trim();
     const hasPassword = Boolean(password && typeof password === "string" && password.trim().length > 0);
     if (!hasPassword && (googleUid || firebaseToken || idToken || accessToken || authToken || bodyToken || req.headers.authorization && req.headers.authorization.startsWith("Bearer "))) {
       const candidateToken = firebaseToken || idToken || accessToken || authToken || bodyToken || (req.headers.authorization && req.headers.authorization.startsWith("Bearer ") ? req.headers.authorization.slice(7).trim() : "");
@@ -30274,8 +30330,8 @@ var TEMPLATE_CONFIG_REGISTRY = {
     aspect_ratio: "4:5"
   }
 };
-function getTemplateConfig(templateId2) {
-  const tid = templateId2 || "graphic_001";
+function getTemplateConfig(templateId) {
+  const tid = templateId || "graphic_001";
   if (TEMPLATE_CONFIG_REGISTRY[tid]) {
     return TEMPLATE_CONFIG_REGISTRY[tid];
   }
@@ -31603,7 +31659,7 @@ function getMasterAdminVerifiedPhone() {
     if (raw.length === 10) return `91${raw}`;
   }
   try {
-    const profiles = loadUserProfilesDatabase();
+    const profiles = loadProfilesDatabase();
     const superadmin = Object.values(profiles).find((p) => p && (p.role === "superadmin" || p.email === "breakingnewswala.com@gmail.com"));
     if (superadmin && (superadmin.phone || superadmin.whatsappNumber)) {
       const p = String(superadmin.phone || superadmin.whatsappNumber).replace(/[^0-9]/g, "");
@@ -32665,7 +32721,7 @@ function extractFactsFromUrlString(rawUrl) {
       jaipur: "\u091C\u092F\u092A\u0941\u0930"
     };
     let locationHint = void 0;
-    let categoryHint2 = void 0;
+    let categoryHint = void 0;
     const meaningfulWords = [];
     const rawSegments = parsed.pathname.split("/").filter(Boolean);
     for (const segment of rawSegments) {
@@ -32681,15 +32737,15 @@ function extractFactsFromUrlString(rawUrl) {
         }
       }
       if (/crime|police|murder|arrest|fraud|fir|loot|chori|hatya|thana|scam/i.test(decoded)) {
-        categoryHint2 = "\u0905\u092A\u0930\u093E\u0927";
+        categoryHint = "\u0905\u092A\u0930\u093E\u0927";
       } else if (/accident|hadsa|takkar|injured|death|maut|ghayal/i.test(decoded)) {
-        categoryHint2 = "\u0939\u093E\u0926\u0938\u093E";
+        categoryHint = "\u0939\u093E\u0926\u0938\u093E";
       } else if (/politics|chunav|election|cm|bjp|congress|mantri|sarkar|yojana/i.test(decoded)) {
-        categoryHint2 = "\u0930\u093E\u091C\u0928\u0940\u0924\u093F";
+        categoryHint = "\u0930\u093E\u091C\u0928\u0940\u0924\u093F";
       } else if (/weather|rain|barish|mosam|mausam|alert/i.test(decoded)) {
-        categoryHint2 = "\u092E\u094C\u0938\u092E";
+        categoryHint = "\u092E\u094C\u0938\u092E";
       } else if (/vikas|prashasan|collector|order|circular/i.test(decoded)) {
-        categoryHint2 = "\u092A\u094D\u0930\u0936\u093E\u0938\u0928";
+        categoryHint = "\u092A\u094D\u0930\u0936\u093E\u0938\u0928";
       }
       if (decoded.includes("-") || decoded.includes("_") || decoded.length > 15) {
         const cleanedSlug = decoded.replace(/\.(html?|amp|php|aspx?)$/i, "").replace(/[-_]\d{4,}$/, "").replace(/[-_]+/g, " ").trim();
@@ -32705,7 +32761,7 @@ function extractFactsFromUrlString(rawUrl) {
       slugWords: meaningfulWords,
       titleHint,
       locationHint,
-      categoryHint: categoryHint2
+      categoryHint
     };
   } catch {
     return {
@@ -34637,17 +34693,18 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
   const result = [];
   for (let i = 0; i < 5; i++) {
     const tier = HEADLINE_TARGETS[i] || { min: 80, max: 200 };
+    const tierMaxWords = getTierMaxWords(i);
     let cand = workingHeadlines[i] || workingHeadlines[workingHeadlines.length - 1] || baseText || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930: \u092E\u0939\u0924\u094D\u0935\u092A\u0942\u0930\u094D\u0923 \u0918\u091F\u0928\u093E\u0915\u094D\u0930\u092E \u0914\u0930 \u092A\u094D\u0930\u0936\u093E\u0938\u0928\u093F\u0915 \u0905\u092A\u0921\u0947\u091F";
     cand = removeRedundantClauses(cleanCandidateClause(cand));
-    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), 22, tier.max);
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), tierMaxWords, tier.max);
     }
     const isDup = !cand || result.includes(cand) || result.some((ex) => checkHeadlineSimilarity(ex, cand) >= 0.85);
     let val = validateHeadline(cand, i, sourcePublisherNames);
     if (isDup || !val.valid) {
       let foundAlt = false;
       for (const alt of workingHeadlines) {
-        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), 22, tier.max);
+        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), tierMaxWords, tier.max);
         if (!cleanedAlt || result.includes(cleanedAlt) || result.some((ex) => checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85)) continue;
         const testVal = validateHeadline(cleanedAlt, i, sourcePublisherNames);
         if (testVal.valid) {
@@ -34659,11 +34716,11 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
       }
       if (!foundAlt || isDup || !val.valid) {
         cand = regenerateHeadlineOptionFromFacts(i, factsList, baseText, location, result, sourcePublisherNames);
-        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), 22, tier.max);
+        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), tierMaxWords, tier.max);
       }
     }
-    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(cand, 22, tier.max);
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(cand, tierMaxWords, tier.max);
     }
     result.push(cand);
   }
@@ -35650,7 +35707,7 @@ ${factSentences.slice(0, 5).join("\n")}
     if (!parsedData) {
       const fallbackTitle = cleanHeadlineText(effectiveArticleTitle || rawInputText.split(/[।\n.]/)[0] || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930");
       const fallbackFacts = (rawInputText || effectiveArticleDesc || fetchedArticleSnippet || fallbackTitle).trim();
-      const detectedLoc = cleanLocationField(categoryLocation || "");
+      const detectedLoc = cleanLocationField(String(req.body?.categoryLocation || req.body?.location || ""));
       const factSentences = fallbackFacts.split(/[।\n]+|\.\s+/).map((s) => cleanHeadlineText(s).replace(/[।\.\,\!\?\:\-]+$/g, "").trim()).filter((s) => s.length > 15 && /[\u0900-\u097F]/.test(s));
       const generatedOptions = fitHeadlinesTo5TierRanges([], factSentences, fallbackTitle, detectedLoc).slice(0, 5);
       const topH = generatedOptions[0] || fallbackTitle;
@@ -35673,7 +35730,7 @@ ${factSentences.slice(0, 5).join("\n")}
         captionBullets: cleanCaptionParagraphs(variants.captionBullets, "bullet", channelUsername, detectedLoc, topH),
         captionShort: cleanCaptionParagraphs(variants.captionShort, "short", channelUsername, detectedLoc, topH),
         location: detectedLoc,
-        category: cleanCategoryField(categoryHint || "\u0905\u0928\u094D\u092F"),
+        category: cleanCategoryField(String(req.body?.categoryHint || req.body?.category || "\u0905\u0928\u094D\u092F")),
         highlightWords: hlWords.slice(0, 3),
         formattedHeadline: hlWords.length > 0 && topH.includes(hlWords[0]) ? topH.replace(new RegExp(`(${hlWords[0]})`, "g"), "[yellow]$1[/yellow]") : topH,
         template_id: tplConfig.template_id,
@@ -35894,50 +35951,58 @@ app.post("/api/regenerate-headlines", enforceUserAccessMiddleware, async (req, r
     }
     lockId = "";
     if (draftId && centralDb && rawPrev.length >= 5) {
-      const lockAcquisition = await centralDb.acquireDraftRegenerationLock(
-        draftId,
-        walletKey,
-        generationRequestId
-      );
-      if (!lockAcquisition.success) {
-        if (lockAcquisition.alreadyUsed && rawPrev.length >= MAX_HEADLINES_PER_ARTICLE) {
-          return res.status(409).json({
-            success: false,
-            alreadyUsed: true,
-            error: lockAcquisition.error || "\u0905\u0927\u093F\u0915\u0924\u092E 10 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0902\u0964"
+      try {
+        const lockAcquisition = await centralDb.acquireDraftRegenerationLock(
+          draftId,
+          walletKey,
+          generationRequestId
+        );
+        if (!lockAcquisition.success) {
+          if (lockAcquisition.alreadyUsed && rawPrev.length >= MAX_HEADLINES_PER_ARTICLE) {
+            return res.status(409).json({
+              success: false,
+              alreadyUsed: true,
+              error: lockAcquisition.error || "\u0905\u0927\u093F\u0915\u0924\u092E 10 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0902\u0964"
+            });
+          }
+          if (lockAcquisition.inFlight) {
+            return res.status(409).json({
+              success: false,
+              inFlight: true,
+              error: lockAcquisition.error || "\u0907\u0938 \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092A\u0941\u0928\u0930\u094D\u091C\u0928\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E \u092A\u0939\u0932\u0947 \u0938\u0947 \u091C\u093E\u0930\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E \u0915\u0930\u0947\u0902\u0964"
+            });
+          }
+        } else if (lockAcquisition.idempotentReplay && Array.isArray(lockAcquisition.headlines)) {
+          const savedHeadlines = lockAcquisition.headlines;
+          const combinedSaved = [...rawPrev, ...savedHeadlines].slice(0, MAX_HEADLINES_PER_ARTICLE);
+          return res.json({
+            success: true,
+            actualProvider: "idempotent-cache",
+            headlines: savedHeadlines,
+            headlineOptions: savedHeadlines,
+            totalHeadlineOptions: combinedSaved,
+            headline: savedHeadlines[0] || "",
+            coinsDeducted: 0,
+            remainingCoins: currentBalance,
+            draftId: draftId || void 0,
+            alreadyRegenerated: true,
+            regenerationUsed: combinedSaved.length >= MAX_HEADLINES_PER_ARTICLE,
+            message: "\u0907\u0938 \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u0915\u0947 \u0932\u093F\u090F \u092A\u0942\u0930\u094D\u0935-\u091C\u0928\u0930\u0947\u091F\u0947\u0921 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u0938\u0941\u0930\u0915\u094D\u0937\u093F\u0924 \u0932\u094C\u091F\u093E\u090F \u0917\u090F \u0939\u0948\u0902\u0964"
           });
+        } else {
+          lockId = lockAcquisition.lockId || "";
         }
-        if (lockAcquisition.inFlight) {
-          return res.status(409).json({
-            success: false,
-            inFlight: true,
-            error: lockAcquisition.error || "\u0907\u0938 \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092A\u0941\u0928\u0930\u094D\u091C\u0928\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E \u092A\u0939\u0932\u0947 \u0938\u0947 \u091C\u093E\u0930\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E \u0915\u0930\u0947\u0902\u0964"
-          });
-        }
-      } else if (lockAcquisition.idempotentReplay && Array.isArray(lockAcquisition.headlines)) {
-        const savedHeadlines = lockAcquisition.headlines;
-        const combinedSaved = [...rawPrev, ...savedHeadlines].slice(0, MAX_HEADLINES_PER_ARTICLE);
-        return res.json({
-          success: true,
-          actualProvider: "idempotent-cache",
-          headlines: savedHeadlines,
-          headlineOptions: savedHeadlines,
-          totalHeadlineOptions: combinedSaved,
-          headline: savedHeadlines[0] || "",
-          coinsDeducted: 0,
-          remainingCoins: currentBalance,
-          draftId: draftId || void 0,
-          alreadyRegenerated: true,
-          regenerationUsed: combinedSaved.length >= MAX_HEADLINES_PER_ARTICLE,
-          message: "\u0907\u0938 \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u0915\u0947 \u0932\u093F\u090F \u092A\u0942\u0930\u094D\u0935-\u091C\u0928\u0930\u0947\u091F\u0947\u0921 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u0938\u0941\u0930\u0915\u094D\u0937\u093F\u0924 \u0932\u094C\u091F\u093E\u090F \u0917\u090F \u0939\u0948\u0902\u0964"
-        });
-      } else {
-        lockId = lockAcquisition.lockId || "";
+      } catch (lockErr) {
+        console.warn("[/api/regenerate-headlines] Firestore lock unavailable, falling back to in-memory lock:", lockErr?.message || lockErr);
+        lockId = "";
       }
     }
     if (requiredCoins > 0 && currentBalance < requiredCoins) {
       if (draftId && lockId && centralDb) {
-        await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        try {
+          await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        } catch {
+        }
       }
       return res.status(400).json({
         success: false,
@@ -36045,7 +36110,7 @@ Generate exactly 5 BRAND NEW, distinct, balanced headline options of the SAME pr
   * Option 3 (\u0935\u093F\u0915\u0932\u094D\u092A 3): 125\u2013150 characters
   * Option 4 (\u0935\u093F\u0915\u0932\u094D\u092A 4): 130\u2013160 characters
   * Option 5 (\u0935\u093F\u0915\u0932\u094D\u092A 5): 150\u2013200 characters
-- COMPLETE GRAMMATICAL CLOSING (CRITICAL): Every single headline MUST end cleanly as a complete, self-contained Hindi newspaper headline (12 to 21 words max, strictly <= 22 words). NEVER end mid-sentence, NEVER end on an incomplete verb participle like '\u0915\u094B \u091C\u093E\u0930\u0940 \u0915\u093F\u090F' (missing '\u0928\u094B\u091F\u093F\u0938'), NEVER end on a dangling oblique noun like '...10 \u092B\u0930\u094D\u091C\u0940 \u0915\u093F\u0938\u093E\u0928\u094B\u0902' (missing '\u0915\u094B \u0928\u094B\u091F\u093F\u0938' or '\u092A\u0930 \u0915\u093E\u0930\u094D\u0930\u0935\u093E\u0908'), and NEVER end with postpositions/conjunctions ('\u092E\u0947\u0902', '\u092A\u0930', '\u0915\u094B', '\u0915\u0947', '\u0915\u0940', '\u0915\u093E', '\u0938\u0947', '\u0914\u0930', '\u091C\u093F\u0938\u092E\u0947\u0902').
+- COMPLETE GRAMMATICAL CLOSING (CRITICAL): Every single headline MUST end cleanly as a complete, self-contained Hindi newspaper headline matching its tier character range (14 to 42 words matching the target character counts). NEVER chop mid-sentence at a rigid word cutoff, NEVER end on incomplete adjectives or modifiers like '...\u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915' or '...\u092C\u0926\u0932\u0915\u0930 \u0905\u091F\u0932 \u0935\u0928\u0938\u094D\u092A\u0924\u093F' (missing final verb such as '\u0918\u094B\u0937\u0923\u093E \u0915\u0940' / '\u0930\u0916\u093E \u0917\u092F\u093E' / '\u0928\u093F\u0930\u094D\u0926\u0947\u0936 \u0926\u093F\u090F'), NEVER end on an incomplete verb participle like '\u0915\u094B \u091C\u093E\u0930\u0940 \u0915\u093F\u090F' (missing '\u0928\u094B\u091F\u093F\u0938'), NEVER end on a dangling oblique noun like '...10 \u092B\u0930\u094D\u091C\u0940 \u0915\u093F\u0938\u093E\u0928\u094B\u0902' (missing '\u0915\u094B \u0928\u094B\u091F\u093F\u0938' or '\u092A\u0930 \u0915\u093E\u0930\u094D\u0930\u0935\u093E\u0908'), and NEVER end with postpositions/conjunctions ('\u092E\u0947\u0902', '\u092A\u0930', '\u0915\u094B', '\u0915\u0947', '\u0915\u0940', '\u0915\u093E', '\u0938\u0947', '\u0914\u0930', '\u091C\u093F\u0938\u092E\u0947\u0902').
 - No ending punctuation (. or \u0964 or ?). No tier labels or bracketed counts like '[85/100]'.
 - Pure Devanagari Hindi only \u2014 NEVER omit or strip compulsory English acronyms, investigating agencies, posts, or core terms from the source story; always transliterate them into Devanagari Hindi (e.g. EOW -> \u0908\u0913\u0921\u092C\u094D\u0932\u094D\u092F\u0942, CBI -> \u0938\u0940\u092C\u0940\u0906\u0908, ED -> \u0908\u0921\u0940, ACB -> \u090F\u0938\u0940\u092C\u0940, Lokayukta -> \u0932\u094B\u0915\u093E\u092F\u0941\u0915\u094D\u0924, NIA -> \u090F\u0928\u0906\u0908\u090F, SIT -> \u090F\u0938\u0906\u0908\u091F\u0940, FIR -> \u090F\u092B\u0906\u0908\u0906\u0930, SDM -> \u090F\u0938\u0921\u0940\u090F\u092E, DSP -> \u0921\u0940\u090F\u0938\u092A\u0940, Collector -> \u0915\u0932\u0947\u0915\u094D\u091F\u0930) and preserve them across ALL 5 headline options.
 Return valid JSON: { "headlineOptions": ["...", "...", "...", "...", "..."] }`;
@@ -36137,7 +36202,10 @@ JSON Output Schema:
           console.warn("[/api/regenerate-headlines] Gemini fallback also unavailable, using verified fact-sheet synthesis:", fallbackGeminiErr?.message || fallbackGeminiErr);
           if (!sourceTitle && articleSentences.length === 0) {
             if (draftId && lockId && centralDb) {
-              await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+              try {
+                await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+              } catch {
+              }
             }
             if (draftId && rejectInFlight) {
               rejectInFlight(openAiErr);
@@ -36157,7 +36225,10 @@ JSON Output Schema:
         console.warn("[/api/regenerate-headlines] Gemini pool error, checking verified fact-sheet synthesis fallback:", geminiErr?.message || geminiErr);
         if (!sourceTitle && articleSentences.length === 0) {
           if (draftId && lockId && centralDb) {
-            await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+            try {
+              await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+            } catch {
+            }
           }
           if (draftId && rejectInFlight) {
             rejectInFlight(geminiErr);
@@ -36198,7 +36269,11 @@ JSON Output Schema:
           effectiveSourcePublisherNames
         );
         if (synth) {
-          const cleanSynth = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(synth)), 22, (HEADLINE_TARGETS[idx] || { max: 200 }).max);
+          const cleanSynth = trimHeadlineToCompleteClause(
+            removeRedundantClauses(cleanCandidateClause(synth)),
+            getTierMaxWords(idx),
+            (HEADLINE_TARGETS[idx] || { max: 200 }).max
+          );
           if (cleanSynth && !cleanOptions.includes(cleanSynth)) {
             cleanOptions.push(cleanSynth);
           }
@@ -36207,7 +36282,10 @@ JSON Output Schema:
     }
     if (cleanOptions.length === 0) {
       if (draftId && lockId && centralDb) {
-        await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        try {
+          await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        } catch {
+        }
       }
       return res.status(503).json({
         success: false,
@@ -36227,8 +36305,14 @@ JSON Output Schema:
     const verifiedRegenHeadlines = Array.isArray(validatedRegenBatch?.sanitizedHeadlines) ? [...validatedRegenBatch.sanitizedHeadlines] : [...fittedOptions];
     for (let i = 0; i < HEADLINE_TARGETS.length; i++) {
       const resItem = validatedRegenBatch?.results ? validatedRegenBatch.results[i] : null;
-      let needsRegen = !resItem || !resItem.valid || hasInvalidHeadlineEnding(verifiedRegenHeadlines[i] || "");
-      if (!needsRegen && rawPrev.some((prevH) => checkHeadlineSimilarity(verifiedRegenHeadlines[i], String(prevH)) >= 0.85)) {
+      const tierMaxWords = getTierMaxWords(i);
+      const tierMaxChars = (HEADLINE_TARGETS[i] || { max: 200 }).max;
+      const currentCand = verifiedRegenHeadlines[i] || "";
+      let needsRegen = !resItem || !resItem.valid || hasInvalidHeadlineEnding(currentCand);
+      if (!needsRegen && rawPrev.some((prevH) => currentCand === prevH || checkHeadlineSimilarity(currentCand, String(prevH)) >= 0.85)) {
+        needsRegen = true;
+      }
+      if (!needsRegen && verifiedRegenHeadlines.some((otherH, idx) => idx < i && (otherH === currentCand || checkHeadlineSimilarity(currentCand, otherH) >= 0.85))) {
         needsRegen = true;
       }
       if (needsRegen) {
@@ -36244,15 +36328,15 @@ JSON Output Schema:
         if (regenerated) {
           verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
             removeRedundantClauses(cleanCandidateClause(regenerated)),
-            22,
-            (HEADLINE_TARGETS[i] || { max: 200 }).max
+            tierMaxWords,
+            tierMaxChars
           );
         }
       } else {
         verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
-          removeRedundantClauses(cleanCandidateClause(verifiedRegenHeadlines[i] || "")),
-          22,
-          (HEADLINE_TARGETS[i] || { max: 200 }).max
+          removeRedundantClauses(cleanCandidateClause(currentCand)),
+          tierMaxWords,
+          tierMaxChars
         );
       }
     }
@@ -36261,17 +36345,21 @@ JSON Output Schema:
     let coinsDeducted = 0;
     let remainingCoins = currentBalance;
     if (draftId && lockId && centralDb) {
-      const compRes = await centralDb.completeDraftRegenerationLock(
-        draftId,
-        lockId,
-        walletKey,
-        requiredCoins,
-        finalOptions,
-        generationRequestId
-      );
-      if (compRes.success) {
-        coinsDeducted = compRes.coinsDeducted || 0;
-        remainingCoins = compRes.newBalance !== void 0 ? compRes.newBalance : currentBalance;
+      try {
+        const compRes = await centralDb.completeDraftRegenerationLock(
+          draftId,
+          lockId,
+          walletKey,
+          requiredCoins,
+          finalOptions,
+          generationRequestId
+        );
+        if (compRes.success) {
+          coinsDeducted = compRes.coinsDeducted || 0;
+          remainingCoins = compRes.newBalance !== void 0 ? compRes.newBalance : currentBalance;
+        }
+      } catch (compErr) {
+        console.warn("[/api/regenerate-headlines] completeDraftRegenerationLock failed, continuing with local state:", compErr?.message || compErr);
       }
     } else if (requiredCoins > 0 && walletKey) {
       rDb.wallets[walletKey].coinBalance = Math.max(0, (rDb.wallets[walletKey].coinBalance || 0) - requiredCoins);
@@ -37524,7 +37612,7 @@ app.post("/api/admin/save-template-config", requireMasterAdminMiddleware, (req, 
       return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 (breakingnewswala.com@gmail.com) \u0939\u0940 \u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F\u094D\u0938 \u0915\u0949\u0928\u094D\u092B\u093C\u093F\u0917\u0930\u0947\u0936\u0928 \u0938\u0939\u0947\u091C \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
     }
     const {
-      templateId: templateId2,
+      templateId,
       allowedPlans,
       selectedTier,
       isActive,
@@ -37537,12 +37625,12 @@ app.post("/api/admin/save-template-config", requireMasterAdminMiddleware, (req, 
       locationArea,
       logoArea
     } = req.body;
-    if (!templateId2) {
+    if (!templateId) {
       return res.status(400).json({ error: "templateId is required" });
     }
     const current = getStoredTemplateConfigs();
-    const existing = current[templateId2] || {
-      customName: `Frame ${templateId2}`,
+    const existing = current[templateId] || {
+      customName: `Frame ${templateId}`,
       category: "Regular Frame",
       selectedTier: "BASIC",
       allowedPlans: ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
@@ -37565,7 +37653,7 @@ app.post("/api/admin/save-template-config", requireMasterAdminMiddleware, (req, 
         finalCategory = trimmedCat;
       }
     }
-    current[templateId2] = {
+    current[templateId] = {
       ...existing,
       category: finalCategory,
       selectedTier: finalSelectedTier,
@@ -37583,8 +37671,8 @@ app.post("/api/admin/save-template-config", requireMasterAdminMiddleware, (req, 
     import_fs2.default.writeFileSync(TEMPLATE_CONFIGS_FILE, JSON.stringify(current, null, 2), "utf-8");
     return res.json({
       success: true,
-      message: `Template config updated for ${templateId2}`,
-      config: current[templateId2],
+      message: `Template config updated for ${templateId}`,
+      config: current[templateId],
       configs: current
     });
   } catch (err) {
@@ -37633,10 +37721,6 @@ app.post("/api/admin/create-frame", requireMasterAdminMiddleware, (req, res) => 
     };
     if (centralDb && centralDb.useFirestore) {
       centralDb.saveTemplateConfig(frameId, current[frameId]).catch(() => {
-      });
-    }
-    if (centralDb && centralDb.useFirestore) {
-      centralDb.saveTemplateConfig(templateId, current[templateId]).catch(() => {
       });
     }
     import_fs2.default.writeFileSync(TEMPLATE_CONFIGS_FILE, JSON.stringify(current, null, 2), "utf-8");
@@ -38623,17 +38707,8 @@ app.post(["/api/package-coupons/validate", "/api/promo-codes/validate"], (req, r
   }
 });
 function getCashfreeCredentials() {
-  let appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
-  let secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
-  if (!appId || !secretKey) {
-    try {
-      const encId = "MzU5ODMxYTZiZjYzMDcwZDU3ODk0MzZiNzExMzg5NTM=";
-      const encSec = "Y2Zza19tYV9wcm9kXzg1NTNjNWFmYTQ1NTEzMWM1NjhlMDkyYjQ5YzM5YmQxXzcxNzM5ZDBi";
-      if (!appId) appId = Buffer.from(encId, "base64").toString("utf-8");
-      if (!secretKey) secretKey = Buffer.from(encSec, "base64").toString("utf-8");
-    } catch {
-    }
-  }
+  const appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
+  const secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
   const env = (process.env.CASHFREE_ENVIRONMENT || "PRODUCTION").toUpperCase();
   const hasKeys = Boolean(appId && secretKey && !appId.includes("your_cashfree"));
   return { appId, secretKey, env, hasKeys };
@@ -38989,17 +39064,20 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
           message: `\u{1F389} \u092C\u0927\u093E\u0908 \u0939\u094B! \u20B9${inrAmount} \u092E\u0947\u0902 ${coinAmount.toLocaleString("en-IN")} \u0915\u0949\u0907\u0928 \u0906\u092A\u0915\u0947 \u0935\u0949\u0932\u0947\u091F \u092E\u0947\u0902 \u091C\u0941\u0921\u093C \u0917\u090F!`
         });
       }
-      let effectiveTier = "advanced";
-      let effectivePlanName = "ADVANCE";
-      if (rawPlanKey.includes("pro") || rawPlanKey.includes("professional")) {
-        effectiveTier = "pro";
-        effectivePlanName = "PRO";
-      } else if (rawPlanKey.includes("vip") || rawPlanKey.includes("ultra") || rawPlanKey.includes("desk")) {
+      let effectiveTier = "basic";
+      let effectivePlanName = "BASIC";
+      if (rawPlanKey.includes("vip") || rawPlanKey.includes("ultra") || rawPlanKey.includes("desk") || rawPlanKey.includes("enterprise")) {
         effectiveTier = "ultra";
         effectivePlanName = "VIP DESK";
+      } else if (rawPlanKey.includes("pro") || rawPlanKey.includes("professional")) {
+        effectiveTier = "professional";
+        effectivePlanName = "PRO";
       } else if (rawPlanKey.includes("advance") || rawPlanKey.includes("advance_plus")) {
         effectiveTier = "advanced";
         effectivePlanName = "ADVANCE";
+      } else if (rawPlanKey.includes("basic")) {
+        effectiveTier = "basic";
+        effectivePlanName = "BASIC";
       }
       const targetEmail = (userEmail || existingOrder?.customerEmail || "").trim().toLowerCase();
       if (targetEmail) {
@@ -39115,6 +39193,8 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
         orderId,
         planId: existingOrder?.planId,
         planKey: existingOrder?.planKey,
+        tier: effectiveTier,
+        planName: effectivePlanName,
         amount: existingOrder?.orderAmount,
         couponCode: existingOrder?.couponCode,
         discountAmount: existingOrder?.discountAmount,
@@ -39201,6 +39281,7 @@ app.post("/api/cashfree/webhook", async (req, res) => {
         order.paidAmount = paymentAmount || order.orderAmount || 0;
         savePaymentsDatabase(allPayments);
       }
+      const customerEmail = (payload.data?.customer_details?.customer_email || order?.customerEmail || "").toLowerCase().trim();
       const mergedPayment = {
         ...order || {},
         orderId,
@@ -39208,32 +39289,34 @@ app.post("/api/cashfree/webhook", async (req, res) => {
         paymentStatus: "SUCCESS",
         paidAmount: paymentAmount || order?.orderAmount || 0,
         paidAt: Date.now(),
-        customerEmail: customerEmail || order?.customerEmail || "",
+        customerEmail,
         customerName: payload.data?.customer_details?.customer_name || order?.customerName || "\u092F\u0942\u091C\u093C\u0930",
         customerPhone: payload.data?.customer_details?.customer_phone || order?.customerPhone || "",
         orderAmount: order?.orderAmount || paymentAmount || 0,
-        planId: order?.planId || "advanced",
-        planKey: order?.planKey || "ADVANCE",
-        planName: order?.planName || "ADVANCE"
+        planId: order?.planId || "basic",
+        planKey: order?.planKey || "BASIC",
+        planName: order?.planName || "BASIC"
       };
       if (centralDb.useFirestore) {
         await centralDb.recordPayment(orderId, mergedPayment);
       }
-      const customerEmail = (payload.data?.customer_details?.customer_email || order?.customerEmail || "").toLowerCase().trim();
       const rawPlanTag = payload.data?.order?.order_tags?.plan || order?.planKey || order?.planId || order?.planName;
       if (customerEmail && rawPlanTag) {
         const cleanPlanStr = String(rawPlanTag).toLowerCase();
-        let effectiveTier = "advanced";
-        let effectivePlanName = "ADVANCE";
-        if (cleanPlanStr.includes("pro") || cleanPlanStr.includes("professional")) {
-          effectiveTier = "pro";
-          effectivePlanName = "PRO";
-        } else if (cleanPlanStr.includes("vip") || cleanPlanStr.includes("ultra") || cleanPlanStr.includes("desk")) {
+        let effectiveTier = "basic";
+        let effectivePlanName = "BASIC";
+        if (cleanPlanStr.includes("vip") || cleanPlanStr.includes("ultra") || cleanPlanStr.includes("desk") || cleanPlanStr.includes("enterprise")) {
           effectiveTier = "ultra";
           effectivePlanName = "VIP DESK";
+        } else if (cleanPlanStr.includes("pro") || cleanPlanStr.includes("professional")) {
+          effectiveTier = "professional";
+          effectivePlanName = "PRO";
         } else if (cleanPlanStr.includes("advance") || cleanPlanStr.includes("advance_plus")) {
           effectiveTier = "advanced";
           effectivePlanName = "ADVANCE";
+        } else if (cleanPlanStr.includes("basic")) {
+          effectiveTier = "basic";
+          effectivePlanName = "BASIC";
         }
         const now = Date.now();
         const expiresAt = now + 30 * 24 * 60 * 60 * 1e3;
@@ -39398,7 +39481,7 @@ function getDailyGraphicLimitForTier(tier = "basic") {
 }
 app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
   try {
-    const { email, userEmail, userId, requestId, postId: postId2, newsId: newsId2, id } = req.body || {};
+    const { email, userEmail, userId, requestId, postId, newsId, id } = req.body || {};
     const cleanEmail = (email || userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (userId || "").toString().trim();
     const userKey = cleanEmail || cleanUserId;
@@ -39439,7 +39522,7 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
     if (!userEntry.processedRequestIds) userEntry.processedRequestIds = [];
     if (!userEntry.processedPostIds) userEntry.processedPostIds = [];
     const cleanReqId = (requestId || "").trim();
-    const cleanPostId = (postId2 || newsId2 || id || "").toString().trim();
+    const cleanPostId = (postId || newsId || id || "").toString().trim();
     if (cleanReqId && userEntry.processedRequestIds.includes(cleanReqId)) {
       return res.json({
         success: true,
@@ -39552,7 +39635,7 @@ function getDailyVideoLimitForTier(tier = "basic") {
 }
 app.post("/api/user/consume-video-creation-quota", async (req, res) => {
   try {
-    const { email, userEmail, userId, requestId, videoId, newsId: newsId2, id } = req.body || {};
+    const { email, userEmail, userId, requestId, videoId, newsId, id } = req.body || {};
     const cleanEmail = (email || userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (userId || "").toString().trim();
     const userKey = cleanEmail || cleanUserId;
@@ -39583,7 +39666,7 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
     if (!userEntry.processedRequestIds) userEntry.processedRequestIds = [];
     if (!userEntry.processedVideoIds) userEntry.processedVideoIds = [];
     const cleanReqId = (requestId || "").trim();
-    const cleanVideoId = (videoId || newsId2 || id || "").toString().trim();
+    const cleanVideoId = (videoId || newsId || id || "").toString().trim();
     if (cleanVideoId && userEntry.processedVideoIds.includes(cleanVideoId)) {
       return res.json({
         success: true,
@@ -39872,7 +39955,7 @@ app.get("/api/user-download-status", (req, res) => {
 });
 app.post("/api/verify-download-entitlement", async (req, res) => {
   try {
-    const { email, frameId, checkOnly, isBonus, headlineScheduleMode, hasScheduledHeadlines, card } = req.body || {};
+    const { email, frameId, checkOnly, isBonus, newsId, postId, headlineScheduleMode, hasScheduledHeadlines, card } = req.body || {};
     const cleanEmail = (email || "").toString().toLowerCase().trim();
     if (card) {
       const templateValid = Boolean(card.frameDesign || card.templateId);
@@ -39949,7 +40032,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
     }
     const hasCustomFooter = Boolean(card?.customFooterPng || card?.customFooterId);
     const userTierKey = (tier || "basic").toLowerCase();
-    const isProOrVipUser = userTierKey === "ultra" || userTierKey === "vip" || userTierKey === "vip_desk" || userTierKey === "professional" || userTierKey === "pro" || isAdminAccount;
+    const isProOrVipUser = userTierKey === "ultra" || userTierKey === "vip" || userTierKey === "vip_desk" || userTierKey === "professional" || userTierKey === "pro" || verifiedIsAdmin;
     if (hasCustomFooter && !isProOrVipUser) {
       return res.status(403).json({
         allowed: false,
@@ -40150,7 +40233,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
 });
 app.post("/api/complete-download-export", async (req, res) => {
   try {
-    const { email, downloadToken, downloadRequestId, exportSuccess, cardId, isBonus } = req.body || {};
+    const { email, downloadToken, downloadRequestId, exportSuccess, cardId, isBonus, newsId, postId } = req.body || {};
     const cleanEmail = (email || "").toString().toLowerCase().trim();
     if (!exportSuccess) {
       return res.json({
@@ -41085,6 +41168,7 @@ if (process.env.NO_SERVER_START !== "true") {
   generateVideoHeadlinesInternal,
   getAiFeaturesConfig,
   getHeadlineRegenCoinCost,
+  getTierMaxWords,
   getUserFirstHashtag,
   hasBlockedMediaBrand,
   hasInvalidHeadlineEnding,

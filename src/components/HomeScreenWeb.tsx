@@ -392,7 +392,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       remainingToday: limit,
       remainingDownloads: limit,
       isExhausted: false,
-      unlimited: Boolean(sub.planKey === 'VIP DESK'),
+      unlimited: false,
       dateStr: new Date().toISOString().slice(0, 10),
     };
   });
@@ -402,10 +402,12 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     : (dailyQuotaStatus?.remainingToday !== undefined
         ? dailyQuotaStatus.remainingToday
         : (getUserSubscription().planKey === 'VIP DESK'
-            ? 'असीमित'
+            ? 75
             : (getUserSubscription().planKey === 'PRO' || getUserSubscription().tier === 'professional' || getUserSubscription().isTrialActive)
               ? 50
-              : 10));
+              : getUserSubscription().planKey === 'ADVANCE'
+                ? 25
+                : 10));
 
   const [selectedStoryPost, setSelectedStoryPost] = useState<NewsFeedPost | null>(null);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState<boolean>(false);
@@ -444,7 +446,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       });
       if (res.ok) {
         setRetentionConfig((prev) => ({ ...prev, enabled: next }));
-        showToast ? showToast(`3 दिन ऑटो डिलीट: ${next ? 'सक्रिय' : 'निष्क्रिय'}`) : null;
+        showAppSuccess(`3 दिन ऑटो डिलीट: ${next ? 'सक्रिय' : 'निष्क्रिय'}`);
       }
     } catch (e) {
       console.warn('Failed to toggle retention:', e);
@@ -567,12 +569,12 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     setLocalAlertPrefs(newPrefs);
     if (currentUser?.email) {
       try {
-        await fetch('/api/user-local-alerts-preferences', {
+        await fetch(getApiUrl('/api/user-local-alerts-preferences'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: currentUser.email, ...newPrefs }),
         });
-        showToast('📍 लोकल अलर्ट प्राथमिकताएं सुरक्षित हो गईं');
+        showAppSuccess('📍 लोकल अलर्ट प्राथमिकताएं सुरक्षित हो गईं');
       } catch {}
     }
   };
@@ -2992,7 +2994,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       key={`ticker-item-${item.id || idx}-${idx}`}
                       onClick={() => {
                         if (item.id && !String(item.id).startsWith('fallback-ticker-')) {
-                          setSelectedPostForDetail(item);
+                          setDetailModalPost(item);
                         } else if (onNavigateToTab) {
                           onNavigateToTab('newsroom');
                         }
@@ -6452,7 +6454,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
             }}
             onNavigateToPlans={() => {
               if (onNavigateToTab) {
-                onNavigateToTab('plans');
+                onNavigateToTab('profile');
+                setTimeout(() => {
+                  document.getElementById('plans_section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 150);
               }
             }}
           />

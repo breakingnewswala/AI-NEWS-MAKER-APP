@@ -60,7 +60,7 @@ try {
   if (fs.existsSync(rootSrc)) {
     fs.cpSync(rootSrc, studioSrc, { recursive: true, force: true });
   }
-  for (const file of ['server.ts', 'whatsapp_integration.ts', 'index.html', 'news_template_configs.json']) {
+  for (const file of ['server.ts', 'whatsapp_integration.ts', 'index.html', 'news_template_configs.json', 'plans_catalog_database.json']) {
     const srcFile = path.resolve(rootDir, file);
     const destFile = path.resolve(__dirname, file);
     if (fs.existsSync(srcFile)) {
@@ -74,20 +74,23 @@ try {
 
 // 2b. Run web_studio build
 console.log('📦 Step 1: Compiling web_studio frontend & server...');
+const prodEnv = { ...process.env, NODE_ENV: 'production' };
 try {
   execSync('npm run build', {
     cwd: __dirname,
     stdio: 'inherit',
     shell: true,
+    env: prodEnv,
   });
 } catch (buildErr) {
   console.warn('⚠️ web_studio build error, attempting direct build from rootDir:', buildErr.message);
   let rootBuildSucceeded = false;
   try {
-    execSync('npx vite build --outDir web_studio/dist && npx esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=web_studio/dist/server.cjs', {
+    execSync('npx vite build --mode production --outDir web_studio/dist && npx esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=web_studio/dist/server.cjs', {
       cwd: rootDir,
       stdio: 'inherit',
       shell: true,
+      env: prodEnv,
     });
     rootBuildSucceeded = true;
     console.log('✅ Direct build from rootDir succeeded!');
@@ -118,18 +121,26 @@ targets.forEach((target) => {
     if (!fs.existsSync(target)) {
       fs.mkdirSync(target, { recursive: true });
     }
-    // Purge stale index-* and vendor* JS/CSS bundles in target/assets before copying
+    // Purge stale Vite-hashed JS/CSS/map/asset bundles and leaked server.cjs in target before copying
     const targetAssets = path.join(target, 'assets');
     const distAssets = path.join(distDir, 'assets');
     if (fs.existsSync(targetAssets) && fs.existsSync(distAssets)) {
       const activeFiles = new Set(fs.readdirSync(distAssets));
       const targetFiles = fs.readdirSync(targetAssets);
       targetFiles.forEach((file) => {
-        if (((file.startsWith('index-') || file.startsWith('vendor')) && (file.endsWith('.js') || file.endsWith('.css'))) && !activeFiles.has(file)) {
+        const isHashedBundle = /^.+-[A-Za-z0-9_-]{6,}\.(js|css|map|png|jpg|jpeg|webp|svg)$/.test(file);
+        const isLegacyBundle = (file.startsWith('index-') || file.startsWith('vendor')) && (file.endsWith('.js') || file.endsWith('.css'));
+        if ((isHashedBundle || isLegacyBundle) && !activeFiles.has(file)) {
           try { fs.unlinkSync(path.join(targetAssets, file)); } catch {}
         }
       });
     }
+    try {
+      const leakedServer = path.join(target, 'server.cjs');
+      if (fs.existsSync(leakedServer)) fs.unlinkSync(leakedServer);
+      const leakedMap = path.join(target, 'server.cjs.map');
+      if (fs.existsSync(leakedMap)) fs.unlinkSync(leakedMap);
+    } catch {}
 
     const SENSITIVE_BUILD_EXCLUSIONS = new Set([
       'gemini_api_keys_vault.json',
@@ -149,6 +160,7 @@ targets.forEach((target) => {
       'analytics_database.json',
       'admin_branding_db.json',
       'news_database.json',
+      'server.cjs',
       'server.cjs.map',
     ]);
 

@@ -73,6 +73,7 @@ import {
   PlanFeatureDetail,
   getPlansCatalog,
   sortPlansByCanonicalOrder,
+  isVipDeskPlan,
   PLAN_KEY_MAP,
   UserPlanTier,
   UserSubscriptionInfo,
@@ -759,8 +760,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
   const [activeCoinPack, setActiveCoinPack] = useState<CoinPackage | null>(null);
 
   const handleExecuteWalletRecharge = (pack: CoinPackage) => {
-    const sub = getUserSubscription(activeEmail);
-    const isExpired = !isAdminUser && Boolean(
+    const sub = getUserSubscription(cleanEmail);
+    const isExpired = !isAdmin && Boolean(
       sub?.isPlanExpired ||
       sub?.isTrialExpired ||
       (typeof sub?.daysRemaining === 'number' && sub.daysRemaining <= 0)
@@ -980,22 +981,30 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
     }
   };
 
-  const handleDeleteSubUser = async (subId: string) => {
-    if (!window.confirm('क्या आप वाकई इस सब-यूज़र को हटाना चाहते हैं?')) return;
-    try {
-      const res = await fetch(getApiUrl(`/api/user/sub-users/${encodeURIComponent(subId)}`), {
-        method: 'DELETE',
-      });
-      const data = await res.json();
-      if (data.success) {
-        showAppSuccess('सब-यूज़र हटा दिया गया', 'हटाया गया');
-        fetchSubUsers();
-      } else {
-        showAppError(data.error || 'सब-यूज़र हटाने में विफल', 'त्रुटि');
-      }
-    } catch (err: any) {
-      showAppError(err.message || 'हटाने में त्रुटि', 'त्रुटि');
-    }
+  const handleDeleteSubUser = (subId: string) => {
+    showAppConfirm({
+      title: 'सब-यूज़र हटाएं',
+      message: 'क्या आप वाकई इस सब-यूज़र को हटाना चाहते हैं?',
+      confirmText: 'हाँ, हटाएं',
+      cancelText: 'रद्द करें',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          const res = await fetch(getApiUrl(`/api/user/sub-users/${encodeURIComponent(subId)}`), {
+            method: 'DELETE',
+          });
+          const data = await res.json();
+          if (data.success) {
+            showAppSuccess('सब-यूज़र हटा दिया गया', 'हटाया गया');
+            fetchSubUsers();
+          } else {
+            showAppError(data.error || 'सब-यूज़र हटाने में विफल', 'त्रुटि');
+          }
+        } catch (err: any) {
+          showAppError(err.message || 'हटाने में त्रुटि', 'त्रुटि');
+        }
+      },
+    });
   };
 
   const [activeTab, setActiveTab] = useState<'profile' | 'plans_packages' | 'templates' | 'dashboard'>(() => {
@@ -1862,28 +1871,35 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
   };
 
   // 4. Admin: Per-user Logo Upload Reset
-  const handleAdminResetLogo = async () => {
-    const confirmed = window.confirm('क्या आप चैनल लोगो को डिफ़ॉल्ट पर रीसेट करना चाहते हैं?');
-    if (!confirmed) return;
-    const defaultLogo = defaultAdminLogo;
-    setChannelProfile((prev) => ({
-      ...prev,
-      channelLogoUrl: defaultLogo,
-      channelLogoPngUrl: undefined,
-      channelLogoGifUrl: undefined,
-      channelLogoType: 'png',
-    }));
-    if (isAdmin || isUserSuperAdmin(cleanEmail)) {
-      try {
-        await fetch('/api/admin/reset-user-logo', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({ targetUsername: channelProfile.username || currentUser?.username || 'admin' }),
-        });
-      } catch {}
-    }
-    setLogoResetSuccess('लोगो सफलतापूर्वक रीसेट कर दिया गया!');
-    setTimeout(() => setLogoResetSuccess(''), 3000);
+  const handleAdminResetLogo = () => {
+    showAppConfirm({
+      title: 'लोगो रीसेट करें',
+      message: 'क्या आप चैनल लोगो को डिफ़ॉल्ट पर रीसेट करना चाहते हैं?',
+      confirmText: 'हाँ, रीसेट करें',
+      cancelText: 'रद्द करें',
+      isDestructive: true,
+      onConfirm: async () => {
+        const defaultLogo = defaultAdminLogo;
+        setChannelProfile((prev) => ({
+          ...prev,
+          channelLogoUrl: defaultLogo,
+          channelLogoPngUrl: undefined,
+          channelLogoGifUrl: undefined,
+          channelLogoType: 'png',
+        }));
+        if (isAdmin || isUserSuperAdmin(cleanEmail)) {
+          try {
+            await fetch(getApiUrl('/api/admin/reset-user-logo'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+              body: JSON.stringify({ targetUsername: channelProfile.username || currentUser?.username || 'admin' }),
+            });
+          } catch {}
+        }
+        setLogoResetSuccess('लोगो सफलतापूर्वक रीसेट कर दिया गया!');
+        setTimeout(() => setLogoResetSuccess(''), 3000);
+      },
+    });
   };
 
   // Legacy Logo file upload handler
@@ -2377,15 +2393,17 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                 {sortPlansByCanonicalOrder(getPlansCatalog())
                   .filter((plan) => {
                     if (mobileSelectedPlanTab === 'all') return true;
-                    if (mobileSelectedPlanTab === 'vip_desk') return plan.id === 'vip_desk' || plan.id === 'vip';
+                    if (mobileSelectedPlanTab === 'vip_desk') return isVipDeskPlan(plan);
                     return plan.id === mobileSelectedPlanTab;
                   })
                   .map((plan) => {
+                  const isVipPlan = isVipDeskPlan(plan);
                   const isTrialUser = Boolean(subscription.isTrialActive || subscription.isProTrial);
                   const isCurrent = isTrialUser ? plan.id === 'professional' : (subscription.tier === plan.id);
                   const regPrice = plan.id === 'basic' ? 2999 : plan.id === 'advanced' ? 4999 : plan.id === 'professional' ? 6999 : 9999;
                   const discountPct = plan.discountPercent || (plan.id === 'basic' ? 67 : plan.id === 'advanced' ? 50 : plan.id === 'professional' ? 40 : 35);
                   const regPriceDisplay = plan.regularPriceDisplay || `₹${regPrice.toLocaleString('en-IN')}`;
+                  const dailyCards = plan.maxGraphicsPerDay ?? plan.dailyDownloadLimit ?? (isVipPlan ? 75 : plan.id === 'professional' ? 50 : plan.id === 'advanced' ? 25 : 10);
                   
                   return (
                     <div
@@ -2393,7 +2411,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       className={`relative rounded-2xl p-4 sm:p-5 border flex flex-col justify-between transition-all duration-300 ${
                         isCurrent
                           ? 'bg-gradient-to-b from-slate-900 to-slate-950 border-amber-400 shadow-xl shadow-amber-500/10 ring-2 ring-amber-400/50'
-                          : plan.id === 'vip_desk' || plan.id === 'vip'
+                          : isVipPlan
                           ? 'bg-gradient-to-b from-amber-950/20 via-slate-950 to-slate-950 border-amber-500/50 hover:border-amber-400 shadow-lg shadow-amber-500/5'
                           : plan.popular
                           ? 'bg-gradient-to-b from-blue-950/20 via-slate-950 to-slate-950 border-blue-500/60 hover:border-blue-400 shadow-lg shadow-blue-500/5'
@@ -2407,7 +2425,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                             ? 'bg-amber-400 text-slate-950 shadow-sm'
                             : plan.popular
                             ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
-                            : plan.id === 'vip_desk' || plan.id === 'vip'
+                            : isVipPlan
                             ? 'bg-gradient-to-r from-amber-500 to-red-600 text-slate-950 font-black shadow-sm'
                             : 'bg-slate-800 text-slate-300'
                         }`}>
@@ -2421,7 +2439,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         ) : (
                           <span className="text-[9.5px] text-emerald-400 font-bold bg-emerald-950/70 px-2 py-0.5 rounded-md border border-emerald-800/80 flex items-center gap-1">
                             <Sparkles className="w-2.5 h-2.5 text-emerald-400" />
-                            <span>फुल एचडी 1080p</span>
+                            <span>{isVipPlan ? '4K अल्ट्रा एचडी' : 'फुल एचडी 1080p'}</span>
                           </span>
                         )}
                       </div>
@@ -2429,7 +2447,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       {/* Plan Name & Pricing */}
                       <div>
                         <h4 className="text-base font-black text-white flex items-center gap-1.5">
-                          {plan.id === 'vip_desk' || plan.id === 'vip' ? (
+                          {isVipPlan ? (
                             <Crown className="w-4 h-4 text-amber-400 shrink-0" />
                           ) : (
                             <Zap className="w-4 h-4 text-amber-400 shrink-0" />
@@ -2466,11 +2484,11 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                           </div>
                           <div className="flex items-center justify-between text-slate-400">
                             <span>एक्सपोर्ट क्वालिटी:</span>
-                            <span className="text-white font-bold">{plan.graphicExportResolution || (plan.id === 'basic' ? '720p HD' : plan.id === 'advanced' ? '1080p Full HD' : '1080p Ultra HD')}</span>
+                            <span className="text-white font-bold">{plan.graphicExportResolution || (plan.id === 'basic' ? '720p HD' : plan.id === 'advanced' ? '1080p Full HD' : isVipPlan ? '4K Ultra HD' : '1080p Full HD')}</span>
                           </div>
                           <div className="flex items-center justify-between text-slate-400">
                             <span>डाउनलोड सीमा:</span>
-                            <span className="text-amber-300 font-mono font-bold">{plan.dailyDownloadLimit ? `${plan.dailyDownloadLimit}/दिन` : plan.id === 'basic' ? '5/दिन' : plan.id === 'advanced' ? '30/दिन' : '100/दिन'}</span>
+                            <span className="text-amber-300 font-mono font-bold">{dailyCards}/दिन</span>
                           </div>
                           <div className="flex items-center justify-between text-slate-400">
                             <span>वीडियो व रील एक्सेस:</span>
@@ -2503,7 +2521,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                             <Sliders className="w-3.5 h-3.5 text-amber-400" />
                             <span>⚙️ प्लान सेटिंग्स (Admin Managed)</span>
                           </button>
-                        ) : isCurrent ? (
+                        ) : isCurrent && !isTrialUser ? (
                           subscription.isPlanExpired || subscription.isTrialExpired ? (
                             <button
                               type="button"
@@ -2515,7 +2533,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                             </button>
                           ) : (
                             <div className="w-full py-2.5 bg-slate-800 text-amber-300 text-center font-black text-xs rounded-xl border border-amber-400/40">
-                              {isTrialUser ? '✓ सक्रिय प्लान (PRO - 7-दिन ट्रायल)' : '✓ वर्तमान सक्रिय प्लान'}
+                              ✓ वर्तमान सक्रिय प्लान
                             </div>
                           )
                         ) : (
@@ -4034,7 +4052,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         <span className="font-mono font-bold text-amber-300 text-right">
                           {dailyQuotaStatus?.unlimited
                             ? 'असीमित (Admin)'
-                            : `${dailyQuotaStatus?.dailyQuota ?? (subscription.planKey === 'VIP DESK' ? 75 : subscription.planKey === 'PRO' ? 40 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक / दिन`}
+                            : `${dailyQuotaStatus?.dailyQuota ?? (subscription.planKey === 'VIP DESK' ? 75 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक / दिन`}
                         </span>
                       </div>
 
@@ -4043,7 +4061,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         <span className="font-mono font-black text-emerald-400 text-right text-xs sm:text-sm">
                           {dailyQuotaStatus?.unlimited
                             ? 'असीमित डाउनलोड'
-                            : `${dailyQuotaStatus?.remainingToday ?? (subscription.planKey === 'VIP DESK' ? 75 : subscription.planKey === 'PRO' ? 40 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक बाकी`}
+                            : `${dailyQuotaStatus?.remainingToday ?? (subscription.planKey === 'VIP DESK' ? 75 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक बाकी`}
                         </span>
                       </div>
 

@@ -47,6 +47,7 @@ import {
   cleanCandidateClause,
   removeRedundantClauses,
   trimHeadlineToCompleteClause,
+  getTierMaxWords,
 } from "./src/lib/headlineValidator";
 
 export {
@@ -75,6 +76,7 @@ export {
   cleanCandidateClause,
   removeRedundantClauses,
   trimHeadlineToCompleteClause,
+  getTierMaxWords,
 };
 
 const safeFilename = typeof __filename !== 'undefined' ? __filename : process.cwd();
@@ -123,6 +125,7 @@ app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "frame-ancestors 'self' https://*.ainewsmaker.online https://ainewsmaker.online;");
   res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
@@ -2152,7 +2155,6 @@ interface StoredNewsPost {
   rewardCoins?: number;
   fullContent?: string;
   district?: string;
-  location?: string;
   location?: string;
   timestamp: number;
   expiresAt?: number;
@@ -11289,7 +11291,7 @@ async function processRssItemWithAiEditorial(
 1. केवल तथ्यात्मक (factual), स्पष्ट (clear) और न्यूट्रल (neutral) भाषा का प्रयोग करें।
 2. "जानिए", "देखिए", "Breaking News:", "Exclusive", "बड़ा खुलासा" जैसे क्लिकबेट शब्दों का प्रयोग कतई न करें।
 3. अनावश्यक आदरसूचक शब्द (श्री, माननीय, जी) न लगाएं।
-4. हेडलाइन एक पूर्ण, अर्थपूर्ण और व्याकरण की दृष्टि से शुद्ध वाक्य होनी चाहिए। कभी भी अधूरा वाक्य या अधूरा विचार न छोड़ें (14 से 22 शब्द)।
+4. हेडलाइन एक पूर्ण, अर्थपूर्ण और व्याकरण की दृष्टि से शुद्ध वाक्य होनी चाहिए। कभी भी अधूरा वाक्य या अधूरा विचार न छोड़ें (14 से 40 शब्द, विषय के अनुसार संतुलित)।
 5. हेडलाइन का कोई भी शब्द आधा-अधूरा न छूटे और वाक्य का अंत स्वाभाविक व पूर्ण हो।
 6. आउटपुट केवल वैध JSON में दें:
 {"headline": "तथ्यात्मक पूर्ण हेडलाइन", "summary": "संक्षिप्त स्पष्ट विवरण", "location": "जिले/शहर का नाम"}`;
@@ -12508,10 +12510,21 @@ function formatHindiDate(timestamp?: number | string | null): string {
 }
 
 app.get("/api/admin/rss-sources", requireAdminMiddleware, (_req, res) => {
-  const sources = loadRssSourcesDatabase().map(s => ({
-    ...s,
-    addedDateFormatted: formatHindiDate(s.addedAt || s.createdAt),
-  }));
+  const sources = loadRssSourcesDatabase().map(s => {
+    let resolvedOriginalWebUrl = s.originalWebUrl;
+    if (!resolvedOriginalWebUrl && s.url) {
+      const m = s.url.match(/[?&]feedId=([^&]+)/);
+      if (m && m[1]) {
+        const rec = GENERATED_WEB_RSS_FEEDS.get(decodeURIComponent(m[1]).trim());
+        if (rec?.sourceUrl) resolvedOriginalWebUrl = rec.sourceUrl;
+      }
+    }
+    return {
+      ...s,
+      ...(resolvedOriginalWebUrl ? { originalWebUrl: resolvedOriginalWebUrl } : {}),
+      addedDateFormatted: formatHindiDate(s.addedAt || s.createdAt),
+    };
+  });
   return res.json({ success: true, sources });
 });
 
@@ -13001,7 +13014,7 @@ app.post("/api/convert-web-to-rss", async (req, res) => {
     saveGeneratedWebRssFeedsToDisk();
 
     const host = req.get('host') || 'localhost:8080';
-    const proto = req.protocol || 'http';
+    const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
     const generatedFeedUrl = `${proto}://${host}/api/rss/web-feed?feedId=${feedId}`;
 
     return res.json({
@@ -13161,7 +13174,23 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
             const feedIdMatch = (src.url || "").match(/[?&]feedId=([^&]+)/);
             if (feedIdMatch && feedIdMatch[1]) {
               const feedId = decodeURIComponent(feedIdMatch[1]).trim();
-              let targetWebUrl = src.originalWebUrl || (src as any).webUrl || GENERATED_WEB_RSS_FEEDS.get(feedId)?.sourceUrl || "";
+              let targetWebUrl =
+                src.originalWebUrl ||
+                (src as any).webUrl ||
+                GENERATED_WEB_RSS_FEEDS.get(feedId)?.sourceUrl ||
+                "";
+
+              if (!targetWebUrl && src.name) {
+                const nameLower = src.name.trim().toLowerCase();
+                for (const rec of GENERATED_WEB_RSS_FEEDS.values()) {
+                  if (rec.channelTitle && rec.channelTitle.trim().toLowerCase() === nameLower && rec.sourceUrl) {
+                    targetWebUrl = rec.sourceUrl;
+                    src.originalWebUrl = rec.sourceUrl;
+                    break;
+                  }
+                }
+              }
+
               if (!targetWebUrl && src.url.startsWith("http")) {
                 try {
                   const remoteProbe = await fetch(src.url, { signal: AbortSignal.timeout(5000) }).catch(() => null);
@@ -13178,20 +13207,22 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
               }
 
               if (targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
+                src.originalWebUrl = targetWebUrl;
                 const refreshedRecord = await refreshGeneratedWebRssFeed(feedId, targetWebUrl, src.name, src.category);
                 if (refreshedRecord && refreshedRecord.xmlContent) {
                   const parseResult = await parseRssItemsFromXml(refreshedRecord.xmlContent, src, knownFilter, MAX_RSS_ITEMS_PER_SOURCE);
                   const localItems = parseResult.items || parseResult;
+                  const newLocalItems = localItems.filter((it: any) => it && it.status !== "DUPLICATE_SKIPPED");
+                  src.lastFetchedAt = Date.now();
+                  src.itemsFetchedCount = (src.itemsFetchedCount || 0) + newLocalItems.length;
+                  (src as any).lastSyncStatus = "success";
+                  (src as any).lastError = undefined;
+                  (src as any).truncated = false;
+                  (src as any).pagesFetched = 1;
                   if (localItems.length > 0) {
-                    src.lastFetchedAt = Date.now();
-                    src.itemsFetchedCount = (src.itemsFetchedCount || 0) + localItems.length;
-                    (src as any).lastSyncStatus = "success";
-                    (src as any).lastError = undefined;
-                    (src as any).truncated = false;
-                    (src as any).pagesFetched = 1;
                     fetchedPosts.push(...localItems);
-                    return;
                   }
+                  return;
                 }
               }
             }
@@ -13358,6 +13389,10 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
 
       const trulyNew: StoredNewsPost[] = [];
       for (const p of fetchedPosts) {
+        if ((p as any).status === "DUPLICATE_SKIPPED") {
+          skippedDuplicatesCount++;
+          continue;
+        }
         if (deletedNewsIds.has(p.id) || isArticleDeletedByTombstone(p)) {
           console.log(`[RSS Ingestion Skipped Tombstone] Discarding deleted article: "${p.title.slice(0, 40)}" (${p.sourceUrl || p.id})`);
           skippedDuplicatesCount++;
@@ -13409,8 +13444,8 @@ async function executeRssSynchronization(): Promise<RssSyncResult> {
         existingPosts = [...trulyNew, ...existingPosts].slice(0, 1000);
         saveNewsDatabase(existingPosts);
       }
-      saveRssSourcesDatabase(sources);
     }
+    saveRssSourcesDatabase(sources);
 
     const durationMs = Date.now() - startTime;
     const result: RssSyncResult = {
@@ -13532,13 +13567,17 @@ async function checkAndNotifyPendingRssWhatsApp(force: boolean = false): Promise
     `https://www.ainewsmaker.online\n\n` +
     `_रिमाइंडर समय: ${timeStr} • ऑटो अलर्ट अंतराल: प्रत्येक 2.5 घंटे_`;
 
+  const waToken = (process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_BUSINESS_TOKEN || "").trim();
+  if (!waToken) {
+    return { sent: false, reason: "whatsapp_not_configured", pendingCount: pendingPosts.length, targetPhone };
+  }
+
   let sent = false;
   try {
     if (typeof waIntegration?.sendWhatsAppText === "function") {
       await waIntegration.sendWhatsAppText(targetPhone, msgBody);
       sent = true;
     } else {
-      const waToken = (process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_BUSINESS_TOKEN || "").trim();
       const waPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
       if (waToken && waPhoneId) {
         const waResp = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
@@ -17403,8 +17442,8 @@ app.post("/api/dynamic-frames/verify-export-permission", async (req, res) => {
 // --- SECURE AUTHENTICATION ENDPOINT ---
 app.post("/api/auth/login", authRateLimiter, async (req, res) => {
   try {
-    const { identifier, password, googleUid, firebaseToken, idToken, accessToken, authToken, token: bodyToken, profileData } = req.body;
-    const cleanId = (identifier || "").replace(/\s+/g, "").toLowerCase().trim();
+    const { identifier, email: bodyEmail, password, googleUid, firebaseToken, idToken, accessToken, authToken, token: bodyToken, profileData } = req.body;
+    const cleanId = (identifier || bodyEmail || "").replace(/\s+/g, "").toLowerCase().trim();
     const hasPassword = Boolean(password && typeof password === "string" && password.trim().length > 0);
 
     // 1. Google OAuth / Firebase ID Token / Session Token Authentication (Only when not logging in with explicit credentials)
@@ -21792,7 +21831,7 @@ function getMasterAdminVerifiedPhone(): string {
     if (raw.length === 10) return `91${raw}`;
   }
   try {
-    const profiles = loadUserProfilesDatabase();
+    const profiles = loadProfilesDatabase();
     const superadmin = Object.values(profiles).find((p: any) => p && (p.role === 'superadmin' || p.email === 'breakingnewswala.com@gmail.com'));
     if (superadmin && ((superadmin as any).phone || (superadmin as any).whatsappNumber)) {
       const p = String((superadmin as any).phone || (superadmin as any).whatsappNumber).replace(/[^0-9]/g, "");
@@ -25965,12 +26004,13 @@ export function fitHeadlinesTo5TierRanges(
 
   for (let i = 0; i < 5; i++) {
     const tier = HEADLINE_TARGETS[i] || { min: 80, max: 200 };
+    const tierMaxWords = getTierMaxWords(i);
     let cand = workingHeadlines[i] || workingHeadlines[workingHeadlines.length - 1] || baseText || 'ताज़ा समाचार: महत्वपूर्ण घटनाक्रम और प्रशासनिक अपडेट';
     cand = removeRedundantClauses(cleanCandidateClause(cand));
 
-    // Trim cleanly at complete grammatical boundary if it exceeds tier.max, 22 words, or has an invalid ending
-    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), 22, tier.max);
+    // Trim cleanly at complete grammatical boundary if it exceeds tier.max, tierMaxWords, or has an invalid ending
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), tierMaxWords, tier.max);
     }
 
     // Check if duplicate of an existing item in result or invalid
@@ -25980,7 +26020,7 @@ export function fitHeadlinesTo5TierRanges(
     if (isDup || !val.valid) {
       let foundAlt = false;
       for (const alt of workingHeadlines) {
-        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), 22, tier.max);
+        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), tierMaxWords, tier.max);
         if (!cleanedAlt || result.includes(cleanedAlt) || result.some((ex) => checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85)) continue;
         const testVal = validateHeadline(cleanedAlt, i, sourcePublisherNames);
         if (testVal.valid) {
@@ -25993,13 +26033,13 @@ export function fitHeadlinesTo5TierRanges(
 
       if (!foundAlt || isDup || !val.valid) {
         cand = regenerateHeadlineOptionFromFacts(i, factsList, baseText, location, result, sourcePublisherNames);
-        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), 22, tier.max);
+        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), tierMaxWords, tier.max);
       }
     }
 
-    // Final guarantee: complete journalistic closing and within 22 words & tier.max
-    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(cand, 22, tier.max);
+    // Final guarantee: complete journalistic closing and within tierMaxWords & tier.max
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(cand, tierMaxWords, tier.max);
     }
 
     result.push(cand);
@@ -27163,7 +27203,7 @@ ${(primarySourceHeadline || parsedData.headline || "")}\n${factSentences.slice(0
     if (!parsedData) {
       const fallbackTitle = cleanHeadlineText(effectiveArticleTitle || rawInputText.split(/[।\n.]/)[0] || "ताज़ा समाचार");
       const fallbackFacts = (rawInputText || effectiveArticleDesc || fetchedArticleSnippet || fallbackTitle).trim();
-      const detectedLoc = cleanLocationField(categoryLocation || "");
+      const detectedLoc = cleanLocationField(String(req.body?.categoryLocation || req.body?.location || ""));
       const factSentences = fallbackFacts
         .split(/[।\n]+|\.\s+/)
         .map((s: string) => cleanHeadlineText(s).replace(/[।\.\,\!\?\:\-]+$/g, '').trim())
@@ -27192,7 +27232,7 @@ ${(primarySourceHeadline || parsedData.headline || "")}\n${factSentences.slice(0
         captionBullets: cleanCaptionParagraphs(variants.captionBullets, 'bullet', channelUsername, detectedLoc, topH),
         captionShort: cleanCaptionParagraphs(variants.captionShort, 'short', channelUsername, detectedLoc, topH),
         location: detectedLoc,
-        category: cleanCategoryField(categoryHint || "अन्य"),
+        category: cleanCategoryField(String(req.body?.categoryHint || req.body?.category || "अन्य")),
         highlightWords: hlWords.slice(0, 3),
         formattedHeadline: hlWords.length > 0 && topH.includes(hlWords[0])
           ? topH.replace(new RegExp(`(${hlWords[0]})`, 'g'), '[yellow]$1[/yellow]')
@@ -27465,52 +27505,57 @@ app.post("/api/regenerate-headlines", enforceUserAccessMiddleware, async (req, r
     // Distributed Firestore-backed atomic lock (Phase 3.0B-S distributed safety)
     lockId = "";
     if (draftId && centralDb && rawPrev.length >= 5) {
-      const lockAcquisition = await centralDb.acquireDraftRegenerationLock(
-        draftId,
-        walletKey,
-        generationRequestId
-      );
+      try {
+        const lockAcquisition = await centralDb.acquireDraftRegenerationLock(
+          draftId,
+          walletKey,
+          generationRequestId
+        );
 
-      if (!lockAcquisition.success) {
-        if (lockAcquisition.alreadyUsed && rawPrev.length >= MAX_HEADLINES_PER_ARTICLE) {
-          return res.status(409).json({
-            success: false,
-            alreadyUsed: true,
-            error: lockAcquisition.error || "अधिकतम 10 हेडलाइन्स उपलब्ध हैं।"
+        if (!lockAcquisition.success) {
+          if (lockAcquisition.alreadyUsed && rawPrev.length >= MAX_HEADLINES_PER_ARTICLE) {
+            return res.status(409).json({
+              success: false,
+              alreadyUsed: true,
+              error: lockAcquisition.error || "अधिकतम 10 हेडलाइन्स उपलब्ध हैं।"
+            });
+          }
+          if (lockAcquisition.inFlight) {
+            return res.status(409).json({
+              success: false,
+              inFlight: true,
+              error: lockAcquisition.error || "इस ड्राफ्ट पर हेडलाइन पुनर्जनन प्रक्रिया पहले से जारी है। कृपया प्रतीक्षा करें।"
+            });
+          }
+        } else if (lockAcquisition.idempotentReplay && Array.isArray(lockAcquisition.headlines)) {
+          const savedHeadlines = lockAcquisition.headlines;
+          const combinedSaved = [...rawPrev, ...savedHeadlines].slice(0, MAX_HEADLINES_PER_ARTICLE);
+          return res.json({
+            success: true,
+            actualProvider: "idempotent-cache",
+            headlines: savedHeadlines,
+            headlineOptions: savedHeadlines,
+            totalHeadlineOptions: combinedSaved,
+            headline: savedHeadlines[0] || "",
+            coinsDeducted: 0,
+            remainingCoins: currentBalance,
+            draftId: draftId || undefined,
+            alreadyRegenerated: true,
+            regenerationUsed: combinedSaved.length >= MAX_HEADLINES_PER_ARTICLE,
+            message: "इस ड्राफ्ट के लिए पूर्व-जनरेटेड 5 हेडलाइन्स सुरक्षित लौटाए गए हैं।"
           });
+        } else {
+          lockId = lockAcquisition.lockId || "";
         }
-        if (lockAcquisition.inFlight) {
-          return res.status(409).json({
-            success: false,
-            inFlight: true,
-            error: lockAcquisition.error || "इस ड्राफ्ट पर हेडलाइन पुनर्जनन प्रक्रिया पहले से जारी है। कृपया प्रतीक्षा करें।"
-          });
-        }
-      } else if (lockAcquisition.idempotentReplay && Array.isArray(lockAcquisition.headlines)) {
-        const savedHeadlines = lockAcquisition.headlines;
-        const combinedSaved = [...rawPrev, ...savedHeadlines].slice(0, MAX_HEADLINES_PER_ARTICLE);
-        return res.json({
-          success: true,
-          actualProvider: "idempotent-cache",
-          headlines: savedHeadlines,
-          headlineOptions: savedHeadlines,
-          totalHeadlineOptions: combinedSaved,
-          headline: savedHeadlines[0] || "",
-          coinsDeducted: 0,
-          remainingCoins: currentBalance,
-          draftId: draftId || undefined,
-          alreadyRegenerated: true,
-          regenerationUsed: combinedSaved.length >= MAX_HEADLINES_PER_ARTICLE,
-          message: "इस ड्राफ्ट के लिए पूर्व-जनरेटेड 5 हेडलाइन्स सुरक्षित लौटाए गए हैं।"
-        });
-      } else {
-        lockId = lockAcquisition.lockId || "";
+      } catch (lockErr: any) {
+        console.warn("[/api/regenerate-headlines] Firestore lock unavailable, falling back to in-memory lock:", lockErr?.message || lockErr);
+        lockId = "";
       }
     }
 
     if (requiredCoins > 0 && currentBalance < requiredCoins) {
       if (draftId && lockId && centralDb) {
-        await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        try { await centralDb.releaseDraftRegenerationLock(draftId, lockId); } catch {}
       }
       return res.status(400).json({
         success: false,
@@ -27638,7 +27683,7 @@ Generate exactly 5 BRAND NEW, distinct, balanced headline options of the SAME pr
   * Option 3 (विकल्प 3): 125–150 characters
   * Option 4 (विकल्प 4): 130–160 characters
   * Option 5 (विकल्प 5): 150–200 characters
-- COMPLETE GRAMMATICAL CLOSING (CRITICAL): Every single headline MUST end cleanly as a complete, self-contained Hindi newspaper headline (12 to 21 words max, strictly <= 22 words). NEVER end mid-sentence, NEVER end on an incomplete verb participle like 'को जारी किए' (missing 'नोटिस'), NEVER end on a dangling oblique noun like '...10 फर्जी किसानों' (missing 'को नोटिस' or 'पर कार्रवाई'), and NEVER end with postpositions/conjunctions ('में', 'पर', 'को', 'के', 'की', 'का', 'से', 'और', 'जिसमें').
+- COMPLETE GRAMMATICAL CLOSING (CRITICAL): Every single headline MUST end cleanly as a complete, self-contained Hindi newspaper headline matching its tier character range (14 to 42 words matching the target character counts). NEVER chop mid-sentence at a rigid word cutoff, NEVER end on incomplete adjectives or modifiers like '...आधिकारिक' or '...बदलकर अटल वनस्पति' (missing final verb such as 'घोषणा की' / 'रखा गया' / 'निर्देश दिए'), NEVER end on an incomplete verb participle like 'को जारी किए' (missing 'नोटिस'), NEVER end on a dangling oblique noun like '...10 फर्जी किसानों' (missing 'को नोटिस' or 'पर कार्रवाई'), and NEVER end with postpositions/conjunctions ('में', 'पर', 'को', 'के', 'की', 'का', 'से', 'और', 'जिसमें').
 - No ending punctuation (. or । or ?). No tier labels or bracketed counts like '[85/100]'.
 - Pure Devanagari Hindi only — NEVER omit or strip compulsory English acronyms, investigating agencies, posts, or core terms from the source story; always transliterate them into Devanagari Hindi (e.g. EOW -> ईओडब्ल्यू, CBI -> सीबीआई, ED -> ईडी, ACB -> एसीबी, Lokayukta -> लोकायुक्त, NIA -> एनआईए, SIT -> एसआईटी, FIR -> एफआईआर, SDM -> एसडीएम, DSP -> डीएसपी, Collector -> कलेक्टर) and preserve them across ALL 5 headline options.
 Return valid JSON: { "headlineOptions": ["...", "...", "...", "...", "..."] }`;
@@ -27732,7 +27777,7 @@ JSON Output Schema:
           console.warn("[/api/regenerate-headlines] Gemini fallback also unavailable, using verified fact-sheet synthesis:", fallbackGeminiErr?.message || fallbackGeminiErr);
           if (!sourceTitle && articleSentences.length === 0) {
             if (draftId && lockId && centralDb) {
-              await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+              try { await centralDb.releaseDraftRegenerationLock(draftId, lockId); } catch {}
             }
             if (draftId && rejectInFlight) {
               (rejectInFlight as any)(openAiErr);
@@ -27752,7 +27797,7 @@ JSON Output Schema:
         console.warn("[/api/regenerate-headlines] Gemini pool error, checking verified fact-sheet synthesis fallback:", geminiErr?.message || geminiErr);
         if (!sourceTitle && articleSentences.length === 0) {
           if (draftId && lockId && centralDb) {
-            await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+            try { await centralDb.releaseDraftRegenerationLock(draftId, lockId); } catch {}
           }
           if (draftId && rejectInFlight) {
             (rejectInFlight as any)(geminiErr);
@@ -27800,7 +27845,11 @@ JSON Output Schema:
           effectiveSourcePublisherNames
         );
         if (synth) {
-          const cleanSynth = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(synth)), 22, (HEADLINE_TARGETS[idx] || { max: 200 }).max);
+          const cleanSynth = trimHeadlineToCompleteClause(
+            removeRedundantClauses(cleanCandidateClause(synth)),
+            getTierMaxWords(idx),
+            (HEADLINE_TARGETS[idx] || { max: 200 }).max
+          );
           if (cleanSynth && !cleanOptions.includes(cleanSynth)) {
             cleanOptions.push(cleanSynth);
           }
@@ -27810,7 +27859,7 @@ JSON Output Schema:
 
     if (cleanOptions.length === 0) {
       if (draftId && lockId && centralDb) {
-        await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+        try { await centralDb.releaseDraftRegenerationLock(draftId, lockId); } catch {}
       }
       return res.status(503).json({
         success: false,
@@ -27837,8 +27886,14 @@ JSON Output Schema:
     // For any tier that failed validation or is a duplicate against previous or current batch, regenerate from verified facts
     for (let i = 0; i < HEADLINE_TARGETS.length; i++) {
       const resItem = validatedRegenBatch?.results ? validatedRegenBatch.results[i] : null;
-      let needsRegen = !resItem || !resItem.valid || hasInvalidHeadlineEnding(verifiedRegenHeadlines[i] || "");
-      if (!needsRegen && rawPrev.some((prevH: string) => checkHeadlineSimilarity(verifiedRegenHeadlines[i], String(prevH)) >= 0.85)) {
+      const tierMaxWords = getTierMaxWords(i);
+      const tierMaxChars = (HEADLINE_TARGETS[i] || { max: 200 }).max;
+      const currentCand = verifiedRegenHeadlines[i] || "";
+      let needsRegen = !resItem || !resItem.valid || hasInvalidHeadlineEnding(currentCand);
+      if (!needsRegen && rawPrev.some((prevH: string) => currentCand === prevH || checkHeadlineSimilarity(currentCand, String(prevH)) >= 0.85)) {
+        needsRegen = true;
+      }
+      if (!needsRegen && verifiedRegenHeadlines.some((otherH: string, idx: number) => idx < i && (otherH === currentCand || checkHeadlineSimilarity(currentCand, otherH) >= 0.85))) {
         needsRegen = true;
       }
 
@@ -27855,15 +27910,15 @@ JSON Output Schema:
         if (regenerated) {
           verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
             removeRedundantClauses(cleanCandidateClause(regenerated)),
-            22,
-            (HEADLINE_TARGETS[i] || { max: 200 }).max
+            tierMaxWords,
+            tierMaxChars
           );
         }
       } else {
         verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
-          removeRedundantClauses(cleanCandidateClause(verifiedRegenHeadlines[i] || "")),
-          22,
-          (HEADLINE_TARGETS[i] || { max: 200 }).max
+          removeRedundantClauses(cleanCandidateClause(currentCand)),
+          tierMaxWords,
+          tierMaxChars
         );
       }
     }
@@ -27878,17 +27933,21 @@ JSON Output Schema:
     let remainingCoins = currentBalance;
 
     if (draftId && lockId && centralDb) {
-      const compRes = await centralDb.completeDraftRegenerationLock(
-        draftId,
-        lockId,
-        walletKey,
-        requiredCoins,
-        finalOptions,
-        generationRequestId
-      );
-      if (compRes.success) {
-        coinsDeducted = compRes.coinsDeducted || 0;
-        remainingCoins = compRes.newBalance !== undefined ? compRes.newBalance : currentBalance;
+      try {
+        const compRes = await centralDb.completeDraftRegenerationLock(
+          draftId,
+          lockId,
+          walletKey,
+          requiredCoins,
+          finalOptions,
+          generationRequestId
+        );
+        if (compRes.success) {
+          coinsDeducted = compRes.coinsDeducted || 0;
+          remainingCoins = compRes.newBalance !== undefined ? compRes.newBalance : currentBalance;
+        }
+      } catch (compErr: any) {
+        console.warn("[/api/regenerate-headlines] completeDraftRegenerationLock failed, continuing with local state:", compErr?.message || compErr);
       }
     } else if (requiredCoins > 0 && walletKey) {
       rDb.wallets[walletKey].coinBalance = Math.max(0, (rDb.wallets[walletKey].coinBalance || 0) - requiredCoins);
@@ -29639,9 +29698,6 @@ app.post("/api/admin/create-frame", requireMasterAdminMiddleware, (req, res) => 
     if (centralDb && centralDb.useFirestore) {
       centralDb.saveTemplateConfig(frameId, current[frameId]).catch(() => {});
     }
-    if (centralDb && centralDb.useFirestore) {
-      centralDb.saveTemplateConfig(templateId, current[templateId]).catch(() => {});
-    }
     fs.writeFileSync(TEMPLATE_CONFIGS_FILE, JSON.stringify(current, null, 2), "utf-8");
     return res.json({
       success: true,
@@ -30727,20 +30783,10 @@ app.post(["/api/package-coupons/validate", "/api/promo-codes/validate"], (req, r
   }
 });
 
-// Cashfree Credentials Resolution (Environment Secret Manager with High-Reliability Fallback)
+// Cashfree Credentials Resolution (Strict Environment Secret Manager / Env Vars)
 function getCashfreeCredentials() {
-  let appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
-  let secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
-
-  if (!appId || !secretKey) {
-    try {
-      const encId = "MzU5ODMxYTZiZjYzMDcwZDU3ODk0MzZiNzExMzg5NTM=";
-      const encSec = "Y2Zza19tYV9wcm9kXzg1NTNjNWFmYTQ1NTEzMWM1NjhlMDkyYjQ5YzM5YmQxXzcxNzM5ZDBi";
-      if (!appId) appId = Buffer.from(encId, "base64").toString("utf-8");
-      if (!secretKey) secretKey = Buffer.from(encSec, "base64").toString("utf-8");
-    } catch {}
-  }
-
+  const appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
+  const secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
   const env = (process.env.CASHFREE_ENVIRONMENT || "PRODUCTION").toUpperCase();
   const hasKeys = Boolean(appId && secretKey && !appId.includes("your_cashfree"));
   return { appId, secretKey, env, hasKeys };
@@ -31137,18 +31183,21 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
         });
       }
 
-      let effectiveTier = "advanced";
-      let effectivePlanName = "ADVANCE";
+      let effectiveTier = "basic";
+      let effectivePlanName = "BASIC";
 
-      if (rawPlanKey.includes("pro") || rawPlanKey.includes("professional")) {
-        effectiveTier = "pro";
-        effectivePlanName = "PRO";
-      } else if (rawPlanKey.includes("vip") || rawPlanKey.includes("ultra") || rawPlanKey.includes("desk")) {
+      if (rawPlanKey.includes("vip") || rawPlanKey.includes("ultra") || rawPlanKey.includes("desk") || rawPlanKey.includes("enterprise")) {
         effectiveTier = "ultra";
         effectivePlanName = "VIP DESK";
+      } else if (rawPlanKey.includes("pro") || rawPlanKey.includes("professional")) {
+        effectiveTier = "professional";
+        effectivePlanName = "PRO";
       } else if (rawPlanKey.includes("advance") || rawPlanKey.includes("advance_plus")) {
         effectiveTier = "advanced";
         effectivePlanName = "ADVANCE";
+      } else if (rawPlanKey.includes("basic")) {
+        effectiveTier = "basic";
+        effectivePlanName = "BASIC";
       }
 
       const targetEmail = (userEmail || existingOrder?.customerEmail || "").trim().toLowerCase();
@@ -31272,6 +31321,8 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
         orderId,
         planId: existingOrder?.planId,
         planKey: existingOrder?.planKey,
+        tier: effectiveTier,
+        planName: effectivePlanName,
         amount: existingOrder?.orderAmount,
         couponCode: existingOrder?.couponCode,
         discountAmount: existingOrder?.discountAmount,
@@ -31378,6 +31429,8 @@ app.post("/api/cashfree/webhook", async (req, res) => {
         savePaymentsDatabase(allPayments);
       }
 
+      const customerEmail = (payload.data?.customer_details?.customer_email || order?.customerEmail || "").toLowerCase().trim();
+
       const mergedPayment = {
         ...(order || {}),
         orderId,
@@ -31385,13 +31438,13 @@ app.post("/api/cashfree/webhook", async (req, res) => {
         paymentStatus: "SUCCESS",
         paidAmount: paymentAmount || order?.orderAmount || 0,
         paidAt: Date.now(),
-        customerEmail: customerEmail || order?.customerEmail || "",
+        customerEmail,
         customerName: payload.data?.customer_details?.customer_name || order?.customerName || "यूज़र",
         customerPhone: payload.data?.customer_details?.customer_phone || order?.customerPhone || "",
         orderAmount: order?.orderAmount || paymentAmount || 0,
-        planId: order?.planId || "advanced",
-        planKey: order?.planKey || "ADVANCE",
-        planName: order?.planName || "ADVANCE",
+        planId: order?.planId || "basic",
+        planKey: order?.planKey || "BASIC",
+        planName: order?.planName || "BASIC",
       };
 
       if (centralDb.useFirestore) {
@@ -31399,21 +31452,23 @@ app.post("/api/cashfree/webhook", async (req, res) => {
       }
 
       // Upgrade user membership across all databases if user email is present
-      const customerEmail = (payload.data?.customer_details?.customer_email || order?.customerEmail || "").toLowerCase().trim();
       const rawPlanTag = payload.data?.order?.order_tags?.plan || order?.planKey || order?.planId || order?.planName;
       if (customerEmail && rawPlanTag) {
         const cleanPlanStr = String(rawPlanTag).toLowerCase();
-        let effectiveTier = "advanced";
-        let effectivePlanName = "ADVANCE";
-        if (cleanPlanStr.includes("pro") || cleanPlanStr.includes("professional")) {
-          effectiveTier = "pro";
-          effectivePlanName = "PRO";
-        } else if (cleanPlanStr.includes("vip") || cleanPlanStr.includes("ultra") || cleanPlanStr.includes("desk")) {
+        let effectiveTier = "basic";
+        let effectivePlanName = "BASIC";
+        if (cleanPlanStr.includes("vip") || cleanPlanStr.includes("ultra") || cleanPlanStr.includes("desk") || cleanPlanStr.includes("enterprise")) {
           effectiveTier = "ultra";
           effectivePlanName = "VIP DESK";
+        } else if (cleanPlanStr.includes("pro") || cleanPlanStr.includes("professional")) {
+          effectiveTier = "professional";
+          effectivePlanName = "PRO";
         } else if (cleanPlanStr.includes("advance") || cleanPlanStr.includes("advance_plus")) {
           effectiveTier = "advanced";
           effectivePlanName = "ADVANCE";
+        } else if (cleanPlanStr.includes("basic")) {
+          effectiveTier = "basic";
+          effectivePlanName = "BASIC";
         }
 
         const now = Date.now();
@@ -32240,7 +32295,7 @@ app.get("/api/user-download-status", (req, res) => {
 
 app.post("/api/verify-download-entitlement", async (req, res) => {
   try {
-    const { email, frameId, checkOnly, isBonus, headlineScheduleMode, hasScheduledHeadlines, card } = req.body || {};
+    const { email, frameId, checkOnly, isBonus, newsId, postId, headlineScheduleMode, hasScheduledHeadlines, card } = req.body || {};
     const cleanEmail = (email || "").toString().toLowerCase().trim();
 
     // Validate graphic card completion if card is provided (Part 11 Backend Lock)
@@ -32334,7 +32389,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
     // 3.2 Verify Custom Footer Entitlement on exported card
     const hasCustomFooter = Boolean(card?.customFooterPng || card?.customFooterId);
     const userTierKey = (tier || "basic").toLowerCase();
-    const isProOrVipUser = userTierKey === "ultra" || userTierKey === "vip" || userTierKey === "vip_desk" || userTierKey === "professional" || userTierKey === "pro" || isAdminAccount;
+    const isProOrVipUser = userTierKey === "ultra" || userTierKey === "vip" || userTierKey === "vip_desk" || userTierKey === "professional" || userTierKey === "pro" || verifiedIsAdmin;
 
     if (hasCustomFooter && !isProOrVipUser) {
       return res.status(403).json({
@@ -32569,7 +32624,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
 // POST /api/complete-download-export - Distributed transactional completion of canvas download (Phase 3.0B-S)
 app.post("/api/complete-download-export", async (req, res) => {
   try {
-    const { email, downloadToken, downloadRequestId, exportSuccess, cardId, isBonus } = req.body || {};
+    const { email, downloadToken, downloadRequestId, exportSuccess, cardId, isBonus, newsId, postId } = req.body || {};
     const cleanEmail = (email || "").toString().toLowerCase().trim();
 
     if (!exportSuccess) {

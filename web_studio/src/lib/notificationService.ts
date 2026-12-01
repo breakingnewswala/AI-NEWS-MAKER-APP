@@ -24,6 +24,17 @@ export interface AppConfirmOptions {
   onCancel?: () => void;
 }
 
+export interface AppPromptOptions {
+  title?: string;
+  message: string;
+  defaultValue?: string;
+  placeholder?: string;
+  confirmText?: string;
+  cancelText?: string;
+  onConfirm: (value: string) => void;
+  onCancel?: () => void;
+}
+
 export function showAppNotification(options: AppNotificationOptions | string) {
   if (typeof window === 'undefined') return;
   const payload: AppNotificationOptions = typeof options === 'string'
@@ -48,6 +59,11 @@ export function showAppWarning(message: string, title?: string, duration = 4500)
 export function showAppConfirm(options: AppConfirmOptions) {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('app_central_confirm', { detail: options }));
+}
+
+export function showAppPrompt(options: AppPromptOptions) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('app_central_prompt', { detail: options }));
 }
 
 /**

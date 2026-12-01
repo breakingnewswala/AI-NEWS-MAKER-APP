@@ -18,7 +18,7 @@ import {
   AlertTriangle,
   Copy,
 } from 'lucide-react';
-import { AssetLibraryItem } from '../types/dynamicFrame';
+import { AssetLibraryItem, DynamicPlanTier } from '../types/dynamicFrame';
 import {
   fetchAssetLibraries,
   saveAssetLibraryItem,

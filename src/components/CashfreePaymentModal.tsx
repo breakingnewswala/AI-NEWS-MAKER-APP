@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ShieldCheck, CreditCard, Sparkles, CheckCircle2, AlertCircle, X, Loader2, ArrowRight, Tag, Check } from 'lucide-react';
 import { PlanFeatureDetail, UserPlanTier, setUserPlanTier, getUserSubscription } from '../lib/userPlanManager';
+import { getApiUrl } from '../lib/apiConfig';
 
 interface CashfreePaymentModalProps {
   isOpen: boolean;
@@ -106,20 +107,29 @@ export const CashfreePaymentModal: React.FC<CashfreePaymentModalProps> = ({
     });
   };
 
-  React.useEffect(() => {
-    fetch('/api/cashfree/config')
+  useEffect(() => {
+    fetch(getApiUrl('/api/cashfree/config'))
       .then((r) => r.json())
       .then((d) => setGatewayConfig(d))
       .catch(() => {});
     loadCashfreeSdk().catch(() => {});
   }, []);
 
-  React.useEffect(() => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, loading, onClose]);
+
+  useEffect(() => {
     if (!isOpen) return;
     const email = (currentUser?.email || (typeof window !== 'undefined' ? localStorage.getItem('reporter_email') || localStorage.getItem('user_email') : '') || '').toLowerCase().trim();
     if (!email) return;
 
-    fetch(`/api/user/profile?email=${encodeURIComponent(email)}`)
+    fetch(getApiUrl(`/api/user/profile?email=${encodeURIComponent(email)}`))
       .then((r) => r.json())
       .then((data) => {
         if (data?.profile) {
@@ -148,7 +158,7 @@ export const CashfreePaymentModal: React.FC<CashfreePaymentModalProps> = ({
     setCouponLoading(true);
     setCouponMsg(null);
     try {
-      const res = await fetch('/api/package-coupons/validate', {
+      const res = await fetch(getApiUrl('/api/package-coupons/validate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -200,7 +210,7 @@ export const CashfreePaymentModal: React.FC<CashfreePaymentModalProps> = ({
 
     try {
       // 1. Create Cashfree Order on backend with coupon code
-      const res = await fetch('/api/cashfree/create-order', {
+      const res = await fetch(getApiUrl('/api/cashfree/create-order'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -279,7 +289,7 @@ export const CashfreePaymentModal: React.FC<CashfreePaymentModalProps> = ({
 
   const verifyOrderCompletion = async (orderId: string, email: string) => {
     try {
-      const verifyRes = await fetch('/api/cashfree/verify-order', {
+      const verifyRes = await fetch(getApiUrl('/api/cashfree/verify-order'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -544,11 +554,53 @@ export const CashfreePaymentModal: React.FC<CashfreePaymentModalProps> = ({
         {/* Policy links required by Cashfree */}
         <div className="pt-2 border-t border-slate-800/80 text-[10px] text-slate-500 text-center space-x-3">
           <span>भुगतान के साथ आप हमारी</span>
-          <a href="/terms" target="_blank" className="text-slate-400 hover:text-amber-400 underline">नियम व शर्तें</a>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              if (typeof (window as any).setAppTab === 'function') {
+                e.preventDefault();
+                onClose();
+                (window as any).setAppTab('terms');
+              }
+            }}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-400 hover:text-amber-400 underline"
+          >
+            नियम व शर्तें
+          </a>
           <span>•</span>
-          <a href="/privacy" target="_blank" className="text-slate-400 hover:text-amber-400 underline">गोपनीयता नीति</a>
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              if (typeof (window as any).setAppTab === 'function') {
+                e.preventDefault();
+                onClose();
+                (window as any).setAppTab('privacy');
+              }
+            }}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-400 hover:text-amber-400 underline"
+          >
+            गोपनीयता नीति
+          </a>
           <span>•</span>
-          <a href="/support" target="_blank" className="text-slate-400 hover:text-amber-400 underline">रिफंड नीति</a>
+          <a
+            href="/refunds"
+            onClick={(e) => {
+              if (typeof (window as any).setAppTab === 'function') {
+                e.preventDefault();
+                onClose();
+                (window as any).setAppTab('refunds');
+              }
+            }}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-400 hover:text-amber-400 underline"
+          >
+            रिफंड नीति
+          </a>
           <span>से सहमत हैं।</span>
         </div>
       </div>

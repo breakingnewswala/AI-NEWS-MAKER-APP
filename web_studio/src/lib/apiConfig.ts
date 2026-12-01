@@ -1,101 +1,22 @@
 // Helper to resolve API URLs correctly whether running on Web (HTTP/HTTPS) or inside Android WebView (file://)
 
-export const DEFAULT_CLOUD_BASE_URL = 'https://ais-dev-vhpz665wuo3aifiyjrbnrh-101130074623.asia-southeast1.run.app';
-export const GOOGLE_OAUTH_CLIENT_ID = '401033199805-hsj85q4q553492ojg0jtke9hvn4jq1je.apps.googleusercontent.com';
+export {
+  DEFAULT_CLOUD_BASE_URL,
+  GOOGLE_OAUTH_CLIENT_ID,
+  getCustomCloudUrl,
+  setCustomCloudUrl,
+  isAndroidWebView,
+  isStaticDeploymentHost,
+  getApiBaseUrl,
+  getApiUrl,
+} from './cloudUrl';
 
-export function getCustomCloudUrl(): string {
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('CUSTOM_CLOUD_API_URL');
-      if (saved && saved.trim().startsWith('http')) {
-        return saved.trim().replace(/\/+$/, '');
-      }
-    } catch {
-      // ignore
-    }
-  }
-  return '';
-}
-
-export function setCustomCloudUrl(url: string) {
-  if (typeof window !== 'undefined') {
-    try {
-      if (!url || !url.trim()) {
-        localStorage.removeItem('CUSTOM_CLOUD_API_URL');
-      } else {
-        localStorage.setItem('CUSTOM_CLOUD_API_URL', url.trim().replace(/\/+$/, ''));
-      }
-    } catch {
-      // ignore
-    }
-  }
-}
-
-export function isAndroidWebView(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    window.location.hostname === 'appassets.androidplatform.net' ||
-    window.location.protocol === 'file:'
-  );
-}
-
-export function isStaticDeploymentHost(): boolean {
-  if (typeof window === 'undefined') return false;
-  const host = (window.location.hostname || '').toLowerCase();
-  // Only pure static CDN hosts without fullstack server capability
-  return (
-    host.endsWith('github.io') ||
-    host.endsWith('.surge.sh') ||
-    host.endsWith('.gitlab.io') ||
-    host.endsWith('.pages.dev')
-  );
-}
-
-export function getApiBaseUrl(): string {
-  if (typeof window !== 'undefined') {
-    // 1. If user configured a custom cloud domain / URL:
-    const custom = getCustomCloudUrl();
-    if (custom) {
-      return custom;
-    }
-
-    // 2. Inside Android local asset WebView (file:// or appassets.androidplatform.net)
-    if (isAndroidWebView()) {
-      return DEFAULT_CLOUD_BASE_URL;
-    }
-
-    // 3. If running via HTTP or HTTPS (web browser, Firebase App Hosting, Cloud Run, Preview)
-    if (window.location.protocol.startsWith('http') && window.location.hostname !== 'appassets.androidplatform.net') {
-      return window.location.origin;
-    }
-
-    // 4. Pure static hosting without backend
-    if (isStaticDeploymentHost()) {
-      return DEFAULT_CLOUD_BASE_URL;
-    }
-  }
-  // Fallback
-  return DEFAULT_CLOUD_BASE_URL;
-}
-
-export function getApiUrl(endpoint: string): string {
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const custom = getCustomCloudUrl();
-  if (custom) {
-    return `${custom}${cleanEndpoint}`;
-  }
-  if (isAndroidWebView()) {
-    return `${DEFAULT_CLOUD_BASE_URL}${cleanEndpoint}`;
-  }
-  // On web (HTTP/HTTPS), use same-origin relative path so it seamlessly works on Preview, App Hosting, custom domains
-  if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
-    if (isStaticDeploymentHost()) {
-      return `${DEFAULT_CLOUD_BASE_URL}${cleanEndpoint}`;
-    }
-    return cleanEndpoint;
-  }
-  return `${DEFAULT_CLOUD_BASE_URL}${cleanEndpoint}`;
-}
+import {
+  getCustomCloudUrl,
+  isAndroidWebView,
+  isStaticDeploymentHost,
+  getApiUrl,
+} from './cloudUrl';
 
 // Re-export all auth functions from single authoritative authService
 export {
@@ -159,6 +80,13 @@ export function isProtectedApiUrl(url: string): boolean {
     url.includes('/api/rss-sync') ||
     url.includes('/api/scheduler/rss-sync') ||
     url.includes('/api/user-profile') ||
+    url.includes('/api/user-subscription') ||
+    url.includes('/api/drafts') ||
+    url.includes('/api/reminders') ||
+    url.includes('/api/user-favorites') ||
+    url.includes('/api/wallet') ||
+    url.includes('/api/cashfree/create-order') ||
+    url.includes('/api/cashfree/verify-order') ||
     url.includes('/api/convert-web-to-rss')
   );
 }
@@ -226,7 +154,19 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
   try {
     const originalFetch = window.fetch.bind(window);
     const customFetch = async function (this: any, input: RequestInfo | URL, init?: RequestInit) {
-      const urlStr = typeof input === 'string' ? input : (input instanceof URL ? input.toString() : ((input as any)?.url || ''));
+      let urlStr = typeof input === 'string' ? input : (input instanceof URL ? input.toString() : ((input as any)?.url || ''));
+      if (
+        (urlStr.startsWith('/api/') || urlStr.startsWith('/uploads/')) &&
+        (isAndroidWebView() || isStaticDeploymentHost() || Boolean(getCustomCloudUrl()))
+      ) {
+        const resolvedUrl = getApiUrl(urlStr);
+        if (typeof input === 'string' || input instanceof URL) {
+          input = resolvedUrl;
+        } else if (typeof Request !== 'undefined' && input instanceof Request) {
+          input = new Request(resolvedUrl, input);
+        }
+        urlStr = resolvedUrl;
+      }
       const isProtectedApi = isProtectedApiUrl(urlStr);
       const isAuthRoute = urlStr.includes('/api/auth/login') || urlStr.includes('/api/auth/refresh-session');
       const isPasswordLogin = isAuthRoute && typeof init?.body === 'string' && init.body.includes('"password"');

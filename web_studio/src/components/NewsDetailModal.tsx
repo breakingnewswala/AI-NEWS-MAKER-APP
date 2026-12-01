@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, MapPin, Clock, Heart, Loader2 } from 'lucide-react';
 import { NewsFeedPost } from '../data/newsFeedData';
-import { cleanNewsDescription, decodeHtmlEntities } from '../lib/newsDescriptionCleaner';
+import { cleanNewsDescription } from '../lib/newsDescriptionCleaner';
+import { getApiUrl } from '../lib/apiConfig';
 
 export interface NewsDetailModalProps {
   post: NewsFeedPost | null;
@@ -89,8 +90,6 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
   onToggleFavorite,
   onSetReminder,
 }) => {
-  if (!post) return null;
-
   const [scrapedData, setScrapedData] = useState<{
     content?: string;
     description?: string;
@@ -100,9 +99,9 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
   const [showReminderMenu, setShowReminderMenu] = useState(false);
 
   useEffect(() => {
-    if (post.sourceUrl && /^https?:\/\//i.test(post.sourceUrl)) {
+    if (post?.sourceUrl && /^https?:\/\//i.test(post.sourceUrl)) {
       setScrapedData({ loading: true });
-      fetch('/api/scrape-news-article', {
+      fetch(getApiUrl('/api/scrape-news-article'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: post.sourceUrl }),
@@ -124,7 +123,18 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
     } else {
       setScrapedData(null);
     }
-  }, [post.id, post.sourceUrl]);
+  }, [post?.id, post?.sourceUrl]);
+
+  useEffect(() => {
+    if (!post) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [post, onClose]);
+
+  if (!post) return null;
 
   const isAdmin = Boolean(
     currentUser &&
@@ -145,11 +155,13 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-2xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-4 sm:p-6 text-left my-auto space-y-4 max-h-[90vh] overflow-y-auto"
+        className="relative w-full max-w-2xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-4 sm:p-6 text-left my-auto space-y-4 max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}

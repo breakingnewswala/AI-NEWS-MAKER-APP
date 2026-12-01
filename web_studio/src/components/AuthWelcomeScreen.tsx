@@ -71,7 +71,9 @@ function decodeGoogleJwt(token: string): { email?: string; name?: string; pictur
   try {
     const base64Url = token.split('.')[1];
     if (!base64Url) return null;
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (base64.length % 4)) % 4;
+    base64 = base64.padEnd(base64.length + padLen, '=');
     const jsonPayload = decodeURIComponent(
       atob(base64)
         .split('')
@@ -88,8 +90,10 @@ export interface AuthWelcomeScreenProps {
   initialStep?: 1 | 2;
   currentUser?: ReporterUser | null;
   onLoginSuccess: (user: ReporterUser) => void;
+  onPendingUserAuth?: (user: ReporterUser) => void;
   onCompleteDetails: (profile: ChannelProfile, updatedUser?: ReporterUser) => void;
   onOpenGoogleApiGuide?: () => void;
+  onClose?: () => void;
 }
 
 export const KNOWN_REGISTERED_USERS: Record<
@@ -270,19 +274,47 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   initialStep = 1,
   currentUser = null,
   onLoginSuccess,
+  onPendingUserAuth,
   onCompleteDetails,
 }) => {
   // Step State: 1 = Login / Sign Up, 2 = Channel & Reporter Details Setup
   const [currentStep, setCurrentStep] = useState<1 | 2>(() => {
-    return initialStep === 2 ? 2 : 1;
+    if (initialStep === 2) return 2;
+    try {
+      const explicitLogout = safeLocalStorageGet('user_explicitly_logged_out');
+      const stepFromStorage = safeLocalStorageGet('auth_current_step');
+      const savedSess = safeLocalStorageGet('reporter_auth_session');
+      if (explicitLogout !== 'true' && stepFromStorage === '2' && savedSess) {
+        const parsed = JSON.parse(savedSess);
+        if (parsed?.email && !isUserAdmin(parsed)) {
+          return 2;
+        }
+      }
+    } catch {}
+    return 1;
   });
 
   useEffect(() => {
     const stepFromStorage = safeLocalStorageGet('auth_current_step');
+    const explicitLogout = safeLocalStorageGet('user_explicitly_logged_out');
+    const savedSess = safeLocalStorageGet('reporter_auth_session');
+    let savedNonAdminUser: ReporterUser | null = null;
+    if (savedSess && explicitLogout !== 'true') {
+      try {
+        const parsed = JSON.parse(savedSess);
+        if (parsed?.email && !isUserAdmin(parsed)) {
+          savedNonAdminUser = parsed;
+        }
+      } catch {}
+    }
     const shouldEnterStep2 =
       initialStep === 2 ||
-      (Boolean(currentUser?.email) && !isUserAdmin(currentUser) && stepFromStorage === '2');
+      (Boolean(currentUser?.email) && !isUserAdmin(currentUser) && stepFromStorage === '2') ||
+      (Boolean(savedNonAdminUser) && stepFromStorage === '2');
     if (shouldEnterStep2 && currentStep !== 2) {
+      if (savedNonAdminUser) {
+        setTempRegisteredUser((prev) => prev || savedNonAdminUser);
+      }
       setCurrentStep(2);
       setSetupWizardStep(1);
       setIsGoogleLoggedIn(true);
@@ -383,40 +415,174 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   };
 
   // Home Screen Feature Stepper & Mandatory Agreement States
-  const [homeStep, setHomeStep] = useState<1 | 2 | 3 | 4>(1);
-  const [maxUnlockedHomeStep, setMaxUnlockedHomeStep] = useState<number>(1);
-  const [channelRulesAgreed, setChannelRulesAgreed] = useState<boolean>(false);
+  const [homeStep, setHomeStep] = useState<1 | 2 | 3 | 4>(() => {
+    try {
+      const pendingTs = Number(
+        sessionStorage.getItem('google_login_redirect_pending') ||
+          localStorage.getItem('google_login_redirect_pending') ||
+          '0'
+      );
+      if (pendingTs > 0 && Date.now() - pendingTs < 10 * 60 * 1000) {
+        return 4;
+      }
+    } catch {}
+    return 1;
+  });
+  const [maxUnlockedHomeStep, setMaxUnlockedHomeStep] = useState<number>(() => {
+    try {
+      const pendingTs = Number(
+        sessionStorage.getItem('google_login_redirect_pending') ||
+          localStorage.getItem('google_login_redirect_pending') ||
+          '0'
+      );
+      if (pendingTs > 0 && Date.now() - pendingTs < 10 * 60 * 1000) {
+        return 4;
+      }
+    } catch {}
+    return 1;
+  });
+  const [channelRulesAgreed, setChannelRulesAgreed] = useState<boolean>(() => {
+    try {
+      const pendingTs = Number(
+        sessionStorage.getItem('google_login_redirect_pending') ||
+          localStorage.getItem('google_login_redirect_pending') ||
+          '0'
+      );
+      if (pendingTs > 0 && Date.now() - pendingTs < 10 * 60 * 1000) {
+        return localStorage.getItem('user_channel_rules_agreed') === 'true';
+      }
+    } catch {}
+    return false;
+  });
   const [viewAllFeaturesMode, setViewAllFeaturesMode] = useState<boolean>(false);
   const [showEmailLoginForm, setShowEmailLoginForm] = useState<boolean>(false);
   const [customLoginEmail, setCustomLoginEmail] = useState<string>('');
 
-  // Auto-mount official Google Sign-In button on Step 4
+  const googleTokenClientRef = useRef<any>(null);
+
+  // Pre-initialize Google OAuth2 Token Client & Official FedCM Google Sign-In button
+  // Using verified multi-origin Web Client ID (works on ainewsmaker.online, www.ainewsmaker.online & *.run.app)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const oAuthClientId = (FIREBASE_CONFIG as any)?.oAuthClientId || '401033199805-04o13ssp6vnvm498r1fr392qbco6tcva.apps.googleusercontent.com';
+    const oAuthClientId =
+      (FIREBASE_CONFIG as any)?.oAuthClientId ||
+      '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
+
+    let cancelled = false;
+    let attempts = 0;
 
     const initGsi = () => {
-      if ((window as any).google?.accounts?.id) {
+      if (cancelled) return;
+      const gAccounts = (window as any).google?.accounts;
+      if (!gAccounts) {
+        if (attempts < 10) {
+          attempts++;
+          setTimeout(initGsi, 600);
+        }
+        return;
+      }
+
+      // 1. Pre-initialize OAuth2 Token Client so onClick calls requestAccessToken() SYNCHRONOUSLY
+      // (Critical on Mobile Chrome: prevents transient user activation expiry & popup blocking)
+      if (gAccounts.oauth2 && !googleTokenClientRef.current) {
         try {
-          (window as any).google.accounts.id.initialize({
+          googleTokenClientRef.current = gAccounts.oauth2.initTokenClient({
             client_id: oAuthClientId,
-            use_fedcm_for_prompt: false,
+            scope: 'email profile openid',
+            callback: async (tokenResponse: any) => {
+              if (tokenResponse?.access_token) {
+                try {
+                  setIsLoggingIn(true);
+                  safeLocalStorageSet('google_access_token', tokenResponse.access_token);
+                  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                    headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+                  });
+                  const userData = await res.json();
+                  if (userData?.email) {
+                    await handleGoogleSuccessRef.current(
+                      userData.email,
+                      userData.name,
+                      userData.picture,
+                      tokenResponse.access_token
+                    );
+                    return;
+                  }
+                } catch (fetchErr) {
+                  console.warn('Google userinfo fetch error:', fetchErr);
+                }
+              }
+              setIsLoggingIn(false);
+            },
+            error_callback: (error: any) => {
+              console.warn('Google OAuth2 popup status:', error);
+              if (error?.type === 'popup_closed') {
+                setIsLoggingIn(false);
+                return;
+              }
+              if (error?.type === 'popup_failed_to_open') {
+                // Fallback to native Mobile Chrome FedCM One-Tap sheet (immune to popup blockers)
+                try {
+                  if ((window as any).google?.accounts?.id) {
+                    (window as any).google.accounts.id.prompt((notification: any) => {
+                      if (
+                        notification?.isNotDisplayed?.() ||
+                        notification?.isSkippedMoment?.() ||
+                        (notification?.isDismissedMoment?.() &&
+                          notification.getDismissedReason?.() !== 'credential_returned')
+                      ) {
+                        setIsPopupBlocked(true);
+                        setLoginErrorMsg(
+                          'ब्राउज़र पॉप-अप अवरुद्ध है। कृपया नीचे दिए गए आधिकारिक "Sign in with Google" बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।'
+                        );
+                        setIsLoggingIn(false);
+                      }
+                    });
+                    return;
+                  }
+                } catch {}
+                setIsPopupBlocked(true);
+                setLoginErrorMsg(
+                  'ब्राउज़र पॉप-अप अवरोधक सक्रिय है। कृपया नीचे दिए गए आधिकारिक Google बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।'
+                );
+              } else {
+                setIsPopupBlocked(true);
+                setLoginErrorMsg('Google लॉगिन पूरा नहीं हो सका। कृपया नीचे दिए गए आधिकारिक Google बटन या वैकल्पिक पॉप-अप से लॉगिन करें।');
+              }
+              setIsLoggingIn(false);
+            },
+          });
+        } catch (oauthInitErr) {
+          console.warn('Error pre-initializing GIS OAuth2 token client:', oauthInitErr);
+        }
+      }
+
+      // 2. Initialize Official Google Identity Services (Supports Native Chrome Mobile FedCM Bottom Sheet)
+      if (gAccounts.id) {
+        try {
+          gAccounts.id.initialize({
+            client_id: oAuthClientId,
+            use_fedcm_for_prompt: true,
             auto_select: false,
+            ux_mode: 'popup',
             callback: async (response: any) => {
               if (response?.credential) {
                 try {
                   setIsLoggingIn(true);
                   safeLocalStorageSet('google_id_token', response.credential);
+                  // Best-effort Firebase credential link (non-blocking if Web App Check is enforced)
                   try {
                     const cred = GoogleAuthProvider.credential(response.credential);
-                    await signInWithCredential(auth, cred);
-                  } catch (fErr) {
-                    console.warn('Firebase credential link err:', fErr);
-                  }
+                    signInWithCredential(auth, cred).catch(() => {});
+                  } catch {}
 
                   const decoded = decodeGoogleJwt(response.credential);
                   if (decoded?.email) {
-                    await handleGoogleUserSuccess(decoded.email, decoded.name, decoded.picture, response.credential);
+                    await handleGoogleSuccessRef.current(
+                      decoded.email,
+                      decoded.name,
+                      decoded.picture,
+                      response.credential
+                    );
                     return;
                   }
                 } catch (err) {
@@ -428,27 +594,24 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             },
           });
 
-          const btnContainer = document.getElementById('google-official-welcome-btn');
-          if (btnContainer && (window as any).google.accounts.id.renderButton) {
-            btnContainer.innerHTML = '';
-            (window as any).google.accounts.id.renderButton(btnContainer, {
-              theme: 'outline',
-              size: 'large',
-              width: Math.min(window.innerWidth - 60, 360),
-              text: 'continue_with',
-              shape: 'rectangular',
-            });
+          if (homeStep === 4 && typeof window !== 'undefined' && !(window as any).AndroidBridge && gAccounts.id.prompt) {
+            try {
+              gAccounts.id.prompt();
+            } catch {}
           }
         } catch (e) {
-          console.warn('Error initializing GSI renderButton:', e);
+          console.warn('Error initializing GSI One-Tap prompt:', e);
         }
       }
     };
 
     initGsi();
-    const timer = setTimeout(initGsi, 800);
-    return () => clearTimeout(timer);
-  }, [homeStep]);
+    const timer = setTimeout(initGsi, 700);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [homeStep, channelRulesAgreed]);
 
 
 
@@ -765,18 +928,87 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     } catch {}
     const isAdmin = isSuper || isAssignedAdmin;
 
-    // 0. Check Server Database for Existing Profile Across Devices (Part N Fix for PC vs Mobile)
+    // 0. Exchange Google / Firebase token with backend /api/auth/login FIRST so we immediately obtain
+    //    an authoritative HMAC session token + cloud profile (works for JWT ID tokens AND ya29.* OAuth access tokens)
     const userProfileKey = `user_profile_${cleanEmail}`;
     let serverProfile: any = null;
     let isAccountBlocked = localStorage.getItem(`user_blocked_${cleanEmail}`) === 'true';
+    let serverLoginSaysComplete = false;
 
+    const rawExchangeTok =
+      idToken ||
+      safeLocalStorageGet('firebase_id_token') ||
+      safeLocalStorageGet('google_id_token') ||
+      safeLocalStorageGet('google_access_token') ||
+      getAuthToken() ||
+      '';
+    const isGoogleAccessTok = Boolean(rawExchangeTok && rawExchangeTok.startsWith('ya29.'));
+    const canExchangeTok = Boolean(
+      rawExchangeTok && (isGoogleAccessTok || !isTokenExpired(rawExchangeTok))
+    );
+
+    if (canExchangeTok) {
+      try {
+        const loginRes = await fetch(getApiUrl('/api/auth/login'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${rawExchangeTok}`,
+          },
+          body: JSON.stringify({
+            identifier: cleanEmail,
+            email: cleanEmail,
+            firebaseToken: isGoogleAccessTok ? undefined : rawExchangeTok,
+            idToken: isGoogleAccessTok ? undefined : rawExchangeTok,
+            accessToken: isGoogleAccessTok ? rawExchangeTok : undefined,
+            profileData: {
+              email: cleanEmail,
+              name: name || undefined,
+            },
+          }),
+        });
+        if (loginRes.status === 403) {
+          const blockedData = await loginRes.json().catch(() => ({}));
+          if (blockedData?.isBlocked || blockedData?.user?.isBlocked) {
+            isAccountBlocked = true;
+            if (blockedData?.user) serverProfile = blockedData.user;
+          }
+        } else if (loginRes.ok) {
+          const loginData = await loginRes.json();
+          if (loginData?.token) {
+            setAuthToken(loginData.token);
+            safeLocalStorageSet('reporter_auth_token', loginData.token);
+            safeLocalStorageSet('auth_token', loginData.token);
+          }
+          if (loginData?.isBlocked || loginData?.user?.isBlocked) {
+            isAccountBlocked = true;
+          }
+          if (loginData?.isProfileComplete) {
+            serverLoginSaysComplete = true;
+          }
+          if (loginData?.user) {
+            serverProfile = {
+              ...loginData.user,
+              isProfileComplete: Boolean(loginData.isProfileComplete || loginData.user.isProfileComplete),
+            };
+          }
+        }
+      } catch (ex) {
+        console.warn('[AUTH] Initial /api/auth/login exchange note:', ex);
+      }
+    }
+
+    // 0b. Hydrate full Server Database Profile across devices (now authenticated with session token!)
     try {
-      const res = await fetch(getApiUrl(`/api/user-profile?email=${encodeURIComponent(cleanEmail)}`));
+      const authTok = getAuthToken();
+      const headers: Record<string, string> = {};
+      if (authTok) headers['Authorization'] = `Bearer ${authTok}`;
+      const res = await fetch(getApiUrl(`/api/user-profile?email=${encodeURIComponent(cleanEmail)}`), { headers });
       if (res.ok) {
         const data = await res.json();
         const prof = data?.profile !== undefined ? data.profile : (data?.email || data?.username ? data : null);
         if (prof) {
-          serverProfile = prof;
+          serverProfile = serverProfile ? { ...serverProfile, ...prof } : prof;
           if (prof.isBlocked || data.isBlocked) {
             isAccountBlocked = true;
           }
@@ -903,9 +1135,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       );
     };
 
-    // An existing completed user is either an Admin/SuperAdmin, a known static verified profile, or a user who completed Channel Name + Logo + WhatsApp OTP verification
+    // An existing completed user is either an Admin/SuperAdmin, a server-verified completed user, a known static verified profile, or a user who completed Channel Name + Logo + WhatsApp OTP verification
     const isExistingUser = Boolean(
       (isAdmin && !cleanEmail.includes('reporter')) ||
+      serverLoginSaysComplete ||
       checkStrictCompletedProfile(serverProfile) ||
       checkStrictCompletedProfile(parsedProfile) ||
       Boolean(knownProfile)
@@ -1009,11 +1242,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       safeLocalStorageSet('is_onboarding_completed', 'true');
       safeLocalStorageRemove('auth_current_step');
       
-      const candidateTok = idToken || (safeLocalStorageGet('google_id_token') && !isTokenExpired(safeLocalStorageGet('google_id_token') || ''))
-        ? (idToken || safeLocalStorageGet('google_id_token'))
-        : getAuthToken();
+      const candidateTok = idToken ||
+        (safeLocalStorageGet('google_id_token') && !isTokenExpired(safeLocalStorageGet('google_id_token') || '')
+          ? safeLocalStorageGet('google_id_token')
+          : '') ||
+        safeLocalStorageGet('google_access_token') ||
+        getAuthToken();
+      const candIsAccess = Boolean(candidateTok && candidateTok.startsWith('ya29.'));
 
-      if (candidateTok && !isTokenExpired(candidateTok)) {
+      if (candidateTok && (candIsAccess || !isTokenExpired(candidateTok)) && !getAuthToken()) {
         try {
           const loginRes = await fetch(getApiUrl('/api/auth/login'), {
             method: 'POST',
@@ -1023,8 +1260,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             },
             body: JSON.stringify({
               identifier: cleanEmail,
-              firebaseToken: candidateTok,
-              idToken: candidateTok,
+              firebaseToken: candIsAccess ? undefined : candidateTok,
+              idToken: candIsAccess ? undefined : candidateTok,
+              accessToken: candIsAccess ? candidateTok : undefined,
               profileData: {
                 email: cleanEmail,
                 name: googleUser.name,
@@ -1041,6 +1279,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             if (d && d.token) {
               setAuthToken(d.token);
               safeLocalStorageSet('reporter_auth_token', d.token);
+              safeLocalStorageSet('auth_token', d.token);
             }
           }
         } catch (ex) {
@@ -1190,11 +1429,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     setWebsiteUrl(draftData?.websiteUrl || '');
     setAcceptedTerms(Boolean(draftData?.acceptedTerms));
 
-    // Exchange Firebase/Google ID token immediately so subsequent /api/user-profile POSTs on Step 2 are authenticated
-    const newCandidateTok = idToken || (safeLocalStorageGet('google_id_token') && !isTokenExpired(safeLocalStorageGet('google_id_token') || ''))
-      ? (idToken || safeLocalStorageGet('google_id_token'))
-      : getAuthToken();
-    if (newCandidateTok && !isTokenExpired(newCandidateTok)) {
+    // Ensure Firebase/Google ID or Access token is exchanged so subsequent /api/user-profile POSTs on Step 2 are authenticated
+    const newCandidateTok = idToken ||
+      (safeLocalStorageGet('google_id_token') && !isTokenExpired(safeLocalStorageGet('google_id_token') || '')
+        ? safeLocalStorageGet('google_id_token')
+        : '') ||
+      safeLocalStorageGet('google_access_token') ||
+      getAuthToken();
+    const newCandIsAccess = Boolean(newCandidateTok && newCandidateTok.startsWith('ya29.'));
+    if (newCandidateTok && (newCandIsAccess || !isTokenExpired(newCandidateTok)) && !getAuthToken()) {
       try {
         const loginRes = await fetch(getApiUrl('/api/auth/login'), {
           method: 'POST',
@@ -1204,8 +1447,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
           },
           body: JSON.stringify({
             identifier: cleanEmail,
-            firebaseToken: newCandidateTok,
-            idToken: newCandidateTok,
+            firebaseToken: newCandIsAccess ? undefined : newCandidateTok,
+            idToken: newCandIsAccess ? undefined : newCandidateTok,
+            accessToken: newCandIsAccess ? newCandidateTok : undefined,
             profileData: {
               email: cleanEmail,
               name: pendingUser.name,
@@ -1224,6 +1468,11 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       } catch {}
     }
 
+    if (onPendingUserAuth) {
+      try {
+        onPendingUserAuth(pendingUser);
+      } catch {}
+    }
     setCurrentStep(2);
     setSetupWizardStep(1);
     setIsLoggingIn(false);
@@ -1346,8 +1595,8 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     }
   };
 
-  // Real Google Sign-In Trigger (Android Bridge -> Firebase Auth Popup -> GIS Token Client -> GSI Prompt -> Firebase Redirect)
-  const handleGoogleSignIn = async () => {
+  // Dedicated synchronous Firebase Popup fallback (runs inside its own fresh user click gesture)
+  const handleFirebasePopupFallback = async () => {
     if (!channelRulesAgreed) {
       setLoginErrorMsg('कृपया पहले चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
       return;
@@ -1355,33 +1604,60 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     safeLocalStorageRemove('user_explicitly_logged_out');
     safeLocalStorageRemove('show_auth_welcome_screen');
     setIsLoggingIn(true);
+    setLoginErrorMsg('');
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const userCredential = await signInWithPopup(auth, provider);
+      if (userCredential?.user?.email) {
+        let idToken = '';
+        try {
+          idToken = (await userCredential.user.getIdToken()) || '';
+          if (idToken) safeLocalStorageSet('firebase_id_token', idToken);
+        } catch {}
+        await handleGoogleUserSuccess(
+          userCredential.user.email,
+          userCredential.user.displayName || undefined,
+          userCredential.user.photoURL || undefined,
+          idToken
+        );
+        return;
+      }
+      setIsLoggingIn(false);
+    } catch (firebaseErr: any) {
+      console.warn('Firebase popup fallback notice:', firebaseErr);
+      setIsLoggingIn(false);
+      if (firebaseErr?.code === 'auth/popup-closed-by-user' || firebaseErr?.code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      setIsPopupBlocked(true);
+      setLoginErrorMsg(
+        'Google पॉप-अप खुल नहीं सका। कृपया नीचे दिए गए आधिकारिक "Continue with Google" बटन पर टैप करें।'
+      );
+    }
+  };
+
+  // Real Google Sign-In Trigger
+  // CRITICAL FOR MOBILE CHROME:
+  // - Never call signInWithRedirect on cross-origin domains (Chrome 115+ Third-Party Storage Partitioning
+  //   clears firebaseapp.com iframe storage and redirects the user straight back to the login page!).
+  // - Always invoke the primary OAuth flow SYNCHRONOUSLY inside the user click gesture (zero awaits first)
+  //   so Mobile Chrome never blocks it with popup_failed_to_open.
+  const handleGoogleSignIn = async () => {
+    if (!channelRulesAgreed) {
+      setLoginErrorMsg('कृपया पहले चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
+      return;
+    }
+    safeLocalStorageRemove('user_explicitly_logged_out');
+    safeLocalStorageRemove('show_auth_welcome_screen');
+    try {
+      localStorage.setItem('user_channel_rules_agreed', 'true');
+    } catch {}
+    setIsLoggingIn(true);
     setIsPopupBlocked(false);
     setLoginErrorMsg('');
 
-    const triggerFirebaseRedirect = async (): Promise<boolean> => {
-      if (typeof window === 'undefined' || window.self !== window.top || (window as any).AndroidBridge) {
-        return false;
-      }
-      try {
-        try {
-          sessionStorage.setItem('google_login_redirect_pending', String(Date.now()));
-          localStorage.setItem('google_login_redirect_pending', String(Date.now()));
-        } catch {}
-        const redirectProvider = new GoogleAuthProvider();
-        redirectProvider.setCustomParameters({ prompt: 'select_account' });
-        await signInWithRedirect(auth, redirectProvider);
-        return true;
-      } catch (redirErr) {
-        console.warn('Firebase signInWithRedirect fallback failed:', redirErr);
-        try {
-          sessionStorage.removeItem('google_login_redirect_pending');
-          localStorage.removeItem('google_login_redirect_pending');
-        } catch {}
-        return false;
-      }
-    };
-
-    // 1. Android Bridge (Inside Android App WebView)
+    // 1. Android Bridge (Inside Android App WebView -> Native Credential Manager)
     if (typeof window !== 'undefined' && (window as any).AndroidBridge?.signInWithGoogle) {
       try {
         (window as any).AndroidBridge.signInWithGoogle();
@@ -1391,7 +1667,27 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       }
     }
 
-    // 2. Firebase Auth signInWithPopup (Direct Web & Mobile Chrome Popup inside click gesture)
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile|CriOS/i.test(ua);
+    const oAuthClientId =
+      (FIREBASE_CONFIG as any)?.oAuthClientId ||
+      '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
+
+    // 2. MOBILE CHROME / MOBILE WEB PRIMARY PATH:
+    //    Invoke pre-initialized Google OAuth2 Token Client SYNCHRONOUSLY inside the click event!
+    //    Communicates directly between accounts.google.com and our origin via postMessage —
+    //    completely bypassing cross-origin firebaseapp.com storage partitioning and redirect loops!
+    if (isMobileBrowser && googleTokenClientRef.current) {
+      try {
+        googleTokenClientRef.current.requestAccessToken({ prompt: 'select_account' });
+        return;
+      } catch (syncGisErr) {
+        console.warn('Synchronous GIS tokenClient trigger notice:', syncGisErr);
+      }
+    }
+
+    // 3. SYNCHRONOUS Firebase Auth signInWithPopup (Desktop Chrome primary, or Mobile fallback if GIS not yet loaded)
+    //    Called with ZERO awaits beforehand so transient user activation is preserved!
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
@@ -1420,70 +1716,26 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         setIsLoggingIn(false);
         return;
       }
-      // Fall through cleanly to Google OAuth 2.0 Token Client & GSI before using redirect
     }
 
-    // 3. Google OAuth 2.0 Token Client (Opens Real Google Account Selector Popup without cross-origin Firebase iframe)
-    const oAuthClientId = (FIREBASE_CONFIG as any)?.oAuthClientId || '401033199805-04o13ssp6vnvm498r1fr392qbco6tcva.apps.googleusercontent.com';
-    if (typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2) {
-      try {
-        const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
-          client_id: oAuthClientId,
-          scope: 'email profile openid',
-          callback: async (tokenResponse: any) => {
-            if (tokenResponse?.access_token) {
-              try {
-                const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                  headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-                });
-                const userData = await res.json();
-                if (userData?.email) {
-                  await handleGoogleUserSuccess(userData.email, userData.name, userData.picture, tokenResponse.access_token);
-                  return;
-                }
-              } catch (fetchErr) {
-                console.warn('Google userinfo fetch error:', fetchErr);
-              }
-            }
-            setIsLoggingIn(false);
-          },
-          error_callback: async (error: any) => {
-            console.warn('Google auth popup error or closed:', error);
-            if (error?.type === 'popup_failed_to_open') {
-              const redirected = await triggerFirebaseRedirect();
-              if (redirected) return;
-              setIsPopupBlocked(true);
-              setLoginErrorMsg('ब्राउज़र पॉप-अप अवरोधक सक्रिय है। कृपया पॉप-अप की अनुमति दें या पुनः प्रयास करें।');
-            } else if (error?.type !== 'popup_closed') {
-              setLoginErrorMsg('Google लॉगिन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
-            }
-            setIsLoggingIn(false);
-          },
-        });
-        tokenClient.requestAccessToken({ prompt: 'select_account' });
-        return;
-      } catch (oauthErr) {
-        console.warn('OAuth initTokenClient error:', oauthErr);
-      }
-    }
-
-    // 4. Google Identity Services ID fallback (JWT One-Tap Prompt)
+    // 4. Native Chrome Mobile FedCM One-Tap Prompt (works even after an async error, immune to popup blockers & storage partitioning!)
     if (typeof window !== 'undefined' && (window as any).google?.accounts?.id) {
       try {
         (window as any).google.accounts.id.initialize({
           client_id: oAuthClientId,
-          use_fedcm_for_prompt: false,
+          use_fedcm_for_prompt: true,
           auto_select: false,
+          ux_mode: 'popup',
           callback: async (response: any) => {
-            if (response.credential) {
+            if (response?.credential) {
               try {
+                setIsLoggingIn(true);
+                safeLocalStorageSet('google_id_token', response.credential);
                 try {
                   const cred = GoogleAuthProvider.credential(response.credential);
-                  await signInWithCredential(auth, cred);
+                  signInWithCredential(auth, cred).catch(() => {});
                 } catch {}
-                const payloadBase64 = response.credential.split('.')[1];
-                const decodedJson = atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/'));
-                const decoded = JSON.parse(decodedJson);
+                const decoded = decodeGoogleJwt(response.credential);
                 if (decoded?.email) {
                   await handleGoogleUserSuccess(decoded.email, decoded.name, decoded.picture, response.credential);
                   return;
@@ -1495,29 +1747,27 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             setIsLoggingIn(false);
           },
         });
-        (window as any).google.accounts.id.prompt(async (notification: any) => {
+        (window as any).google.accounts.id.prompt((notification: any) => {
           if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
-            const redirected = await triggerFirebaseRedirect();
-            if (!redirected) {
-              setIsLoggingIn(false);
-              setLoginErrorMsg('Google लॉगिन पॉप-अप खुल नहीं सका। कृपया Chrome सेटिंग्स में Pop-ups अनुमत करें और पुनः प्रयास करें।');
-            }
+            setIsLoggingIn(false);
+            setIsPopupBlocked(true);
+            setLoginErrorMsg(
+              'कृपया नीचे दिए गए आधिकारिक "Continue with Google" बटन पर टैप करके लॉगिन करें।'
+            );
           } else if (notification?.isDismissedMoment?.() && notification.getDismissedReason?.() !== 'credential_returned') {
             setIsLoggingIn(false);
           }
         });
         return;
       } catch (gsiErr) {
-        console.warn('GSI prompt error:', gsiErr);
+        console.warn('GSI FedCM prompt error:', gsiErr);
       }
     }
 
-    // 5. Last-resort Firebase Redirect for top-level mobile browsers
-    const redirected = await triggerFirebaseRedirect();
-    if (redirected) return;
-
+    // Do NOT trigger cross-origin signInWithRedirect on Mobile Chrome (causes redirect loop back to login page).
     setIsLoggingIn(false);
-    setLoginErrorMsg('Google प्रमाणीकरण सेवा उपलब्ध नहीं हो सकी। कृपया इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।');
+    setIsPopupBlocked(true);
+    setLoginErrorMsg('Google लॉगिन पॉप-अप खुल नहीं सका। कृपया नीचे दिए गए आधिकारिक Google बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।');
   };
 
   // File Upload: Directly takes full-size image first without auto-cropping
@@ -2268,75 +2518,76 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Google / Gmail Sign In (Single Gated Login Option) */}
+                {/* Google / Gmail Sign In (Single Button — Shown Only After Ticking Rules Agreement) */}
                 <div className="space-y-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!channelRulesAgreed) {
-                        setLoginErrorMsg('कृपया पहले ऊपर दिए गए चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
-                        return;
-                      }
-                      handleGoogleSignIn();
-                    }}
-                    disabled={isLoggingIn || !channelRulesAgreed}
-                    className={`w-full min-h-[56px] py-3 px-4 font-black text-sm rounded-2xl shadow-2xl flex items-center justify-center gap-3 transition-all duration-200 ${
-                      channelRulesAgreed
-                        ? 'bg-white hover:bg-slate-100 text-slate-900 border-2 border-amber-400 ring-4 ring-amber-400/25 hover:ring-amber-400/50 cursor-pointer transform active:scale-98'
-                        : 'bg-slate-800/80 text-slate-400 border border-slate-700/80 opacity-60 cursor-not-allowed'
-                    }`}
-                  >
-                    {isLoggingIn ? (
-                      <Loader2 className="w-5 h-5 text-slate-900 animate-spin shrink-0" />
-                    ) : (
-                      <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24">
-                        <path
-                          fill="#4285F4"
-                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                        />
-                        <path
-                          fill="#34A853"
-                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                        />
-                        <path
-                          fill="#FBBC05"
-                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                        />
-                        <path
-                          fill="#EA4335"
-                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                        />
-                      </svg>
-                    )}
-                    <div className="flex flex-col items-start text-left leading-tight min-w-0">
-                      <span className={`text-sm sm:text-base font-black ${channelRulesAgreed ? 'text-slate-900' : 'text-slate-300'}`}>
-                        Google / Gmail से लॉगिन करें
-                      </span>
-                      <span className={`text-[11px] font-bold leading-snug ${channelRulesAgreed ? 'text-amber-700' : 'text-slate-400'}`}>
-                        {isLoggingIn
-                          ? 'Google से कनेक्ट हो रहा है...'
-                          : channelRulesAgreed
-                          ? 'नया खाता स्वतः बनेगा • पुराने यूज़र्स सीधे होम स्क्रीन पर'
-                          : 'लॉगिन के लिए पहले ऊपर सहमति बॉक्स टिक करें'}
-                      </span>
+                  {channelRulesAgreed ? (
+                    <button
+                      type="button"
+                      onClick={handleGoogleSignIn}
+                      disabled={isLoggingIn}
+                      className="w-full min-h-[56px] py-3 px-4 font-black text-sm rounded-2xl shadow-2xl flex items-center justify-center gap-3 transition-all duration-200 bg-white hover:bg-slate-100 text-slate-900 border-2 border-amber-400 ring-4 ring-amber-400/25 hover:ring-amber-400/50 cursor-pointer transform active:scale-98 animate-in fade-in zoom-in-95"
+                    >
+                      {isLoggingIn ? (
+                        <Loader2 className="w-5 h-5 text-slate-900 animate-spin shrink-0" />
+                      ) : (
+                        <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24">
+                          <path
+                            fill="#4285F4"
+                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                          />
+                        </svg>
+                      )}
+                      <div className="flex flex-col items-start text-left leading-tight min-w-0">
+                        <span className="text-sm sm:text-base font-black text-slate-900">
+                          Google / Gmail से लॉगिन करें
+                        </span>
+                        <span className="text-[11px] font-bold leading-snug text-amber-700">
+                          {isLoggingIn
+                            ? 'Google से कनेक्ट हो रहा है...'
+                            : 'ऑटो वन-टैप व Google चयन • नया खाता स्वतः बनेगा'}
+                        </span>
+                      </div>
+                    </button>
+                  ) : (
+                    <div className="w-full p-3.5 rounded-2xl bg-slate-950/70 border border-dashed border-amber-500/40 text-center space-y-1">
+                      <p className="text-xs font-bold text-amber-300">
+                        ✓ पहले ऊपर सहमति चेकबॉक्स पर टिक करें
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        सहमति देने के तुरंत बाद Google लॉगिन बटन सक्रिय होकर दिखेगा।
+                      </p>
                     </div>
-                  </button>
-
-                  {!channelRulesAgreed && (
-                    <p className="text-[11px] text-amber-400/90 text-center font-medium">
-                      Google लॉगिन सक्रिय करने के लिए पहले ऊपर सहमति चेकबॉक्स को टिक करें।
-                    </p>
                   )}
 
-                  {isPopupBlocked && (
-                    <div className="p-3.5 bg-amber-500/15 border-2 border-amber-500/60 rounded-xl space-y-2 text-left animate-in fade-in">
+                  {channelRulesAgreed && isPopupBlocked && (
+                    <div className="p-3.5 bg-amber-500/15 border-2 border-amber-500/60 rounded-xl space-y-2.5 text-left animate-in fade-in">
                       <div className="flex items-center gap-2 text-amber-300 font-bold text-xs sm:text-sm">
                         <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Google लॉगिन पॉप-अप अवरुद्ध</span>
+                        <span>Google लॉगिन पॉप-अप विकल्प</span>
                       </div>
                       <p className="text-[11px] text-slate-300 leading-relaxed">
-                        कृपया सुनिश्चित करें कि ब्राउज़र में पॉप-अप विंडो की अनुमति है। यदि समस्या बनी रहे तो पेज रीलोड करें।
+                        यदि ब्राउज़र पॉप-अप ब्लॉक हो, तो नीचे दिए गए वैकल्पिक पॉप-अप बटन पर टैप करके लॉगिन पूरा करें।
                       </p>
+                      <button
+                        type="button"
+                        onClick={handleFirebasePopupFallback}
+                        disabled={isLoggingIn}
+                        className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition-colors cursor-pointer"
+                      >
+                        वैकल्पिक Google पॉप-अप से लॉगिन करें
+                      </button>
                     </div>
                   )}
                 </div>
@@ -2841,16 +3092,17 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         </span>
                       </div>
                       
-                      {/* Number Input with Country Code and Send OTP button (Responsive Mobile Wrap) */}
-                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                        <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                          <div className="px-2.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-slate-300 text-xs font-mono font-bold shrink-0">
+                      {/* Number Input with Country Code and Send OTP button (Responsive Mobile Stack) */}
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                          <div className="px-2.5 py-2.5 min-h-[42px] flex items-center bg-slate-950 border border-slate-700 rounded-xl text-slate-300 text-xs font-mono font-bold shrink-0">
                             +91
                           </div>
                           <div className="relative flex-1 min-w-0">
-                            <Phone className="absolute left-2.5 top-3 w-3.5 h-3.5 text-slate-500" />
+                            <Phone className="absolute left-2.5 top-3.5 w-3.5 h-3.5 text-slate-500" />
                             <input
                               type="tel"
+                              inputMode="numeric"
                               maxLength={10}
                               required
                               value={primaryMobileNumber}
@@ -2865,7 +3117,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                                 }
                               }}
                               placeholder="10-अंकों का WhatsApp नंबर"
-                              className="w-full pl-8 pr-2.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm font-mono text-white placeholder:text-slate-500/80 focus:border-amber-400 focus:outline-hidden"
+                              className="w-full min-h-[42px] pl-8 pr-2.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm font-mono text-white placeholder:text-slate-500/80 focus:border-amber-400 focus:outline-hidden"
                             />
                           </div>
                         </div>
@@ -2873,10 +3125,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           type="button"
                           onClick={handleSendWhatsAppOtp}
                           disabled={isSendingOtp || otpCooldown > 0 || primaryMobileNumber.replace(/\D/g, '').length !== 10}
-                          className={`w-full sm:w-auto justify-center min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
+                          className={`w-full sm:w-auto justify-center min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
                             isSendingOtp || otpCooldown > 0 || primaryMobileNumber.replace(/\D/g, '').length !== 10
                               ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700'
-                              : 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white shadow-md active:scale-95'
+                              : 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white shadow-md active:scale-95 cursor-pointer'
                           }`}
                         >
                           {isSendingOtp ? (
@@ -2892,25 +3144,26 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         </button>
                       </div>
 
-                      {/* OTP Input & Verification Row (Responsive Mobile Wrap) */}
+                      {/* OTP Input & Verification Row (Responsive Mobile Stack) */}
                       {otpSent && !isWhatsappVerified && (
-                        <div className="pt-2 border-t border-slate-800 flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <div className="pt-2 border-t border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                           <input
                             type="text"
+                            inputMode="numeric"
                             maxLength={6}
                             value={whatsappOtp}
                             onChange={(e) => setWhatsappOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                             placeholder="6-अंकों का OTP"
-                            className="flex-1 min-w-[140px] px-3 py-2.5 bg-slate-950 border border-emerald-500/60 rounded-xl text-xs sm:text-sm font-mono font-bold tracking-widest text-center text-white focus:border-emerald-400 focus:outline-hidden"
+                            className="w-full sm:flex-1 min-w-0 min-h-[44px] px-3 py-2.5 bg-slate-950 border border-emerald-500/60 rounded-xl text-sm font-mono font-bold tracking-widest text-center text-white focus:border-emerald-400 focus:outline-hidden"
                           />
                           <button
                             type="button"
                             onClick={handleVerifyWhatsAppOtp}
                             disabled={isVerifyingOtp || whatsappOtp.trim().length !== 6}
-                            className={`w-full sm:w-auto justify-center min-h-[42px] px-4 py-2 rounded-xl text-xs font-black shrink-0 transition-all flex items-center gap-1.5 ${
+                            className={`w-full sm:w-auto justify-center min-h-[44px] px-4 py-2 rounded-xl text-xs font-black shrink-0 transition-all flex items-center gap-1.5 ${
                               isVerifyingOtp || whatsappOtp.trim().length !== 6
                                 ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700'
-                                : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-md font-bold active:scale-95'
+                                : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-md font-bold active:scale-95 cursor-pointer'
                             }`}
                           >
                             {isVerifyingOtp ? (
@@ -3287,7 +3540,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     </div>
 
                     <div className="flex-1 w-full space-y-2">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-wrap">
                         <input
                           type="file"
                           ref={gifFileInputRef}
@@ -3298,9 +3551,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => gifFileInputRef.current?.click()}
-                          className="px-3.5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition"
+                          className="w-full sm:w-auto justify-center min-h-[42px] px-3.5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition"
                         >
-                          <Upload className="w-4 h-4 text-slate-950" />
+                          <Upload className="w-4 h-4 text-slate-950 shrink-0" />
                           <span>GIF लोगो अपलोड करें</span>
                         </button>
 
@@ -3308,7 +3561,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setDetailChannelLogoGifUrl('')}
-                            className="px-3 py-2 bg-red-950/60 hover:bg-red-900/60 border border-red-700/60 text-red-300 text-xs font-bold rounded-xl transition cursor-pointer"
+                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-red-950/60 hover:bg-red-900/60 border border-red-700/60 text-red-300 text-xs font-bold rounded-xl transition cursor-pointer"
                           >
                             GIF हटाएं
                           </button>
@@ -3510,7 +3763,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               )}
 
               {/* Step 2 Action Submit Buttons */}
-              <div className="pt-2 sticky bottom-0 bg-slate-900/95 py-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+              <div className="pt-2 sticky bottom-0 bg-slate-900/95 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => {

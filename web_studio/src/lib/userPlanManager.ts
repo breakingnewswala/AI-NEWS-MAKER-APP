@@ -100,6 +100,7 @@ export interface PlanFeatureDetail {
   features: string[];
   graphicExportResolution: '720p' | '1080p' | '4K';
   maxGraphicsPerDay: number; // 99999 for unlimited
+  dailyDownloadLimit?: number;
   hasVideoStudio: boolean;
   hasAiTools: boolean;
   hasVipDeskFrames: boolean;
@@ -257,11 +258,12 @@ const STORAGE_KEY_ADMIN_TEST_PLAN = 'ai_news_maker_admin_test_plan_tier'; // 'ba
 export async function syncPlansCatalogFromBackend(): Promise<PlanFeatureDetail[]> {
   if (typeof window === 'undefined') return sortPlansByCanonicalOrder(DEFAULT_PLAN_DETAILS);
   try {
-    const res = await fetch('/api/plans');
+    const res = await fetch(getApiUrl('/api/plans'));
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data.plans) && data.plans.length >= 4) {
-        const ordered = sortPlansByCanonicalOrder(data.plans);
+      if (Array.isArray(data.plans) && data.plans.length >= 1) {
+        const merged = mergeMissingCanonicalPlans(data.plans);
+        const ordered = sortPlansByCanonicalOrder(merged);
         localStorage.setItem(STORAGE_KEY_PLANS_CONFIG, JSON.stringify(ordered));
         window.dispatchEvent(new CustomEvent('ai_news_plans_updated'));
         return ordered;
@@ -460,6 +462,22 @@ if (typeof window !== 'undefined') {
   });
 }
 
+export function isVipDeskPlan(planOrTier: { id?: string; planKey?: string; tier?: string; nameHi?: string; nameEn?: string } | string | null | undefined): boolean {
+  if (!planOrTier) return false;
+  if (typeof planOrTier === 'string') {
+    const clean = planOrTier.toLowerCase().trim();
+    return clean === 'ultra' || clean === 'vip' || clean === 'vip_desk' || clean === 'vip-desk' || clean === 'vip desk' || clean === 'vip_dash' || clean === 'vip-dash' || clean === 'vip dash' || clean === 'enterprise';
+  }
+  const idClean = (planOrTier.id || '').toLowerCase().trim();
+  const keyClean = (planOrTier.planKey || '').toLowerCase().trim();
+  const tierClean = (planOrTier.tier || '').toLowerCase().trim();
+  const nameHiClean = (planOrTier.nameHi || '').toLowerCase().trim();
+  const nameEnClean = (planOrTier.nameEn || '').toLowerCase().trim();
+  return [idClean, keyClean, tierClean, nameHiClean, nameEnClean].some((v) =>
+    v === 'ultra' || v === 'vip' || v === 'vip_desk' || v === 'vip-desk' || v === 'vip desk' || v === 'vip_dash' || v === 'vip-dash' || v === 'vip dash' || v === 'enterprise' || v.includes('vip desk')
+  );
+}
+
 export const CANONICAL_PLAN_ORDER_MAP: Record<string, number> = {
   basic: 1,
   advanced: 2,
@@ -468,15 +486,46 @@ export const CANONICAL_PLAN_ORDER_MAP: Record<string, number> = {
   pro: 3,
   ultra: 4,
   vip: 4,
+  vip_desk: 4,
+  'vip desk': 4,
+  'vip-desk': 4,
+  vip_dash: 4,
   enterprise: 4,
 };
 
+function mergeMissingCanonicalPlans(rawPlans: PlanFeatureDetail[]): PlanFeatureDetail[] {
+  const result: PlanFeatureDetail[] = [];
+  const seenCanonIds = new Set<string>();
+  const toCanonId = (p: PlanFeatureDetail): string => {
+    const idL = (p.id || '').toLowerCase().trim();
+    const keyL = (p.planKey || '').toLowerCase().trim();
+    if (isVipDeskPlan(p)) return 'ultra';
+    if (idL === 'pro' || idL === 'professional' || keyL === 'pro') return 'professional';
+    if (idL === 'advance' || idL === 'advanced' || keyL === 'advance' || keyL === 'advanced') return 'advanced';
+    if (idL === 'basic' || keyL === 'basic') return 'basic';
+    return idL || keyL;
+  };
+  for (const p of rawPlans) {
+    if (!p) continue;
+    const canon = toCanonId(p);
+    if (!canon || seenCanonIds.has(canon)) continue;
+    seenCanonIds.add(canon);
+    result.push(p);
+  }
+  for (const def of DEFAULT_PLAN_DETAILS) {
+    if (!seenCanonIds.has(def.id)) {
+      result.push(def);
+    }
+  }
+  return result;
+}
+
 export function sortPlansByCanonicalOrder<T extends { id?: string; planKey?: string }>(plans: T[]): T[] {
   return [...plans].sort((a, b) => {
-    const keyA = (a.id || a.planKey || '').toLowerCase();
-    const keyB = (b.id || b.planKey || '').toLowerCase();
-    const orderA = CANONICAL_PLAN_ORDER_MAP[keyA] || 99;
-    const orderB = CANONICAL_PLAN_ORDER_MAP[keyB] || 99;
+    const keyA = (a.id || a.planKey || '').toLowerCase().trim();
+    const keyB = (b.id || b.planKey || '').toLowerCase().trim();
+    const orderA = CANONICAL_PLAN_ORDER_MAP[keyA] || CANONICAL_PLAN_ORDER_MAP[(a.planKey || '').toLowerCase().trim()] || 99;
+    const orderB = CANONICAL_PLAN_ORDER_MAP[keyB] || CANONICAL_PLAN_ORDER_MAP[(b.planKey || '').toLowerCase().trim()] || 99;
     return orderA - orderB;
   });
 }
@@ -487,8 +536,8 @@ export function getPlansCatalog(): PlanFeatureDetail[] {
     const saved = localStorage.getItem(STORAGE_KEY_PLANS_CONFIG);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length >= 4) {
-        return sortPlansByCanonicalOrder(parsed);
+      if (Array.isArray(parsed) && parsed.length >= 1) {
+        return sortPlansByCanonicalOrder(mergeMissingCanonicalPlans(parsed));
       }
     }
   } catch (e) {
@@ -504,7 +553,7 @@ export function savePlansCatalog(plans: PlanFeatureDetail[]): void {
     window.dispatchEvent(new CustomEvent('ai_news_plans_updated'));
 
     // Authoritative backend sync
-    fetch('/api/admin/plans', {
+    fetch(getApiUrl('/api/admin/plans'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ plans }),
@@ -1282,13 +1331,20 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
         const parsed = parseDateToTimestamp(expiresAtStr);
         // Do NOT fall back to global expired keys if parsed timestamp is in the past while user is active
         const isGlobalExpired = parsed ? parsed <= now : true;
+        const isTrialOnly = !isUpgradedPlan;
+        const maxTrialEnd = startTime + 7 * 24 * 60 * 60 * 1000;
         let computed: number;
-        if (parsed && !isGlobalExpired) {
+        if (parsed && !isGlobalExpired && !isTrialOnly && parsed <= startTime + (planDetail.durationDays || 30) * 24 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000) {
+          computed = parsed;
+        } else if (parsed && !isGlobalExpired && isTrialOnly && parsed <= maxTrialEnd + 24 * 60 * 60 * 1000) {
           computed = parsed;
         } else {
-          const days = planDetail.durationDays || 7;
+          // Strict 7-day trial duration for non-upgraded trial users (do NOT use 30-day catalog basic duration)
+          const days = isTrialOnly ? 7 : (planDetail.durationDays || 7);
           const targetDate = new Date(startTime + days * 24 * 60 * 60 * 1000);
-          targetDate.setHours(23, 59, 59, 999);
+          if (!isTrialOnly) {
+            targetDate.setHours(23, 59, 59, 999);
+          }
           computed = targetDate.getTime();
         }
         if (typeof window !== 'undefined') {
@@ -1358,9 +1414,11 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
     };
   }
 
-  const msRemaining = Math.max(0, expiresAt - now);
+  const maxAllowedTrialEnd = startTime + 7 * 24 * 60 * 60 * 1000;
+  const effectiveTrialEnd = expiresAt > maxAllowedTrialEnd ? maxAllowedTrialEnd : expiresAt;
+  const msRemaining = Math.max(0, effectiveTrialEnd - now);
   const isExpired = msRemaining <= 0;
-  const daysRemaining = isExpired ? 0 : Math.ceil(msRemaining / (24 * 60 * 60 * 1000));
+  const daysRemaining = isExpired ? 0 : Math.min(7, Math.max(1, Math.ceil(msRemaining / (24 * 60 * 60 * 1000))));
   const hoursRemaining = isExpired ? 0 : Math.floor((msRemaining % (24 * 3600 * 1000)) / (3600 * 1000));
   const minutesRemaining = isExpired ? 0 : Math.floor((msRemaining % (3600 * 1000)) / (60 * 1000));
 
@@ -2436,7 +2494,7 @@ export async function adminDeleteCloudUser(userEmailOrId: string, userId?: strin
       try {
         const cleanEmail = (userEmailOrId || '').toLowerCase().trim();
         localStorage.removeItem(`user_blocked_${cleanEmail}`);
-        removePlanUser(cleanEmail);
+        adminDeleteUserRecord(cleanEmail);
       } catch {}
       await syncCloudUsers();
       return json;
@@ -2486,7 +2544,7 @@ export async function fetchAuthoritativeSubscription(email?: string): Promise<Us
   const current = getUserSubscription(email);
   if (!email) return current;
   try {
-    const res = await fetch(`/api/user-subscription?email=${encodeURIComponent(email)}`);
+    const res = await fetch(getApiUrl(`/api/user-subscription?email=${encodeURIComponent(email)}`));
     if (res.ok) {
       const data = await res.json();
       if (data?.success && data.subscription) {

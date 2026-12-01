@@ -150,7 +150,7 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
     if (typeof cached?.remainingToday === 'number') return cached.remainingToday;
     const sub = getUserSubscription();
     return sub.planKey === 'VIP DESK'
-      ? 'असीमित'
+      ? 75
       : (sub.planKey === 'PRO' || sub.tier === 'professional' || sub.isTrialActive)
         ? 50
         : sub.planKey === 'ADVANCE'
@@ -272,12 +272,12 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
           isAdminUser && adminSystemMode === 'test' ? 'relative' : 'sticky top-0'
         } z-40 shadow-sm dark:shadow-md transition-colors ${isStudio ? 'hidden md:block' : ''}`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className={`h-14 flex items-center ${isStudio ? 'justify-center md:justify-between' : 'justify-between'} gap-2`}>
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
+          <div className={`h-14 flex items-center ${isStudio ? 'justify-center md:justify-between' : 'justify-between'} gap-1.5 sm:gap-2 min-w-0`}>
             {/* Brand & Logo */}
             <div
               onClick={() => onNavigateToTab('home')}
-              className={`items-center gap-2.5 cursor-pointer select-none group shrink-0 ${isStudio ? 'hidden md:flex' : 'flex'}`}
+              className={`items-center gap-2 sm:gap-2.5 cursor-pointer select-none group min-w-0 flex-1 md:flex-initial ${isStudio ? 'hidden md:flex' : 'flex'}`}
             >
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-tr from-amber-400 via-red-500 to-amber-400 p-[1.5px] shadow-md shadow-red-950/20 group-hover:scale-105 transition-transform flex items-center justify-center overflow-hidden ring-2 ring-amber-400/30">
                 <picture>
@@ -296,10 +296,10 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
                 </picture>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 {/* Header line: AI News Maker + LIVE Badge + Guide Button */}
-                <div className="flex items-center gap-2">
-                  <span className="font-black text-xs sm:text-sm md:text-base tracking-wide text-white whitespace-nowrap">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                  <span className="font-black text-xs sm:text-sm md:text-base tracking-wide text-white whitespace-nowrap truncate">
                     AI News Maker
                   </span>
                   <span className="px-1.5 py-0.5 bg-red-600 text-white text-[8px] sm:text-[9px] font-black rounded uppercase animate-pulse shadow-sm shadow-red-500/50 shrink-0">
@@ -326,8 +326,8 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
                   </button>
                 </div>
 
-                <div className="text-[10px] text-slate-300 font-medium flex items-center gap-1.5 flex-wrap">
-                  <span className="text-amber-300 font-bold truncate max-w-[170px] sm:max-w-none">
+                <div className="text-[10px] text-slate-300 font-medium flex items-center gap-1.5 min-w-0">
+                  <span className="text-amber-300 font-bold truncate max-w-[120px] sm:max-w-none">
                     {isHindi ? 'स्मार्ट डिजिटल न्यूज़ स्टूडियो' : 'Smart Digital News Studio'}
                   </span>
                 </div>
@@ -404,13 +404,13 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
             </nav>
 
             {/* Right Action Icons - Full on Desktop, hidden in Mobile Studio */}
-            <div className={`items-center gap-1.5 sm:gap-2 shrink-0 ${isStudio ? 'hidden md:flex' : 'flex'}`}>
+            <div className={`items-center gap-1 sm:gap-2 shrink-0 ${isStudio ? 'hidden md:flex' : 'flex'}`}>
               {/* Wallet Coin Balance Button - Hide unconditionally for admin */}
               {!isAdminUser && (
                 <button
                   type="button"
                   onClick={() => setIsCoinRechargeModalOpen(true)}
-                  className={`items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 bg-gradient-to-r from-amber-500/15 to-yellow-500/15 hover:from-amber-500/25 hover:to-yellow-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 dark:border-amber-500/40 font-bold rounded-xl text-xs shadow-xs transition cursor-pointer shrink max-w-[85px] sm:max-w-none overflow-hidden ${(currentTab === 'home' || currentTab === 'videos') ? 'hidden md:flex' : 'flex'}`}
+                  className={`items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 bg-gradient-to-r from-amber-500/15 to-yellow-500/15 hover:from-amber-500/25 hover:to-yellow-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 dark:border-amber-500/40 font-bold rounded-xl text-xs shadow-xs transition cursor-pointer shrink max-w-[78px] sm:max-w-none overflow-hidden ${(currentTab === 'home' || currentTab === 'videos') ? 'hidden md:flex' : 'flex'}`}
                   title="रिवॉर्ड्स वॉलेट व कॉइन बैलेंस (रिचार्ज करने हेतु क्लिक करें)"
                 >
                   <Coins className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
@@ -424,12 +424,14 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
               {/* Refresh Button - Hidden on Control Panel, Studio, and Newsroom */}
               {!isControlPanel && currentTab !== 'studio' && currentTab !== 'newsroom' && (
                 <button
+                  type="button"
                   onClick={handleRefreshClick}
-                  className={`px-2.5 py-1.5 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl text-xs transition-colors cursor-pointer items-center gap-1.5 font-bold shrink-0 shadow-xs ${(currentTab === 'home' || currentTab === 'videos') ? 'hidden md:flex' : 'flex'}`}
+                  aria-label="फ़ीड रीफ्रेश करें"
+                  className={`p-1.5 sm:px-2.5 sm:py-1.5 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl text-xs transition-colors cursor-pointer items-center gap-1.5 font-bold shrink-0 shadow-xs ${(currentTab === 'home' || currentTab === 'videos') ? 'hidden md:flex' : 'flex'}`}
                   title="फ़ीड रीफ्रेश करें"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
-                  <span>रीफ्रेश</span>
+                  <span className="hidden sm:inline">रीफ्रेश</span>
                 </button>
               )}
 

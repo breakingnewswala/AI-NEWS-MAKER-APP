@@ -2784,7 +2784,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       }
 
       let logoImg: HTMLImageElement | null = null;
-      const logoSrc = channelLogoUrl || customLogoAssetUrl || '/assets/breaking_news_wala_logo.png';
+      const logoSrc = videoLogoUrl || currentUser?.channelLogo || currentUser?.profileLogo || '/assets/breaking_news_wala_logo.png';
       if (logoSrc) {
         try {
           logoImg = new Image();
@@ -2985,7 +2985,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           }
 
           // 9. Headline
-          const headlineText = dummyHeadlineText || 'AI NEWS MAKER - टेस्ट वीडियो फ्रेम प्रीव्यू';
+          const headlineText = (dummyLine1 || dummyLine2 || dummyLine3 ? `${dummyLine1} ${dummyLine2} ${dummyLine3}`.trim() : testHeadline) || 'AI NEWS MAKER - टेस्ट वीडियो फ्रेम प्रीव्यू';
           const tSlot = textSlots[0] || { rect: { x: 7, y: 63, width: 86, height: 27 }, fontSize: 48 };
           const hx = (tSlot.rect.x / 100) * w;
           const hy = (tSlot.rect.y / 100) * h;
@@ -7648,7 +7648,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             className="w-full flex flex-col justify-center"
                             style={{
                               fontFamily: hSlot.fontFamily || typographyFontFamily || 'Noto Sans Devanagari',
-                              color: textSlots[0]?.textColor || typographyConfig?.primaryHeadline?.fontColor || hSlot.textColor || '#FFFFFF',
+                              color: textSlots[0]?.textColor || hSlot.textColor || '#FFFFFF',
                               fontSize: `${previewFontSize}px`,
                               textAlign: (hSlot.alignment as any) || 'center',
                               textShadow: hSlot.textColor?.toLowerCase() === '#000000' ? 'none' : '0 1px 4px rgba(0,0,0,0.9)',
@@ -8321,8 +8321,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           };
 
           return (
-            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto">
-              <div className="bg-slate-900 border border-amber-500/50 rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto overscroll-contain">
+              <div className="bg-slate-900 border border-amber-500/50 rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">

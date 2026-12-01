@@ -2156,7 +2156,6 @@ interface StoredNewsPost {
   fullContent?: string;
   district?: string;
   location?: string;
-  location?: string;
   timestamp: number;
   expiresAt?: number;
   // Strict News Publication State Machine
@@ -21832,7 +21831,7 @@ function getMasterAdminVerifiedPhone(): string {
     if (raw.length === 10) return `91${raw}`;
   }
   try {
-    const profiles = loadUserProfilesDatabase();
+    const profiles = loadProfilesDatabase();
     const superadmin = Object.values(profiles).find((p: any) => p && (p.role === 'superadmin' || p.email === 'breakingnewswala.com@gmail.com'));
     if (superadmin && ((superadmin as any).phone || (superadmin as any).whatsappNumber)) {
       const p = String((superadmin as any).phone || (superadmin as any).whatsappNumber).replace(/[^0-9]/g, "");
@@ -27204,7 +27203,7 @@ ${(primarySourceHeadline || parsedData.headline || "")}\n${factSentences.slice(0
     if (!parsedData) {
       const fallbackTitle = cleanHeadlineText(effectiveArticleTitle || rawInputText.split(/[।\n.]/)[0] || "ताज़ा समाचार");
       const fallbackFacts = (rawInputText || effectiveArticleDesc || fetchedArticleSnippet || fallbackTitle).trim();
-      const detectedLoc = cleanLocationField(categoryLocation || "");
+      const detectedLoc = cleanLocationField(String(req.body?.categoryLocation || req.body?.location || ""));
       const factSentences = fallbackFacts
         .split(/[।\n]+|\.\s+/)
         .map((s: string) => cleanHeadlineText(s).replace(/[।\.\,\!\?\:\-]+$/g, '').trim())
@@ -27233,7 +27232,7 @@ ${(primarySourceHeadline || parsedData.headline || "")}\n${factSentences.slice(0
         captionBullets: cleanCaptionParagraphs(variants.captionBullets, 'bullet', channelUsername, detectedLoc, topH),
         captionShort: cleanCaptionParagraphs(variants.captionShort, 'short', channelUsername, detectedLoc, topH),
         location: detectedLoc,
-        category: cleanCategoryField(categoryHint || "अन्य"),
+        category: cleanCategoryField(String(req.body?.categoryHint || req.body?.category || "अन्य")),
         highlightWords: hlWords.slice(0, 3),
         formattedHeadline: hlWords.length > 0 && topH.includes(hlWords[0])
           ? topH.replace(new RegExp(`(${hlWords[0]})`, 'g'), '[yellow]$1[/yellow]')
@@ -29699,9 +29698,6 @@ app.post("/api/admin/create-frame", requireMasterAdminMiddleware, (req, res) => 
     if (centralDb && centralDb.useFirestore) {
       centralDb.saveTemplateConfig(frameId, current[frameId]).catch(() => {});
     }
-    if (centralDb && centralDb.useFirestore) {
-      centralDb.saveTemplateConfig(templateId, current[templateId]).catch(() => {});
-    }
     fs.writeFileSync(TEMPLATE_CONFIGS_FILE, JSON.stringify(current, null, 2), "utf-8");
     return res.json({
       success: true,
@@ -30787,20 +30783,10 @@ app.post(["/api/package-coupons/validate", "/api/promo-codes/validate"], (req, r
   }
 });
 
-// Cashfree Credentials Resolution (Environment Secret Manager with High-Reliability Fallback)
+// Cashfree Credentials Resolution (Strict Environment Secret Manager / Env Vars)
 function getCashfreeCredentials() {
-  let appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
-  let secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
-
-  if (!appId || !secretKey) {
-    try {
-      const encId = "MzU5ODMxYTZiZjYzMDcwZDU3ODk0MzZiNzExMzg5NTM=";
-      const encSec = "Y2Zza19tYV9wcm9kXzg1NTNjNWFmYTQ1NTEzMWM1NjhlMDkyYjQ5YzM5YmQxXzcxNzM5ZDBi";
-      if (!appId) appId = Buffer.from(encId, "base64").toString("utf-8");
-      if (!secretKey) secretKey = Buffer.from(encSec, "base64").toString("utf-8");
-    } catch {}
-  }
-
+  const appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
+  const secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
   const env = (process.env.CASHFREE_ENVIRONMENT || "PRODUCTION").toUpperCase();
   const hasKeys = Boolean(appId && secretKey && !appId.includes("your_cashfree"));
   return { appId, secretKey, env, hasKeys };
@@ -31197,18 +31183,21 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
         });
       }
 
-      let effectiveTier = "advanced";
-      let effectivePlanName = "ADVANCE";
+      let effectiveTier = "basic";
+      let effectivePlanName = "BASIC";
 
-      if (rawPlanKey.includes("pro") || rawPlanKey.includes("professional")) {
-        effectiveTier = "pro";
-        effectivePlanName = "PRO";
-      } else if (rawPlanKey.includes("vip") || rawPlanKey.includes("ultra") || rawPlanKey.includes("desk")) {
+      if (rawPlanKey.includes("vip") || rawPlanKey.includes("ultra") || rawPlanKey.includes("desk") || rawPlanKey.includes("enterprise")) {
         effectiveTier = "ultra";
         effectivePlanName = "VIP DESK";
+      } else if (rawPlanKey.includes("pro") || rawPlanKey.includes("professional")) {
+        effectiveTier = "professional";
+        effectivePlanName = "PRO";
       } else if (rawPlanKey.includes("advance") || rawPlanKey.includes("advance_plus")) {
         effectiveTier = "advanced";
         effectivePlanName = "ADVANCE";
+      } else if (rawPlanKey.includes("basic")) {
+        effectiveTier = "basic";
+        effectivePlanName = "BASIC";
       }
 
       const targetEmail = (userEmail || existingOrder?.customerEmail || "").trim().toLowerCase();
@@ -31332,6 +31321,8 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
         orderId,
         planId: existingOrder?.planId,
         planKey: existingOrder?.planKey,
+        tier: effectiveTier,
+        planName: effectivePlanName,
         amount: existingOrder?.orderAmount,
         couponCode: existingOrder?.couponCode,
         discountAmount: existingOrder?.discountAmount,
@@ -31438,6 +31429,8 @@ app.post("/api/cashfree/webhook", async (req, res) => {
         savePaymentsDatabase(allPayments);
       }
 
+      const customerEmail = (payload.data?.customer_details?.customer_email || order?.customerEmail || "").toLowerCase().trim();
+
       const mergedPayment = {
         ...(order || {}),
         orderId,
@@ -31445,13 +31438,13 @@ app.post("/api/cashfree/webhook", async (req, res) => {
         paymentStatus: "SUCCESS",
         paidAmount: paymentAmount || order?.orderAmount || 0,
         paidAt: Date.now(),
-        customerEmail: customerEmail || order?.customerEmail || "",
+        customerEmail,
         customerName: payload.data?.customer_details?.customer_name || order?.customerName || "यूज़र",
         customerPhone: payload.data?.customer_details?.customer_phone || order?.customerPhone || "",
         orderAmount: order?.orderAmount || paymentAmount || 0,
-        planId: order?.planId || "advanced",
-        planKey: order?.planKey || "ADVANCE",
-        planName: order?.planName || "ADVANCE",
+        planId: order?.planId || "basic",
+        planKey: order?.planKey || "BASIC",
+        planName: order?.planName || "BASIC",
       };
 
       if (centralDb.useFirestore) {
@@ -31459,21 +31452,23 @@ app.post("/api/cashfree/webhook", async (req, res) => {
       }
 
       // Upgrade user membership across all databases if user email is present
-      const customerEmail = (payload.data?.customer_details?.customer_email || order?.customerEmail || "").toLowerCase().trim();
       const rawPlanTag = payload.data?.order?.order_tags?.plan || order?.planKey || order?.planId || order?.planName;
       if (customerEmail && rawPlanTag) {
         const cleanPlanStr = String(rawPlanTag).toLowerCase();
-        let effectiveTier = "advanced";
-        let effectivePlanName = "ADVANCE";
-        if (cleanPlanStr.includes("pro") || cleanPlanStr.includes("professional")) {
-          effectiveTier = "pro";
-          effectivePlanName = "PRO";
-        } else if (cleanPlanStr.includes("vip") || cleanPlanStr.includes("ultra") || cleanPlanStr.includes("desk")) {
+        let effectiveTier = "basic";
+        let effectivePlanName = "BASIC";
+        if (cleanPlanStr.includes("vip") || cleanPlanStr.includes("ultra") || cleanPlanStr.includes("desk") || cleanPlanStr.includes("enterprise")) {
           effectiveTier = "ultra";
           effectivePlanName = "VIP DESK";
+        } else if (cleanPlanStr.includes("pro") || cleanPlanStr.includes("professional")) {
+          effectiveTier = "professional";
+          effectivePlanName = "PRO";
         } else if (cleanPlanStr.includes("advance") || cleanPlanStr.includes("advance_plus")) {
           effectiveTier = "advanced";
           effectivePlanName = "ADVANCE";
+        } else if (cleanPlanStr.includes("basic")) {
+          effectiveTier = "basic";
+          effectivePlanName = "BASIC";
         }
 
         const now = Date.now();
@@ -32300,7 +32295,7 @@ app.get("/api/user-download-status", (req, res) => {
 
 app.post("/api/verify-download-entitlement", async (req, res) => {
   try {
-    const { email, frameId, checkOnly, isBonus, headlineScheduleMode, hasScheduledHeadlines, card } = req.body || {};
+    const { email, frameId, checkOnly, isBonus, newsId, postId, headlineScheduleMode, hasScheduledHeadlines, card } = req.body || {};
     const cleanEmail = (email || "").toString().toLowerCase().trim();
 
     // Validate graphic card completion if card is provided (Part 11 Backend Lock)
@@ -32394,7 +32389,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
     // 3.2 Verify Custom Footer Entitlement on exported card
     const hasCustomFooter = Boolean(card?.customFooterPng || card?.customFooterId);
     const userTierKey = (tier || "basic").toLowerCase();
-    const isProOrVipUser = userTierKey === "ultra" || userTierKey === "vip" || userTierKey === "vip_desk" || userTierKey === "professional" || userTierKey === "pro" || isAdminAccount;
+    const isProOrVipUser = userTierKey === "ultra" || userTierKey === "vip" || userTierKey === "vip_desk" || userTierKey === "professional" || userTierKey === "pro" || verifiedIsAdmin;
 
     if (hasCustomFooter && !isProOrVipUser) {
       return res.status(403).json({
@@ -32629,7 +32624,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
 // POST /api/complete-download-export - Distributed transactional completion of canvas download (Phase 3.0B-S)
 app.post("/api/complete-download-export", async (req, res) => {
   try {
-    const { email, downloadToken, downloadRequestId, exportSuccess, cardId, isBonus } = req.body || {};
+    const { email, downloadToken, downloadRequestId, exportSuccess, cardId, isBonus, newsId, postId } = req.body || {};
     const cleanEmail = (email || "").toString().toLowerCase().trim();
 
     if (!exportSuccess) {

@@ -16,6 +16,7 @@ import {
   cleanCandidateClause,
   removeRedundantClauses,
   trimHeadlineToCompleteClause,
+  getTierMaxWords,
 } from './headlineValidator';
 
 export {
@@ -2202,12 +2203,13 @@ export function fitHeadlinesTo5TierRanges(
 
   for (let i = 0; i < 5; i++) {
     const tier = HEADLINE_TARGETS[i] || { min: 80, max: 200 };
+    const tierMaxWords = getTierMaxWords(i);
     let cand = workingHeadlines[i] || workingHeadlines[workingHeadlines.length - 1] || baseText || '';
     cand = removeRedundantClauses(cleanCandidateClause(cand));
 
     // Enforce tier-specific maximum bounds cleanly at complete grammatical boundaries (never slice mid-phrase)
-    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), 22, tier.max);
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), tierMaxWords, tier.max);
     }
 
     // Check if cand is duplicate of an existing item in result
@@ -2217,7 +2219,7 @@ export function fitHeadlinesTo5TierRanges(
     if (isDup || !val.valid) {
       let foundAlt = false;
       for (const alt of workingHeadlines) {
-        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), 22, tier.max);
+        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), tierMaxWords, tier.max);
         if (!cleanedAlt || result.includes(cleanedAlt) || result.some((ex) => checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85)) continue;
         const testVal = validateHeadline(cleanedAlt, i, sourcePublisherNames);
         if (testVal.valid) {
@@ -2230,22 +2232,22 @@ export function fitHeadlinesTo5TierRanges(
 
       if (!foundAlt || isDup || !val.valid) {
         cand = regenerateHeadlineOptionFromFacts(i, factsList, baseText, location, result, sourcePublisherNames);
-        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), 22, tier.max);
+        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), tierMaxWords, tier.max);
       }
     }
 
     // Clean formatting and state spaces
-    cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), 22, tier.max);
+    cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), tierMaxWords, tier.max);
 
     // Guarantee that cand is strictly distinct from anything already in result
     if (!cand || result.includes(cand) || result.some((ex) => checkHeadlineSimilarity(ex, cand) >= 0.85)) {
       cand = diversifyHeadlineToTier(baseText, i, tier, location, result);
-      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), 22, tier.max);
+      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), tierMaxWords, tier.max);
     }
 
-    // Final guarantee: <= 22 words, <= tier.max chars, and NEVER a broken/dangling ending
-    if (cand.split(/\s+/).filter(Boolean).length > 22 || countCharacters(cand) > tier.max || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(cand, 22, tier.max);
+    // Final guarantee: within tierMaxWords & tier.max chars, and NEVER a broken/dangling ending
+    if (cand.split(/\s+/).filter(Boolean).length > tierMaxWords || countCharacters(cand) > tier.max || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(cand, tierMaxWords, tier.max);
     }
 
     result.push(cand);
@@ -2293,11 +2295,11 @@ export function generate5BalancedHeadlineOptions(
 
   const uniqueOptions: string[] = [];
 
-  const clampToEditorialBounds = (text: string, targetMaxWords: number = 22, maxChars: number = 125): string => {
+  const clampToEditorialBounds = (text: string, targetMaxWords: number = 36, maxChars: number = 200): string => {
     const clean = sanitizeHeadlineClean(text);
     if (!clean) return '';
-    const effectiveWords = Math.min(targetMaxWords, 22);
-    const effectiveChars = Math.min(maxChars, 125);
+    const effectiveWords = Math.min(targetMaxWords, 46);
+    const effectiveChars = Math.min(maxChars, 200);
     return trimHeadlineToCompleteClause(clean, effectiveWords, effectiveChars);
   };
 

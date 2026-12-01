@@ -139,6 +139,7 @@ import {
   RestrictedChannel,
   getRestrictedChannels,
   addRestrictedChannel,
+  editRestrictedChannel,
   deleteRestrictedChannel,
 } from '../lib/restrictedChannelsManager';
 import {
@@ -889,6 +890,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   const [newSourceName, setNewSourceName] = useState<string>('');
   const [savedChannels, setSavedChannels] = useState<string[]>(() => getSavedNewsChannels());
   const [newSourceUrl, setNewSourceUrl] = useState<string>('');
+  const [newSourceOriginalWebUrl, setNewSourceOriginalWebUrl] = useState<string>('');
   const [newSourceType, setNewSourceType] = useState<'rss' | 'web'>('rss');
   const [newSourceCategory, setNewSourceCategory] = useState<string>('देश');
   const [rssMsg, setRssMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -918,6 +920,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   const [isConverting, setIsConverting] = useState<boolean>(false);
   const [converterResult, setConverterResult] = useState<{
     feedUrl: string;
+    originalWebUrl?: string;
+    channelName?: string;
     totalArticles: number;
     feedTitle?: string;
     sampleArticles?: { title: string; link: string }[];
@@ -5722,17 +5726,25 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 saveNewsChannel(name);
                 setSavedChannels(getSavedNewsChannels());
                 setRssMsg({ type: 'success', text: `RSS स्रोत "${name}" को सर्वर पर पंजीकृत किया जा रहा है...` });
-                const addRes = await addAdminRssSource(name, newSourceUrl, 'rss', newSourceCategory);
+                const addRes = await addAdminRssSource(
+                  name,
+                  newSourceUrl,
+                  'rss',
+                  newSourceCategory,
+                  newSourceOriginalWebUrl.trim() || undefined
+                );
                 if (!addRes.success) {
                   setRssMsg({ type: 'error', text: addRes.error || 'सर्वर पर RSS स्रोत जोड़ने में विफलता।' });
                   return;
                 }
                 setRssSources(getAdminRssSources());
                 setNewSourceUrl('');
+                setNewSourceOriginalWebUrl('');
                 setNewSourceName('');
                 setRssMsg({ type: 'success', text: `नया RSS स्रोत "${name}" जोड़ा गया! वास्तविक RSS से समाचार प्राप्त किए जा रहे हैं...` });
                 syncAllSourcesLive().then((res) => {
                   setRssSources(getAdminRssSources());
+                  window.dispatchEvent(new CustomEvent('ai_news_feed_refresh_needed'));
                   if (res.success) {
                     setRssMsg({ type: 'success', text: `🎉 RSS स्रोत "${name}" सक्रिय! ${res.totalNewItems || 0} नए समाचार होम फ़ीड में जुड़ गए।` });
                   } else {
@@ -5779,7 +5791,11 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     type="url"
                     required
                     value={newSourceUrl}
-                    onChange={(e) => setNewSourceUrl(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewSourceUrl(val);
+                      if (!val.includes('/api/rss/web-feed')) setNewSourceOriginalWebUrl('');
+                    }}
                     placeholder="https://www.aajtak.in/rssfeeds/?id=home"
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-mono focus:border-amber-400 focus:outline-hidden"
                   />
@@ -6120,11 +6136,12 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   <button
                     type="button"
                     onClick={() => {
-                      const name = converterChannel.trim() || (converterResult as any)?.channelName || (savedChannels[0] || 'Web Feed');
+                      const name = converterChannel.trim() || converterResult.channelName || (savedChannels[0] || 'Web Feed');
                       saveNewsChannel(name);
                       setSavedChannels(getSavedNewsChannels());
                       setNewSourceName(name);
                       setNewSourceUrl(converterResult.feedUrl);
+                      setNewSourceOriginalWebUrl(converterResult.originalWebUrl || converterUrl || '');
                       setNewSourceCategory(converterCategory);
                       setRssActiveSection('dashboard');
                       setRssMsg({

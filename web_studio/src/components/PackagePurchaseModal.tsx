@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Crown, Sparkles, CheckCircle2, X, Zap, ShieldCheck, Tag, Loader2 } from 'lucide-react';
 import {
   UserSubscription,
@@ -6,6 +6,7 @@ import {
   PLAN_DETAILS,
   getPlansCatalog,
   sortPlansByCanonicalOrder,
+  isVipDeskPlan,
   redeemPromoCode,
   setUserPlanTier,
   getUserSubscription,
@@ -32,6 +33,15 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
   const [couponMsg, setCouponMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [isApplyingCoupon, setIsApplyingCoupon] = useState<boolean>(false);
   const [cashfreeModalPlan, setCashfreeModalPlan] = useState<PlanFeatureDetail | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !cashfreeModalPlan) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, cashfreeModalPlan, onClose]);
 
   if (!isOpen) return null;
 
@@ -63,8 +73,13 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-slate-900 border-2 border-amber-500/50 rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden relative my-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="package-modal-title"
+      className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain animate-in fade-in duration-200"
+    >
+      <div className="bg-slate-900 border-2 border-amber-500/50 rounded-3xl w-full max-w-5xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden relative my-auto">
         {/* Ambient Top Glow */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-24 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
 
@@ -76,7 +91,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base sm:text-lg font-black text-white">
+                <h3 id="package-modal-title" className="text-base sm:text-lg font-black text-white">
                   प्रीमियम मेंबरशिप पैकेजेस (Membership Plans)
                 </h3>
                 <span className="px-2.5 py-0.5 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-black rounded-full uppercase">
@@ -151,14 +166,16 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
             {catalog
               .filter((plan) => {
                 if (selectedMobileTab === 'all') return true;
-                if (selectedMobileTab === 'vip_desk') return plan.id === 'vip_desk' || plan.id === 'vip';
+                if (selectedMobileTab === 'vip_desk') return isVipDeskPlan(plan);
                 return plan.id === selectedMobileTab;
               })
               .map((plan) => {
+                const isVipPlan = isVipDeskPlan(plan);
                 const isCurrent = currentSub?.tier === plan.id;
                 const regPrice = plan.id === 'basic' ? 2999 : plan.id === 'advanced' ? 4999 : plan.id === 'professional' ? 6999 : 9999;
                 const discountPct = plan.discountPercent || (plan.id === 'basic' ? 67 : plan.id === 'advanced' ? 50 : plan.id === 'professional' ? 40 : 35);
                 const regPriceDisplay = plan.regularPriceDisplay || `₹${regPrice.toLocaleString('en-IN')}`;
+                const dailyCards = plan.maxGraphicsPerDay ?? plan.dailyDownloadLimit ?? (isVipPlan ? 75 : plan.id === 'professional' ? 50 : plan.id === 'advanced' ? 25 : 10);
 
                 return (
                   <div
@@ -166,7 +183,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                     className={`relative rounded-2xl p-4 sm:p-5 border flex flex-col justify-between transition-all duration-200 ${
                       isCurrent && !currentSub?.isTrialActive
                         ? 'bg-gradient-to-b from-slate-900 to-slate-950 border-amber-400 shadow-xl ring-2 ring-amber-400/50'
-                        : plan.id === 'vip_desk' || plan.id === 'vip'
+                        : isVipPlan
                         ? 'bg-gradient-to-b from-amber-950/20 via-slate-950 to-slate-950 border-amber-500/50 hover:border-amber-400 shadow-lg'
                         : plan.popular
                         ? 'bg-gradient-to-b from-blue-950/20 via-slate-950 to-slate-950 border-blue-500/60 hover:border-blue-400 shadow-lg'
@@ -184,7 +201,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                             सर्वाधिक लोकप्रिय
                           </span>
                         )}
-                        {(plan.id === 'vip_desk' || plan.id === 'vip') && (
+                        {isVipPlan && (
                           <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-red-500 text-slate-950 text-[9px] font-black rounded-full uppercase">
                             VIP DESK
                           </span>
@@ -222,13 +239,13 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                       <div className="flex items-center justify-between text-slate-400">
                         <span>एक्सपोर्ट क्वालिटी:</span>
                         <span className="text-white font-bold">
-                          {plan.graphicExportResolution || (plan.id === 'basic' ? '720p HD' : plan.id === 'advanced' ? '1080p Full HD' : '1080p Ultra HD')}
+                          {plan.graphicExportResolution || (plan.id === 'basic' ? '720p HD' : plan.id === 'advanced' ? '1080p Full HD' : isVipPlan ? '4K Ultra HD' : '1080p Full HD')}
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-slate-400">
                         <span>दैनिक डाउनलोड सीमा:</span>
                         <span className="text-amber-300 font-mono font-bold">
-                          {plan.dailyDownloadLimit ? `${plan.dailyDownloadLimit} कार्ड्स/दिन` : plan.id === 'basic' ? '5/दिन' : plan.id === 'advanced' ? '30/दिन' : '100/दिन'}
+                          {dailyCards} कार्ड्स/दिन
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-slate-400">

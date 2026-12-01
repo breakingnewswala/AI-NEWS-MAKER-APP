@@ -396,6 +396,7 @@ fun NewsroomScreen(
 fun BreakingNewsStudioWebView(
     modifier: Modifier = Modifier,
     initialTab: String = "studio",
+    initialQuery: String = "",
     studioMode: NewsroomMode = NewsroomMode.GRAPHIC_DESIGN,
     reloadKey: Int = 0,
     onWebViewCreated: ((WebView) -> Unit)? = null,
@@ -408,10 +409,9 @@ fun BreakingNewsStudioWebView(
     var webViewCrashId by remember { mutableIntStateOf(0) }
     var crashRetryCount by remember { mutableIntStateOf(0) }
     var isRendererCrashed by remember { mutableStateOf(false) }
+    var canGoBack by remember { mutableStateOf(false) }
 
-
-
-    androidx.activity.compose.BackHandler(enabled = webViewInstance?.canGoBack() == true) {
+    androidx.activity.compose.BackHandler(enabled = canGoBack) {
         webViewInstance?.goBack()
     }
 
@@ -513,7 +513,13 @@ fun BreakingNewsStudioWebView(
                         displayZoomControls = false
                         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         mediaPlaybackRequiresUserGesture = false
+                        setSupportMultipleWindows(false)
                     }
+                    try {
+                        val cookieManager = android.webkit.CookieManager.getInstance()
+                        cookieManager.setAcceptCookie(true)
+                        cookieManager.setAcceptThirdPartyCookies(this, true)
+                    } catch (_: Throwable) {}
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onPermissionRequest(request: PermissionRequest?) {
@@ -558,34 +564,103 @@ fun BreakingNewsStudioWebView(
                     }
 
                     webViewClient = object : WebViewClient() {
-                        private fun syncMasterAdminToWebView(view: WebView?) {
-                            if (com.example.data.AuthManager.isLoggedIn.value) {
-                                val sessionJson = com.example.data.AuthManager.getUserSessionJson()
-                                val sessionEscaped = sessionJson.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
-                                val profileJson = com.example.data.AuthManager.getChannelProfileJson()
-                                val profileEscaped = profileJson.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+                        private fun syncWebViewCloudAndSession(view: WebView?) {
+                            val prefs = try {
+                                com.example.data.AuthManager.let { mgr ->
+                                    if (mgr.isLoggedIn.value && (mgr.currentUser.value?.email?.isNotBlank() == true)) {
+                                        Pair(mgr.getUserSessionJson(), mgr.getChannelProfileJson())
+                                    } else null
+                                }
+                            } catch (_: Throwable) { null }
 
-                                view?.evaluateJavascript(
-                                    "(function() { try { " +
-                                    "localStorage.removeItem('user_explicitly_logged_out'); " +
-                                    "localStorage.setItem('show_auth_welcome_screen', 'false'); " +
-                                    "localStorage.setItem('is_onboarding_completed', 'true'); " +
-                                    "localStorage.setItem('onboarding_completed_breakingnewswala.com@gmail.com', 'true'); " +
-                                    "var sess = JSON.parse('$sessionEscaped'); " +
-                                    "var prof = JSON.parse('$profileEscaped'); " +
-                                    "localStorage.setItem('reporter_auth_session', JSON.stringify(sess)); " +
-                                    "localStorage.setItem('reporter_current_user', JSON.stringify(sess)); " +
-                                    "localStorage.setItem('ai_news_user', JSON.stringify(sess)); " +
-                                    "localStorage.setItem('user_channel_profile', JSON.stringify(prof)); " +
-                                    "localStorage.setItem('user_profile_breakingnewswala.com@gmail.com', JSON.stringify(prof)); " +
-                                    "if (!localStorage.getItem('CUSTOM_CLOUD_API_URL') || localStorage.getItem('CUSTOM_CLOUD_API_URL').indexOf('ais-dev-vhpz665wuo3aifiyjrbnrh') !== -1) { " +
-                                    "  localStorage.setItem('CUSTOM_CLOUD_API_URL', 'https://www.ainewsmaker.online'); " +
-                                    "} " +
-                                    "if (window.applyAndroidChannelProfile) { window.applyAndroidChannelProfile(prof); } " +
-                                    "} catch(e) {} })();",
-                                    null
-                                )
+                            val js = StringBuilder().apply {
+                                append("(function() { try { ")
+                                append("if (!localStorage.getItem('CUSTOM_CLOUD_API_URL') || localStorage.getItem('CUSTOM_CLOUD_API_URL').indexOf('ais-dev-vhpz665wuo3aifiyjrbnrh') !== -1) { ")
+                                append("  localStorage.setItem('CUSTOM_CLOUD_API_URL', 'https://www.ainewsmaker.online'); ")
+                                append("} ")
+                                if (prefs != null) {
+                                    val sessionEscaped = prefs.first.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+                                    val profileEscaped = prefs.second.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+                                    append("var sess = JSON.parse('$sessionEscaped'); ")
+                                    append("var prof = JSON.parse('$profileEscaped'); ")
+                                    append("if (sess && sess.email) { ")
+                                    append("  localStorage.setItem('reporter_auth_session', JSON.stringify(sess)); ")
+                                    append("  localStorage.setItem('reporter_current_user', JSON.stringify(sess)); ")
+                                    append("  localStorage.setItem('ai_news_user', JSON.stringify(sess)); ")
+                                    append("} ")
+                                    append("if (prof && (prof.channelNameHi || prof.district)) { ")
+                                    append("  localStorage.setItem('user_channel_profile', JSON.stringify(prof)); ")
+                                    append("  if (window.applyAndroidChannelProfile) { window.applyAndroidChannelProfile(prof); } ")
+                                    append("} ")
+                                }
+                                append("} catch(e) {} })();")
+                            }.toString()
+                            view?.evaluateJavascript(js, null)
+                        }
+
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            val uri = request?.url ?: return false
+                            val urlStr = uri.toString()
+                            val scheme = (uri.scheme ?: "").lowercase()
+                            val host = (uri.host ?: "").lowercase()
+
+                            // 1. Handle UPI / Payment App intents & external communication schemes cleanly
+                            val externalSchemes = setOf("upi", "tez", "phonepe", "paytmmp", "bhim", "gpay", "credpay", "whatsapp", "tel", "mailto", "sms")
+                            if (scheme == "intent") {
+                                return try {
+                                    val intent = Intent.parseUri(urlStr, Intent.URI_INTENT_SCHEME)
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                    true
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "संबंधित UPI / भुगतान ऐप उपलब्ध नहीं है", Toast.LENGTH_SHORT).show()
+                                    true
+                                }
                             }
+                            if (scheme in externalSchemes) {
+                                return try {
+                                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                    true
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "यह ऐप आपके फोन में इंस्टॉल नहीं है", Toast.LENGTH_SHORT).show()
+                                    true
+                                }
+                            }
+
+                            // 2. Intercept Cashfree redirect back URL and resolve verification inside local WebView SPA
+                            if (host == "ainewsmaker.online" || host == "www.ainewsmaker.online" || host == "ainewsmakerapp--ai-news-maker-app.asia-east1.hosted.app") {
+                                val orderId = uri.getQueryParameter("cf_order_id") ?: uri.getQueryParameter("order_id")
+                                if (!orderId.isNullOrBlank()) {
+                                    val encodedOrder = Uri.encode(orderId)
+                                    view?.loadUrl("https://appassets.androidplatform.net/assets/news_studio/index.html?tab=profile&cf_order_id=$encodedOrder#profile")
+                                    return true
+                                }
+                                val path = (uri.path ?: "").lowercase()
+                                val legalTab = when {
+                                    path.startsWith("/terms") -> "terms"
+                                    path.startsWith("/privacy") -> "privacy"
+                                    path.startsWith("/refund") -> "refunds"
+                                    path.startsWith("/support") -> "support"
+                                    path.startsWith("/delete-account") -> "delete-account"
+                                    else -> null
+                                }
+                                if (legalTab != null) {
+                                    view?.evaluateJavascript("if (window.setAppTab) { window.setAppTab('$legalTab'); }", null)
+                                    return true
+                                }
+                            }
+                            return false
+                        }
+
+                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                            super.doUpdateVisitedHistory(view, url, isReload)
+                            canGoBack = view?.canGoBack() == true
                         }
 
                         override fun shouldInterceptRequest(
@@ -603,10 +678,8 @@ fun BreakingNewsStudioWebView(
                                 "Access-Control-Allow-Headers" to "*"
                             )
 
-                            // Intercept legacy defunct Cloud Run container host or local /api/ requests on virtual asset host
-                            if (host == "ais-dev-vhpz665wuo3aifiyjrbnrh-101130074623.asia-southeast1.run.app" ||
-                                (host == "appassets.androidplatform.net" && path.startsWith("/api/"))
-                            ) {
+                            // Redirect legacy defunct container host API calls away from dead container
+                            if (host == "ais-dev-vhpz665wuo3aifiyjrbnrh-101130074623.asia-southeast1.run.app") {
                                 val fallbackAsset = when {
                                     path.contains("/api/news-posts") || path.contains("/api/news") -> "news_studio/news_database.json"
                                     path.contains("/api/categories") -> "news_studio/categories_database.json"
@@ -698,12 +771,13 @@ fun BreakingNewsStudioWebView(
 
                         override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                             super.onPageStarted(view, url, favicon)
-                            syncMasterAdminToWebView(view)
+                            syncWebViewCloudAndSession(view)
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
-                            syncMasterAdminToWebView(view)
+                            canGoBack = view?.canGoBack() == true
+                            syncWebViewCloudAndSession(view)
                             val pendingJson = NewsRepository.getPendingNewsJson()
                             if (pendingJson.isNotBlank() && pendingJson != "{}" && NewsRepository.hasPendingGraphicPost()) {
                                 val escaped = pendingJson.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
@@ -836,7 +910,8 @@ fun BreakingNewsStudioWebView(
                         }
                     }
 
-                        loadUrl("https://appassets.androidplatform.net/assets/news_studio/index.html?tab=$initialTab#$initialTab")
+                        val qs = if (initialQuery.isNotBlank()) "tab=$initialTab&$initialQuery" else "tab=$initialTab"
+                        loadUrl("https://appassets.androidplatform.net/assets/news_studio/index.html?$qs#$initialTab")
                         webViewInstance = this
                         onWebViewCreated?.invoke(this)
                         }

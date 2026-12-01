@@ -1,17 +1,25 @@
 const path = require('path');
-const ts = require(path.join(__dirname, '../web_studio/node_modules/typescript'));
 const fs = require('fs');
+let ts;
+try {
+  ts = require(path.join(__dirname, '../web_studio/node_modules/typescript'));
+} catch {
+  ts = require('typescript');
+}
 
-const files = [
-  'src/components/HomeScreenWeb.tsx',
-  'src/App.tsx',
-  'src/components/CardEditor.tsx',
-  'src/components/CardPreview.tsx',
-  'src/lib/CanvasExporter.ts',
-  'src/lib/dynamicFramesManager.ts',
-  'src/components/NewsDetailModal.tsx',
-  'src/components/FooterGraphic.tsx'
-];
+function collectSourceFiles(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectSourceFiles(fullPath, out);
+    } else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+      out.push(path.relative(process.cwd(), fullPath));
+    }
+  }
+  return out;
+}
+
+const files = collectSourceFiles(path.join(process.cwd(), 'src'));
 
 let totalIssues = 0;
 

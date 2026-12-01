@@ -146,24 +146,30 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
         val uid = requireUserId()
         val email = user.email?.takeIf { it.isNotBlank() } ?: return
         val docRef = db.collection("users").document(uid)
-        val payload = hashMapOf<String, Any>(
-            "uid" to uid,
-            "email" to email,
-            "name" to (user.displayName ?: "Google User"),
-            "role" to roleLabel,
-            "tier" to tierLabel,
-            "lastLoginAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        if (channelName.isNotBlank()) {
-            payload["channelName"] = channelName
-        }
-        val photo = user.photoUrl?.toString().orEmpty()
-        if (photo.isNotBlank()) {
-            payload["photoUrl"] = photo
-            payload["avatarUrl"] = photo
-        }
         try {
+            val existingSnap = docRef.get().await()
+            val payload = hashMapOf<String, Any>(
+                "uid" to uid,
+                "email" to email,
+                "name" to (user.displayName ?: "Google User"),
+                "lastLoginAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            // Only assign initial default role/tier on first document creation;
+            // never overwrite existing paid subscriptions (e.g. PRO/VIP DESK) or admin roles.
+            if (!existingSnap.exists()) {
+                payload["role"] = roleLabel
+                payload["tier"] = tierLabel
+                payload["createdAt"] = FieldValue.serverTimestamp()
+            }
+            if (channelName.isNotBlank()) {
+                payload["channelName"] = channelName
+            }
+            val photo = user.photoUrl?.toString().orEmpty()
+            if (photo.isNotBlank()) {
+                payload["photoUrl"] = photo
+                payload["avatarUrl"] = photo
+            }
             docRef.set(payload, SetOptions.merge()).await()
         } catch (e: CancellationException) {
             throw e

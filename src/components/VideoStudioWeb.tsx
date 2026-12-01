@@ -4055,7 +4055,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           title: headlineText,
           type: 'video',
           category: 'वीडियो न्यूज़',
-          thumbnailUrl: activeDynamicFrame?.samplePhotoUrl || sampleVideoPreview || '',
+          thumbnailUrl: activeDynamicFrame?.samplePhotoUrl || initialVideo?.thumbnailUrl || '',
           createdAt: Date.now(),
           status: 'exported',
           data: {

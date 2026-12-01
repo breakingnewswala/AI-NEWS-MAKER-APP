@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { CashfreePaymentModal } from './CashfreePaymentModal';
 import { PlanFeatureDetail, getUserSubscription, isUserAdmin } from '../lib/userPlanManager';
+import { getApiUrl } from '../lib/apiConfig';
 import {
   Coins,
   X,
@@ -98,7 +99,7 @@ export const CoinRechargeModal: React.FC<CoinRechargeModalProps> = ({
   const loadWalletData = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/user/wallet?email=${encodeURIComponent(activeEmail)}&userId=${encodeURIComponent(activeUserId)}`);
+      const res = await fetch(getApiUrl(`/api/user/wallet?email=${encodeURIComponent(activeEmail)}&userId=${encodeURIComponent(activeUserId)}`));
       if (res.ok) {
         const data = await res.json();
         const bal = data.wallet?.coinBalance ?? 0;
@@ -191,8 +192,8 @@ export const CoinRechargeModal: React.FC<CoinRechargeModalProps> = ({
   });
 
   const modalContent = (
-    <div className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
-      <div className="relative max-w-lg w-full bg-slate-900 border-2 border-amber-500/70 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain animate-in fade-in duration-150">
+      <div className="relative max-w-lg w-full bg-slate-900 border-2 border-amber-500/70 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between">
           <div className="flex items-center gap-2.5">

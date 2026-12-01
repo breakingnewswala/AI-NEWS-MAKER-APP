@@ -5,6 +5,7 @@
 
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -12,6 +13,22 @@ export const FIREBASE_CONFIG = firebaseConfig;
 
 // Initialize Firebase App
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+
+// Initialize Web App Check on live domain when reCAPTCHA Enterprise key is configured
+if (typeof window !== 'undefined') {
+  try {
+    const recaptchaKey = String((firebaseConfig as any).recaptchaSiteKey || '').trim();
+    const host = (window.location.hostname || '').toLowerCase();
+    if (recaptchaKey && window.location.protocol === 'https:' && host.endsWith('ainewsmaker.online')) {
+      initializeAppCheck(app, {
+        provider: new ReCaptchaEnterpriseProvider(recaptchaKey),
+        isTokenAutoRefreshEnabled: true,
+      });
+    }
+  } catch (err) {
+    console.warn('Web App Check initialization skipped:', err);
+  }
+}
 
 // CRITICAL: Initialize Firestore with custom database ID from config
 export const db = getFirestore(

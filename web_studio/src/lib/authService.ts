@@ -5,7 +5,7 @@
  */
 
 import { auth } from './firebaseConfig';
-import { getApiUrl } from './apiConfig';
+import { getApiUrl } from './cloudUrl';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 
 // In-memory token cache to eliminate redundant storage lookups & parsing
@@ -415,24 +415,26 @@ export async function ensureAuthToken(forceRefresh = false): Promise<string> {
         }
       }
 
-      // 3. Fallback: Controlled exchange if valid candidate ID token is stored
-      let googleIdToken = getStoredGoogleIdToken();
-      if (googleIdToken && isTokenExpired(googleIdToken)) {
-        googleIdToken = '';
+      // 3. Fallback: Controlled exchange if valid candidate ID token or Google OAuth access token is stored
+      let googleCandToken = getStoredGoogleIdToken();
+      const isGoogleAccessTok = Boolean(googleCandToken && googleCandToken.startsWith('ya29.'));
+      if (googleCandToken && !isGoogleAccessTok && isTokenExpired(googleCandToken)) {
+        googleCandToken = '';
       }
 
-      if (googleIdToken && (email || (typeof window !== 'undefined' && localStorage.getItem('reporter_auth_session')))) {
+      if (googleCandToken && (email || (typeof window !== 'undefined' && localStorage.getItem('reporter_auth_session')))) {
         try {
           const res = await fetch(getApiUrl('/api/auth/login'), {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${googleIdToken}`,
+              'Authorization': `Bearer ${googleCandToken}`,
             },
             body: JSON.stringify({
               identifier: email || undefined,
-              idToken: googleIdToken,
-              firebaseToken: googleIdToken,
+              idToken: isGoogleAccessTok ? undefined : googleCandToken,
+              firebaseToken: isGoogleAccessTok ? undefined : googleCandToken,
+              accessToken: isGoogleAccessTok ? googleCandToken : undefined,
               profileData: { email, name, username },
             }),
           });
@@ -446,7 +448,9 @@ export async function ensureAuthToken(forceRefresh = false): Promise<string> {
         } catch (exErr) {
           console.warn('[AUTH-SERVICE] login exchange notice:', exErr);
         }
-        return googleIdToken;
+        if (!isGoogleAccessTok) {
+          return googleCandToken;
+        }
       }
 
       // 4. Auto-recover for master admin session if session profile indicates admin

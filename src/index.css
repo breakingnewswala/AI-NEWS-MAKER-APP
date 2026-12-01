@@ -194,3 +194,17 @@ button:not(:disabled):active {
   animation: active-gradient-drift 12s ease infinite;
 }
 
+/* Modal & Top-Layer Scroll Containment (modern-web-guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+[role="dialog"][aria-modal="true"] {
+  overscroll-behavior: contain;
+}
+

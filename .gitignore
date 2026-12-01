@@ -145,6 +145,12 @@ whatsapp_templates_db.json
 actual_audit_verified_export.*
 actual_export_audit.*
 
-# Firebase credentials
+# Firebase credentials & release signing keys
 google-services.json
 app/google-services.json
+*.jks
+*.keystore
+*.pem
+*.der
+keystore.properties
+signing/

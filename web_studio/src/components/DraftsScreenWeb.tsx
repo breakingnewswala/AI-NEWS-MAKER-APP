@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { NewsDraft } from '../types';
 import { getSavedDrafts, deleteDraft } from '../lib/draftsManager';
+import { showAppConfirm } from '../lib/notificationService';
 
 interface DraftsScreenWebProps {
   onOpenStudioWithDraft: (draft: NewsDraft) => void;
@@ -43,10 +44,17 @@ export const DraftsScreenWeb: React.FC<DraftsScreenWebProps> = ({
 
   const handleDelete = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm('क्या आप वाकई इस ड्राफ्ट को हटाना चाहते हैं?')) {
-      deleteDraft(id);
-      setDrafts(getSavedDrafts());
-    }
+    showAppConfirm({
+      title: 'ड्राफ्ट हटाएं',
+      message: 'क्या आप वाकई इस ड्राफ्ट को हटाना चाहते हैं?',
+      confirmText: 'हाँ, हटाएं',
+      cancelText: 'रद्द करें',
+      isDestructive: true,
+      onConfirm: () => {
+        deleteDraft(id);
+        setDrafts(getSavedDrafts());
+      },
+    });
   };
 
   const handleCopyScript = (script: string, id: string, e: React.MouseEvent) => {

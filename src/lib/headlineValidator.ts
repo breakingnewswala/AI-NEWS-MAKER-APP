@@ -101,7 +101,7 @@ export function normalizeText(value: string): string {
  */
 export function countCharacters(value: string): number {
   if (!value || typeof value !== "string") return 0;
-  const normalized = value.normalize("NFC").trim();
+  const normalized = value.replace(/\[\/?(?:yellow|highlight)\]/gi, "").normalize("NFC").trim();
   if (!normalized) return 0;
 
   try {

@@ -101,7 +101,7 @@ export async function scheduleNewsReminder(
 
   // Persist to backend scheduler for durable delivery when tab is closed
   try {
-    const url = `${getApiUrl()}/api/reminders`;
+    const url = getApiUrl('/api/reminders');
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -128,7 +128,7 @@ export async function cancelNewsReminder(newsId: string, email?: string): Promis
   saveUserRemindersLocal(clean, existing);
 
   try {
-    const url = `${getApiUrl()}/api/reminders`;
+    const url = getApiUrl('/api/reminders');
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -5,7 +5,7 @@
  */
 
 import { auth } from './firebaseConfig';
-import { getApiUrl } from './apiConfig';
+import { getApiUrl } from './cloudUrl';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 
 // In-memory token cache to eliminate redundant storage lookups & parsing
