@@ -112,6 +112,7 @@ const RefundCancellationPolicyPage = lazyWithRetry(() => import('./components/Re
 import { AppFooterWeb } from './components/AppFooterWeb';
 const GraphicStudioGuideModal = lazyWithRetry(() => import('./components/GraphicStudioGuideModal').then((m) => ({ default: m.GraphicStudioGuideModal })), 'GraphicStudioGuideModal');
 const PackagePurchaseModal = lazyWithRetry(() => import('./components/PackagePurchaseModal').then((m) => ({ default: m.PackagePurchaseModal })), 'PackagePurchaseModal');
+const AdminVipSupportBubble = lazyWithRetry(() => import('./components/AdminVipSupportBubble').then((m) => ({ default: m.AdminVipSupportBubble })), 'AdminVipSupportBubble');
 import {
   triggerBreakingNewsAlert,
   addNotification,
@@ -1425,6 +1426,16 @@ export default function App() {
     import('./lib/draftsManager').then(({ syncDraftsFromCloud }) => syncDraftsFromCloud(cleanEmail)).catch(() => {});
     import('./lib/userFavoritesManager').then(({ fetchUserFavorites }) => fetchUserFavorites(cleanEmail)).catch(() => {});
     try {
+      const fcmToken = (window as any).AndroidBridge?.getFcmToken?.();
+      if (fcmToken && typeof fcmToken === 'string' && fcmToken.length >= 16) {
+        fetch(getApiUrl('/api/notifications/register-fcm'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          body: JSON.stringify({ token: fcmToken, email: cleanEmail, platform: 'android' }),
+        }).catch(() => {});
+      }
+    } catch {}
+    try {
       let token = await ensureAuthToken().catch(() => '');
       if (!token) token = getAuthToken();
       const headers: Record<string, string> = {};
@@ -1587,6 +1598,41 @@ export default function App() {
     }
     // Routine mount/refresh must NEVER automatically open the Login Modal (Strict Rule A, B)
   }, [currentUser?.role, currentUser?.email]);
+
+  // Register Android FCM token for Master Admin & handle notification deep links (?openVipChat=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFcm = (tok: string) => {
+      if (!tok || typeof tok !== 'string' || tok.length < 16 || !currentUser?.email) return;
+      fetch(getApiUrl('/api/notifications/register-fcm'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ token: tok, email: currentUser.email, platform: 'android' }),
+      }).catch(() => {});
+    };
+    (window as any).onAndroidFcmToken = syncFcm;
+    try {
+      const cachedFcm = (window as any).AndroidBridge?.getFcmToken?.();
+      if (cachedFcm) syncFcm(cachedFcm);
+    } catch {}
+
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const openVipChat = params.get('openVipChat');
+      if (openVipChat && isUserAdmin(currentUser)) {
+        try {
+          sessionStorage.setItem('pending_vip_support_conv', openVipChat);
+        } catch {}
+        params.delete('openVipChat');
+        const nextQs = params.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}${window.location.hash || ''}`);
+        setAppTab('newsroom');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('ai_news_open_vip_support_chat', { detail: { conversationId: openVipChat } }));
+        }, 250);
+      }
+    } catch {}
+  }, [currentUser?.email, currentUser?.role]);
 
   // Verify returning Cashfree redirect checkouts (?cf_order_id=...) cleanly across Web and Android WebView
   useEffect(() => {
@@ -6564,6 +6610,23 @@ export default function App() {
           } catch {}
         }}
       />
+
+      {/* Master Admin Floating VIP & PRO WhatsApp Support Bubble (+91 9907530001) */}
+      {isAdminUser && (
+        <AdminVipSupportBubble
+          currentUser={currentUser}
+          onOpenInNewsroom={(conversationId) => {
+            navigateToTab('newsroom');
+            setTimeout(() => {
+              window.dispatchEvent(
+                new CustomEvent('ai_news_open_vip_support_chat', {
+                  detail: { conversationId: conversationId || '' },
+                })
+              );
+            }, 180);
+          }}
+        />
+      )}
       </Suspense>
     </div>
   );

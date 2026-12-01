@@ -27,6 +27,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import android.webkit.WebView
 import android.widget.Toast
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.core.content.FileProvider
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -983,6 +984,27 @@ class NewsStudioBridge(
             e.printStackTrace()
             showToast("शेयर नहीं हो सका: ${e.message}")
         }
+    }
+
+    @JavascriptInterface
+    fun getFcmToken(): String {
+        val prefs = context.getSharedPreferences("app_fcm_prefs", Context.MODE_PRIVATE)
+        val cached = prefs.getString("fcm_device_token", "") ?: ""
+        try {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (!token.isNullOrBlank()) {
+                    prefs.edit().putString("fcm_device_token", token).apply()
+                    val safeToken = token.replace("'", "")
+                    Handler(Looper.getMainLooper()).post {
+                        getWebView()?.evaluateJavascript(
+                            "if (window.onAndroidFcmToken) { window.onAndroidFcmToken('$safeToken'); }",
+                            null
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return cached
     }
 
     @JavascriptInterface

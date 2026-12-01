@@ -62,7 +62,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [selectedConv, setSelectedConv] = useState<any | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
-  const [filter, setFilter] = useState<'all' | 'unread' | 'waiting_human' | 'human' | 'ai' | 'unassigned' | 'closed'>('all');
+  const [filter, setFilter] = useState<'all' | 'vip_support' | 'unread' | 'waiting_human' | 'human' | 'ai' | 'unassigned' | 'closed'>('all');
   const [search, setSearch] = useState('');
   const [replyText, setReplyText] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -469,6 +469,53 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
       return () => clearInterval(interval);
     }
   }, [filter, search, selectedConvId, activeTab]);
+
+  // Listen to VIP Quick-Chat / FCM Notification Deep-Link Selection & pending session restore
+  useEffect(() => {
+    try {
+      const pendingConv = sessionStorage.getItem('pending_vip_support_conv');
+      const pendingFilter = sessionStorage.getItem('pending_vip_support_filter');
+      if (pendingConv || pendingFilter) {
+        sessionStorage.removeItem('pending_vip_support_conv');
+        sessionStorage.removeItem('pending_vip_support_filter');
+        setActiveTab('inbox');
+        setFilter('vip_support');
+        if (pendingConv) {
+          setSelectedConvId(pendingConv);
+          fetchMessages(pendingConv);
+        }
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const onSelectVipChat = (e: any) => {
+      const targetConvId = e?.detail?.conversationId || '';
+      try {
+        sessionStorage.removeItem('pending_vip_support_conv');
+        sessionStorage.removeItem('pending_vip_support_filter');
+      } catch {}
+      setActiveTab('inbox');
+      setFilter('vip_support');
+      if (targetConvId) {
+        setSelectedConvId(targetConvId);
+        fetchMessages(targetConvId);
+      }
+      fetchConversations(false);
+    };
+    const onVipIncoming = () => {
+      if (activeTab === 'inbox') {
+        fetchConversations(true);
+        if (selectedConvId) fetchMessages(selectedConvId, true);
+      }
+    };
+    window.addEventListener('ai_news_select_vip_support_conv', onSelectVipChat);
+    window.addEventListener('ai_news_vip_support_received', onVipIncoming);
+    return () => {
+      window.removeEventListener('ai_news_select_vip_support_conv', onSelectVipChat);
+      window.removeEventListener('ai_news_vip_support_received', onVipIncoming);
+    };
+  }, [activeTab, selectedConvId]);
 
   const handleChatScroll = () => {
     if (!chatContainerRef.current) return;
@@ -1187,6 +1234,17 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
               </button>
               <button
                 type="button"
+                onClick={() => setFilter('vip_support')}
+                className={`px-2.5 py-1 rounded-lg font-bold shrink-0 transition flex items-center gap-1 ${
+                  filter === 'vip_support'
+                    ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                    : 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900/60'
+                }`}
+              >
+                👑 +91 9907530001 सपोर्ट
+              </button>
+              <button
+                type="button"
                 onClick={() => setFilter('unread')}
                 className={`px-2.5 py-1 rounded-lg font-bold shrink-0 transition flex items-center gap-1 ${
                   filter === 'unread'
@@ -1314,6 +1372,15 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                         </p>
 
                         <div className="flex items-center gap-1.5 flex-wrap">
+                          {conv.channelType === 'vip_support' ? (
+                            <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-black rounded border border-emerald-500/40">
+                              👑 +91 9907530001 {conv.priorityTier ? `• ${conv.priorityTier}` : ''}
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 bg-slate-800 text-slate-400 text-[9px] font-bold rounded border border-slate-700">
+                              +1 555-706-1955
+                            </span>
+                          )}
                           {isWaiting && (
                             <span className="px-1.5 py-0.5 bg-red-500/20 text-red-300 text-[9px] font-bold rounded border border-red-500/30">
                               सपोर्ट अपेक्षित

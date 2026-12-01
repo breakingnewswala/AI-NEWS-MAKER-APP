@@ -18,11 +18,23 @@ import com.example.util.configureAppCheck
 
 class MainActivity : ComponentActivity() {
     private fun extractDeepLinkParams(deepLinkIntent: Intent?): Pair<String, String> {
+        val openVipChatExtra = deepLinkIntent?.getStringExtra("openVipChat")?.trim().orEmpty()
+        val explicitTabExtra = deepLinkIntent?.getStringExtra("tab")?.trim().orEmpty()
         val data: Uri? = deepLinkIntent?.data
-        if (data == null) return "home" to ""
+        if (data == null) {
+            return if (openVipChatExtra.isNotBlank()) {
+                "newsroom" to "openVipChat=${Uri.encode(openVipChatExtra)}"
+            } else if (explicitTabExtra.isNotBlank()) {
+                explicitTabExtra to ""
+            } else {
+                "home" to ""
+            }
+        }
         val orderId = data.getQueryParameter("cf_order_id") ?: data.getQueryParameter("order_id")
+        val openVipChat = data.getQueryParameter("openVipChat") ?: openVipChatExtra
         val path = (data.path ?: "").lowercase()
         val tab = when {
+            openVipChat.isNotBlank() -> "newsroom"
             path.contains("profile") || path.contains("plans") -> "profile"
             path.contains("studio") -> "studio"
             path.contains("videos") -> "videos"
@@ -32,10 +44,12 @@ class MainActivity : ComponentActivity() {
             path.contains("refund") -> "refunds"
             path.contains("support") -> "support"
             path.contains("delete-account") -> "delete-account"
-            else -> "home"
+            else -> explicitTabExtra.ifBlank { "home" }
         }
-        val query = if (!orderId.isNullOrBlank()) "cf_order_id=${Uri.encode(orderId)}" else ""
-        return tab to query
+        val queryParts = mutableListOf<String>()
+        if (!orderId.isNullOrBlank()) queryParts.add("cf_order_id=${Uri.encode(orderId)}")
+        if (openVipChat.isNotBlank()) queryParts.add("openVipChat=${Uri.encode(openVipChat)}")
+        return tab to queryParts.joinToString("&")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +81,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val openVipChat = intent.getStringExtra("openVipChat") ?: intent.data?.getQueryParameter("openVipChat") ?: ""
+        if (openVipChat.isNotBlank()) {
+            val safeConv = openVipChat.replace("'", "")
+            activeWebView?.post {
+                activeWebView?.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('ai_news_open_vip_support_chat', { detail: { conversationId: '$safeConv' } }));",
+                    null
+                )
+            }
+        }
         val (tab, query) = extractDeepLinkParams(intent)
         if (query.isNotBlank()) {
             val targetUrl = "https://appassets.androidplatform.net/assets/news_studio/index.html?tab=$tab&$query#$tab"

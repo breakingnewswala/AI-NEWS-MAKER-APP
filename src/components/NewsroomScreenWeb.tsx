@@ -196,13 +196,28 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
         if (el) el.scrollIntoView({ behavior: 'smooth' });
       }, 150);
     };
+    const handleOpenVipChat = (e: any) => {
+      const convId = e?.detail?.conversationId || '';
+      try {
+        if (convId) sessionStorage.setItem('pending_vip_support_conv', convId);
+        else sessionStorage.setItem('pending_vip_support_filter', 'true');
+      } catch {}
+      setExpandedSections((prev) => ({ ...prev, whatsapp: true }));
+      setTimeout(() => {
+        const el = document.getElementById('section-whatsapp-live-inbox');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+        window.dispatchEvent(new CustomEvent('ai_news_select_vip_support_conv', { detail: { conversationId: convId } }));
+      }, 220);
+    };
     window.addEventListener('open_whatsapp_inbox', handleOpenInbox);
     window.addEventListener('ai_news_open_whatsapp_inbox', handleOpenInbox);
     window.addEventListener('ai_news_open_newsroom_whatsapp_inbox', handleOpenInbox);
+    window.addEventListener('ai_news_open_vip_support_chat', handleOpenVipChat);
     return () => {
       window.removeEventListener('open_whatsapp_inbox', handleOpenInbox);
       window.removeEventListener('ai_news_open_whatsapp_inbox', handleOpenInbox);
       window.removeEventListener('ai_news_open_newsroom_whatsapp_inbox', handleOpenInbox);
+      window.removeEventListener('ai_news_open_vip_support_chat', handleOpenVipChat);
     };
   }, []);
 

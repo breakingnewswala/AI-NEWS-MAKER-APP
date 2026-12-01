@@ -11,7 +11,11 @@ import {
   UserX,
   Lock,
   CheckCircle,
+  Crown,
+  MessageSquare,
 } from 'lucide-react';
+import { APP_SUPPORT_CONFIG } from '../lib/supportConfig';
+import { getUserSubscription } from '../lib/userPlanManager';
 
 interface HelpAndPoliciesViewProps {
   isCompact?: boolean;
@@ -274,6 +278,43 @@ export const HelpAndPoliciesView: React.FC<HelpAndPoliciesViewProps> = ({ isComp
                 <p className="text-[11px] text-slate-400">लाइव वेब न्यूज़ मेकर स्टूडियो व क्लाउड पोर्टल</p>
               </div>
             </div>
+
+            {(() => {
+              const sub = getUserSubscription();
+              const tier = String(sub?.tier || '').toLowerCase();
+              const plan = String(sub?.planName || '').toUpperCase();
+              const isVipOrPro = tier === 'pro' || tier === 'professional' || tier === 'vip' || tier === 'ultra' || plan.includes('PRO') || plan.includes('VIP');
+              if (!isVipOrPro) {
+                return (
+                  <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 text-[11px] text-slate-400">
+                    <span className="font-bold text-amber-300">👑 PRO / VIP DESK प्राथमिकता सपोर्ट: </span>
+                    PRO व VIP DESK मेंबर्स को <span className="font-mono text-emerald-300">{APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber}</span> पर डायरेक्ट WhatsApp क्विक चैट सहायता मिलती है। OTP व समाचार अलर्ट <span className="font-mono">{APP_SUPPORT_CONFIG.notificationWhatsAppNumber}</span> से भेजे जाते हैं।
+                  </div>
+                );
+              }
+              return (
+                <div className="p-3.5 bg-gradient-to-r from-emerald-950/70 to-slate-900 rounded-xl border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <div className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5 text-amber-400" />
+                      <span>PRO / VIP DESK डायरेक्ट WhatsApp सपोर्ट ({APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber})</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 mt-0.5">
+                      सीधे Master Admin से WhatsApp पर तुरंत सहायता प्राप्त करें।
+                    </p>
+                  </div>
+                  <a
+                    href={`https://wa.me/${APP_SUPPORT_CONFIG.vipSupportWhatsAppDigits}?text=${encodeURIComponent(`नमस्ते, मैं AI News Maker (${plan || tier.toUpperCase()}) यूज़र हूँ। मुझे सहायता चाहिए।`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>WhatsApp सपोर्ट खोलें</span>
+                  </a>
+                </div>
+              );
+            })()}
 
             {/* Quick FAQs */}
             <div className="pt-2 space-y-2">

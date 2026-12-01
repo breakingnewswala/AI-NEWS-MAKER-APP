@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { HelpCircle, ArrowLeft, Mail, Globe, ExternalLink, Send, CheckCircle2, MessageSquare, ShieldCheck, FileText, Trash2, CreditCard, RefreshCw, AlertCircle } from 'lucide-react';
+import { HelpCircle, ArrowLeft, Mail, Globe, ExternalLink, Send, CheckCircle2, MessageSquare, ShieldCheck, FileText, Trash2, CreditCard, RefreshCw, AlertCircle, Crown, Phone } from 'lucide-react';
 import { ReporterUser } from './LoginModal';
+import { getApiUrl } from '../lib/apiConfig';
+import { APP_SUPPORT_CONFIG } from '../lib/supportConfig';
+import { getUserSubscription, isUserAdmin } from '../lib/userPlanManager';
 
 interface SupportContactPageProps {
   currentUser?: ReporterUser | null;
@@ -58,7 +61,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
     setSubmissionStatus(null);
 
     try {
-      const response = await fetch('/api/support/requests', {
+      const response = await fetch(getApiUrl('/api/support/requests'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -178,6 +181,78 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
             </p>
           </div>
         </div>
+
+        {/* Dedicated PRO & VIP DESK Direct WhatsApp Support (+91 9907530001) */}
+        {(() => {
+          const sub = getUserSubscription();
+          const tier = String(sub?.tier || (currentUser as any)?.tier || '').toLowerCase();
+          const planName = String(sub?.planName || '').toUpperCase();
+          const isPriorityTier =
+            isUserAdmin(currentUser) ||
+            tier === 'pro' ||
+            tier === 'professional' ||
+            tier === 'vip' ||
+            tier === 'ultra' ||
+            planName.includes('PRO') ||
+            planName.includes('VIP');
+          const prefilledText = encodeURIComponent(
+            `नमस्ते AI News Maker Priority Support,\nनाम: ${userName || 'रिपोर्टर'}\nईमेल: ${userEmail || 'N/A'}\nप्लान: ${planName || tier.toUpperCase() || 'VIP/PRO'}\nमुझे तुरंत सहायता चाहिए:`
+          );
+          const waHref = `https://wa.me/${APP_SUPPORT_CONFIG.vipSupportWhatsAppDigits}?text=${prefilledText}`;
+
+          if (isPriorityTier) {
+            return (
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/70 via-slate-900 to-amber-950/50 border border-emerald-500/50 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-black">
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>PRO & VIP DESK प्रायोरिटी सहायता</span>
+                  </div>
+                  <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                    <Phone className="w-4 h-4 text-emerald-400" />
+                    <span>डायरेक्ट WhatsApp क्विक सपोर्ट ({APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber})</span>
+                  </h2>
+                  <p className="text-[11px] sm:text-xs text-slate-300">
+                    आपका संदेश सीधे Master Admin के न्यूज़ रूम और प्रायोरिटी सपोर्ट चैट रूम पर पहुँचेगा।
+                  </p>
+                </div>
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center justify-center gap-2 shrink-0 transition"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>WhatsApp पर अभी चैट करें</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            );
+          }
+
+          return (
+            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <div className="font-black text-amber-300 flex items-center gap-1.5">
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>PRO व VIP DESK डायरेक्ट WhatsApp सपोर्ट ({APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber})</span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  डायरेक्ट लाइव WhatsApp चैट सपोर्ट केवल PRO और VIP DESK मेंबर्स के लिए है। OTP व सिस्टम नोटिफिकेशन {APP_SUPPORT_CONFIG.notificationWhatsAppNumber} से आते हैं।
+                </p>
+              </div>
+              {onNavigateToTab && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToTab('profile')}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold shrink-0 cursor-pointer"
+                >
+                  PRO / VIP अपग्रेड देखें
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Issue Categorization Guide */}
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-xl space-y-5 text-xs sm:text-sm">

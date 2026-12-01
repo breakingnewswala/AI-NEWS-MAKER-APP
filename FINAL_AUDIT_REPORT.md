@@ -41,20 +41,32 @@
 
 All checks below were executed cleanly against the final codebase:
 
-1. **Web Production Build (`npm run build`):** **PASSED** (`exit 0`, Vite `6.4.6`, `1820` modules transformed, `51` JS chunks synced to `public/assets/`, `jsxDEV = 0`, `server.cjs` excluded from client assets).
-2. **Android Signed Release Bundle & Debug APK (`.\gradlew.bat :app:bundleRelease :app:assembleDebug`):** **BUILD SUCCESSFUL (`12m 36s`)**:
-   - **Signed Release AAB:** `app/build/outputs/bundle/release/app-release.aab` (`18,300,866` bytes).
+1. **Web Production Build (`npm run build`):** **PASSED** (`exit 0`, Vite `6.4.6`, `1821` modules transformed, `52` JS chunks synced to `public/assets/`, `jsxDEV = 0`, `server.cjs` excluded from client assets).
+2. **Android Signed Release Bundle & Debug APK (`.\gradlew.bat :app:bundleRelease :app:assembleDebug`):** **BUILD SUCCESSFUL**:
+   - **Signed Release AAB:** `app/build/outputs/bundle/release/app-release.aab` (`18,313,471` bytes).
    - **`jarsigner -verify -verbose -certs`:** **`jar verified.`** (`Signed by "CN=AI News Maker, OU=Mobile, O=Breaking News Wala, L=Bhopal, ST=MP, C=IN"`, `Digest algorithm: SHA-256`, `Signature algorithm: SHA256withRSA, 2048-bit RSA key`).
-   - **Debug APK:** `app/build/outputs/apk/debug/app-debug.apk` (`41,861,989` bytes).
+   - **Debug APK:** `app/build/outputs/apk/debug/app-debug.apk` (`42,464,991` bytes).
 3. **Static & AST Audits:**
    - `node tests/ast_tdz_checker.cjs`: **0 issues** (`exit 0`).
-   - `node tests/ast_hook_checker.cjs`: **0 Rules of Hooks violations** across `138` files (`exit 0`).
+   - `node tests/ast_hook_checker.cjs`: **0 Rules of Hooks violations** across `139` files (`exit 0`).
    - `node tests/audit_missing_icons.cjs`: **0 missing Lucide icons** (`exit 0`).
-4. **Unit & Regression Tests (`npm test`, 27 scripts):** **22 PASSED / 5 FAILED**
+4. **Dual WhatsApp & VIP Support Verification (`node tests/test_dual_whatsapp_vip_support.cjs`):** **6 / 6 PASSED** (`exit 0`).
+5. **Unit & Regression Tests (`npm test`, 27 scripts):** **22 PASSED / 5 FAILED**
    - *5 pre-existing / environment-dependent failures:* `tests/test_master_production_fix.cjs` & `tests/test_master_production_remediation.cjs` (legacy `VideoStudioWeb.tsx` string assertions), `tests/test_master_db_cleanup_and_photo_frame_fix.cjs` & `tests/test_master_production_mastery_review.cjs` (missing gitignored `user_profiles_db.json`), and `tests/test_trial_quota_and_ai_core_rules.cjs` (legacy word-cap assertion).
-5. **E2E Suite (`node tests/e2e/run_all_tests.cjs`):** **8 / 10 Suites PASSED (`80.0%`)**
+6. **E2E Suite (`node tests/e2e/run_all_tests.cjs`):** **8 / 10 Suites PASSED (`80.0%`)**
    - Passed: **Areas B, C, D, E, F, G, H, I**.
    - Offline sandbox failures (`0` Gemini keys / gitignored runtime JSON DBs): **Area A** (`A12`: `503 AI_SERVICE_UNAVAILABLE`) and **Area J** (`2/6`: `J2`, `J3`, `J4`, `J6`).
+
+---
+
+## 3.5 Dual-Number WhatsApp Architecture (+1-555-706-1955 Alerts/OTP & +91 9907530001 VIP Support)
+
+- **Channel Separation (`apphosting.yaml`, `whatsapp_integration.ts`, `supportConfig.ts`):**
+  - Primary `+1 555-706-1955` (`1474022642460639`) handles OTPs (`/api/auth/send-whatsapp-otp`), breaking news broadcasts, RSS alerts, and standard flows.
+  - Support `+91 9907530001` (`WHATSAPP_SUPPORT_PHONE_NUMBER_ID`, auto-discovered from WABA `1136242015583003`) routes inbound messages into isolated `vip_support` threads (`sha256("vip_support_" + waId)`) in `waiting_human` mode and sends replies strictly via `+91 9907530001`.
+- **Master Admin Quick-Chat & Mobile Push Alerts (`AdminVipSupportBubble.tsx`, `WhatsAppLiveInbox.tsx`, `NewsroomScreenWeb.tsx`, `server.ts`, `AppFirebaseMessagingService.kt`, `NewsStudioBridge.kt`, `MainActivity.kt`):**
+  - Inbound `+91 9907530001` messages trigger high-priority FCM push (`vip_support_alerts`) to Master Admin's Android phone, surface in the cross-tab Floating Quick-Chat Bubble (`AdminVipSupportBubble`), and filter inside Control Newsroom's `👑 +91 9907530001 सपोर्ट` room with `VIP DESK` / `PRO` priority badges.
+  - `SupportContactPage.tsx` and `HelpAndPoliciesView.tsx` expose a 1-tap WhatsApp support button (`wa.me/919907530001`) for PRO & VIP DESK subscribers.
 
 ---
 

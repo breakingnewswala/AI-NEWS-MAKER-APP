@@ -18,6 +18,7 @@ import {
 } from "./whatsapp_integration";
 import { initializeApp as initFirebaseAdmin, getApps as getFirebaseAdminApps } from "firebase-admin/app";
 import { getAuth as getFirebaseAdminAuth } from "firebase-admin/auth";
+import { getMessaging as getFirebaseAdminMessaging } from "firebase-admin/messaging";
 import { OAuth2Client } from "google-auth-library";
 import {
   buildHashtags,
@@ -601,6 +602,7 @@ function verifyAuthTokenWithRenewalGrace(
 // FIREBASE ADMIN SDK & CRYPTOGRAPHIC TOKEN VERIFICATION
 // ============================================================================
 let firebaseAdminAuth: ReturnType<typeof getFirebaseAdminAuth> | null = null;
+let firebaseAdminMessaging: ReturnType<typeof getFirebaseAdminMessaging> | null = null;
 try {
   let projectId = process.env.FIREBASE_PROJECT_ID;
   if (!projectId) {
@@ -619,9 +621,95 @@ try {
     : getFirebaseAdminApps()[0];
 
   firebaseAdminAuth = getFirebaseAdminAuth(adminApp);
+  firebaseAdminMessaging = getFirebaseAdminMessaging(adminApp);
   console.log(`[AUTH] Firebase Admin initialized for project: ${projectId}`);
 } catch (err: any) {
   console.warn(`[AUTH] Firebase Admin SDK initialization note: ${err?.message || err}`);
+}
+
+const fcmAdminTokenMemoryMap = new Map<string, { token: string; email: string; isAdmin: boolean; platform: string; updatedAt: number }>();
+
+async function sendFcmToAdmins(payload: {
+  title: string;
+  body: string;
+  conversationId?: string;
+  waId?: string;
+  planName?: string;
+  tier?: string;
+  channelDisplayNumber?: string;
+  type?: string;
+}): Promise<{ dispatched: number; tokenCount: number }> {
+  if (!firebaseAdminMessaging) return { dispatched: 0, tokenCount: 0 };
+  const tokensMap = new Map<string, string>();
+  for (const [key, item] of fcmAdminTokenMemoryMap.entries()) {
+    if (item?.token && (item.isAdmin || isProtectedAdminAccount(item.email))) {
+      tokensMap.set(key, item.token);
+    }
+  }
+  if (centralDb?.listDocs) {
+    try {
+      const docsRes = await centralDb.listDocs("fcm_device_tokens", 100);
+      if (docsRes?.success && Array.isArray(docsRes.documents)) {
+        for (const doc of docsRes.documents) {
+          const tok = String(doc.token || "").trim();
+          const email = String(doc.email || "").toLowerCase().trim();
+          if (tok && (Boolean(doc.isAdmin) || isProtectedAdminAccount(email))) {
+            const docId = String(doc.id || crypto.createHash("sha256").update(tok).digest("hex"));
+            tokensMap.set(docId, tok);
+          }
+        }
+      }
+    } catch {}
+  }
+
+  const entries = Array.from(tokensMap.entries());
+  if (entries.length === 0) return { dispatched: 0, tokenCount: 0 };
+
+  try {
+    const tokens = entries.map(([, tok]) => tok);
+    const resp = await firebaseAdminMessaging.sendEachForMulticast({
+      tokens,
+      notification: {
+        title: String(payload.title || "VIP WhatsApp Support").slice(0, 120),
+        body: String(payload.body || "नया सपोर्ट संदेश प्राप्त हुआ").slice(0, 220),
+      },
+      data: {
+        type: String(payload.type || "vip_whatsapp_support"),
+        title: String(payload.title || "VIP WhatsApp Support").slice(0, 120),
+        body: String(payload.body || "").slice(0, 220),
+        conversationId: String(payload.conversationId || ""),
+        waId: String(payload.waId || ""),
+        planName: String(payload.planName || ""),
+        tier: String(payload.tier || ""),
+        channelDisplayNumber: String(payload.channelDisplayNumber || "+91 9907530001"),
+        tab: "newsroom",
+      },
+      android: {
+        priority: "high",
+        notification: {
+          channelId: "vip_support_alerts",
+          priority: "high",
+        },
+      },
+    });
+    // Prune invalid/unregistered FCM tokens
+    resp.responses.forEach((r, idx) => {
+      if (!r.success) {
+        const code = String((r.error as any)?.code || "");
+        if (code.includes("registration-token-not-registered") || code.includes("invalid-registration-token")) {
+          const docId = entries[idx]?.[0];
+          if (docId) {
+            fcmAdminTokenMemoryMap.delete(docId);
+            centralDb?.deleteDoc?.("fcm_device_tokens", docId).catch(() => {});
+          }
+        }
+      }
+    });
+    return { dispatched: resp.successCount, tokenCount: tokens.length };
+  } catch (err: any) {
+    console.warn("[FCM] Admin multicast error:", err?.message || err);
+    return { dispatched: 0, tokenCount: entries.length };
+  }
 }
 
 const GOOGLE_OAUTH_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "401033199805-hsj85q4q553492ojg0jtke9hvn4jq1je.apps.googleusercontent.com";
@@ -1111,6 +1199,35 @@ const waIntegration = registerWhatsAppIntegration(app, centralDb, {
   getDynamicFramesDatabase: () => (typeof loadDynamicFramesDatabase === "function" ? loadDynamicFramesDatabase() : []),
   getAssetLibrariesDatabase: () => (typeof loadAssetLibrariesDatabase === "function" ? loadAssetLibrariesDatabase() : []),
   getCloudStorage: () => cloudStorage,
+  onVipSupportInbound: async (info) => {
+    const tierLabel = info.isPriorityTier ? `👑 ${info.planName || "VIP / PRO"}` : (info.planName || "सपोर्ट");
+    const notifTitle = `${tierLabel} WhatsApp सपोर्ट (${info.channelDisplayNumber})`;
+    const notifBody = `${info.displayName || info.waId}: ${info.previewText || "नया संदेश"}`;
+    try {
+      const notifs = loadNotificationsDatabase();
+      const newNotif: StoredNotification = {
+        id: `vip_wa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title: notifTitle,
+        message: notifBody,
+        time: new Date().toLocaleTimeString("hi-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }),
+        unread: true,
+        linkTab: "newsroom",
+        targetUserEmail: "admin",
+        createdAt: Date.now(),
+      };
+      saveNotificationsDatabase([newNotif, ...notifs.slice(0, 149)]);
+    } catch {}
+    await sendFcmToAdmins({
+      title: notifTitle,
+      body: notifBody,
+      conversationId: info.conversationId,
+      waId: info.waId,
+      planName: info.planName,
+      tier: info.tier,
+      channelDisplayNumber: info.channelDisplayNumber,
+      type: "vip_whatsapp_support",
+    });
+  },
 });
 
 
@@ -9632,6 +9749,36 @@ app.post(["/api/notifications/broadcast", "/api/notifications/alert"], requireAd
     });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+// POST /api/notifications/register-fcm - Register Android/Web FCM device token for authenticated users/admins
+app.post("/api/notifications/register-fcm", requireAuthMiddleware, async (req: any, res) => {
+  try {
+    const token = String(req.body?.token || "").trim();
+    const platform = String(req.body?.platform || "android").trim();
+    if (!token || token.length < 16) {
+      return res.status(400).json({ success: false, error: "Invalid FCM token" });
+    }
+    const email = String(req.user?.email || req.body?.email || "").toLowerCase().trim();
+    const role = String(req.user?.role || "").toLowerCase().trim();
+    const isAdmin = role === "admin" || role === "superadmin" || isProtectedAdminAccount(email);
+    const docId = crypto.createHash("sha256").update(token).digest("hex");
+    const record = {
+      id: docId,
+      token,
+      email,
+      isAdmin,
+      platform,
+      updatedAt: Date.now(),
+    };
+    fcmAdminTokenMemoryMap.set(docId, record);
+    if (centralDb?.writeDoc) {
+      await centralDb.writeDoc("fcm_device_tokens", docId, record).catch(() => {});
+    }
+    return res.json({ success: true, registered: true, isAdmin });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
   }
 });
 

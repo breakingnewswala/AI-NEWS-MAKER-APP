@@ -8154,6 +8154,114 @@ var releaseVerifiedPhoneNumber = async (cleanPhone, countryCode, email, centralD
 };
 function registerWhatsAppIntegration(app2, centralDb2, options) {
   const webhookPath = "/api/whatsapp/webhook";
+  let cachedSupportPhoneNumberId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || "").trim();
+  let lastSupportPhoneLookupAt = 0;
+  const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").replace(/\D/g, "") || "919907530001";
+  const getSupportDisplayNumber = () => (process.env.WHATSAPP_SUPPORT_DISPLAY_NUMBER || process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").trim();
+  const resolveSupportPhoneNumberId = async () => {
+    const envId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || "").trim();
+    if (envId) {
+      cachedSupportPhoneNumberId = envId;
+      return envId;
+    }
+    if (cachedSupportPhoneNumberId) return cachedSupportPhoneNumberId;
+    if (centralDb2?.readDoc) {
+      try {
+        const cfgRes = await centralDb2.readDoc("whatsapp_settings", "dual_channel_runtime");
+        const storedId = String(cfgRes?.data?.supportPhoneNumberId || "").trim();
+        if (storedId) {
+          cachedSupportPhoneNumberId = storedId;
+          return storedId;
+        }
+      } catch {
+      }
+    }
+    const token = (process.env.WHATSAPP_SUPPORT_ACCESS_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+    const wabaId = (process.env.WHATSAPP_SUPPORT_WABA_ID || process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1136242015583003").trim();
+    const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+    const now = Date.now();
+    if (token && !token.startsWith("test_") && process.env.NODE_ENV !== "test" && now - lastSupportPhoneLookupAt > 6e5) {
+      lastSupportPhoneLookupAt = now;
+      try {
+        const resp = await fetch(`https://graph.facebook.com/${version}/${wabaId}/phone_numbers?access_token=${encodeURIComponent(token)}`);
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && Array.isArray(data?.data)) {
+          const targetSuffix = getSupportPhoneDigits().slice(-10);
+          const matched = data.data.find(
+            (item) => String(item?.display_phone_number || "").replace(/\D/g, "").endsWith(targetSuffix)
+          );
+          if (matched?.id) {
+            cachedSupportPhoneNumberId = String(matched.id).trim();
+            if (centralDb2?.writeDoc) {
+              centralDb2.writeDoc("whatsapp_settings", "dual_channel_runtime", {
+                supportPhoneNumberId: cachedSupportPhoneNumberId,
+                supportDisplayNumber: matched.display_phone_number || getSupportDisplayNumber(),
+                wabaId,
+                discoveredAt: Date.now()
+              }).catch(() => {
+              });
+            }
+            console.log(`[WhatsApp:DualChannel] Discovered support Phone Number ID ${cachedSupportPhoneNumberId} for ${getSupportDisplayNumber()}`);
+            return cachedSupportPhoneNumberId;
+          }
+        }
+      } catch {
+      }
+    }
+    return "";
+  };
+  const isSupportChannelMetadata = (phoneNumberId, displayPhone) => {
+    const cleanId = String(phoneNumberId || "").trim();
+    const cleanDispDigits = String(displayPhone || "").replace(/\D/g, "");
+    const targetSuffix = getSupportPhoneDigits().slice(-10);
+    const matchesDisplay = Boolean(cleanDispDigits && targetSuffix && cleanDispDigits.endsWith(targetSuffix));
+    const matchesEnvOrCache = Boolean(
+      cleanId && ((process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || "").trim() === cleanId || cachedSupportPhoneNumberId && cachedSupportPhoneNumberId === cleanId)
+    );
+    if (matchesDisplay && cleanId && !cachedSupportPhoneNumberId) {
+      cachedSupportPhoneNumberId = cleanId;
+      if (centralDb2?.writeDoc) {
+        centralDb2.writeDoc("whatsapp_settings", "dual_channel_runtime", {
+          supportPhoneNumberId: cleanId,
+          supportDisplayNumber: displayPhone || getSupportDisplayNumber(),
+          discoveredAt: Date.now()
+        }).catch(() => {
+        });
+      }
+    }
+    return matchesEnvOrCache || matchesDisplay;
+  };
+  const isPrioritySubscriberTier = (customer) => {
+    const tier = String(customer?.tier || "").toLowerCase().trim();
+    const planName = String(customer?.planName || "").toUpperCase().trim();
+    return tier === "pro" || tier === "professional" || tier === "vip" || tier === "ultra" || tier === "admin" || tier === "superadmin" || planName.includes("VIP") || planName.includes("PRO");
+  };
+  const resolveOutboundChannelConfig = async (sendOpts) => {
+    const mainPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+    const mainToken = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+    const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+    const requestedChannel = String(sendOpts?.channelType || "").trim();
+    const explicitId = String(sendOpts?.phoneNumberId || "").trim();
+    const isSupport = requestedChannel === "vip_support" || explicitId.length > 0 && explicitId !== mainPhoneId && isSupportChannelMetadata(explicitId);
+    if (isSupport) {
+      const supportId = explicitId || await resolveSupportPhoneNumberId() || mainPhoneId;
+      const supportToken = (process.env.WHATSAPP_SUPPORT_ACCESS_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+      return {
+        channelType: "vip_support",
+        phoneNumberId: supportId,
+        token: supportToken,
+        version,
+        displayNumber: getSupportDisplayNumber()
+      };
+    }
+    return {
+      channelType: "main",
+      phoneNumberId: explicitId || mainPhoneId,
+      token: mainToken,
+      version,
+      displayNumber: (process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+1 555-706-1955").trim()
+    };
+  };
   const requireAdmin = options?.requireAdminMiddleware || ((req, res, next) => {
     const authUser = req.user;
     if (!authUser) {
@@ -8320,10 +8428,8 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     const expected = "sha256=" + (0, import_crypto.createHmac)("sha256", appSecret).update(rawBody, "utf8").digest("hex");
     return safeEqual(signature, expected);
   };
-  const sendWhatsAppText = async (to, body) => {
-    const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
-    const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+  const sendWhatsAppText = async (to, body, sendOpts) => {
+    const { token, phoneNumberId, version, channelType } = await resolveOutboundChannelConfig(sendOpts);
     const maskedTo = maskWaId(to);
     if (!token) {
       console.error("[WhatsApp:Outbound] CONFIG_MISSING: WHATSAPP_ACCESS_TOKEN is not configured in server environment");
@@ -8334,10 +8440,16 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
       throw new Error("WHATSAPP_PHONE_NUMBER_ID is not configured");
     }
     if (process.env.NODE_ENV === "test" || token.startsWith("test_")) {
-      console.log(`[WhatsApp:Outbound:TestMode] Mock send to ${maskedTo}`);
-      return { messaging_product: "whatsapp", contacts: [{ input: to, wa_id: to }], messages: [{ id: `wamid.test_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` }] };
+      console.log(`[WhatsApp:Outbound:TestMode] Mock send to ${maskedTo} via ${channelType} (${phoneNumberId})`);
+      return {
+        messaging_product: "whatsapp",
+        contacts: [{ input: to, wa_id: to }],
+        messages: [{ id: `wamid.test_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` }],
+        _usedPhoneNumberId: phoneNumberId,
+        _usedChannelType: channelType
+      };
     }
-    console.log(`[WhatsApp:Outbound] WhatsApp outbound request started to ${maskedTo} via Graph API ${version}`);
+    console.log(`[WhatsApp:Outbound] WhatsApp outbound request started to ${maskedTo} via ${channelType} (${phoneNumberId}) Graph API ${version}`);
     let response;
     try {
       response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
@@ -8732,10 +8844,8 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
       throw new Error(`WhatsApp OTP \u092A\u094D\u0930\u0947\u0937\u0923 \u0935\u093F\u092B\u0932: Meta \u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u0928\u0939\u0940\u0902 \u0939\u0941\u0906 (${lastError?.message || "\u0905\u092E\u093E\u0928\u094D\u092F \u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0915\u0949\u0928\u094D\u092B\u093C\u093F\u0917\u0930\u0947\u0936\u0928"})`);
     }
   };
-  const sendWhatsAppTemplate = async (to, templateName, templateLang = "hi", components = []) => {
-    const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
-    const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+  const sendWhatsAppTemplate = async (to, templateName, templateLang = "hi", components = [], sendOpts) => {
+    const { token, phoneNumberId, version, channelType } = await resolveOutboundChannelConfig(sendOpts);
     const maskedTo = maskWaId(to);
     const templatePayload = {
       messaging_product: "whatsapp",
@@ -8749,11 +8859,13 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
       }
     };
     if (process.env.NODE_ENV === "test" || !token || token.startsWith("test_")) {
-      console.log(`[WhatsApp:Template:TestMode] Mock template message dispatched to ${maskedTo} (${templateName})`);
+      console.log(`[WhatsApp:Template:TestMode] Mock template message dispatched to ${maskedTo} (${templateName}) via ${channelType}`);
       return {
         messaging_product: "whatsapp",
         contacts: [{ input: to, wa_id: to }],
-        messages: [{ id: `wamid.tpl_${Date.now()}_${(0, import_crypto.randomBytes)(4).toString("hex")}` }]
+        messages: [{ id: `wamid.tpl_${Date.now()}_${(0, import_crypto.randomBytes)(4).toString("hex")}` }],
+        _usedPhoneNumberId: phoneNumberId,
+        _usedChannelType: channelType
       };
     }
     const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
@@ -8878,17 +8990,28 @@ ${knowledge.slice(0, 1e3)}` };
       console.error("[WhatsApp:Inbound] FIRESTORE_CONNECTION_ERROR: Central Firestore is unavailable");
       throw new Error("FIRESTORE_CONNECTION_ERROR: Central Firestore is unavailable");
     }
+    const channelMeta = message?._channelMeta || {};
+    const inboundPhoneNumberId = String(channelMeta.phoneNumberId || "").trim();
+    const inboundDisplayPhone = String(channelMeta.displayPhoneNumber || "").trim();
+    const inboundProfileName = String(channelMeta.contactName || "").trim();
+    const isVipSupportChannel = isSupportChannelMetadata(inboundPhoneNumberId, inboundDisplayPhone);
+    const channelType = isVipSupportChannel ? "vip_support" : "main";
+    const resolvedChannelPhoneId = inboundPhoneNumberId || (isVipSupportChannel ? await resolveSupportPhoneNumberId() : (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim());
+    const channelDisplayNumber = isVipSupportChannel ? getSupportDisplayNumber() : (process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+1 555-706-1955").trim();
     const maskedWa = maskWaId(waId);
-    console.log(`[WhatsApp:Inbound] Inbound message received: id=${messageId}, from=${maskedWa}, type=${message.type || "unknown"}`);
+    console.log(`[WhatsApp:Inbound] Inbound message received: id=${messageId}, from=${maskedWa}, channel=${channelType} (${channelDisplayNumber}), type=${message.type || "unknown"}`);
     const textBody = message.type === "text" ? String(message.text?.body || "").trim() : "";
     const messageDocId = sha2562(messageId);
-    const conversationId = sha2562(waId);
+    const conversationId = isVipSupportChannel ? sha2562(`vip_support_${waId}`) : sha2562(waId);
     const now = Date.now();
     const incomingRecord = {
       messageId,
       metaMessageId: messageId,
       conversationId,
       waId,
+      channelType,
+      channelPhoneNumberId: resolvedChannelPhoneId,
+      channelDisplayNumber,
       direction: "inbound",
       messageType: String(message.type || "unknown"),
       text: textBody,
@@ -8896,7 +9019,8 @@ ${knowledge.slice(0, 1e3)}` };
       createdAt: now,
       status: "received",
       senderType: "customer",
-      senderId: waId
+      senderId: waId,
+      senderName: inboundProfileName || ""
     };
     await requireWrite("whatsapp_messages", messageDocId, incomingRecord);
     messageCache.set(messageDocId, incomingRecord);
@@ -8911,37 +9035,54 @@ ${knowledge.slice(0, 1e3)}` };
     if (!existingConv && conversationCache.has(conversationId)) {
       existingConv = conversationCache.get(conversationId);
     }
-    const currentHandlingMode = existingConv?.handlingMode || "ai";
+    const enrichedCustomer = isVipSupportChannel ? await enrichCustomerData(waId) : null;
+    const isPriorityTier = enrichedCustomer ? isPrioritySubscriberTier(enrichedCustomer) : false;
+    const defaultMode = isVipSupportChannel ? "waiting_human" : "ai";
+    const currentHandlingMode = isVipSupportChannel && (!existingConv?.handlingMode || existingConv.handlingMode === "ai" || existingConv.status === "closed") ? "waiting_human" : existingConv?.handlingMode || defaultMode;
     const currentUnread = Number(existingConv?.unreadCount || 0) + 1;
     const convUpdates = {
       ...existingConv,
       conversationId,
       waId,
       customerPhone: waId,
+      customerName: enrichedCustomer?.fullName || enrichedCustomer?.name || inboundProfileName || existingConv?.customerName || "",
+      customerEmail: enrichedCustomer?.email || existingConv?.customerEmail || "",
+      priorityTier: enrichedCustomer?.planName || existingConv?.priorityTier || "",
+      isPriorityTier: isVipSupportChannel ? isPriorityTier : Boolean(existingConv?.isPriorityTier),
       channel: "whatsapp",
+      channelType,
+      channelPhoneNumberId: resolvedChannelPhoneId || existingConv?.channelPhoneNumberId || "",
+      channelDisplayNumber,
       lastInboundAt: now,
       lastMessagePreview: textBody.slice(0, 180) || `[${message.type || "message"}]`,
       lastMessageDirection: "inbound",
       lastMessageAt: now,
       lastMessageStatus: "received",
       unreadCount: currentUnread,
-      status: existingConv?.status === "closed" ? "open" : existingConv?.status || "open",
+      status: existingConv?.status === "closed" ? isVipSupportChannel ? "human_requested" : "open" : existingConv?.status || (isVipSupportChannel ? "human_requested" : "open"),
       handlingMode: currentHandlingMode,
+      humanHandoff: isVipSupportChannel ? true : Boolean(existingConv?.humanHandoff),
       updatedAt: now
     };
     await requireWrite("whatsapp_conversations", conversationId, convUpdates);
     conversationCache.set(conversationId, convUpdates);
+    const outboundChannelOpts = {
+      phoneNumberId: resolvedChannelPhoneId,
+      channelType
+    };
     if (textBody.toUpperCase() === "STOP" || textBody.toUpperCase() === "UNSUBSCRIBE") {
       console.log(`[WhatsApp:Inbound] STOP/UNSUBSCRIBE received from ${maskedWa}`);
       await syncWhatsAppOptOut(waId, "inbound_whatsapp_stop", centralDb2);
       const optOutReply = "\u0906\u092A\u0915\u0940 WhatsApp \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0942\u091A\u0928\u093E\u090F\u0901 \u092C\u0902\u0926 \u0915\u0930 \u0926\u0940 \u0917\u0908 \u0939\u0948\u0902\u0964 \u0917\u094D\u0930\u093E\u0939\u0915 \u0938\u0939\u093E\u092F\u0924\u093E \u0915\u0947 \u0932\u093F\u090F \u0906\u092A \u0939\u092E\u0947\u0902 \u0938\u0902\u0926\u0947\u0936 \u092D\u0947\u091C \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964";
-      const sent2 = await sendWhatsAppText(waId, optOutReply);
+      const sent2 = await sendWhatsAppText(waId, optOutReply, outboundChannelOpts);
       const outMsgId2 = String(sent2?.messages?.[0]?.id || `out-${messageId}`);
       const outRecord = {
         messageId: outMsgId2,
         metaMessageId: outMsgId2,
         conversationId,
         waId,
+        channelType,
+        channelDisplayNumber,
         direction: "outbound",
         senderType: "system",
         text: optOutReply,
@@ -8951,6 +9092,58 @@ ${knowledge.slice(0, 1e3)}` };
       await requireWrite("whatsapp_messages", sha2562(outMsgId2), outRecord);
       messageCache.set(sha2562(outMsgId2), outRecord);
       console.log(`[WhatsApp:Outbound] Outbound Firestore record saved: ${outMsgId2}`);
+      return;
+    }
+    if (isVipSupportChannel) {
+      const lastAckAt = Number(existingConv?.lastSupportAckAt || 0);
+      const shouldSendSessionAck = !existingConv || existingConv.status === "closed" || now - lastAckAt > 6 * 3600 * 1e3;
+      if (shouldSendSessionAck) {
+        const supportAckText = isPriorityTier ? `\u{1F451} \u0928\u092E\u0938\u094D\u0924\u0947! \u0906\u092A *AI News Maker ${enrichedCustomer?.planName || "PRO / VIP DESK"} Priority Support (${channelDisplayNumber})* \u0938\u0947 \u091C\u0941\u0921\u093C \u0917\u090F \u0939\u0948\u0902\u0964
+
+\u0906\u092A\u0915\u093E \u0938\u0902\u0926\u0947\u0936 \u0938\u0940\u0927\u0947 Master Admin \u0915\u0947 \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u0942\u092E \u0914\u0930 \u0932\u093E\u0907\u0935 \u0938\u092A\u094B\u0930\u094D\u091F \u0921\u0947\u0938\u094D\u0915 \u092A\u0930 \u092A\u094D\u0930\u093E\u0925\u092E\u093F\u0915\u0924\u093E (High Priority) \u0915\u0947 \u0938\u093E\u0925 \u092D\u0947\u091C \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964` : `\u0928\u092E\u0938\u094D\u0924\u0947! \u0906\u092A\u0915\u093E \u0938\u0902\u0926\u0947\u0936 *AI News Maker \u0938\u0939\u093E\u092F\u0924\u093E \u0915\u0947\u0902\u0926\u094D\u0930 (${channelDisplayNumber})* \u092A\u0930 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u0939\u094B \u0917\u092F\u093E \u0939\u0948\u0964 \u0939\u092E\u093E\u0930\u0947 Master Admin \u091C\u0932\u094D\u0926 \u0939\u0940 \u0906\u092A\u0938\u0947 \u0907\u0938\u0940 \u091A\u0948\u091F \u092E\u0947\u0902 \u091C\u0941\u0921\u093C\u0947\u0902\u0917\u0947\u0964`;
+        try {
+          const sentAck = await sendWhatsAppText(waId, supportAckText, outboundChannelOpts);
+          const outMsgId2 = String(sentAck?.messages?.[0]?.id || `support-ack-${messageId}`);
+          const outRecord = {
+            messageId: outMsgId2,
+            metaMessageId: outMsgId2,
+            conversationId,
+            waId,
+            channelType,
+            channelPhoneNumberId: resolvedChannelPhoneId,
+            channelDisplayNumber,
+            direction: "outbound",
+            senderType: "system",
+            text: supportAckText,
+            timestamp: Date.now(),
+            status: "sent"
+          };
+          await requireWrite("whatsapp_messages", sha2562(outMsgId2), outRecord);
+          messageCache.set(sha2562(outMsgId2), outRecord);
+          const ackedConv = { ...convUpdates, lastSupportAckAt: now };
+          await requireWrite("whatsapp_conversations", conversationId, ackedConv);
+          conversationCache.set(conversationId, ackedConv);
+        } catch (ackErr) {
+          console.warn("[WhatsApp:SupportAck] Auto-ack warning:", ackErr?.message || ackErr);
+        }
+      }
+      if (options?.onVipSupportInbound) {
+        try {
+          await options.onVipSupportInbound({
+            conversationId,
+            waId,
+            displayName: enrichedCustomer?.fullName || enrichedCustomer?.name || inboundProfileName || maskWaId(waId),
+            email: enrichedCustomer?.email || "",
+            planName: enrichedCustomer?.planName || "FREE",
+            tier: enrichedCustomer?.tier || "free",
+            previewText: textBody.slice(0, 180) || `[${message.type || "message"}]`,
+            isPriorityTier,
+            channelDisplayNumber
+          });
+        } catch (cbErr) {
+          console.warn("[WhatsApp:SupportNotify] Callback warning:", cbErr?.message || cbErr);
+        }
+      }
       return;
     }
     const wantsHuman = /\b(agent|human|person|support|representative|executive|live\s*agent)\b|मानव|व्यक्ति|प्रतिनिधि|कस्टमर केयर|सहायता टीम|कस्टमर सपोर्ट|बात करनी है|सहायता चाहिए|एजेंट/i.test(textBody);
@@ -8979,7 +9172,7 @@ ${knowledge.slice(0, 1e3)}` };
         metadata: { trigger: "user_keyword", text: textBody.slice(0, 60) }
       });
       const handoffReply = "\u0928\u092E\u0938\u094D\u0924\u0947! \u0906\u092A\u0915\u093E \u0905\u0928\u0941\u0930\u094B\u0927 \u0939\u092E\u093E\u0930\u0940 \u0938\u0939\u093E\u092F\u0924\u093E \u091F\u0940\u092E \u0915\u094B \u092D\u0947\u091C \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0939\u092E\u093E\u0930\u0947 \u092A\u094D\u0930\u0924\u093F\u0928\u093F\u0927\u093F \u091C\u0932\u094D\u0926 \u0939\u0940 \u0906\u092A\u0938\u0947 \u092F\u0939\u093E\u0901 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0917\u0947\u0964";
-      const sent2 = await sendWhatsAppText(waId, handoffReply);
+      const sent2 = await sendWhatsAppText(waId, handoffReply, outboundChannelOpts);
       const outMsgId2 = String(sent2?.messages?.[0]?.id || `out-${messageId}`);
       const outRecord = {
         messageId: outMsgId2,
@@ -10116,7 +10309,19 @@ _\u0915\u0949\u0907\u0928\u094D\u0938 \u0915\u093E \u0909\u092A\u092F\u094B\u091
     const messages = [];
     for (const entry of req.body?.entry || []) {
       for (const change of entry?.changes || []) {
-        for (const message of change?.value?.messages || []) messages.push(message);
+        const meta = change?.value?.metadata || {};
+        const contacts = Array.isArray(change?.value?.contacts) ? change.value.contacts : [];
+        for (const message of change?.value?.messages || []) {
+          const matchedContact = contacts.find((c) => String(c?.wa_id || "") === String(message?.from || "")) || contacts[0];
+          messages.push({
+            ...message,
+            _channelMeta: {
+              phoneNumberId: String(meta.phone_number_id || ""),
+              displayPhoneNumber: String(meta.display_phone_number || ""),
+              contactName: String(matchedContact?.profile?.name || "")
+            }
+          });
+        }
       }
     }
     try {
@@ -10822,12 +11027,20 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
           const lastInbound = Number(conv.lastInboundAt || 0);
           const isWindowActive = lastInbound > 0 && Date.now() - lastInbound <= 24 * 3600 * 1e3;
           const windowExpires = lastInbound > 0 ? lastInbound + 24 * 3600 * 1e3 : 0;
+          const channelType = conv.channelType === "vip_support" || isSupportChannelMetadata(conv.channelPhoneNumberId, conv.channelDisplayNumber) ? "vip_support" : "main";
+          const channelDisplayNumber = conv.channelDisplayNumber || (channelType === "vip_support" ? getSupportDisplayNumber() : process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955");
+          const isPriorityTier = isPrioritySubscriberTier(customer);
           return {
             ...conv,
             conversationId: conv.conversationId || conv.id,
             customerPhone: phone,
             customerName: customer.fullName || customer.name || conv.customerName || maskWaId(phone),
             customerEmail: customer.email || conv.customerEmail || "",
+            channelType,
+            channelDisplayNumber,
+            channelPhoneNumberId: conv.channelPhoneNumberId || "",
+            priorityTier: customer.planName || conv.priorityTier || "FREE",
+            isPriorityTier,
             handlingMode: conv.handlingMode || "ai",
             unreadCount: Number(conv.unreadCount || 0),
             status: conv.status || "open",
@@ -10846,13 +11059,15 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
         })
       );
       let filtered = enrichedConversations.filter((c) => {
+        if (filter === "vip_support" && c.channelType !== "vip_support") return false;
+        if (filter === "main" && c.channelType !== "main") return false;
         if (filter === "unread" && c.unreadCount <= 0) return false;
         if (filter === "unassigned" && Boolean(c.assignedOperatorId)) return false;
         if (filter === "ai" && c.handlingMode !== "ai") return false;
         if (filter === "human" && c.handlingMode !== "human") return false;
         if (filter === "waiting_human" && c.handlingMode !== "waiting_human") return false;
         if (filter === "closed" && c.status !== "closed") return false;
-        if (filter !== "closed" && c.status === "closed" && filter !== "all") return false;
+        if (filter !== "closed" && c.status === "closed" && filter !== "all" && filter !== "vip_support") return false;
         if (operatorFilter && c.assignedOperatorId !== operatorFilter) return false;
         if (search) {
           const textMatch = (c.customerPhone || "").toLowerCase().includes(search) || (c.customerName || "").toLowerCase().includes(search) || (c.customerEmail || "").toLowerCase().includes(search) || (c.lastMessagePreview || "").toLowerCase().includes(search);
@@ -10869,6 +11084,76 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
       });
     } catch (err) {
       console.error("[WhatsApp:AdminInbox] Error listing conversations:", err?.message || err);
+      return res.status(500).json({ success: false, error: String(err?.message || err) });
+    }
+  });
+  app2.get("/api/admin/whatsapp/support-summary", requireAdmin, async (_req, res) => {
+    try {
+      const convMap = /* @__PURE__ */ new Map();
+      for (const [id, conv] of conversationCache.entries()) {
+        convMap.set(id, { ...conv, conversationId: id, id });
+      }
+      if (centralDb2?.listDocs) {
+        try {
+          const listRes = await centralDb2.listDocs("whatsapp_conversations", 300);
+          if (listRes?.success && Array.isArray(listRes.documents)) {
+            for (const doc of listRes.documents) {
+              const id = doc.conversationId || doc.id || doc.docId;
+              if (id) {
+                const merged = { ...doc, conversationId: id, id, ...convMap.get(id) || {} };
+                convMap.set(id, merged);
+                conversationCache.set(id, merged);
+              }
+            }
+          }
+        } catch {
+        }
+      }
+      const supportConvsRaw = Array.from(convMap.values()).filter(
+        (conv) => conv.channelType === "vip_support" || isSupportChannelMetadata(conv.channelPhoneNumberId, conv.channelDisplayNumber)
+      );
+      const enriched = await Promise.all(
+        supportConvsRaw.map(async (conv) => {
+          const phone = conv.waId || conv.customerPhone || "";
+          const customer = await enrichCustomerData(phone);
+          const isPriorityTier = isPrioritySubscriberTier(customer);
+          const lastInbound = Number(conv.lastInboundAt || 0);
+          return {
+            ...conv,
+            conversationId: conv.conversationId || conv.id,
+            customerPhone: phone,
+            customerName: customer.fullName || customer.name || conv.customerName || maskWaId(phone),
+            customerEmail: customer.email || conv.customerEmail || "",
+            channelType: "vip_support",
+            channelDisplayNumber: conv.channelDisplayNumber || getSupportDisplayNumber(),
+            priorityTier: customer.planName || conv.priorityTier || "FREE",
+            isPriorityTier,
+            unreadCount: Number(conv.unreadCount || 0),
+            lastMessageAt: Number(conv.lastMessageAt || conv.lastInboundAt || conv.updatedAt || 0),
+            lastInboundAt: lastInbound,
+            isCustomerWindowActive: lastInbound > 0 && Date.now() - lastInbound <= 24 * 3600 * 1e3,
+            customer
+          };
+        })
+      );
+      enriched.sort((a, b) => {
+        if (b.unreadCount > 0 !== a.unreadCount > 0) return b.unreadCount > 0 ? 1 : -1;
+        if (Boolean(b.isPriorityTier) !== Boolean(a.isPriorityTier)) return b.isPriorityTier ? 1 : -1;
+        return (b.lastMessageAt || 0) - (a.lastMessageAt || 0);
+      });
+      const unreadSupportCount = enriched.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+      const priorityUnreadCount = enriched.filter((c) => c.isPriorityTier).reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+      const supportPhoneNumberId = await resolveSupportPhoneNumberId();
+      return res.json({
+        success: true,
+        supportNumber: getSupportDisplayNumber(),
+        supportPhoneNumberId,
+        totalCount: enriched.length,
+        unreadCount: unreadSupportCount,
+        priorityUnreadCount,
+        conversations: enriched.slice(0, 60)
+      });
+    } catch (err) {
       return res.status(500).json({ success: false, error: String(err?.message || err) });
     }
   });
@@ -11203,7 +11488,11 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
       console.log(`[WhatsApp:OperatorReply] Operator ${operatorEmail} sending reply to ${maskWaId(recipientWaId)}: "${text.slice(0, 40)}..."`);
       const existingRes = convDoc.aiDispatchReservation;
       const isAiInFlight = Boolean(existingRes && Number(existingRes.expiresAt || 0) > Date.now());
-      const sent = await sendWhatsAppText(recipientWaId, text);
+      const replyChannelType = convDoc.channelType === "vip_support" || isSupportChannelMetadata(convDoc.channelPhoneNumberId, convDoc.channelDisplayNumber) ? "vip_support" : "main";
+      const sent = await sendWhatsAppText(recipientWaId, text, {
+        phoneNumberId: convDoc.channelPhoneNumberId || void 0,
+        channelType: replyChannelType
+      });
       const outMsgId = String(sent?.messages?.[0]?.id || `operator-${Date.now()}-${(0, import_crypto.randomBytes)(4).toString("hex")}`);
       const now = Date.now();
       const outRecord = {
@@ -11211,6 +11500,9 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
         metaMessageId: outMsgId,
         conversationId: convId,
         waId: recipientWaId,
+        channelType: replyChannelType,
+        channelPhoneNumberId: sent?._usedPhoneNumberId || convDoc.channelPhoneNumberId || "",
+        channelDisplayNumber: replyChannelType === "vip_support" ? getSupportDisplayNumber() : process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955",
         direction: "outbound",
         messageType: "text",
         text,
@@ -11304,7 +11596,11 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
       }
       const operatorEmail = req.user?.email || "operator";
       const operatorName = req.user?.name || req.user?.fullName || operatorEmail;
-      const sent = await sendWhatsAppTemplate(recipientWaId, templateName, templateLang, components);
+      const tplChannelType = convDoc.channelType === "vip_support" || isSupportChannelMetadata(convDoc.channelPhoneNumberId, convDoc.channelDisplayNumber) ? "vip_support" : "main";
+      const sent = await sendWhatsAppTemplate(recipientWaId, templateName, templateLang, components, {
+        phoneNumberId: convDoc.channelPhoneNumberId || void 0,
+        channelType: tplChannelType
+      });
       const outMsgId = String(sent?.messages?.[0]?.id || `tpl-${Date.now()}-${(0, import_crypto.randomBytes)(4).toString("hex")}`);
       const now = Date.now();
       let renderedText = customPreviewText || `[\u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F: ${templateName}]`;
@@ -11561,6 +11857,17 @@ ${parameters.join(" \u2022 ")}`;
       } catch {
       }
     }
+    const supportPhoneNumberId = await resolveSupportPhoneNumberId();
+    let supportMetaApiStatus = { ok: false, configured: Boolean(supportPhoneNumberId) };
+    if (token && supportPhoneNumberId) {
+      try {
+        const sResp = await fetch(`https://graph.facebook.com/${version}/${supportPhoneNumberId}?access_token=${token}`);
+        const sData = await sResp.json().catch(() => ({}));
+        supportMetaApiStatus = sResp.ok ? { ok: true, id: sData.id, verified_name: sData.verified_name, display_phone_number: sData.display_phone_number } : { ok: false, status: sResp.status, error: sData?.error?.message };
+      } catch (e) {
+        supportMetaApiStatus = { ok: false, error: e.message };
+      }
+    }
     res.json({
       timestamp: (/* @__PURE__ */ new Date()).toISOString(),
       officialSender: {
@@ -11570,10 +11877,17 @@ ${parameters.join(" \u2022 ")}`;
         otpTemplate,
         otpTemplateLang
       },
+      supportSender: {
+        number: getSupportDisplayNumber(),
+        phoneNumberId: supportPhoneNumberId || "AUTO_DISCOVER_ON_LIVE",
+        wabaId: process.env.WHATSAPP_SUPPORT_WABA_ID || wabaId,
+        status: supportMetaApiStatus
+      },
       environment: {
         hasAccessToken: Boolean(token),
         tokenPrefix: token ? `${token.slice(0, 15)}...` : "NONE",
         phoneNumberId,
+        supportPhoneNumberId: supportPhoneNumberId || "",
         wabaId,
         version,
         hasAppSecret,
@@ -12349,6 +12663,7 @@ ${parameters.join(" \u2022 ")}`;
 // server.ts
 var import_app = require("firebase-admin/app");
 var import_auth = require("firebase-admin/auth");
+var import_messaging = require("firebase-admin/messaging");
 var import_google_auth_library = require("google-auth-library");
 
 // src/lib/headlineValidator.ts
@@ -14292,6 +14607,7 @@ function verifyAuthTokenWithRenewalGrace(tokenStr, gracePeriodSec = 30 * 24 * 60
   }
 }
 var firebaseAdminAuth = null;
+var firebaseAdminMessaging = null;
 try {
   let projectId = process.env.FIREBASE_PROJECT_ID;
   if (!projectId) {
@@ -14307,9 +14623,83 @@ try {
   projectId = projectId || "ai-news-maker-app";
   const adminApp = (0, import_app.getApps)().length === 0 ? (0, import_app.initializeApp)({ projectId }) : (0, import_app.getApps)()[0];
   firebaseAdminAuth = (0, import_auth.getAuth)(adminApp);
+  firebaseAdminMessaging = (0, import_messaging.getMessaging)(adminApp);
   console.log(`[AUTH] Firebase Admin initialized for project: ${projectId}`);
 } catch (err) {
   console.warn(`[AUTH] Firebase Admin SDK initialization note: ${err?.message || err}`);
+}
+var fcmAdminTokenMemoryMap = /* @__PURE__ */ new Map();
+async function sendFcmToAdmins(payload) {
+  if (!firebaseAdminMessaging) return { dispatched: 0, tokenCount: 0 };
+  const tokensMap = /* @__PURE__ */ new Map();
+  for (const [key, item] of fcmAdminTokenMemoryMap.entries()) {
+    if (item?.token && (item.isAdmin || isProtectedAdminAccount(item.email))) {
+      tokensMap.set(key, item.token);
+    }
+  }
+  if (centralDb?.listDocs) {
+    try {
+      const docsRes = await centralDb.listDocs("fcm_device_tokens", 100);
+      if (docsRes?.success && Array.isArray(docsRes.documents)) {
+        for (const doc of docsRes.documents) {
+          const tok = String(doc.token || "").trim();
+          const email = String(doc.email || "").toLowerCase().trim();
+          if (tok && (Boolean(doc.isAdmin) || isProtectedAdminAccount(email))) {
+            const docId = String(doc.id || import_crypto2.default.createHash("sha256").update(tok).digest("hex"));
+            tokensMap.set(docId, tok);
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  const entries = Array.from(tokensMap.entries());
+  if (entries.length === 0) return { dispatched: 0, tokenCount: 0 };
+  try {
+    const tokens = entries.map(([, tok]) => tok);
+    const resp = await firebaseAdminMessaging.sendEachForMulticast({
+      tokens,
+      notification: {
+        title: String(payload.title || "VIP WhatsApp Support").slice(0, 120),
+        body: String(payload.body || "\u0928\u092F\u093E \u0938\u092A\u094B\u0930\u094D\u091F \u0938\u0902\u0926\u0947\u0936 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u0939\u0941\u0906").slice(0, 220)
+      },
+      data: {
+        type: String(payload.type || "vip_whatsapp_support"),
+        title: String(payload.title || "VIP WhatsApp Support").slice(0, 120),
+        body: String(payload.body || "").slice(0, 220),
+        conversationId: String(payload.conversationId || ""),
+        waId: String(payload.waId || ""),
+        planName: String(payload.planName || ""),
+        tier: String(payload.tier || ""),
+        channelDisplayNumber: String(payload.channelDisplayNumber || "+91 9907530001"),
+        tab: "newsroom"
+      },
+      android: {
+        priority: "high",
+        notification: {
+          channelId: "vip_support_alerts",
+          priority: "high"
+        }
+      }
+    });
+    resp.responses.forEach((r, idx) => {
+      if (!r.success) {
+        const code = String(r.error?.code || "");
+        if (code.includes("registration-token-not-registered") || code.includes("invalid-registration-token")) {
+          const docId = entries[idx]?.[0];
+          if (docId) {
+            fcmAdminTokenMemoryMap.delete(docId);
+            centralDb?.deleteDoc?.("fcm_device_tokens", docId).catch(() => {
+            });
+          }
+        }
+      }
+    });
+    return { dispatched: resp.successCount, tokenCount: tokens.length };
+  } catch (err) {
+    console.warn("[FCM] Admin multicast error:", err?.message || err);
+    return { dispatched: 0, tokenCount: entries.length };
+  }
 }
 var GOOGLE_OAUTH_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "401033199805-hsj85q4q553492ojg0jtke9hvn4jq1je.apps.googleusercontent.com";
 var ALLOWED_GOOGLE_CLIENT_IDS = [
@@ -14717,7 +15107,37 @@ var waIntegration = registerWhatsAppIntegration(app, centralDb, {
   getProfilesDatabase: () => typeof loadProfilesDatabase === "function" ? loadProfilesDatabase() : {},
   getDynamicFramesDatabase: () => typeof loadDynamicFramesDatabase === "function" ? loadDynamicFramesDatabase() : [],
   getAssetLibrariesDatabase: () => typeof loadAssetLibrariesDatabase === "function" ? loadAssetLibrariesDatabase() : [],
-  getCloudStorage: () => cloudStorage
+  getCloudStorage: () => cloudStorage,
+  onVipSupportInbound: async (info) => {
+    const tierLabel = info.isPriorityTier ? `\u{1F451} ${info.planName || "VIP / PRO"}` : info.planName || "\u0938\u092A\u094B\u0930\u094D\u091F";
+    const notifTitle = `${tierLabel} WhatsApp \u0938\u092A\u094B\u0930\u094D\u091F (${info.channelDisplayNumber})`;
+    const notifBody = `${info.displayName || info.waId}: ${info.previewText || "\u0928\u092F\u093E \u0938\u0902\u0926\u0947\u0936"}`;
+    try {
+      const notifs = loadNotificationsDatabase();
+      const newNotif = {
+        id: `vip_wa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title: notifTitle,
+        message: notifBody,
+        time: (/* @__PURE__ */ new Date()).toLocaleTimeString("hi-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }),
+        unread: true,
+        linkTab: "newsroom",
+        targetUserEmail: "admin",
+        createdAt: Date.now()
+      };
+      saveNotificationsDatabase([newNotif, ...notifs.slice(0, 149)]);
+    } catch {
+    }
+    await sendFcmToAdmins({
+      title: notifTitle,
+      body: notifBody,
+      conversationId: info.conversationId,
+      waId: info.waId,
+      planName: info.planName,
+      tier: info.tier,
+      channelDisplayNumber: info.channelDisplayNumber,
+      type: "vip_whatsapp_support"
+    });
+  }
 });
 var CREDENTIALS_DB_FILE = import_path2.default.join(process.cwd(), "auth_credentials_db.json");
 var DEFAULT_SYSTEM_CREDENTIALS = {
@@ -21573,6 +21993,35 @@ app.post(["/api/notifications/broadcast", "/api/notifications/alert"], requireAd
     });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/notifications/register-fcm", requireAuthMiddleware, async (req, res) => {
+  try {
+    const token = String(req.body?.token || "").trim();
+    const platform = String(req.body?.platform || "android").trim();
+    if (!token || token.length < 16) {
+      return res.status(400).json({ success: false, error: "Invalid FCM token" });
+    }
+    const email = String(req.user?.email || req.body?.email || "").toLowerCase().trim();
+    const role = String(req.user?.role || "").toLowerCase().trim();
+    const isAdmin = role === "admin" || role === "superadmin" || isProtectedAdminAccount(email);
+    const docId = import_crypto2.default.createHash("sha256").update(token).digest("hex");
+    const record = {
+      id: docId,
+      token,
+      email,
+      isAdmin,
+      platform,
+      updatedAt: Date.now()
+    };
+    fcmAdminTokenMemoryMap.set(docId, record);
+    if (centralDb?.writeDoc) {
+      await centralDb.writeDoc("fcm_device_tokens", docId, record).catch(() => {
+      });
+    }
+    return res.json({ success: true, registered: true, isAdmin });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
   }
 });
 app.post("/api/notifications/mark-read", (req, res) => {

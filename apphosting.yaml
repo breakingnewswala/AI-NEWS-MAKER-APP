@@ -79,6 +79,18 @@ env:
     value: "+1 555-706-1955"
     availability:
       - RUNTIME
+  - variable: WHATSAPP_SUPPORT_PHONE_NUMBER_ID
+    value: ""
+    availability:
+      - RUNTIME
+  - variable: WHATSAPP_SUPPORT_PHONE_NUMBER
+    value: "+91 9907530001"
+    availability:
+      - RUNTIME
+  - variable: WHATSAPP_SUPPORT_DISPLAY_NUMBER
+    value: "+91 9907530001"
+    availability:
+      - RUNTIME
   - variable: WHATSAPP_BUSINESS_ACCOUNT_ID
     value: "1136242015583003"
     availability:

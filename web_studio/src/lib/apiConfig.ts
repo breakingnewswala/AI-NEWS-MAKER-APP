@@ -87,6 +87,7 @@ export function isProtectedApiUrl(url: string): boolean {
     url.includes('/api/wallet') ||
     url.includes('/api/cashfree/create-order') ||
     url.includes('/api/cashfree/verify-order') ||
+    url.includes('/api/notifications/register-fcm') ||
     url.includes('/api/convert-web-to-rss')
   );
 }
