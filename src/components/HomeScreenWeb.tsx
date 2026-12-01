@@ -91,6 +91,7 @@ import {
   approveRssPost,
   isRssPostApproved,
   syncAndMigrateLocalApprovals,
+  syncAllSourcesLive,
 } from '../lib/rssSourceManager';
 import { fetchRemoteRestrictedChannels, RestrictedChannel } from '../lib/restrictedChannelsManager';
 import { getActiveCategories, CategoryItem } from '../lib/categoryManager';
@@ -847,6 +848,47 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
   // Admin moderation states (Active only when authenticated Admin is in Continue as Admin mode)
   const canModerate = isEffectiveAdmin(currentUser);
+  const [isAutoSyncingRss, setIsAutoSyncingRss] = useState(false);
+  const lastClientRssSyncRef = useRef<number>(0);
+
+  const triggerAdminRssSync = async (isManual: boolean = false) => {
+    if (!canModerate || isAutoSyncingRss) return;
+    setIsAutoSyncingRss(true);
+    try {
+      const res = await syncAllSourcesLive();
+      lastClientRssSyncRef.current = Date.now();
+      if (onRetryNews) onRetryNews();
+      if (isManual) {
+        if (res.success) {
+          showAppSuccess(
+            res.totalNewItems && res.totalNewItems > 0
+              ? `✅ RSS सिंक पूर्ण! ${res.totalNewItems} नई खबरें होम फ़ीड में प्राप्त हुईं।`
+              : '✅ सभी RSS स्रोत सिंक हो चुके हैं (फ़ीड अप-टू-डेट है)।'
+          );
+        } else {
+          showAppError(res.error || 'RSS सिंक में समस्या आई।');
+        }
+      }
+    } catch {
+      if (isManual) showAppError('RSS सिंक करने में नेटवर्क त्रुटि हुई।');
+    } finally {
+      setIsAutoSyncingRss(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!canModerate) return;
+    const TEN_MIN_MS = 10 * 60 * 1000;
+    const checkAndSyncIfDue = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (Date.now() - lastClientRssSyncRef.current >= TEN_MIN_MS) {
+        triggerAdminRssSync(false);
+      }
+    };
+    const interval = setInterval(checkAndSyncIfDue, TEN_MIN_MS);
+    return () => clearInterval(interval);
+  }, [canModerate]);
+
   const [selectedNewsIds, setSelectedNewsIds] = useState<string[]>([]);
   const [editingPost, setEditingPost] = useState<NewsFeedPost | null>(null);
   const [isGeneratingEditorial, setIsGeneratingEditorial] = useState<boolean>(false);
@@ -2616,14 +2658,17 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 {adminPendingOnly && <span className="text-[10px] bg-slate-900/80 text-amber-300 px-1.5 py-0.2 rounded font-black">नवीनतम</span>}
               </button>
 
-              {/* 6. RSS 10-Minute Auto-Sync Indicator */}
-              <div
-                className="px-2.5 py-1.5 bg-slate-900/90 border border-slate-800 text-slate-400 text-[11px] font-bold rounded-lg flex items-center gap-1.5"
-                title="RSS फ़ीड हर 10 मिनट में स्वचालित रूप से सिंक होती है"
+              {/* 6. RSS 10-Minute Auto-Sync Interactive Button */}
+              <button
+                type="button"
+                onClick={() => triggerAdminRssSync(true)}
+                disabled={isAutoSyncingRss}
+                className="px-2.5 py-1.5 bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/50 text-slate-300 text-[11px] font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition disabled:opacity-60"
+                title="RSS फ़ीड हर 10 मिनट में स्वचालित सिंक होती है — अभी सिंक करने के लिए क्लिक करें"
               >
-                <RefreshCw className="w-3 h-3 text-amber-400" />
-                <span>10 मि. ऑटो-सिंक</span>
-              </div>
+                <RefreshCw className={`w-3 h-3 text-amber-400 ${isAutoSyncingRss ? 'animate-spin' : ''}`} />
+                <span>{isAutoSyncingRss ? 'सिंक हो रहा है...' : '10 मि. ऑटो-सिंक'}</span>
+              </button>
 
               {/* Raw News Button */}
               <button

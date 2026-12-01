@@ -1,7 +1,19 @@
 const fs = require('fs');
 const path = require('path');
 const Module = require('module');
-process.env.PORT = process.env.PORT || process.env.DEFAULT_APP_PORT || (process.env.NGINX_PORT && process.env.PORT === process.env.NGINX_PORT ? '3000' : '3000');
+const http = require('http');
+if ((process.env.NGINX_PORT && process.env.PORT === process.env.NGINX_PORT) || /^ais-(dev|pre)-/i.test(process.env.K_SERVICE || '')) {
+  process.env.PORT = process.env.DEFAULT_APP_PORT || '3000';
+  const origSetHeader = http.ServerResponse.prototype.setHeader;
+  http.ServerResponse.prototype.setHeader = function (name, value) {
+    const lower = String(name || '').toLowerCase();
+    if (lower === 'x-frame-options') return this;
+    if (lower === 'content-security-policy' && typeof value === 'string' && value.includes('frame-ancestors')) return this;
+    return origSetHeader.call(this, name, value);
+  };
+} else {
+  process.env.PORT = process.env.PORT || process.env.DEFAULT_APP_PORT || '3000';
+}
 process.env.NODE_ENV = 'production';
 
 const pidFile = path.join(__dirname, '.dev.pid');

@@ -1590,19 +1590,36 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
         )
       );
 
-      // Prefer the server-validated unique headlines directly when 5 fresh options arrived; otherwise fill via fitHeadlinesTo5TierRanges
-      const candidatePool = uniqueRawNew.length > 0 ? uniqueRawNew : rawNew;
-      const fittedNew = (
-        candidatePool.length >= missingCount
-          ? candidatePool.slice(0, missingCount)
-          : fitHeadlinesTo5TierRanges(
-              candidatePool,
-              articleSentences,
-              sourceTitle,
-              sourceLoc,
-              effectiveSourcePublisherNames
-            ).slice(0, missingCount)
-      );
+      // Build exactly `missingCount` fresh unique options; fill any shortfall strictly avoiding `existingHeadlines`
+      const fittedNew: string[] = [];
+      for (const cand of uniqueRawNew) {
+        if (fittedNew.length >= missingCount) break;
+        if (
+          !fittedNew.some((f) => f === cand || calculateHeadlineSimilarity(f, cand) >= 0.88) &&
+          !existingHeadlines.some((ex) => ex === cand || calculateHeadlineSimilarity(ex, cand) >= 0.88)
+        ) {
+          fittedNew.push(cand);
+        }
+      }
+      if (fittedNew.length < missingCount) {
+        const localBatch = fitHeadlinesTo5TierRanges(
+          rawNew,
+          articleSentences,
+          sourceTitle,
+          sourceLoc,
+          effectiveSourcePublisherNames
+        );
+        for (const alt of localBatch) {
+          if (fittedNew.length >= missingCount) break;
+          if (
+            alt &&
+            !fittedNew.some((f) => f === alt || calculateHeadlineSimilarity(f, alt) >= 0.88) &&
+            !existingHeadlines.some((ex) => ex === alt || calculateHeadlineSimilarity(ex, alt) >= 0.88)
+          ) {
+            fittedNew.push(alt);
+          }
+        }
+      }
 
       if (fittedNew.length > 0) {
         const preservedState = preserveHeadlineStateOnRegeneration({
@@ -2303,7 +2320,7 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
                           )}
                         </div>
                       </div>
-                      <div className="leading-snug text-neutral-200 pl-6">
+                      <div className="leading-snug text-neutral-200 pl-2 sm:pl-6 break-words">
                         {displayText}
                       </div>
                     </div>
@@ -2315,8 +2332,8 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
 
           {/* Selected Headline Direct Edit Box with Live Dynamic Word and Character Counter (Max 200 chars) */}
           <div className="space-y-1 bg-neutral-900/90 p-2.5 rounded-lg border border-neutral-800">
-            <div className="flex items-center justify-between text-[11px] text-neutral-400 font-bold">
-              <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-neutral-400 font-bold">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span>हेडलाइन संपादित करें (Edit text):</span>
                 <span className="text-[10px] text-yellow-400 font-mono bg-neutral-950 px-2 py-0.5 rounded border border-neutral-800 flex items-center gap-1">
                   <span className="text-amber-300 font-bold">
@@ -2333,7 +2350,7 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
               <VoiceInputButton
                 onTranscript={(transcript) => {
                   setResult((prev) => {
-                    const newText = (prev?.headline ? `${prev.headline} ${transcript}` : transcript).slice(0, 200);
+                    const newText = (prev?.headline ? `${prev.headline} ${transcript}` : transcript).slice(0, 320);
                     onChange({ headline: newText, formattedHeadline: newText });
                     return prev
                       ? {
@@ -2349,10 +2366,10 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
             </div>
             <textarea
               rows={2}
-              maxLength={200}
+              maxLength={320}
               value={result.headline}
               onChange={(e) => {
-                const rawVal = e.target.value.slice(0, 200);
+                const rawVal = e.target.value.slice(0, 320);
                 const val = rawVal.replace(/मध्यप्रदेश/g, 'मध्य प्रदेश').replace(/उत्तरप्रदेश/g, 'उत्तर प्रदेश');
                 setResult((prev) => (prev ? { ...prev, headline: val, formattedHeadline: val } : null));
                 onChange({ headline: val, formattedHeadline: val });

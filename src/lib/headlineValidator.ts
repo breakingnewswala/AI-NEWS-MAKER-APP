@@ -25,6 +25,15 @@ export const HEADLINE_TARGETS: HeadlineTarget[] = [
   { min: 150, max: 200 },
 ];
 
+export const TIER_MAX_WORDS: number[] = [24, 28, 34, 38, 46];
+
+export function getTierMaxWords(optionIndex: number): number {
+  if (optionIndex >= 0 && optionIndex < TIER_MAX_WORDS.length) {
+    return TIER_MAX_WORDS[optionIndex];
+  }
+  return 36;
+}
+
 /**
  * Known media brands and source-publisher aliases.
  * Dynamically extended at runtime using scraped publisher metadata.
@@ -153,7 +162,27 @@ export function hasInvalidHeadlineEnding(headline: string): boolean {
   // Reject incomplete pre-object verb participles / cut-off action phrases
   // (e.g. "10 फर्जी किसानों को जारी किए" missing "नोटिस", or "करने", "होने", "दिए गए")
   if (
-    /(?:^|\s)(?:(?:को|ने|में|पर|से)\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दिए|दिया|किए|किया|भेजे|भेजा|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की)|जारी\s+किए|जारी\s+किया|जारी\s+की|दिए\s+गए|दिया\s+गया|दी\s+गई|किए\s+गए|की\s+गई|भेजे\s+गए|भेजा\s+गया|भेजी\s+गई|बनाए\s+गए|बनाया\s+गया|रखे\s+गए|रखा\s+गया|बताया\s+गया|कहा\s+गया|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|करते|होते)\s*$/u.test(
+    /(?:^|\s)(?:(?:को|ने|में|पर|से)\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दिए|दिया|किए|किया|भेजे|भेजा|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की)|जारी\s+किए|जारी\s+किया|जारी\s+की|दिए\s+गए|दिया\s+गया|दी\s+गई|किए\s+गए|की\s+गई|भेजे\s+गए|भेजा\s+गया|भेजी\s+गई|बनाए\s+गए|बनाया\s+गया|रखे\s+गए|रखा\s+गया|बताया\s+गया|कहा\s+गया|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|बदलने|करते|होते|बदलकर|रखकर|जोड़कर|हटाकर)\s*$/u.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
+  // Reject dangling modifiers/adjectives/participles cut off before their predicate or head noun
+  // (e.g. "...बदलने की आधिकारिक", "...अटल वनस्पति मार्ग घोषित", "...नया", "...विशेष")
+  if (
+    /(?:^|\s)(?:आधिकारिक|प्रस्तावित|संभावित|निर्धारित|घोषित|कथित|तथाकथित|अतिरिक्त|संबंधित|मौजूदा|वर्तमान|आगामी|अगले|पिछले|नए|नई|नया|बड़े|बड़ी|बड़ा|प्रमुख|विशेष|गंभीर|तत्काल|सख्त|शीघ्र|अस्थायी|स्थायी|राष्ट्रीय|प्रादेशिक|स्थानीय|आंशिक|पूर्ण|कुल|नव)\s*$/u.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
+  // Reject dangling noun-phrase fragments cut off right after an adverbial participle like "बदलकर ..." without verb closure
+  if (
+    /(?:बदलकर|बनाकर|हटाकर|रखकर|जोड़कर)\s+(?:[^\s]+\s+){0,3}[^\s]+$/u.test(text) &&
+    !/(?:किया|की|किए|दिया|दी|दिए|रखा|रखी|बदला|बदली|लिया|ली|बना|बनी|हुआ|हुई|हुए|घोषणा|नामकरण|निर्णय|फैसला|आदेश|कार्रवाई|अभियान|शुरू|जारी|बनेगा|बनेगी|होगा|होगी|मिला|मिली|मिले)\s*$/u.test(
       text
     )
   ) {
@@ -587,7 +616,7 @@ export function cleanCandidateClause(clause: string): string {
  */
 export function trimHeadlineToCompleteClause(
   rawHeadline: string,
-  maxWords: number = 22,
+  maxWords: number = 36,
   maxChars: number = 200
 ): string {
   let text = cleanCandidateClause(rawHeadline || "");
@@ -614,7 +643,6 @@ export function trimHeadlineToCompleteClause(
   const working = compacted.length < text.length ? compacted : text;
 
   // Step 2: Prefer trimming cleanly at a complete clause boundary (comma / dash / semicolon / colon) from right to left.
-  // Require at least 9 words in the kept prefix so short lead-in labels like "डिंडौरी: ईओडब्ल्यू की कार्रवाई" are never returned alone.
   const clauseDelimiters = [", ", " — ", " - ", "; ", ": "];
   let bestClausePrefix = "";
   for (const sep of clauseDelimiters) {
@@ -623,7 +651,7 @@ export function trimHeadlineToCompleteClause(
       const idx = working.lastIndexOf(sep, searchFrom - 1);
       if (idx < 28) break;
       const prefix = cleanCandidateClause(working.substring(0, idx));
-      if (fitsCleanly(prefix) && prefix.split(/\s+/).filter(Boolean).length >= 9) {
+      if (fitsCleanly(prefix) && prefix.split(/\s+/).filter(Boolean).length >= 7) {
         if (countCharacters(prefix) > countCharacters(bestClausePrefix)) {
           bestClausePrefix = prefix;
         }
@@ -646,8 +674,14 @@ export function trimHeadlineToCompleteClause(
     }
   }
 
-  // Final safeguard: return cleaned clause prefix or word slice stripped of invalid endings
-  return cleanCandidateClause(words.slice(0, Math.min(words.length, maxWords)).join(" "));
+  // Final safeguard: never leave dangling invalid endings even on short fallback
+  let fallback = cleanCandidateClause(words.slice(0, Math.min(words.length, maxWords)).join(" "));
+  const fbWords = fallback.split(/\s+/).filter(Boolean);
+  while (fbWords.length > 4 && hasInvalidHeadlineEnding(fbWords.join(" "))) {
+    fbWords.pop();
+    fallback = cleanCandidateClause(fbWords.join(" "));
+  }
+  return fallback;
 }
 
 /**
@@ -772,15 +806,16 @@ export function regenerateHeadlineOptionFromFacts(
 
   // 4. Test candidates against validation rules and target bounds
   const validCandidates: { text: string; len: number; diff: number }[] = [];
+  const tierMaxWords = getTierMaxWords(optionIndex);
 
   for (const cand of candidates) {
     let candidate = removeRedundantClauses(cleanCandidateClause(ensureCriticalEntities(cand)));
     let charLen = countCharacters(candidate);
 
-    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > 22 || hasInvalidHeadlineEnding(candidate)) {
-      candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), 22, target.max);
+    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(candidate)) {
+      candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), tierMaxWords, target.max);
       charLen = countCharacters(candidate);
-      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > 22) {
+      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords) {
         continue;
       }
     }
@@ -871,7 +906,7 @@ export function regenerateHeadlineOptionFromFacts(
 
   // Pass 1: Prefer strictly non-similar (< 0.85) substantive (>= 8 words) complete headline
   for (const alt of rotatedVariants) {
-    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
+    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords, target.max);
     const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
     if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
     if (!isNearDup(cleanedAlt)) {
@@ -883,7 +918,7 @@ export function regenerateHeadlineOptionFromFacts(
   // Pass 2: If story facts are very tight, guarantee zero exact duplicates and substantive length
   if (!chosen) {
     for (const alt of rotatedVariants) {
-      const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), 22, target.max);
+      const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords, target.max);
       const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
       if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
       if (!isExactDup(cleanedAlt)) {
@@ -894,7 +929,7 @@ export function regenerateHeadlineOptionFromFacts(
   }
 
   if (!chosen) {
-    chosen = trimHeadlineToCompleteClause(cleanBase, 22, target.max);
+    chosen = trimHeadlineToCompleteClause(cleanBase, tierMaxWords, target.max);
   }
 
   return chosen;

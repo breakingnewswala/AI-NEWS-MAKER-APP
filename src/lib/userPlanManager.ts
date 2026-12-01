@@ -1282,13 +1282,20 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
         const parsed = parseDateToTimestamp(expiresAtStr);
         // Do NOT fall back to global expired keys if parsed timestamp is in the past while user is active
         const isGlobalExpired = parsed ? parsed <= now : true;
+        const isTrialOnly = !isUpgradedPlan;
+        const maxTrialEnd = startTime + 7 * 24 * 60 * 60 * 1000;
         let computed: number;
-        if (parsed && !isGlobalExpired) {
+        if (parsed && !isGlobalExpired && !isTrialOnly && parsed <= startTime + (planDetail.durationDays || 30) * 24 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000) {
+          computed = parsed;
+        } else if (parsed && !isGlobalExpired && isTrialOnly && parsed <= maxTrialEnd + 24 * 60 * 60 * 1000) {
           computed = parsed;
         } else {
-          const days = planDetail.durationDays || 7;
+          // Strict 7-day trial duration for non-upgraded trial users (do NOT use 30-day catalog basic duration)
+          const days = isTrialOnly ? 7 : (planDetail.durationDays || 7);
           const targetDate = new Date(startTime + days * 24 * 60 * 60 * 1000);
-          targetDate.setHours(23, 59, 59, 999);
+          if (!isTrialOnly) {
+            targetDate.setHours(23, 59, 59, 999);
+          }
           computed = targetDate.getTime();
         }
         if (typeof window !== 'undefined') {
@@ -1358,9 +1365,11 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
     };
   }
 
-  const msRemaining = Math.max(0, expiresAt - now);
+  const maxAllowedTrialEnd = startTime + 7 * 24 * 60 * 60 * 1000;
+  const effectiveTrialEnd = expiresAt > maxAllowedTrialEnd ? maxAllowedTrialEnd : expiresAt;
+  const msRemaining = Math.max(0, effectiveTrialEnd - now);
   const isExpired = msRemaining <= 0;
-  const daysRemaining = isExpired ? 0 : Math.ceil(msRemaining / (24 * 60 * 60 * 1000));
+  const daysRemaining = isExpired ? 0 : Math.min(7, Math.max(1, Math.ceil(msRemaining / (24 * 60 * 60 * 1000))));
   const hoursRemaining = isExpired ? 0 : Math.floor((msRemaining % (24 * 3600 * 1000)) / (3600 * 1000));
   const minutesRemaining = isExpired ? 0 : Math.floor((msRemaining % (3600 * 1000)) / (60 * 1000));
 

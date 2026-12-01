@@ -1201,6 +1201,12 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (currentUser?.email || currentUser?.role) {
+      fetchLiveNews();
+    }
+  }, [currentUser?.email, currentUser?.role]);
+
   const syncPostsToServer = (updatedPosts: NewsFeedPost[]) => {
     // Authoritative backend API sync (Firebase dual-write removed to prevent divergence)
     try {
@@ -2389,19 +2395,22 @@ export default function App() {
     return () => window.removeEventListener('open_package_purchase_modal', handleOpenModal);
   }, []);
 
-  // Periodic Trial Reminder Notification for active trial users
+  // Periodic Trial Reminder Notification for authenticated, onboarded active trial users ONLY
   useEffect(() => {
-    if (!isAdminUser && userSubscription?.isTrialActive && !userSubscription?.isBlocked) {
+    const hasAuthUser = Boolean(currentUser && (currentUser.email || currentUser.userId || currentUser.username));
+    const onboarded = hasAuthUser && (isUserAdmin(currentUser) || isOnboardingCompleted);
+    if (hasAuthUser && onboarded && !showAuthWelcomeScreen && !isAdminUser && userSubscription?.isTrialActive && !userSubscription?.isBlocked) {
       const trialToastShown = sessionStorage.getItem('trial_notice_toast_shown');
       if (!trialToastShown) {
         sessionStorage.setItem('trial_notice_toast_shown', 'true');
+        const safeDays = Math.min(7, Math.max(1, userSubscription.daysRemaining || 7));
         const timer = setTimeout(() => {
-          showToast(`ℹ️ आप 7-दिवसीय फ्री ट्रायल (PRO फीचर्स ₹4,199/माह मूल्य) उपयोग कर रहे हैं (${userSubscription.daysRemaining || 7} दिन शेष)`);
+          showToast(`ℹ️ आप 7-दिवसीय फ्री ट्रायल (PRO फीचर्स ₹4,199/माह मूल्य) उपयोग कर रहे हैं (${safeDays} दिन शेष)`);
         }, 1500);
         return () => clearTimeout(timer);
       }
     }
-  }, [isAdminUser, userSubscription?.isTrialActive]);
+  }, [currentUser, isOnboardingCompleted, showAuthWelcomeScreen, isAdminUser, userSubscription?.isTrialActive, userSubscription?.isBlocked, userSubscription?.daysRemaining]);
 
   // Auto-dismiss all toast notifications after exactly 2 seconds (2000 ms)
   useEffect(() => {
@@ -4326,7 +4335,7 @@ export default function App() {
       <div className="min-h-screen bg-[#070D1E] text-slate-100 flex flex-col font-sans transition-colors w-full max-w-full overflow-x-clip">
         {/* Toast Notification - Standard Dark Glassmorphic Center Design */}
         {toastMessage && (
-          <div className="fixed inset-0 z-[100] pointer-events-none flex items-center justify-center top-1/2 -translate-y-1/2 p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="fixed inset-0 z-[100] pointer-events-none flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
             <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-xl text-white font-bold text-xs sm:text-sm px-6 py-4 rounded-2xl shadow-2xl border border-emerald-500/80 ring-2 ring-emerald-500/20 flex items-center gap-3 animate-in zoom-in-95 max-w-md text-center justify-center">
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
               <span>{toastMessage}</span>
