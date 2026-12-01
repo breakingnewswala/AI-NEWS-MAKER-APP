@@ -8154,12 +8154,13 @@ var releaseVerifiedPhoneNumber = async (cleanPhone, countryCode, email, centralD
 };
 function registerWhatsAppIntegration(app2, centralDb2, options) {
   const webhookPath = "/api/whatsapp/webhook";
-  let cachedSupportPhoneNumberId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || "").trim();
+  const DEFAULT_SUPPORT_PHONE_NUMBER_ID = "1428023400397744";
+  let cachedSupportPhoneNumberId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
   let lastSupportPhoneLookupAt = 0;
   const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").replace(/\D/g, "") || "919907530001";
   const getSupportDisplayNumber = () => (process.env.WHATSAPP_SUPPORT_DISPLAY_NUMBER || process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").trim();
   const resolveSupportPhoneNumberId = async () => {
-    const envId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || "").trim();
+    const envId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
     if (envId) {
       cachedSupportPhoneNumberId = envId;
       return envId;
@@ -8216,7 +8217,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     const targetSuffix = getSupportPhoneDigits().slice(-10);
     const matchesDisplay = Boolean(cleanDispDigits && targetSuffix && cleanDispDigits.endsWith(targetSuffix));
     const matchesEnvOrCache = Boolean(
-      cleanId && ((process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || "").trim() === cleanId || cachedSupportPhoneNumberId && cachedSupportPhoneNumberId === cleanId)
+      cleanId && ((process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim() === cleanId || cachedSupportPhoneNumberId && cachedSupportPhoneNumberId === cleanId)
     );
     if (matchesDisplay && cleanId && !cachedSupportPhoneNumberId) {
       cachedSupportPhoneNumberId = cleanId;

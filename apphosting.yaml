@@ -80,7 +80,7 @@ env:
     availability:
       - RUNTIME
   - variable: WHATSAPP_SUPPORT_PHONE_NUMBER_ID
-    value: ""
+    value: "1428023400397744"
     availability:
       - RUNTIME
   - variable: WHATSAPP_SUPPORT_PHONE_NUMBER

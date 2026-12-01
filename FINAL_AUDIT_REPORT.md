@@ -63,7 +63,7 @@ All checks below were executed cleanly against the final codebase:
 
 - **Channel Separation (`apphosting.yaml`, `whatsapp_integration.ts`, `supportConfig.ts`):**
   - Primary `+1 555-706-1955` (`1474022642460639`) handles OTPs (`/api/auth/send-whatsapp-otp`), breaking news broadcasts, RSS alerts, and standard flows.
-  - Support `+91 9907530001` (`WHATSAPP_SUPPORT_PHONE_NUMBER_ID`, auto-discovered from WABA `1136242015583003`) routes inbound messages into isolated `vip_support` threads (`sha256("vip_support_" + waId)`) in `waiting_human` mode and sends replies strictly via `+91 9907530001`.
+  - Support `+91 9907530001` (`WHATSAPP_SUPPORT_PHONE_NUMBER_ID: 1428023400397744` under WABA `1136242015583003`) routes inbound messages into isolated `vip_support` threads (`sha256("vip_support_" + waId)`) in `waiting_human` mode and sends replies strictly via `+91 9907530001`.
 - **Master Admin Quick-Chat & Mobile Push Alerts (`AdminVipSupportBubble.tsx`, `WhatsAppLiveInbox.tsx`, `NewsroomScreenWeb.tsx`, `server.ts`, `AppFirebaseMessagingService.kt`, `NewsStudioBridge.kt`, `MainActivity.kt`):**
   - Inbound `+91 9907530001` messages trigger high-priority FCM push (`vip_support_alerts`) to Master Admin's Android phone, surface in the cross-tab Floating Quick-Chat Bubble (`AdminVipSupportBubble`), and filter inside Control Newsroom's `👑 +91 9907530001 सपोर्ट` room with `VIP DESK` / `PRO` priority badges.
   - `SupportContactPage.tsx` and `HelpAndPoliciesView.tsx` expose a 1-tap WhatsApp support button (`wa.me/919907530001`) for PRO & VIP DESK subscribers.

@@ -22,7 +22,8 @@ const mainActivityKt = fs.readFileSync(path.join(rootDir, 'app/src/main/java/com
 
 // Test 1: Config separation (+1-555-706-1955 main vs +91 9907530001 support)
 assert(apphostingYaml.includes('WHATSAPP_PHONE_NUMBER_ID') && apphostingYaml.includes('1474022642460639'), 'Main WHATSAPP_PHONE_NUMBER_ID must remain preserved');
-assert(apphostingYaml.includes('WHATSAPP_SUPPORT_PHONE_NUMBER_ID') && apphostingYaml.includes('+91 9907530001'), 'Support +91 9907530001 config must be present in apphosting.yaml');
+assert(apphostingYaml.includes('WHATSAPP_SUPPORT_PHONE_NUMBER_ID') && apphostingYaml.includes('1428023400397744') && apphostingYaml.includes('+91 9907530001'), 'Support +91 9907530001 and Phone Number ID 1428023400397744 must be configured in apphosting.yaml');
+assert(waTs.includes('1428023400397744'), 'whatsapp_integration.ts must default support channel to Phone Number ID 1428023400397744');
 assert(supportConfigTs.includes("vipSupportWhatsAppDigits: '919907530001'") && supportConfigTs.includes("notificationWhatsAppNumber: '+1 555-706-1955'"), 'supportConfig.ts must expose both numbers');
 console.log('✅ [PASS] T1: apphosting.yaml and supportConfig.ts separate Main OTP/Alerts (+1 555-706-1955) and Support (+91 9907530001)');
 
