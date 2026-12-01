@@ -48,12 +48,14 @@ if (Array.isArray(module.paths)) {
 }
 
 try {
-  require.resolve('express');
+  for (const modName of ['express', 'compression', 'dotenv', '@google/genai', 'openai', 'firebase-admin', 'google-auth-library']) {
+    require.resolve(modName);
+  }
 } catch (e) {
   try {
     const { execSync } = require('child_process');
     console.log('[dev.cjs] Installing missing dependencies...');
-    execSync('npm install --prefer-offline --no-audit', { cwd: __dirname, stdio: 'inherit' });
+    execSync('npm install --prefer-offline --no-audit --legacy-peer-deps', { cwd: __dirname, stdio: 'inherit' });
   } catch (installErr) {
     console.error('[dev.cjs] Failed to auto-install dependencies:', installErr.message);
   }

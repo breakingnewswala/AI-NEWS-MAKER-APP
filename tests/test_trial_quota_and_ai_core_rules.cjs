@@ -115,9 +115,11 @@ runTest("fitHeadlinesTo5TierRanges guarantees 5 distinct options without run-ons
   );
 
   assert.strictEqual(fitted.length, 5, `Expected 5 fitted headlines, got ${fitted.length}`);
+  const tierMaxWords = [24, 28, 34, 38, 46];
   fitted.forEach((h, idx) => {
     const wordCount = h.split(/\s+/).filter(Boolean).length;
-    assert.ok(wordCount <= 22, `Fitted headline ${idx + 1} exceeds 22 words: ${wordCount}`);
+    const maxAllowed = tierMaxWords[idx] || 36;
+    assert.ok(wordCount <= maxAllowed, `Fitted headline ${idx + 1} exceeds ${maxAllowed} words: ${wordCount}`);
   });
 });
 

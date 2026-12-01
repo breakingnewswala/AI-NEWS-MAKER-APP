@@ -1,94 +1,529 @@
 [
   {
-    "safeZoneConfig": {
-      "enabled": true
-    },
-    "id": "df_test_audit_1794805991619",
-    "previewImageUrl": "https://storage.googleapis.com/test-bucket/test-frame.png",
-    "fullStoryCalloutConfig": {
-      "planCalloutSettings": {},
-      "rect": {},
-      "enabled": false
-    },
-    "sliceConfig": null,
-    "photoSlots": [],
-    "layers": [],
-    "statementOptions": {},
-    "headerConfig": {
-      "dateRect": {},
-      "showLocation": true,
-      "logoRect": {
-        "y": 3.5,
-        "x": 5,
-        "height": 9,
-        "width": 22
-      },
-      "logoPosition": "top_left",
-      "typographyConfig": {},
-      "locationRect": {
-        "y": 13.5,
-        "height": 4.5,
-        "width": 28,
-        "x": 5
-      },
-      "showLogo": true,
-      "textRegion": {}
-    },
-    "approvedAt": null,
-    "ribbonConfig": {
-      "rect": {},
-      "enabled": false
-    },
-    "targetCategory": null,
-    "approvalStatus": "APPROVED",
+    "id": "df_test_audit_1796089790754",
+    "name": "Audit Test Dynamic Frame",
+    "aspectRatio": "4:5",
     "designCategory": "National",
-    "primaryBackgroundHex": "#0B1329",
-    "description": "",
+    "isTestFrame": false,
+    "approvalStatus": "APPROVED",
+    "publicationStatus": "published",
+    "primaryBackgroundAsset": "https://storage.googleapis.com/test-bucket/test-frame.png",
     "footerConfig": {
-      "footerWidthPct": 100,
       "footerHeightRatio": 0.08,
-      "footerTextColor": "#000000",
-      "footerBgColor": "#FFFFFF",
-      "footerAlignment": "center",
       "enforcePermanentFooter": true,
+      "footerBgColor": "#FFFFFF",
+      "footerTextColor": "#000000",
+      "footerWidthPct": 100,
+      "footerAlignment": "center",
       "bannedFooterColor": "#FF0055",
       "primaryFooterColor": "#FACC15"
     },
-    "isTestFrame": false,
-    "updatedAt": 1794805992795,
-    "poweredByConfig": {
-      "rect": {}
-    },
-    "sampleReferenceUrl": "",
-    "name": "Audit Test Dynamic Frame",
-    "createdBy": "test.admin@synthetic.local",
-    "textSlots": [],
-    "watermarkConfig": {
-      "rect": {},
-      "enabled": false
-    },
-    "isStatementFrame": false,
+    "description": "",
     "frameMode": "photo",
-    "createdAt": 1794805991636,
-    "primaryBackgroundMode": "image",
-    "canvasWidth": 1080,
     "frameType": "graphic",
+    "canvasWidth": 1080,
     "canvasHeight": 1350,
-    "typographyConfig": {
-      "primaryHeadline": {},
-      "secondaryHeadline": {}
-    },
-    "primaryBackgroundAsset": "https://storage.googleapis.com/test-bucket/test-frame.png",
+    "sampleReferenceUrl": "",
+    "previewImageUrl": "https://storage.googleapis.com/test-bucket/test-frame.png",
+    "primaryBackgroundMode": "image",
+    "primaryBackgroundHex": "#0B1329",
+    "targetCategory": null,
+    "approvedAt": null,
+    "approvedBy": null,
+    "sliceConfig": null,
     "allowedPlans": [
       "BASIC",
       "ADVANCED",
       "PRO",
       "VIP DESK"
     ],
+    "createdBy": "test.admin@synthetic.local",
+    "createdAt": 1796089790768,
+    "updatedAt": 1796089790803,
+    "version": 3,
+    "headerConfig": {
+      "showLogo": true,
+      "logoPosition": "top_left",
+      "logoRect": {
+        "x": 5,
+        "y": 3.5,
+        "width": 22,
+        "height": 9
+      },
+      "showLocation": true,
+      "locationRect": {
+        "x": 5,
+        "y": 13.5,
+        "width": 28,
+        "height": 4.5
+      },
+      "dateRect": {},
+      "textRegion": {},
+      "typographyConfig": {}
+    },
+    "watermarkConfig": {
+      "enabled": false,
+      "rect": {}
+    },
+    "fullStoryCalloutConfig": {
+      "enabled": false,
+      "rect": {},
+      "planCalloutSettings": {}
+    },
+    "safeZoneConfig": {
+      "enabled": true
+    },
+    "photoSlots": [],
+    "textSlots": [],
+    "ribbonConfig": {
+      "enabled": false,
+      "rect": {}
+    },
+    "layers": [],
+    "isStatementFrame": false,
+    "statementOptions": {},
+    "typographyConfig": {
+      "primaryHeadline": {},
+      "secondaryHeadline": {}
+    },
+    "poweredByConfig": {
+      "rect": {}
+    }
+  },
+  {
+    "id": "df_1794764990456_ih53i",
+    "docId": "df_1794764990456_ih53i",
+    "primaryBackgroundMode": "image",
+    "supportsLocationBadgeBackgroundColor": false,
+    "designCategory": "Special Frames",
+    "activePhotoLayoutMode": "single",
+    "fullStoryCalloutConfig": {
+      "text": "पूरी खबर डिस्क्रिप्शन में",
+      "rect": {
+        "y": 88,
+        "width": 80,
+        "height": 3.5,
+        "x": 10
+      },
+      "borderWidth": 1,
+      "bgColor": "#DC2626",
+      "align": "center",
+      "calloutVisibilityPolicy": "optional",
+      "fontSize": 18,
+      "rotation": 0,
+      "borderColor": "#FACC15",
+      "enabled": false,
+      "textColor": "#FFFFFF",
+      "showIcon": true,
+      "calloutAssetMode": "dynamic_overlay"
+    },
+    "quoteHighlightColor": "#FFE600",
+    "canvasWidth": 1080,
+    "description": "",
+    "approvedAt": null,
+    "frameMode": "video",
+    "statementOptions": {
+      "backgroundMode": "solid",
+      "curatedBackgroundId": "bg_crimson_editorial",
+      "solidBackgroundHex": "#C81E1E",
+      "cutoutPosition": "right",
+      "aiPrompt": "गंभीर राजनीतिक वक्तव्य के लिए डार्क एलिगेंट बैकग्राउंड"
+    },
+    "primaryBackgroundAsset": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/bg_df_1794764990456_ih53i_1794764990545_b97ae8ae.png",
+    "isLayoutLocked": false,
+    "bannedFooterColors": [
+      "#DC2626"
+    ],
+    "headerConfig": {
+      "locationBadgeMode": "static_image",
+      "dateBgColor": "rgba(0,0,0,0.7)",
+      "logoPaddingPx": 4,
+      "dateAlign": "center",
+      "supportsLocationBadgeBackgroundColor": false,
+      "dateOpacity": 0.9,
+      "locationStyle": "pill",
+      "dateRotation": 270,
+      "locationTextColor": "#000000",
+      "textRegion": {
+        "x": 22,
+        "height": 70,
+        "width": 74,
+        "y": 15
+      },
+      "logoRect": {
+        "height": 7.189134808853119,
+        "y": 33.5,
+        "x": 62.9,
+        "width": 32.35714285714286
+      },
+      "manualLocationAsset": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/loc_df_1794764990456_ih53i_1794764994000_f66987b2.png",
+      "showDate": false,
+      "locationRect": {
+        "x": 8.9,
+        "height": 4.5,
+        "y": 34.2,
+        "width": 28
+      },
+      "logoScalePct": 100,
+      "locationFontSize": 24,
+      "locationShowIcon": true,
+      "dateStampStyle": "only_text",
+      "showLocation": true,
+      "showLogo": true,
+      "dateRect": {
+        "height": 26,
+        "y": 35,
+        "x": 2,
+        "width": 4
+      },
+      "sliceConfig": {
+        "rightWidthPct": 0.08,
+        "centerMinPct": 0.7,
+        "leftWidthPct": 0.22
+      },
+      "maxLocationWords": 4,
+      "logoAlign": "right",
+      "dateFontSize": 20,
+      "locationAlign": "center",
+      "locationBadgeAssetId": "loc_style_metallic_badge",
+      "typographyConfig": {
+        "textColor": "#0F172A",
+        "fontFamily": "Mukta",
+        "fontSize": 48,
+        "fontWeight": "bold",
+        "textAlign": "center"
+      },
+      "logoOpacity": 1,
+      "logoPosition": "top_left",
+      "locationBgColor": "#DC2626",
+      "dateFormat": "hi_full",
+      "dateTextColor": "#CBD5E1"
+    },
     "approvedBy": null,
-    "aspectRatio": "4:5",
-    "publicationStatus": "published",
-    "version": 3
+    "frameType": "video",
+    "samplePhotoUrl": "",
+    "footerConfig": {
+      "footerHeightRatio": 0.065,
+      "footerWidthPct": 100,
+      "footerAlignment": "center",
+      "footerTextColor": "#000000",
+      "footerBgColor": "#FFE600",
+      "bannedFooterColor": "#DC2626",
+      "primaryFooterColor": "#FFE600",
+      "enforcePermanentFooter": true
+    },
+    "canvasHeight": 1920,
+    "aspectRatio": "9:16",
+    "watermarkConfig": {
+      "textColor": "#FFFFFF",
+      "opacity": 0.85,
+      "type": "text",
+      "position": "right_edge",
+      "fontSize": 14,
+      "rect": {
+        "x": 38.5,
+        "y": 56.2,
+        "height": 24.12676056338028,
+        "width": 22.5
+      },
+      "rotation": 0,
+      "enabled": false,
+      "watermarkStyle": "badge",
+      "customText": "AI GENERATED",
+      "align": "center",
+      "bgColor": "rgba(0,0,0,0.6)",
+      "label": "AI GENERATED"
+    },
+    "sampleVideoUrl": "blob:https://www.ainewsmaker.online/e535b368-9405-4c87-bf0d-744ca5d4c42e",
+    "name": "VIDEO FRAME 1",
+    "createdBy": "breakingnewswala.com@gmail.com",
+    "sliceConfig": {
+      "leftWidthPct": 0.22,
+      "centerMinPct": 0.7,
+      "rightWidthPct": 0.08
+    },
+    "textSlots": [
+      {
+        "id": "slot_text_headline",
+        "name": "मुख्य हेडलाइन (Main Headline)",
+        "role": "headline",
+        "rect": {
+          "x": 5.6,
+          "y": 7.7,
+          "width": 88.9,
+          "height": 21.2
+        },
+        "fontFamily": "Baloo 2",
+        "fontSize": 35,
+        "fontWeight": "bold",
+        "textColor": "#000000",
+        "alignment": "center",
+        "maxLines": 3,
+        "lineHeight": 1.3,
+        "padding": 12,
+        "backgroundColor": "transparent",
+        "highlightColor": "#FFE600"
+      }
+    ],
+    "updatedAt": 1794764990456,
+    "videoConfig": {
+      "cropFocalPoint": "bottom",
+      "locationBadgeUrl": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%230F172A'/><circle cx='38' cy='36' r='7' fill='%23EF4444'/><line x1='66' y1='14' x2='66' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
+      "logoType": "png",
+      "logoRect": {
+        "x": 62.9,
+        "y": 33.5,
+        "height": 7.189134808853119,
+        "width": 32.35714285714286
+      },
+      "logoRotation": 0,
+      "displayMode": "crop",
+      "headlineRect": {
+        "width": 88.9,
+        "x": 5.6,
+        "height": 21.2,
+        "y": 7.7
+      },
+      "locationRect": {
+        "height": 4.5,
+        "width": 28,
+        "x": 8.9,
+        "y": 34.2
+      },
+      "logoScalePct": 100,
+      "safeZoneEnabled": true,
+      "headlineBlocks": [],
+      "watermarkRect": {
+        "y": 56.2,
+        "height": 24.12676056338028,
+        "width": 22.5,
+        "x": 38.5
+      },
+      "videoRect": {
+        "y": 24.6,
+        "width": 100,
+        "x": 0,
+        "height": 70.3
+      },
+      "footerPosition": "top",
+      "watermarkLogoUrl": "",
+      "dateRect": {
+        "y": 35,
+        "width": 4,
+        "x": 2,
+        "height": 26
+      },
+      "watermarkLogoEnabled": false,
+      "watermarkText": "AI NEWS MAKER",
+      "headlineLineCount": 3,
+      "videoWindowAspectRatio": "4:5",
+      "safeZoneConfig": {
+        "leftMarginPct": 4,
+        "topMarginPct": 5,
+        "enabled": true,
+        "headerSafeAreaPct": 12,
+        "rightMarginPct": 4,
+        "bottomMarginPct": 6.5,
+        "footerSafeAreaPct": 6.5
+      },
+      "headlineMode": "single",
+      "watermarkTextEnabled": false,
+      "locationBadgeId": "loc_style_metallic_badge",
+      "logoOpacity": 1,
+      "dateRotation": 270,
+      "footerRect": {
+        "y": 0,
+        "width": 100,
+        "x": 0,
+        "height": 8
+      },
+      "overlayAssets": [],
+      "locationBadgeStyle": "pill",
+      "watermarkUserAllowed": true,
+      "locationBadgeRect": {
+        "x": 8.9,
+        "height": 4.5,
+        "width": 28,
+        "y": 34.2
+      },
+      "ribbonLayers": [],
+      "dateVisible": false
+    },
+    "createdAt": 1794764990456,
+    "ribbonConfig": {
+      "rect": {
+        "x": 15,
+        "width": 70,
+        "y": 60,
+        "height": 8
+      },
+      "customRibbonUrl": "/assets/breaking_news_ribbon.svg",
+      "ribbonId": "speed-blue-red",
+      "rotation": 0,
+      "scalePct": 70,
+      "enabled": false
+    },
+    "footerMode": "branding",
+    "primaryBackgroundHex": "#0B1329",
+    "layers": [
+      {
+        "id": "layer_main_video",
+        "name": "मुख्य वीडियो (4:5)",
+        "type": "photo",
+        "rect": {
+          "x": 0,
+          "y": 24.6,
+          "width": 100,
+          "height": 70.3
+        },
+        "visible": true,
+        "locked": false,
+        "zIndex": 5
+      },
+      {
+        "id": "layer_headline_main",
+        "name": "मुख्य हेडलाइन (3 लाइन्स)",
+        "type": "text",
+        "rect": {
+          "x": 5.6,
+          "y": 7.7,
+          "width": 88.9,
+          "height": 21.2
+        },
+        "visible": true,
+        "locked": false,
+        "zIndex": 15
+      },
+      {
+        "id": "layer_logo",
+        "name": "चैनल लोगो (PNG)",
+        "type": "logo",
+        "rect": {
+          "x": 62.9,
+          "y": 33.5,
+          "width": 32.35714285714286,
+          "height": 7.189134808853119
+        },
+        "visible": true,
+        "locked": false,
+        "zIndex": 30,
+        "rotation": 0
+      },
+      {
+        "id": "layer_location",
+        "name": "लोकेशन बैज (Location Badge)",
+        "type": "location",
+        "rect": {
+          "x": 8.9,
+          "y": 34.2,
+          "width": 28,
+          "height": 4.5
+        },
+        "visible": true,
+        "locked": false,
+        "zIndex": 31,
+        "rotation": 0
+      },
+      {
+        "id": "layer_date",
+        "name": "दिनांक मुहर (Date Stamp)",
+        "type": "date",
+        "rect": {
+          "x": 2,
+          "y": 35,
+          "width": 4,
+          "height": 26
+        },
+        "visible": false,
+        "locked": false,
+        "zIndex": 32,
+        "rotation": 270
+      },
+      {
+        "id": "layer_watermark",
+        "name": "वॉटरमार्क (AI Watermark)",
+        "type": "watermark",
+        "rect": {
+          "x": 38.5,
+          "y": 56.2,
+          "width": 22.5,
+          "height": 24.12676056338028
+        },
+        "visible": false,
+        "locked": false,
+        "zIndex": 33,
+        "rotation": 0
+      },
+      {
+        "id": "layer_footer",
+        "name": "मूवेबल फुटर (Movable Footer)",
+        "type": "footer",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 8
+        },
+        "visible": true,
+        "locked": false,
+        "zIndex": 50
+      }
+    ],
+    "typographyConfig": {
+      "primaryFontFamily": "Baloo 2",
+      "minFontSize": 24,
+      "fontWeight": "bold",
+      "primaryFontSize": 35
+    },
+    "photoLayoutVariants": [],
+    "quoteTextColor": "#000000",
+    "maxLocationWords": 4,
+    "poweredByConfig": {
+      "text": "POWERED BY AINEWSMAKER.ONLINE",
+      "alignment": "center",
+      "opacity": 0.85,
+      "textColor": "#FFFFFF",
+      "borderColor": "#3B82F6",
+      "bgColor": "rgba(15, 23, 42, 0.85)",
+      "rotation": 0,
+      "borderWidth": 1,
+      "rect": {
+        "height": 3.5,
+        "y": 92,
+        "x": 55,
+        "width": 42
+      },
+      "enabled": false,
+      "fontSize": 16
+    },
+    "locationBadgeAssetId": "loc_style_metallic_badge",
+    "bannedFooterColor": "#DC2626",
+    "safeZoneConfig": {
+      "headerSafeAreaPct": 12,
+      "footerSafeAreaPct": 6.5,
+      "topMarginPct": 5,
+      "bottomMarginPct": 6.5,
+      "rightMarginPct": 4,
+      "enabled": true,
+      "leftMarginPct": 4
+    },
+    "photoSlots": [],
+    "publicationStatus": "draft",
+    "version": 1,
+    "isTestFrame": true,
+    "primaryFooterColor": "#FFE600",
+    "isStatementFrame": false,
+    "primaryHighlightColor": "#FFE600",
+    "approvalStatus": "PENDING_TEST",
+    "sampleReferenceUrl": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/ref_df_1794764990456_ih53i_1794764992373_3bcfbf27.jpg",
+    "previewImageUrl": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/preview_df_1794764990456_ih53i_1794764991973_34fc0611.png",
+    "allowedPlans": [
+      "BASIC",
+      "ADVANCED",
+      "PRO",
+      "VIP DESK"
+    ],
+    "targetCategory": null
   },
   {
     "id": "df_1794763835355_f7zed",
@@ -687,438 +1122,94 @@
     }
   },
   {
-    "id": "df_1794764990456_ih53i",
-    "docId": "df_1794764990456_ih53i",
-    "primaryBackgroundMode": "image",
-    "supportsLocationBadgeBackgroundColor": false,
-    "designCategory": "Special Frames",
-    "activePhotoLayoutMode": "single",
+    "safeZoneConfig": {
+      "enabled": true
+    },
+    "id": "df_test_audit_1794805991619",
+    "previewImageUrl": "https://storage.googleapis.com/test-bucket/test-frame.png",
     "fullStoryCalloutConfig": {
-      "text": "पूरी खबर डिस्क्रिप्शन में",
-      "rect": {
-        "y": 88,
-        "width": 80,
-        "height": 3.5,
-        "x": 10
-      },
-      "borderWidth": 1,
-      "bgColor": "#DC2626",
-      "align": "center",
-      "calloutVisibilityPolicy": "optional",
-      "fontSize": 18,
-      "rotation": 0,
-      "borderColor": "#FACC15",
-      "enabled": false,
-      "textColor": "#FFFFFF",
-      "showIcon": true,
-      "calloutAssetMode": "dynamic_overlay"
-    },
-    "quoteHighlightColor": "#FFE600",
-    "canvasWidth": 1080,
-    "description": "",
-    "approvedAt": null,
-    "frameMode": "video",
-    "statementOptions": {
-      "backgroundMode": "solid",
-      "curatedBackgroundId": "bg_crimson_editorial",
-      "solidBackgroundHex": "#C81E1E",
-      "cutoutPosition": "right",
-      "aiPrompt": "गंभीर राजनीतिक वक्तव्य के लिए डार्क एलिगेंट बैकग्राउंड"
-    },
-    "primaryBackgroundAsset": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/bg_df_1794764990456_ih53i_1794764990545_b97ae8ae.png",
-    "isLayoutLocked": false,
-    "bannedFooterColors": [
-      "#DC2626"
-    ],
-    "headerConfig": {
-      "locationBadgeMode": "static_image",
-      "dateBgColor": "rgba(0,0,0,0.7)",
-      "logoPaddingPx": 4,
-      "dateAlign": "center",
-      "supportsLocationBadgeBackgroundColor": false,
-      "dateOpacity": 0.9,
-      "locationStyle": "pill",
-      "dateRotation": 270,
-      "locationTextColor": "#000000",
-      "textRegion": {
-        "x": 22,
-        "height": 70,
-        "width": 74,
-        "y": 15
-      },
-      "logoRect": {
-        "height": 7.189134808853119,
-        "y": 33.5,
-        "x": 62.9,
-        "width": 32.35714285714286
-      },
-      "manualLocationAsset": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/loc_df_1794764990456_ih53i_1794764994000_f66987b2.png",
-      "showDate": false,
-      "locationRect": {
-        "x": 8.9,
-        "height": 4.5,
-        "y": 34.2,
-        "width": 28
-      },
-      "logoScalePct": 100,
-      "locationFontSize": 24,
-      "locationShowIcon": true,
-      "dateStampStyle": "only_text",
-      "showLocation": true,
-      "showLogo": true,
-      "dateRect": {
-        "height": 26,
-        "y": 35,
-        "x": 2,
-        "width": 4
-      },
-      "sliceConfig": {
-        "rightWidthPct": 0.08,
-        "centerMinPct": 0.7,
-        "leftWidthPct": 0.22
-      },
-      "maxLocationWords": 4,
-      "logoAlign": "right",
-      "dateFontSize": 20,
-      "locationAlign": "center",
-      "locationBadgeAssetId": "loc_style_metallic_badge",
-      "typographyConfig": {
-        "textColor": "#0F172A",
-        "fontFamily": "Mukta",
-        "fontSize": 48,
-        "fontWeight": "bold",
-        "textAlign": "center"
-      },
-      "logoOpacity": 1,
-      "logoPosition": "top_left",
-      "locationBgColor": "#DC2626",
-      "dateFormat": "hi_full",
-      "dateTextColor": "#CBD5E1"
-    },
-    "approvedBy": null,
-    "frameType": "video",
-    "samplePhotoUrl": "",
-    "footerConfig": {
-      "footerHeightRatio": 0.065,
-      "footerWidthPct": 100,
-      "footerAlignment": "center",
-      "footerTextColor": "#000000",
-      "footerBgColor": "#FFE600",
-      "bannedFooterColor": "#DC2626",
-      "primaryFooterColor": "#FFE600",
-      "enforcePermanentFooter": true
-    },
-    "canvasHeight": 1920,
-    "aspectRatio": "9:16",
-    "watermarkConfig": {
-      "textColor": "#FFFFFF",
-      "opacity": 0.85,
-      "type": "text",
-      "position": "right_edge",
-      "fontSize": 14,
-      "rect": {
-        "x": 38.5,
-        "y": 56.2,
-        "height": 24.12676056338028,
-        "width": 22.5
-      },
-      "rotation": 0,
-      "enabled": false,
-      "watermarkStyle": "badge",
-      "customText": "AI GENERATED",
-      "align": "center",
-      "bgColor": "rgba(0,0,0,0.6)",
-      "label": "AI GENERATED"
-    },
-    "sampleVideoUrl": "blob:https://www.ainewsmaker.online/e535b368-9405-4c87-bf0d-744ca5d4c42e",
-    "name": "VIDEO FRAME 1",
-    "createdBy": "breakingnewswala.com@gmail.com",
-    "sliceConfig": {
-      "leftWidthPct": 0.22,
-      "centerMinPct": 0.7,
-      "rightWidthPct": 0.08
-    },
-    "textSlots": [
-      {
-        "id": "slot_text_headline",
-        "name": "मुख्य हेडलाइन (Main Headline)",
-        "role": "headline",
-        "rect": {
-          "x": 5.6,
-          "y": 7.7,
-          "width": 88.9,
-          "height": 21.2
-        },
-        "fontFamily": "Baloo 2",
-        "fontSize": 35,
-        "fontWeight": "bold",
-        "textColor": "#000000",
-        "alignment": "center",
-        "maxLines": 3,
-        "lineHeight": 1.3,
-        "padding": 12,
-        "backgroundColor": "transparent",
-        "highlightColor": "#FFE600"
-      }
-    ],
-    "updatedAt": 1794764990456,
-    "videoConfig": {
-      "cropFocalPoint": "bottom",
-      "locationBadgeUrl": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%230F172A'/><circle cx='38' cy='36' r='7' fill='%23EF4444'/><line x1='66' y1='14' x2='66' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
-      "logoType": "png",
-      "logoRect": {
-        "x": 62.9,
-        "y": 33.5,
-        "height": 7.189134808853119,
-        "width": 32.35714285714286
-      },
-      "logoRotation": 0,
-      "displayMode": "crop",
-      "headlineRect": {
-        "width": 88.9,
-        "x": 5.6,
-        "height": 21.2,
-        "y": 7.7
-      },
-      "locationRect": {
-        "height": 4.5,
-        "width": 28,
-        "x": 8.9,
-        "y": 34.2
-      },
-      "logoScalePct": 100,
-      "safeZoneEnabled": true,
-      "headlineBlocks": [],
-      "watermarkRect": {
-        "y": 56.2,
-        "height": 24.12676056338028,
-        "width": 22.5,
-        "x": 38.5
-      },
-      "videoRect": {
-        "y": 24.6,
-        "width": 100,
-        "x": 0,
-        "height": 70.3
-      },
-      "footerPosition": "top",
-      "watermarkLogoUrl": "",
-      "dateRect": {
-        "y": 35,
-        "width": 4,
-        "x": 2,
-        "height": 26
-      },
-      "watermarkLogoEnabled": false,
-      "watermarkText": "AI NEWS MAKER",
-      "headlineLineCount": 3,
-      "videoWindowAspectRatio": "4:5",
-      "safeZoneConfig": {
-        "leftMarginPct": 4,
-        "topMarginPct": 5,
-        "enabled": true,
-        "headerSafeAreaPct": 12,
-        "rightMarginPct": 4,
-        "bottomMarginPct": 6.5,
-        "footerSafeAreaPct": 6.5
-      },
-      "headlineMode": "single",
-      "watermarkTextEnabled": false,
-      "locationBadgeId": "loc_style_metallic_badge",
-      "logoOpacity": 1,
-      "dateRotation": 270,
-      "footerRect": {
-        "y": 0,
-        "width": 100,
-        "x": 0,
-        "height": 8
-      },
-      "overlayAssets": [],
-      "locationBadgeStyle": "pill",
-      "watermarkUserAllowed": true,
-      "locationBadgeRect": {
-        "x": 8.9,
-        "height": 4.5,
-        "width": 28,
-        "y": 34.2
-      },
-      "ribbonLayers": [],
-      "dateVisible": false
-    },
-    "createdAt": 1794764990456,
-    "ribbonConfig": {
-      "rect": {
-        "x": 15,
-        "width": 70,
-        "y": 60,
-        "height": 8
-      },
-      "customRibbonUrl": "/assets/breaking_news_ribbon.svg",
-      "ribbonId": "speed-blue-red",
-      "rotation": 0,
-      "scalePct": 70,
+      "planCalloutSettings": {},
+      "rect": {},
       "enabled": false
     },
-    "footerMode": "branding",
-    "primaryBackgroundHex": "#0B1329",
-    "layers": [
-      {
-        "id": "layer_main_video",
-        "name": "मुख्य वीडियो (4:5)",
-        "type": "photo",
-        "rect": {
-          "x": 0,
-          "y": 24.6,
-          "width": 100,
-          "height": 70.3
-        },
-        "visible": true,
-        "locked": false,
-        "zIndex": 5
-      },
-      {
-        "id": "layer_headline_main",
-        "name": "मुख्य हेडलाइन (3 लाइन्स)",
-        "type": "text",
-        "rect": {
-          "x": 5.6,
-          "y": 7.7,
-          "width": 88.9,
-          "height": 21.2
-        },
-        "visible": true,
-        "locked": false,
-        "zIndex": 15
-      },
-      {
-        "id": "layer_logo",
-        "name": "चैनल लोगो (PNG)",
-        "type": "logo",
-        "rect": {
-          "x": 62.9,
-          "y": 33.5,
-          "width": 32.35714285714286,
-          "height": 7.189134808853119
-        },
-        "visible": true,
-        "locked": false,
-        "zIndex": 30,
-        "rotation": 0
-      },
-      {
-        "id": "layer_location",
-        "name": "लोकेशन बैज (Location Badge)",
-        "type": "location",
-        "rect": {
-          "x": 8.9,
-          "y": 34.2,
-          "width": 28,
-          "height": 4.5
-        },
-        "visible": true,
-        "locked": false,
-        "zIndex": 31,
-        "rotation": 0
-      },
-      {
-        "id": "layer_date",
-        "name": "दिनांक मुहर (Date Stamp)",
-        "type": "date",
-        "rect": {
-          "x": 2,
-          "y": 35,
-          "width": 4,
-          "height": 26
-        },
-        "visible": false,
-        "locked": false,
-        "zIndex": 32,
-        "rotation": 270
-      },
-      {
-        "id": "layer_watermark",
-        "name": "वॉटरमार्क (AI Watermark)",
-        "type": "watermark",
-        "rect": {
-          "x": 38.5,
-          "y": 56.2,
-          "width": 22.5,
-          "height": 24.12676056338028
-        },
-        "visible": false,
-        "locked": false,
-        "zIndex": 33,
-        "rotation": 0
-      },
-      {
-        "id": "layer_footer",
-        "name": "मूवेबल फुटर (Movable Footer)",
-        "type": "footer",
-        "rect": {
-          "x": 0,
-          "y": 0,
-          "width": 100,
-          "height": 8
-        },
-        "visible": true,
-        "locked": false,
-        "zIndex": 50
-      }
-    ],
-    "typographyConfig": {
-      "primaryFontFamily": "Baloo 2",
-      "minFontSize": 24,
-      "fontWeight": "bold",
-      "primaryFontSize": 35
-    },
-    "photoLayoutVariants": [],
-    "quoteTextColor": "#000000",
-    "maxLocationWords": 4,
-    "poweredByConfig": {
-      "text": "POWERED BY AINEWSMAKER.ONLINE",
-      "alignment": "center",
-      "opacity": 0.85,
-      "textColor": "#FFFFFF",
-      "borderColor": "#3B82F6",
-      "bgColor": "rgba(15, 23, 42, 0.85)",
-      "rotation": 0,
-      "borderWidth": 1,
-      "rect": {
-        "height": 3.5,
-        "y": 92,
-        "x": 55,
-        "width": 42
-      },
-      "enabled": false,
-      "fontSize": 16
-    },
-    "locationBadgeAssetId": "loc_style_metallic_badge",
-    "bannedFooterColor": "#DC2626",
-    "safeZoneConfig": {
-      "headerSafeAreaPct": 12,
-      "footerSafeAreaPct": 6.5,
-      "topMarginPct": 5,
-      "bottomMarginPct": 6.5,
-      "rightMarginPct": 4,
-      "enabled": true,
-      "leftMarginPct": 4
-    },
+    "sliceConfig": null,
     "photoSlots": [],
-    "publicationStatus": "draft",
-    "version": 1,
-    "isTestFrame": true,
-    "primaryFooterColor": "#FFE600",
+    "layers": [],
+    "statementOptions": {},
+    "headerConfig": {
+      "dateRect": {},
+      "showLocation": true,
+      "logoRect": {
+        "y": 3.5,
+        "x": 5,
+        "height": 9,
+        "width": 22
+      },
+      "logoPosition": "top_left",
+      "typographyConfig": {},
+      "locationRect": {
+        "y": 13.5,
+        "height": 4.5,
+        "width": 28,
+        "x": 5
+      },
+      "showLogo": true,
+      "textRegion": {}
+    },
+    "approvedAt": null,
+    "ribbonConfig": {
+      "rect": {},
+      "enabled": false
+    },
+    "targetCategory": null,
+    "approvalStatus": "APPROVED",
+    "designCategory": "National",
+    "primaryBackgroundHex": "#0B1329",
+    "description": "",
+    "footerConfig": {
+      "footerWidthPct": 100,
+      "footerHeightRatio": 0.08,
+      "footerTextColor": "#000000",
+      "footerBgColor": "#FFFFFF",
+      "footerAlignment": "center",
+      "enforcePermanentFooter": true,
+      "bannedFooterColor": "#FF0055",
+      "primaryFooterColor": "#FACC15"
+    },
+    "isTestFrame": false,
+    "updatedAt": 1794805992795,
+    "poweredByConfig": {
+      "rect": {}
+    },
+    "sampleReferenceUrl": "",
+    "name": "Audit Test Dynamic Frame",
+    "createdBy": "test.admin@synthetic.local",
+    "textSlots": [],
+    "watermarkConfig": {
+      "rect": {},
+      "enabled": false
+    },
     "isStatementFrame": false,
-    "primaryHighlightColor": "#FFE600",
-    "approvalStatus": "PENDING_TEST",
-    "sampleReferenceUrl": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/ref_df_1794764990456_ih53i_1794764992373_3bcfbf27.jpg",
-    "previewImageUrl": "https://storage.googleapis.com/ai-news-maker-app.firebasestorage.app/uploads/frames/preview_df_1794764990456_ih53i_1794764991973_34fc0611.png",
+    "frameMode": "photo",
+    "createdAt": 1794805991636,
+    "primaryBackgroundMode": "image",
+    "canvasWidth": 1080,
+    "frameType": "graphic",
+    "canvasHeight": 1350,
+    "typographyConfig": {
+      "primaryHeadline": {},
+      "secondaryHeadline": {}
+    },
+    "primaryBackgroundAsset": "https://storage.googleapis.com/test-bucket/test-frame.png",
     "allowedPlans": [
       "BASIC",
       "ADVANCED",
       "PRO",
       "VIP DESK"
     ],
-    "targetCategory": null
+    "approvedBy": null,
+    "aspectRatio": "4:5",
+    "publicationStatus": "published",
+    "version": 3
   }
 ]
