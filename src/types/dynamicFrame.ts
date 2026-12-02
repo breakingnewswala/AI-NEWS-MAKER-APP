@@ -256,7 +256,7 @@ export interface AssetLibraryItem {
 export interface CustomFooterConfig {
   footerBgColor: string;
   footerTextColor: string;
-  footerIconStyle?: 'color' | 'dark' | 'neutral';
+  footerIconStyle?: 'color' | 'dark' | 'neutral' | 'white' | 'black' | 'auto';
   footerHeightPct?: number; // e.g. 8%
   elements?: {
     showWebsite?: boolean;

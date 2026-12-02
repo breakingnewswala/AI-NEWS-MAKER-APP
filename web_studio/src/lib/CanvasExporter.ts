@@ -20,6 +20,7 @@ import {
   drawQuoteHeader,
 } from './HeaderDesigns';
 import { getSocialIconSrc, SOCIAL_ICONS_DATA } from './socialIconsData';
+import { getCustomFooterSocialSvgDataUrl, resolveCustomFooterIconTone } from './customFooterSvgIcons';
 import { getApiUrl } from './apiConfig';
 import { getDynamicFrameById, normalizeDynamicFrame, getAssetLibraryItemById } from './dynamicFramesManager';
 import { formatCleanLocationText, toSafeSvgDataUrl } from './locationUtils';
@@ -7736,7 +7737,7 @@ export async function drawThemeFooterBar(
   showMobileNumber?: boolean,
   footerBgColor: string = '#FFFFFF',
   footerTextColor?: string,
-  footerIconStyle: 'color' | 'dark' | 'neutral' = 'color',
+  footerIconStyle: 'color' | 'dark' | 'neutral' | 'white' | 'black' | 'auto' = 'color',
   showWebsite?: boolean,
   customFooterConfig?: any
 ) {
@@ -7913,11 +7914,20 @@ export async function drawThemeFooterBar(
 
   let curX = Math.max(safeMarginX, Math.round((width - finalTotalWidth) / 2));
 
+  const useCustomFooterSvgs = Boolean(customFooterConfig);
+  const customFooterSvgTone = useCustomFooterSvgs
+    ? resolveCustomFooterIconTone(bgColor, customFooterConfig?.footerIconStyle || footerIconStyle)
+    : null;
+  const resolveExporterFooterIcon = (key: string) =>
+    customFooterSvgTone
+      ? getCustomFooterSocialSvgDataUrl(key, customFooterSvgTone, bgColor)
+      : getSocialIconSrc(key);
+
   const iconCache: Record<string, HTMLImageElement> = {};
   await Promise.all(
     ['facebook', 'instagram', 'twitter', 'x', 'youtube', 'linkedin', 'whatsapp', 'website'].map(async (key) => {
       try {
-        const src = getSocialIconSrc(key);
+        const src = resolveExporterFooterIcon(key);
         iconCache[key] = await loadImage(src);
       } catch (err) {
         console.warn(`Failed to preload icon ${key}:`, err);
@@ -7931,13 +7941,15 @@ export async function drawThemeFooterBar(
     const img = iconCache[directKey] || iconCache[type];
     if (img && img.naturalWidth > 0) {
       ctx.save();
-      // Draw authentic 512x512 icon preserving natural shape and transparency
+      // Draw authentic 512x512 / crisp vector SVG icon preserving natural shape and transparency
       ctx.drawImage(img, x, iconY - iconRadius, finalIconDiam, finalIconDiam);
       ctx.restore();
       return;
     }
 
-    const dataUri = SOCIAL_ICONS_DATA[type] || (type === 'twitter' ? SOCIAL_ICONS_DATA.x : undefined);
+    const dataUri = customFooterSvgTone
+      ? getCustomFooterSocialSvgDataUrl(type, customFooterSvgTone, bgColor)
+      : SOCIAL_ICONS_DATA[type] || (type === 'twitter' ? SOCIAL_ICONS_DATA.x : undefined);
     if (dataUri) {
       const syncImg = new Image();
       syncImg.src = dataUri;
@@ -7983,7 +7995,7 @@ export async function drawThemeFooterBar(
         ctx.drawImage(webImg, x, iconY - Math.round(finalWebIconWidth / 2), finalWebIconWidth, finalWebIconWidth);
       } else {
         const syncImg = new Image();
-        syncImg.src = SOCIAL_ICONS_DATA.website;
+        syncImg.src = customFooterSvgTone ? getCustomFooterSocialSvgDataUrl('website', customFooterSvgTone, bgColor) : SOCIAL_ICONS_DATA.website;
         if (syncImg.complete && syncImg.naturalWidth > 0) {
           ctx.drawImage(syncImg, x, iconY - Math.round(finalWebIconWidth / 2), finalWebIconWidth, finalWebIconWidth);
         } else {
@@ -8005,7 +8017,7 @@ export async function drawThemeFooterBar(
         ctx.drawImage(phoneImg, x, iconY - Math.round(finalPhoneIconWidth / 2), finalPhoneIconWidth, finalPhoneIconWidth);
       } else {
         const syncImg = new Image();
-        syncImg.src = SOCIAL_ICONS_DATA.whatsapp;
+        syncImg.src = customFooterSvgTone ? getCustomFooterSocialSvgDataUrl('whatsapp', customFooterSvgTone, bgColor) : SOCIAL_ICONS_DATA.whatsapp;
         if (syncImg.complete && syncImg.naturalWidth > 0) {
           ctx.drawImage(syncImg, x, iconY - Math.round(finalPhoneIconWidth / 2), finalPhoneIconWidth, finalPhoneIconWidth);
         } else {
@@ -8097,13 +8109,13 @@ export async function drawThemeFooterBar(
       curX += finalSepWidth + finalSepMargin;
     }
 
-    // Website icon (authentic uncropped)
+    // Website icon (authentic uncropped SVG for custom footer, PNG for default)
     const webImg = iconCache['website'];
     if (webImg && webImg.naturalWidth > 0) {
       ctx.drawImage(webImg, curX, iconY - Math.round(finalWebIconWidth / 2), finalWebIconWidth, finalWebIconWidth);
     } else {
       const syncImg = new Image();
-      syncImg.src = SOCIAL_ICONS_DATA.website;
+      syncImg.src = customFooterSvgTone ? getCustomFooterSocialSvgDataUrl('website', customFooterSvgTone, bgColor) : SOCIAL_ICONS_DATA.website;
       if (syncImg.complete && syncImg.naturalWidth > 0) {
         ctx.drawImage(syncImg, curX, iconY - Math.round(finalWebIconWidth / 2), finalWebIconWidth, finalWebIconWidth);
       } else {
@@ -8137,7 +8149,7 @@ export async function drawThemeFooterBar(
       ctx.drawImage(phoneImg, curX, iconY - Math.round(finalPhoneIconWidth / 2), finalPhoneIconWidth, finalPhoneIconWidth);
     } else {
       const syncImg = new Image();
-      syncImg.src = SOCIAL_ICONS_DATA.whatsapp;
+      syncImg.src = customFooterSvgTone ? getCustomFooterSocialSvgDataUrl('whatsapp', customFooterSvgTone, bgColor) : SOCIAL_ICONS_DATA.whatsapp;
       if (syncImg.complete && syncImg.naturalWidth > 0) {
         ctx.drawImage(syncImg, curX, iconY - Math.round(finalPhoneIconWidth / 2), finalPhoneIconWidth, finalPhoneIconWidth);
       } else {

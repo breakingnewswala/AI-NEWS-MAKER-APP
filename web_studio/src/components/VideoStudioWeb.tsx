@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Type,
@@ -83,6 +83,8 @@ import { generateVideoDownloadFileName } from '../lib/dateUtils';
 import { saveVideoDraft } from '../lib/draftsManager';
 import { addProjectToHistory } from '../lib/projectHistoryManager';
 import { getSocialIconSrc, SOCIAL_ICONS_DATA } from '../lib/socialIconsData';
+import { ALL_FOOTER_BG_PALETTE } from './CardEditor';
+import { getFooterBgLuminance } from '../lib/customFooterSvgIcons';
 import {
   VIDEO_FRAME_DEFINITIONS,
   REMOVED_BUILTIN_VIDEO_FRAME_IDS,
@@ -204,6 +206,8 @@ interface DrawCompositionOptions {
   drawMode?: 'full' | 'video-only' | 'overlay-only';
   preserveLastFrame?: boolean;
   swapLogoAndLocation?: boolean;
+  footerBgColorOverride?: string;
+  footerTextColorOverride?: string;
 }
 
 /**
@@ -740,13 +744,13 @@ function drawAuthoritativeDynamicVideoFrame(
 
     const scale = width / 720;
     const activeFont = opts.headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari';
-    const userPxBase = Math.max(20, Math.min(64, opts.headlineFontSize || 38));
-    let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.86 : 0.96)) * scale);
+    const userPxBase = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+    let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.88 : 0.96)) * scale);
     const cleanText = (headline || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
-    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 32) / (fSize * 0.54))), maxLines);
-    while (fSize > Math.round(14 * scale) && lines.length * fSize * 1.26 > headH - 10) {
+    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor((headW - 12) / (fSize * 0.50))), maxLines);
+    while (fSize > Math.round(14 * scale) && lines.length * fSize * 1.16 > headH - 4) {
       fSize -= 1;
-      lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 32) / (fSize * 0.54))), maxLines);
+      lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor((headW - 12) / (fSize * 0.50))), maxLines);
     }
 
     ctx.font = `900 ${fSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
@@ -760,7 +764,7 @@ function drawAuthoritativeDynamicVideoFrame(
     ctx.shadowOffsetX = 1;
     ctx.shadowOffsetY = 2;
 
-    const lineH = Math.round(fSize * 1.25);
+    const lineH = Math.round(fSize * 1.16);
     const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2;
     lines.forEach((line, idx) => {
       drawHighlightedHeadlineLine(
@@ -771,7 +775,7 @@ function drawAuthoritativeDynamicVideoFrame(
         baseTxtColor,
         hlColor,
         hlWords,
-        Math.max(40, headW - 24)
+        Math.max(40, headW - 10)
       );
     });
     ctx.restore();
@@ -783,14 +787,22 @@ function drawAuthoritativeDynamicVideoFrame(
   const fy = Math.round((fRectNorm.y / 100) * height);
   const fw = Math.round((fRectNorm.width / 100) * width);
   const fh = Math.round((fRectNorm.height / 100) * height);
+  const dynStripBg = opts.footerBgColorOverride || vConf.footerBgColor || '#ffeb3b';
+  const dynStripTxt =
+    opts.footerTextColorOverride ||
+    (opts.footerBgColorOverride
+      ? getFooterBgLuminance(opts.footerBgColorOverride) >= 0.55
+        ? '#0f172a'
+        : '#ffffff'
+      : vConf.footerTextColor || '#0f172a');
   drawPhotoStyleFooterBarCanvas(
     ctx,
     fx,
     fy,
     fw,
     fh,
-    vConf.footerBgColor || '#ffeb3b',
-    vConf.footerTextColor || '#0f172a',
+    dynStripBg,
+    dynStripTxt,
     opts
   );
 
@@ -1478,14 +1490,15 @@ function drawVideoCompositionToCanvas(
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = Math.round(1.5 * s);
 
-      const headlineTopPad = Math.round(8 * s);
-      const headlineAvailH = Math.max(Math.round(30 * s), sepY - crimsonY - headlineTopPad - Math.round(4 * s));
-      const headlineMaxW = width - Math.round(26 * s);
+      const headlineTopPad = Math.round(6 * s);
+      const headlineAvailH = Math.max(Math.round(30 * s), sepY - crimsonY - headlineTopPad - Math.round(3 * s));
+      const headlineMaxW = width - Math.round(14 * s);
       const rawLines = (headline || '').split('\n').filter((l) => l.trim().length > 0);
       const sourceLines = rawLines.length > 0 ? rawLines : ['यहाँ आपकी वीडियो की हेडलाइन्स तीन लाइन में दिखाई देगी'];
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
-      const baseF1Size = Math.max(12, Math.round((opts.headlineFontSize || 38) * 0.44 * s));
+      const clampedF1Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+      const baseF1Size = Math.max(12, Math.round(clampedF1Size * 0.36 * s));
       let fontSize = baseF1Size;
       let lines: string[] = [];
 
@@ -1496,7 +1509,7 @@ function drawVideoCompositionToCanvas(
         sourceLines.forEach((p) => {
           wrapped.push(...wrapDevanagariText(ctx, p, headlineMaxW));
         });
-        const lineSpacing = Math.round(fontSize * 1.24);
+        const lineSpacing = Math.round(fontSize * 1.16);
         const totalBlockH = wrapped.length * lineSpacing;
         const maxLineWidth = wrapped.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
         if (wrapped.length <= 3 && totalBlockH <= headlineAvailH && maxLineWidth <= headlineMaxW + 4) {
@@ -1508,7 +1521,7 @@ function drawVideoCompositionToCanvas(
       }
 
       ctx.font = `900 ${fontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
-      const finalLineSpacing = Math.round(fontSize * 1.22);
+      const finalLineSpacing = Math.round(fontSize * 1.16);
       const blockH = lines.length * finalLineSpacing;
       const firstCenterY = crimsonY + headlineTopPad + (headlineAvailH - blockH) / 2 + finalLineSpacing / 2;
       lines.forEach((l, idx) => {
@@ -1604,26 +1617,29 @@ function drawVideoCompositionToCanvas(
       }
       ctx.restore();
 
-      // 3. Draw Yellow Social Footer / Header Strip (1:1 match with Live Preview)
+      // 3. Draw Social Footer / Header Strip (1:1 match with Live Preview + customizable strip color)
       const socialY = isHeaderSocial ? 0 : (height - footerH);
       const midY = socialY + footerH / 2;
       const footPadX = Math.round(10 * s);
+      const f1StripBg = opts.footerBgColorOverride || '#ffeb3b';
+      const isF1LightStrip = getFooterBgLuminance(f1StripBg) >= 0.55;
+      const f1StripText = opts.footerTextColorOverride || (isF1LightStrip ? '#0f172a' : '#ffffff');
 
-      ctx.fillStyle = '#ffeb3b';
+      ctx.fillStyle = f1StripBg;
       ctx.fillRect(0, socialY, width, footerH);
 
-      // Subtle amber border separating footer from video
-      ctx.fillStyle = '#f59e0b';
+      // Subtle border separating footer from video
+      ctx.fillStyle = isF1LightStrip ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.22)';
       const borderH = Math.max(1, Math.round(1 * s));
       ctx.fillRect(0, isHeaderSocial ? (socialY + footerH - borderH) : socialY, width, borderH);
 
-      // Left: Black WATCH NOW ▶ Pill
+      // Left: Contrast WATCH NOW ▶ Pill
       const wnW = Math.round(86 * s);
       const wnH = Math.round(21 * s);
       const wnX = footPadX;
       const wnY = Math.round(midY - wnH / 2);
       ctx.save();
-      ctx.fillStyle = '#000000';
+      ctx.fillStyle = isF1LightStrip ? '#000000' : '#facc15';
       ctx.beginPath();
       if (typeof (ctx as any).roundRect === 'function') {
         (ctx as any).roundRect(wnX, wnY, wnW, wnH, Math.round(4 * s));
@@ -1632,12 +1648,12 @@ function drawVideoCompositionToCanvas(
       }
       ctx.fill();
 
-      ctx.fillStyle = '#ffeb3b';
+      ctx.fillStyle = isF1LightStrip ? '#ffeb3b' : '#0f172a';
       ctx.font = `900 ${Math.round(9.5 * s)}px Arial, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText('WATCH NOW', wnX + Math.round(7 * s), midY + Math.round(0.5 * s));
-      drawVectorPlayTriangle(ctx, wnX + wnW - Math.round(11 * s), midY, Math.round(7.5 * s), '#ffeb3b');
+      drawVectorPlayTriangle(ctx, wnX + wnW - Math.round(11 * s), midY, Math.round(7.5 * s), isF1LightStrip ? '#ffeb3b' : '#0f172a');
       ctx.restore();
 
       // Right: Crisp Vector Globe + Website URL
@@ -1652,13 +1668,13 @@ function drawVideoCompositionToCanvas(
         const globeR = Math.round(5.5 * s);
         const globeGap = Math.round(4.5 * s);
 
-        ctx.fillStyle = '#0f172a';
+        ctx.fillStyle = f1StripText;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(fittedWeb, width - footPadX, midY + Math.round(0.5 * s));
 
         const globeCx = width - footPadX - webTextW - globeGap - globeR;
-        drawVectorGlobe(ctx, globeCx, midY, globeR, '#0f172a');
+        drawVectorGlobe(ctx, globeCx, midY, globeR, f1StripText);
         rightBlockLeftX = globeCx - globeR - Math.round(6 * s);
         ctx.restore();
       }
@@ -1702,13 +1718,16 @@ function drawVideoCompositionToCanvas(
     if (drawOverlayLayer) {
       const isFooterSocial = opts.socialPosition === 'footer';
 
-      // 2. Floating White Social Pill Banner (Top or Bottom)
+      // 2. Floating Social Pill Banner (Top or Bottom, customizable color)
       const pillW = width - Math.round(60 * s720);
       const pillH = Math.round(44 * s720);
       const pillY = isFooterSocial ? (height - Math.round(68 * s720)) : Math.round(36 * s720);
+      const f2PillBg = opts.footerBgColorOverride || 'rgba(255, 255, 255, 0.95)';
+      const f2IsLight = !opts.footerBgColorOverride || getFooterBgLuminance(opts.footerBgColorOverride) >= 0.55;
+      const f2PillText = opts.footerTextColorOverride || (f2IsLight ? '#0f172a' : '#ffffff');
       ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.strokeStyle = '#cbd5e1';
+      ctx.fillStyle = f2PillBg;
+      ctx.strokeStyle = f2IsLight ? '#cbd5e1' : 'rgba(255, 255, 255, 0.25)';
       ctx.lineWidth = Math.max(1.5, Math.round(1.5 * s720));
       ctx.shadowColor = 'rgba(0,0,0,0.5)';
       ctx.shadowBlur = Math.round(8 * s720);
@@ -1741,7 +1760,7 @@ function drawVideoCompositionToCanvas(
       });
       if (handleTxt) {
         pillCurX += itemGap;
-        ctx.fillStyle = '#0f172a';
+        ctx.fillStyle = f2PillText;
         ctx.fillText(handleTxt, pillCurX, pillY + pillH / 2);
       }
       ctx.restore();
@@ -1882,20 +1901,21 @@ function drawVideoCompositionToCanvas(
       ctx.shadowBlur = Math.round(6 * s720);
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
-      let bFontSize = Math.max(18, Math.round((opts.headlineFontSize || 38) * 0.72 * s720));
+      const clampedF2Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+      let bFontSize = Math.max(18, Math.round(clampedF2Size * 0.62 * s720));
       ctx.font = `bold ${bFontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
       const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
       let bLines: string[] = [];
       if (rawH.length > 0) {
         rawH.forEach((p) => {
-          bLines.push(...wrapDevanagariText(ctx, p, bannerW - Math.round(36 * s720)));
+          bLines.push(...wrapDevanagariText(ctx, p, bannerW - Math.round(18 * s720)));
         });
         bLines = bLines.slice(0, 2);
       }
 
       if (bLines.length > 0) {
         bLines.forEach((l) => {
-          while (ctx.measureText(l).width > bannerW - Math.round(30 * s720) && bFontSize > Math.round(16 * s720)) {
+          while (ctx.measureText(l).width > bannerW - Math.round(16 * s720) && bFontSize > Math.round(16 * s720)) {
             bFontSize -= 2;
             ctx.font = `bold ${bFontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
           }
@@ -1904,10 +1924,10 @@ function drawVideoCompositionToCanvas(
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
         if (bLines.length === 1) {
-          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, '#ffffff', hlColor, hlWords, bannerW - Math.round(28 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, '#ffffff', hlColor, hlWords, bannerW - Math.round(14 * s720));
         } else {
-          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, '#ffffff', hlColor, hlWords, bannerW - Math.round(28 * s720));
-          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, '#ffffff', hlColor, hlWords, bannerW - Math.round(28 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, '#ffffff', hlColor, hlWords, bannerW - Math.round(14 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, '#ffffff', hlColor, hlWords, bannerW - Math.round(14 * s720));
         }
       }
       ctx.restore();
@@ -1995,14 +2015,15 @@ function drawVideoCompositionToCanvas(
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       ctx.fillStyle = '#ffffff';
-      const hFontSize = Math.max(20, Math.round((opts.headlineFontSize || 38) * 0.88 * s720));
+      const clampedF3Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+      const hFontSize = Math.max(20, Math.round(clampedF3Size * 0.72 * s720));
       ctx.font = `bold ${hFontSize}px "${activeFont}", "Noto Sans Devanagari", Arial, sans-serif`;
 
       const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
       let headlineLines: string[] = [];
       if (rawH.length > 0) {
         rawH.forEach((p) => {
-          headlineLines.push(...wrapDevanagariText(ctx, p, width - Math.round(48 * s720)));
+          headlineLines.push(...wrapDevanagariText(ctx, p, width - Math.round(24 * s720)));
         });
         headlineLines = headlineLines.slice(0, 3);
       }
@@ -2010,7 +2031,7 @@ function drawVideoCompositionToCanvas(
       if (headlineLines.length > 0) {
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
-        const lineStep = Math.round(hFontSize * 1.28);
+        const lineStep = Math.round(hFontSize * 1.18);
         headlineLines.forEach((line, idx) => {
           drawHighlightedHeadlineLine(
             ctx,
@@ -2020,7 +2041,7 @@ function drawVideoCompositionToCanvas(
             '#ffffff',
             hlColor,
             hlWords,
-            width - Math.round(40 * s720)
+            width - Math.round(20 * s720)
           );
         });
       }
@@ -2032,14 +2053,22 @@ function drawVideoCompositionToCanvas(
       }
 
       const footerY = height - Math.round(58 * s720);
+      const f3StripBg = opts.footerBgColorOverride || '#111827';
+      const f3StripText =
+        opts.footerTextColorOverride ||
+        (opts.footerBgColorOverride
+          ? getFooterBgLuminance(opts.footerBgColorOverride) >= 0.55
+            ? '#0f172a'
+            : '#ffffff'
+          : '#f59e0b');
       drawPhotoStyleFooterBarCanvas(
         ctx,
         0,
         footerY,
         width,
         Math.round(34 * s720),
-        '#111827',
-        '#f59e0b',
+        f3StripBg,
+        f3StripText,
         opts
       );
 
@@ -2095,6 +2124,157 @@ function drawVideoCompositionToCanvas(
     }
   }
 }
+
+interface VideoLocationBadgeCanvasPreviewProps {
+  badgeUrl: string;
+  locationText: string;
+  locRect: { x: number; y: number; width: number; height: number };
+  sliceConfig?: { leftWidthPct?: number; rightWidthPct?: number };
+  textColor?: string;
+  locationFontSize: number;
+  locationBadgeScale: number;
+}
+
+const VideoLocationBadgeCanvasPreview: React.FC<VideoLocationBadgeCanvasPreviewProps> = ({
+  badgeUrl,
+  locationText,
+  locRect,
+  sliceConfig,
+  textColor = '#FFFFFF',
+  locationFontSize,
+  locationBadgeScale,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [imgVersion, setImgVersion] = useState(0);
+  const loadedImgRef = useRef<HTMLImageElement | null>(null);
+
+  const cleanLoc = useMemo(
+    () => formatCleanLocationText(locationText.trim()) || locationText.trim(),
+    [locationText]
+  );
+
+  const locMetrics = useMemo(() => {
+    return calculateDynamicLocationMetrics({
+      locationText: cleanLoc,
+      locationRect: locRect,
+      sliceConfig: sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 },
+      locationFontSize: Math.max(13, Math.min(32, Number(locationFontSize || 19))),
+      badgeScale: locationBadgeScale ?? 88,
+      tightFit: true,
+      hasBadgeAsset: Boolean(badgeUrl),
+      canvasWidth: 720,
+      canvasHeight: 1280,
+      compact: true,
+    });
+  }, [cleanLoc, locRect, sliceConfig, locationFontSize, locationBadgeScale, badgeUrl]);
+
+  useEffect(() => {
+    if (!badgeUrl) {
+      loadedImgRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!cancelled) {
+        loadedImgRef.current = img;
+        setImgVersion((v) => v + 1);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) {
+        const retryImg = new Image();
+        retryImg.onload = () => {
+          if (!cancelled) {
+            loadedImgRef.current = retryImg;
+            setImgVersion((v) => v + 1);
+          }
+        };
+        retryImg.src = badgeUrl;
+      }
+    };
+    img.src = badgeUrl;
+    if (img.complete && img.naturalWidth > 0) {
+      loadedImgRef.current = img;
+      setImgVersion((v) => v + 1);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [badgeUrl]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const img = loadedImgRef.current;
+    if (!canvas || !img || !img.complete || img.naturalWidth === 0) return;
+
+    const drawBadge = () => {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const bw = Math.max(40, locMetrics.dynamicBw);
+      const bh = Math.max(18, locMetrics.bh);
+      const dpr = 2;
+      canvas.width = Math.round(bw * dpr);
+      canvas.height = Math.round(bh * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, bw, bh);
+
+      const nw = img.naturalWidth || 360;
+      const nh = img.naturalHeight || 72;
+      const leftSlicePct = sliceConfig?.leftWidthPct ?? 0.21;
+      const rightSlicePct = sliceConfig?.rightWidthPct ?? 0.09;
+      const pinW = Math.round(nw * leftSlicePct);
+      const capW = Math.round(nw * rightSlicePct);
+      const midW = Math.max(10, nw - pinW - capW);
+      const leftDestW = Math.round((pinW / nh) * bh);
+      const rightDestW = Math.round((capW / nh) * bh);
+      const finalCenterW = Math.max(20, bw - leftDestW - rightDestW);
+
+      ctx.drawImage(img, 0, 0, pinW, nh, 0, 0, leftDestW, bh);
+      ctx.drawImage(img, pinW, 0, midW, nh, leftDestW, 0, finalCenterW, bh);
+      ctx.drawImage(img, nw - capW, 0, capW, nh, leftDestW + finalCenterW, 0, rightDestW, bh);
+
+      let fSize = locMetrics.fontSize;
+      ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+      while (ctx.measureText(cleanLoc).width > finalCenterW - 10 && fSize > 12) {
+        fSize -= 1;
+        ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+      }
+      ctx.fillStyle = textColor || '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 2;
+      ctx.fillText(cleanLoc, leftDestW + finalCenterW / 2, bh / 2);
+    };
+
+    drawBadge();
+    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
+      (document as any).fonts.ready.then(drawBadge).catch(() => {});
+    }
+  }, [cleanLoc, locMetrics, sliceConfig, textColor, imgVersion]);
+
+  const cappedWidthPct = Math.min(72, locMetrics.widthPct);
+  const safeLeftPct = Math.max(0.5, Math.min(99 - cappedWidthPct, locMetrics.actualBxPct));
+
+  return (
+    <div
+      className="absolute z-25 pointer-events-none flex items-center"
+      style={{
+        left: `${safeLeftPct}%`,
+        top: `${locRect.y}%`,
+        width: `${cappedWidthPct}%`,
+        height: `${locMetrics.heightPct}%`,
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        className="w-full h-full object-contain drop-shadow-md"
+      />
+    </div>
+  );
+};
 
 export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   currentUser,
@@ -2542,7 +2722,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [headlineFontFamily, setHeadlineFontFamily] = useState<string>(() =>
     effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
   );
-  const [headlineFontSize, setHeadlineFontSize] = useState<number>(38);
+  const [headlineFontSize, setHeadlineFontSize] = useState<number>(72);
+  const [footerStripBgColor, setFooterStripBgColor] = useState<string>('');
   const [locationFontSize, setLocationFontSize] = useState<number>(19);
   const [locationBadgeScale, setLocationBadgeScale] = useState<number>(88);
   const [libraryLocationBadges, setLibraryLocationBadges] = useState<any[]>(() =>
@@ -2859,10 +3040,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
   }, [canSwapLogoLocation, selectedFrameId]);
 
-  // Auto-sync Master Admin frame defaults (highlight color & font family) when switching dynamic frames
+  // Auto-sync Master Admin frame defaults ONLY when switching frame IDs (never overwrite manual user font choice)
+  const lastSyncedFrameIdRef = useRef<string>('');
   useEffect(() => {
     const rawDf = activeDynamicFrame?.rawDynamicFrame;
-    if (!rawDf) return;
+    if (!rawDf) {
+      lastSyncedFrameIdRef.current = selectedFrameId;
+      return;
+    }
+    if (lastSyncedFrameIdRef.current === rawDf.id) return;
+    lastSyncedFrameIdRef.current = rawDf.id;
+
     const frameHighlight =
       rawDf.videoConfig?.headlineHighlightColor ||
       rawDf.primaryHighlightColor ||
@@ -2877,10 +3065,64 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     if (frameFont && isFontAllowedForTier(frameFont, effectiveUserTier, isAdminViewer)) {
       setHeadlineFontFamily(frameFont);
     }
+  }, [selectedFrameId, activeDynamicFrame, effectiveUserTier, isAdminViewer]);
+
+  // Tier-lock guard: downgrade ONLY if current selected font exceeds active user tier
+  useEffect(() => {
     if (!isFontAllowedForTier(headlineFontFamily, effectiveUserTier, isAdminViewer)) {
       setHeadlineFontFamily(effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2');
     }
-  }, [activeDynamicFrame, effectiveUserTier, isAdminViewer, headlineFontFamily]);
+  }, [effectiveUserTier, isAdminViewer, headlineFontFamily]);
+
+  // Active frame banned Header/Footer strip colors (respects Master Frame bannedFooterColor / bannedFooterColors)
+  const bannedStripColors = useMemo(() => {
+    const rawDf = activeDynamicFrame?.rawDynamicFrame as any;
+    const list: string[] = [];
+    if (Array.isArray(rawDf?.bannedFooterColors)) list.push(...rawDf.bannedFooterColors);
+    if (rawDf?.bannedFooterColor) list.push(rawDf.bannedFooterColor);
+    if (Array.isArray(rawDf?.footerConfig?.bannedFooterColors)) list.push(...rawDf.footerConfig.bannedFooterColors);
+    if (rawDf?.footerConfig?.bannedFooterColor) list.push(rawDf.footerConfig.bannedFooterColor);
+    return Array.from(new Set(list.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)));
+  }, [activeDynamicFrame]);
+
+  const isStripColorBanned = useCallback((hexColor: string) => {
+    const upper = (hexColor || '').trim().toUpperCase();
+    if (!upper || bannedStripColors.length === 0) return false;
+    if (bannedStripColors.includes(upper)) return true;
+    const redShades = new Set(['#DC2626', '#EF4444', '#B91C1C', '#991B1B', '#FF0000', '#E11D48']);
+    if (redShades.has(upper) && bannedStripColors.some((b) => redShades.has(b))) return true;
+    return false;
+  }, [bannedStripColors]);
+
+  useEffect(() => {
+    if (footerStripBgColor && isStripColorBanned(footerStripBgColor)) {
+      setFooterStripBgColor('');
+    }
+  }, [footerStripBgColor, isStripColorBanned]);
+
+  const videoStripPaletteChoices = useMemo(() => {
+    const basePresets = [
+      { color: '#FFEB3B', nameHi: 'गोल्डन पीला', name: 'Yellow' },
+      ...ALL_FOOTER_BG_PALETTE,
+      { color: '#0F172A', nameHi: 'नेवी डार्क', name: 'Navy Dark' },
+      { color: '#111827', nameHi: 'क्लासिक ब्लैक', name: 'Charcoal' },
+      { color: '#1D4ED8', nameHi: 'रॉयल ब्लू', name: 'Royal Blue' },
+      { color: '#059669', nameHi: 'एमराल्ड ग्रीन', name: 'Emerald' },
+      { color: '#DC2626', nameHi: 'ब्रेकिंग लाल', name: 'Crimson Red' },
+    ];
+    const seen = new Set<string>();
+    return basePresets.filter((p) => {
+      const key = p.color.toUpperCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return !isStripColorBanned(p.color);
+    });
+  }, [isStripColorBanned]);
+
+  const effectiveStripTextColor = useMemo(() => {
+    if (!footerStripBgColor) return '';
+    return getFooterBgLuminance(footerStripBgColor) >= 0.55 ? '#0F172A' : '#FFFFFF';
+  }, [footerStripBgColor]);
 
   // Fetch Location Badge library from server (matches Photo News Studio)
   useEffect(() => {
@@ -3523,6 +3765,82 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     ));
   };
 
+  // Shared UI Control: Header / Footer Strip Background Color Picker (filters out Master Frame banned colors)
+  const renderHeaderFooterStripColorPicker = () => {
+    const activeFrameDefaultStrip = (
+      activeDynamicFrame?.rawDynamicFrame?.videoConfig?.footerBgColor ||
+      (selectedFrameId === 'frame-classic-lower-third'
+        ? '#111827'
+        : selectedFrameId === 'frame-custom-full-9-16'
+        ? '#FFFFFF'
+        : '#FFEB3B')
+    ).toUpperCase();
+    const currentEffectiveStrip = (footerStripBgColor || activeFrameDefaultStrip).toUpperCase();
+
+    return (
+      <div className="p-3 bg-slate-950/90 border border-slate-800 rounded-xl space-y-2.5">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+            <Palette className="w-3.5 h-3.5 text-amber-400" />
+            <span>हेडर / फुटर स्ट्रिप रंग (Header/Footer Strip Color):</span>
+          </span>
+          <div className="flex items-center gap-2">
+            {bannedStripColors.length > 0 && (
+              <span className="text-[10px] font-bold text-rose-300 bg-rose-950/70 border border-rose-700/50 px-2 py-0.5 rounded-full">
+                मास्टर नियम: {bannedStripColors.length} प्रतिबंधित रंग हटाए गए
+              </span>
+            )}
+            {footerStripBgColor && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFooterStripBgColor('');
+                  showToast('स्ट्रिप रंग टेम्पलेट डिफ़ॉल्ट पर रीसेट');
+                }}
+                className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+              >
+                डिफ़ॉल्ट रीसेट
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {videoStripPaletteChoices.map((preset) => {
+            const isSel = currentEffectiveStrip === preset.color.toUpperCase();
+            const isLightSwatch = getFooterBgLuminance(preset.color) >= 0.55;
+            return (
+              <button
+                key={preset.color}
+                type="button"
+                onClick={() => {
+                  setFooterStripBgColor(preset.color);
+                  showToast(`🎨 हेडर/फुटर स्ट्रिप रंग "${preset.nameHi}" चुना गया`);
+                }}
+                className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                  isSel
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/60 shadow-sm'
+                    : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                }`}
+                title={`${preset.nameHi} (${preset.color})`}
+              >
+                <span
+                  className="w-4 h-4 rounded-full border border-white/30 flex items-center justify-center shrink-0 shadow-inner"
+                  style={{ backgroundColor: preset.color }}
+                >
+                  {isSel && (
+                    <Check className={`w-2.5 h-2.5 ${isLightSwatch ? 'text-slate-950' : 'text-white'}`} />
+                  )}
+                </span>
+                <span className="whitespace-nowrap">{preset.nameHi}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   // Shared DOM Helper: 100% Original PNG Social Icons Row
   const renderOriginalSocialIconsRow = (sizeClass: string = 'w-3.5 h-3.5') => (
     <div className="flex items-center gap-1 shrink-0">
@@ -3681,7 +3999,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => setHeadlineFontSize((prev) => Math.min(64, prev + 2))}
+              onClick={() => setHeadlineFontSize((prev) => Math.min(80, prev + 2))}
               className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
               title="साइज़ बढ़ाएं"
             >
@@ -3689,7 +4007,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setHeadlineFontSize(38)}
+              onClick={() => setHeadlineFontSize(72)}
               className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
             >
               रीसेट
@@ -3699,7 +4017,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <input
           type="range"
           min={22}
-          max={64}
+          max={80}
           step={1}
           value={headlineFontSize}
           onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
@@ -3707,8 +4025,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         />
         <div className="flex justify-between text-[9px] text-slate-500 font-mono">
           <span>छोटा (22px)</span>
-          <span className="text-amber-400 font-bold">डिफ़ॉल्ट (38px)</span>
-          <span>बड़ा (64px)</span>
+          <span className="text-amber-400 font-bold">डिफ़ॉल्ट (72px)</span>
+          <span>बड़ा (80px)</span>
         </div>
       </div>
 
@@ -4876,6 +5194,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         locationTextColorOverride: selectedLocationTextColor || undefined,
         locationSliceConfigOverride: selectedLocationSliceConfig,
         swapLogoAndLocation: isLogoLocationSwapped,
+        footerBgColorOverride: footerStripBgColor || undefined,
+        footerTextColorOverride: effectiveStripTextColor || undefined,
       });
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
@@ -5501,6 +5821,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         drawMode,
         preserveLastFrame: hasDrawnFirstVideoFrame,
         swapLogoAndLocation: isLogoLocationSwapped,
+        footerBgColorOverride: footerStripBgColor || undefined,
+        footerTextColorOverride: effectiveStripTextColor || undefined,
       });
 
       const drawFrameWithHeadline = (expHeadlineText: string) => {
@@ -6392,30 +6714,41 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 // FRAME 1: 3-Line Headline / 4:5 Video Window
                 // ==========================================
                 <div className="relative w-full h-full flex flex-col justify-between overflow-hidden bg-black select-none">
-                  {/* Top Yellow Header (when socialPosition === 'header') */}
-                  {socialPosition === 'header' && (
-                    <div className="w-full shrink-0 bg-[#ffeb3b] text-neutral-950 px-2.5 py-1.5 border-b border-amber-400 flex items-center justify-between shadow-md z-10">
-                      {/* Watch Now Badge */}
-                      <div className="bg-black text-[#ffeb3b] px-2 py-0.5 rounded flex items-center gap-1 font-black text-[10px] shrink-0">
-                        <span>WATCH NOW</span>
-                        <Play className="w-2.5 h-2.5 fill-[#ffeb3b]" />
-                      </div>
-
-                      {/* 100% Original Social Icons row */}
-                      {renderOriginalSocialIconsRow('w-4 h-4')}
-
-                      {/* Website / Handle */}
-                      {showWebsite !== false && websiteUrl ? (
-                        <div className="flex items-center gap-1 text-[10px] font-black text-neutral-950 truncate max-w-[120px]">
-                          <img src={getSocialIconSrc('website')} alt="Web" className="w-3 h-3 object-contain shrink-0" />
-                          <span className="truncate">{websiteUrl}</span>
+                  {/* Top Header Strip (when socialPosition === 'header') */}
+                  {socialPosition === 'header' && (() => {
+                    const f1Bg = footerStripBgColor || '#ffeb3b';
+                    const f1IsLight = getFooterBgLuminance(f1Bg) >= 0.55;
+                    const f1Txt = effectiveStripTextColor || (f1IsLight ? '#0f172a' : '#ffffff');
+                    return (
+                      <div
+                        className="w-full shrink-0 px-2.5 py-1.5 border-b border-black/15 flex items-center justify-between shadow-md z-10"
+                        style={{ backgroundColor: f1Bg, color: f1Txt }}
+                      >
+                        {/* Watch Now Badge */}
+                        <div
+                          className="px-2 py-0.5 rounded flex items-center gap-1 font-black text-[10px] shrink-0"
+                          style={{ backgroundColor: f1IsLight ? '#000000' : '#facc15', color: f1IsLight ? '#ffeb3b' : '#0f172a' }}
+                        >
+                          <span>WATCH NOW</span>
+                          <Play className="w-2.5 h-2.5 fill-current" />
                         </div>
-                      ) : null}
-                    </div>
-                  )}
+
+                        {/* 100% Original Social Icons row */}
+                        {renderOriginalSocialIconsRow('w-4 h-4')}
+
+                        {/* Website / Handle */}
+                        {showWebsite !== false && websiteUrl ? (
+                          <div className="flex items-center gap-1 text-[10px] font-black truncate max-w-[120px]" style={{ color: f1Txt }}>
+                            <img src={getSocialIconSrc('website')} alt="Web" className="w-3 h-3 object-contain shrink-0" />
+                            <span className="truncate">{websiteUrl}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
 
                   {/* Crimson Header with 3-Line Headline & Sub-Strip */}
-                  <div className="w-full shrink-0 bg-gradient-to-b from-[#800707] via-[#5c0505] to-[#3b0303] text-white px-3 pt-3 pb-2 border-b border-red-900/60 shadow-lg flex flex-col justify-between z-10">
+                  <div className="w-full shrink-0 bg-gradient-to-b from-[#800707] via-[#5c0505] to-[#3b0303] text-white px-2 pt-2.5 pb-1.5 border-b border-red-900/60 shadow-lg flex flex-col justify-between z-10">
                     {/* 3-Line Headline */}
                     <div
                       className="space-y-0.5 text-center min-h-[54px] flex flex-col justify-center"
@@ -6427,8 +6760,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       ).map((line, idx) => (
                         <h3
                           key={idx}
-                          className="font-black tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words"
-                          style={{ fontSize: `${Math.max(12, Math.min(24, Math.round(headlineFontSize * 0.42)))}px` }}
+                          className="font-black tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
+                          style={{ fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.38)))}px` }}
                         >
                           {renderHighlightedDomLine(line, '#FFFFFF')}
                         </h3>
@@ -6508,27 +6841,38 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     )}
                   </div>
 
-                  {/* Bottom Yellow Footer (when socialPosition === 'footer') */}
-                  {socialPosition === 'footer' && (
-                    <div className="w-full shrink-0 bg-[#ffeb3b] text-neutral-950 px-2.5 py-1.5 border-t border-amber-400 flex items-center justify-between shadow-md z-10">
-                      {/* Watch Now Badge */}
-                      <div className="bg-black text-[#ffeb3b] px-2 py-0.5 rounded flex items-center gap-1 font-black text-[10px] shrink-0">
-                        <span>WATCH NOW</span>
-                        <Play className="w-2.5 h-2.5 fill-[#ffeb3b]" />
-                      </div>
-
-                      {/* 100% Original Social Icons row */}
-                      {renderOriginalSocialIconsRow('w-4 h-4')}
-
-                      {/* Website / Handle */}
-                      {showWebsite !== false && websiteUrl ? (
-                        <div className="flex items-center gap-1 text-[10px] font-black text-neutral-950 truncate max-w-[120px]">
-                          <img src={getSocialIconSrc('website')} alt="Web" className="w-3 h-3 object-contain shrink-0" />
-                          <span className="truncate">{websiteUrl}</span>
+                  {/* Bottom Footer Strip (when socialPosition === 'footer') */}
+                  {socialPosition === 'footer' && (() => {
+                    const f1Bg = footerStripBgColor || '#ffeb3b';
+                    const f1IsLight = getFooterBgLuminance(f1Bg) >= 0.55;
+                    const f1Txt = effectiveStripTextColor || (f1IsLight ? '#0f172a' : '#ffffff');
+                    return (
+                      <div
+                        className="w-full shrink-0 px-2.5 py-1.5 border-t border-black/15 flex items-center justify-between shadow-md z-10"
+                        style={{ backgroundColor: f1Bg, color: f1Txt }}
+                      >
+                        {/* Watch Now Badge */}
+                        <div
+                          className="px-2 py-0.5 rounded flex items-center gap-1 font-black text-[10px] shrink-0"
+                          style={{ backgroundColor: f1IsLight ? '#000000' : '#facc15', color: f1IsLight ? '#ffeb3b' : '#0f172a' }}
+                        >
+                          <span>WATCH NOW</span>
+                          <Play className="w-2.5 h-2.5 fill-current" />
                         </div>
-                      ) : null}
-                    </div>
-                  )}
+
+                        {/* 100% Original Social Icons row */}
+                        {renderOriginalSocialIconsRow('w-4 h-4')}
+
+                        {/* Website / Handle */}
+                        {showWebsite !== false && websiteUrl ? (
+                          <div className="flex items-center gap-1 text-[10px] font-black truncate max-w-[120px]" style={{ color: f1Txt }}>
+                            <img src={getSocialIconSrc('website')} alt="Web" className="w-3 h-3 object-contain shrink-0" />
+                            <span className="truncate">{websiteUrl}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : selectedFrameId === 'frame-custom-full-9-16' ? (
                 // ==========================================
@@ -6570,10 +6914,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     renderVideoPlaceholder()
                   )}
 
-                  {/* Floating White Social Pill Banner (Top or Bottom based on socialPosition — 100% Original Icons) */}
+                  {/* Floating Social Pill Banner (Top or Bottom based on socialPosition — 100% Original Icons) */}
                   <div className={`absolute ${socialPosition === 'footer' ? 'bottom-2.5' : 'top-2.5'} left-3 right-3 z-10 pointer-events-none flex justify-center`}>
-                    <div className="bg-white/95 backdrop-blur-xs text-neutral-900 border border-slate-200 shadow-lg rounded-full px-3 py-1 flex items-center justify-center gap-2 text-[9px] font-bold max-w-full overflow-hidden whitespace-nowrap">
-                      {renderPhotoStyleFooterContent('#0f172a')}
+                    <div
+                      className="backdrop-blur-xs border shadow-lg rounded-full px-3 py-1 flex items-center justify-center gap-2 text-[9px] font-bold max-w-full overflow-hidden whitespace-nowrap"
+                      style={{
+                        backgroundColor: footerStripBgColor || 'rgba(255, 255, 255, 0.95)',
+                        color: effectiveStripTextColor || '#0f172a',
+                        borderColor: footerStripBgColor && getFooterBgLuminance(footerStripBgColor) < 0.55 ? 'rgba(255,255,255,0.25)' : '#e2e8f0',
+                      }}
+                    >
+                      {renderPhotoStyleFooterContent(effectiveStripTextColor || '#0f172a')}
                     </div>
                   </div>
 
@@ -6628,8 +6979,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         ).map((line, idx) => (
                           <h3
                             key={idx}
-                            className="font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words"
-                            style={{ fontSize: `${Math.max(12, Math.min(24, Math.round(headlineFontSize * 0.42)))}px` }}
+                            className="font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
+                            style={{ fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
                           >
                             {renderHighlightedDomLine(line, '#FFFFFF')}
                           </h3>
@@ -6666,7 +7017,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   const locAssetItem = effectiveDomBadgeId ? getAssetLibraryItemById(effectiveDomBadgeId) : undefined;
                   const domBadgeUrl = selectedLocationBadgeUrl || vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
                   const safeDomBadgeUrl = domBadgeUrl ? (toSafeSvgDataUrl(domBadgeUrl) || domBadgeUrl) : '';
-                  const sliceCfg = selectedLocationSliceConfig || rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.18, rightWidthPct: 0.05 };
+                  const sliceCfg = selectedLocationSliceConfig || rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
                   const domLocTextColor = selectedLocationTextColor || locAssetItem?.typographyConfig?.textColor || rawDf?.headerConfig?.locationTextColor || '#FFFFFF';
                   const domBadgeScaleFactor = Math.max(0.60, Math.min(1.40, locationBadgeScale / 100));
                   const domLocFontPx = Math.max(8, Math.min(18, Math.round(locationFontSize * 0.44 * Math.max(0.82, Math.min(1.18, domBadgeScaleFactor)))));
@@ -6821,56 +7172,30 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         )}
                       </div>
 
-                      {/* Location Badge (Compact 3-Slice SVG or Map Pin Pill — Never clips or stretches) */}
+                      {/* Location Badge (1:1 Canvas 3-Slice SVG or Vector Map Pin Pill — Exact Export Parity, zero stretch) */}
                       {showLocation && location.trim() && (
-                        <div
-                          className={`absolute z-25 pointer-events-none flex items-center ${isRightLocDom ? 'justify-end' : 'justify-start'}`}
-                          style={{
-                            left: isRightLocDom ? undefined : `${locRect.x}%`,
-                            right: isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
-                            top: `${locRect.y}%`,
-                            maxWidth: '72%',
-                            height: `${Math.max(2.0, Math.min(4.6, (locRect.height || 3.1) * domBadgeScaleFactor))}%`,
-                            minHeight: `${Math.round(16 * domBadgeScaleFactor)}px`,
-                          }}
-                        >
-                          {safeDomBadgeUrl ? (
-                            <div
-                              className="relative h-full inline-flex items-stretch overflow-hidden rounded shadow-md"
-                              style={{ minWidth: `${Math.round(48 * domBadgeScaleFactor)}px`, maxWidth: '210px' }}
-                            >
-                              <div className="h-full shrink-0 overflow-hidden" style={{ width: `${Math.round(16 * domBadgeScaleFactor)}px` }}>
-                                <img
-                                  src={safeDomBadgeUrl}
-                                  alt=""
-                                  className="h-full max-w-none object-cover object-left"
-                                  style={{ width: `${Math.round((16 * domBadgeScaleFactor) / (sliceCfg.leftWidthPct ?? 0.18))}px` }}
-                                />
-                              </div>
-                              <div className="relative flex-1 flex items-center justify-center px-1.5 overflow-hidden">
-                                <img
-                                  src={safeDomBadgeUrl}
-                                  alt=""
-                                  className="absolute inset-0 w-full h-full object-fill pointer-events-none"
-                                  style={{ transform: 'scaleX(2.4)', transformOrigin: 'center center' }}
-                                />
-                                <span
-                                  className="relative z-10 font-black whitespace-nowrap leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
-                                  style={{ color: domLocTextColor, fontSize: `${domLocFontPx}px` }}
-                                >
-                                  {cleanLocDisplay}
-                                </span>
-                              </div>
-                              <div className="h-full shrink-0 overflow-hidden" style={{ width: `${Math.round(6 * domBadgeScaleFactor)}px` }}>
-                                <img
-                                  src={safeDomBadgeUrl}
-                                  alt=""
-                                  className="h-full max-w-none object-cover object-right"
-                                  style={{ width: `${Math.round((6 * domBadgeScaleFactor) / (sliceCfg.rightWidthPct ?? 0.05))}px` }}
-                                />
-                              </div>
-                            </div>
-                          ) : (
+                        safeDomBadgeUrl ? (
+                          <VideoLocationBadgeCanvasPreview
+                            badgeUrl={safeDomBadgeUrl}
+                            locationText={location}
+                            locRect={locRect}
+                            sliceConfig={sliceCfg}
+                            textColor={domLocTextColor}
+                            locationFontSize={locationFontSize}
+                            locationBadgeScale={locationBadgeScale}
+                          />
+                        ) : (
+                          <div
+                            className={`absolute z-25 pointer-events-none flex items-center ${isRightLocDom ? 'justify-end' : 'justify-start'}`}
+                            style={{
+                              left: isRightLocDom ? undefined : `${locRect.x}%`,
+                              right: isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
+                              top: `${locRect.y}%`,
+                              maxWidth: '72%',
+                              height: `${Math.max(2.0, Math.min(4.6, (locRect.height || 3.1) * domBadgeScaleFactor))}%`,
+                              minHeight: `${Math.round(16 * domBadgeScaleFactor)}px`,
+                            }}
+                          >
                             <div
                               className="border border-yellow-400 rounded-full px-1.5 py-0.5 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
                               style={{
@@ -6889,8 +7214,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 {cleanLocDisplay}
                               </span>
                             </div>
-                          )}
-                        </div>
+                          </div>
+                        )
                       )}
 
                       {/* Date Stamp */}
@@ -6949,7 +7274,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         }}
                       >
                         <div
-                          className={`w-full h-full rounded-lg px-2 py-1 flex flex-col justify-center text-center overflow-hidden ${
+                          className={`w-full h-full rounded-lg px-1 py-0.5 flex flex-col justify-center text-center overflow-hidden ${
                             vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
                               ? ''
                               : rawDf?.primaryBackgroundAsset
@@ -6967,9 +7292,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           {(() => {
                             const domFontPx = Math.max(
                               12,
-                              Math.min(26, Math.round(headlineFontSize * (maxHeadLines === 3 ? 0.40 : 0.45)))
+                              Math.min(36, Math.round(headlineFontSize * (maxHeadLines === 3 ? 0.39 : 0.44)))
                             );
-                            const domMaxChars = maxHeadLines === 3 ? 26 : 24;
+                            const domMaxChars = Math.max(
+                              14,
+                              Math.round((maxHeadLines === 3 ? 28 : 26) - Math.max(0, headlineFontSize - 42) * 0.16)
+                            );
                             const wrappedDomLines = wrapBalancedHeadlineLines(
                               activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
                               domMaxChars,
@@ -6979,7 +7307,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             return wrappedDomLines.map((line, idx) => (
                               <h3
                                 key={idx}
-                                className="font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words"
+                                className="font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.15] break-words"
                                 style={{ color: baseCol, fontSize: `${domFontPx}px` }}
                               >
                                 {renderHighlightedDomLine(line, baseCol)}
@@ -7011,20 +7339,26 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </div>
                       )}
 
-                      {/* Movable Footer Bar (Matches Photo News Studio Core Rules + 100% Original Icons) */}
-                      <div
-                        className="absolute z-20 pointer-events-none border-t border-white/15 flex items-center justify-center px-2 shadow-md overflow-hidden"
-                        style={{
-                          left: `${fRect.x}%`,
-                          top: `${fRect.y}%`,
-                          width: `${fRect.width}%`,
-                          height: `${fRect.height}%`,
-                          backgroundColor: vConf.footerBgColor || '#ffeb3b',
-                          color: vConf.footerTextColor || '#0f172a',
-                        }}
-                      >
-                        {renderPhotoStyleFooterContent(vConf.footerTextColor || '#0f172a')}
-                      </div>
+                      {/* Movable Footer Bar (Matches Photo News Studio Core Rules + Strip Color Selector) */}
+                      {(() => {
+                        const dynDomStripBg = footerStripBgColor || vConf.footerBgColor || '#ffeb3b';
+                        const dynDomStripTxt = effectiveStripTextColor || vConf.footerTextColor || '#0f172a';
+                        return (
+                          <div
+                            className="absolute z-20 pointer-events-none border-t border-white/15 flex items-center justify-center px-2 shadow-md overflow-hidden"
+                            style={{
+                              left: `${fRect.x}%`,
+                              top: `${fRect.y}%`,
+                              width: `${fRect.width}%`,
+                              height: `${fRect.height}%`,
+                              backgroundColor: dynDomStripBg,
+                              color: dynDomStripTxt,
+                            }}
+                          >
+                            {renderPhotoStyleFooterContent(dynDomStripTxt)}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })()
@@ -7136,8 +7470,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       {activeHeadline.split('\n').map((line, idx) => (
                         <h3
                           key={idx}
-                          className="font-black leading-snug drop-shadow-md break-words"
-                          style={{ fontSize: `${Math.max(12, Math.min(24, Math.round(headlineFontSize * 0.42)))}px` }}
+                          className="font-black leading-[1.16] drop-shadow-md break-words"
+                          style={{ fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
                         >
                           {renderHighlightedDomLine(line, '#FFFFFF')}
                         </h3>
@@ -7149,10 +7483,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       )}
                     </div>
 
-                    {/* Bottom Center-Aligned Footer Bar (100% Original Social Icons) */}
-                    <div className="bg-neutral-950/95 text-neutral-200 px-3 sm:px-5 py-1.5 border-t border-neutral-800 flex items-center justify-center overflow-hidden shadow-inner">
-                      {renderPhotoStyleFooterContent('#fde047')}
-                    </div>
+                    {/* Bottom Center-Aligned Footer Bar (100% Original Social Icons + Custom Strip Color) */}
+                    {(() => {
+                      const f3DomBg = footerStripBgColor || '#0a0a0a';
+                      const f3DomTxt = effectiveStripTextColor || '#fde047';
+                      return (
+                        <div
+                          className="px-3 sm:px-5 py-1.5 border-t border-neutral-800 flex items-center justify-center overflow-hidden shadow-inner"
+                          style={{ backgroundColor: f3DomBg, color: f3DomTxt }}
+                        >
+                          {renderPhotoStyleFooterContent(f3DomTxt)}
+                        </div>
+                      );
+                    })()}
 
                     {/* Scrolling Bottom Ticker */}
                     {showTicker && tickerText.trim() && (
@@ -8473,6 +8816,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       )}
                     </div>
 
+                    {/* Header / Footer Strip Color Selector (Photo News Studio Parity + Banned Color Filter) */}
+                    {renderHeaderFooterStripColorPicker()}
+
                     {/* Independent Footer Element Toggles (Exact Photo News Studio Tier Gating) */}
                     <div className="space-y-2.5">
                       {/* Website Toggle */}
@@ -9708,6 +10054,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </button>
                       </div>
                     </div>
+
+                    {/* Header / Footer Strip Color Selector */}
+                    {renderHeaderFooterStripColorPicker()}
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>

@@ -54,6 +54,11 @@ import {
   CustomFrameItem,
 } from '../lib/customFramesManager';
 import {
+  CUSTOM_FOOTER_SOCIAL_PLATFORMS,
+  getCustomFooterSocialSvgDataUrl,
+  resolveCustomFooterIconTone,
+} from '../lib/customFooterSvgIcons';
+import {
   FRAME_OPTIONS,
   REPORTER_ALLOWED_FRAMES,
   getEffectiveFrameOptions,
@@ -6406,14 +6411,28 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       ) : null}
                     </div>
 
-                    {/* Color stripe preview */}
+                    {/* Custom Footer Strip + 7 Vector SVG Icons Preview */}
                     <div
-                      className="h-3 rounded border border-black/30 flex items-center px-1.5 text-[8px] font-bold overflow-hidden"
+                      className="min-h-[26px] rounded border border-black/30 flex items-center justify-between gap-2 px-2 py-1 text-[9px] font-bold overflow-hidden"
                       style={{
                         backgroundColor: lf.footerConfig?.footerBgColor || '#FFFFFF',
                         color: lf.footerConfig?.footerTextColor || '#000000',
                       }}
                     >
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(() => {
+                          const fcBg = lf.footerConfig?.footerBgColor || '#FFFFFF';
+                          const tone = resolveCustomFooterIconTone(fcBg, lf.footerConfig?.footerIconStyle);
+                          return CUSTOM_FOOTER_SOCIAL_PLATFORMS.map((plat) => (
+                            <img
+                              key={plat}
+                              src={getCustomFooterSocialSvgDataUrl(plat, tone, fcBg)}
+                              alt={plat}
+                              className="w-3 h-3 object-contain shrink-0"
+                            />
+                          ));
+                        })()}
+                      </div>
                       <span className="truncate">फ़ुटर पूर्वावलोकन • {lf.category || 'general'}</span>
                     </div>
                   </button>

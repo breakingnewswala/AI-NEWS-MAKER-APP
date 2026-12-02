@@ -1,5 +1,6 @@
 import React from 'react';
 import { getSocialIconSrc } from '../lib/socialIconsData';
+import { getCustomFooterSocialSvgDataUrl, resolveCustomFooterIconTone } from '../lib/customFooterSvgIcons';
 import type { CustomFooterConfig } from '../types/dynamicFrame';
 
 export interface FooterGraphicProps {
@@ -13,7 +14,7 @@ export interface FooterGraphicProps {
   activeSocialIcons?: string[];
   footerBgColor?: string;
   footerTextColor?: string;
-  footerIconStyle?: 'color' | 'dark' | 'neutral';
+  footerIconStyle?: 'color' | 'dark' | 'neutral' | 'white' | 'black' | 'auto';
   showMasterBranding?: boolean;
   footerConfig?: CustomFooterConfig;
   previewScale?: number;
@@ -213,6 +214,15 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
     )
   );
 
+  const useCustomSvgIcons = Boolean(footerConfig);
+  const resolvedCustomSvgTone = useCustomSvgIcons
+    ? resolveCustomFooterIconTone(effectiveBgColor, footerConfig?.footerIconStyle || footerIconStyle)
+    : null;
+  const resolveFooterIconSrc = (plat: string) =>
+    resolvedCustomSvgTone
+      ? getCustomFooterSocialSvgDataUrl(plat, resolvedCustomSvgTone, effectiveBgColor)
+      : getSocialIconSrc(plat);
+
   // Reusable Element Components
   const channelNameElement = (footerConfig?.elements?.showChannelName && channelName && channelName.trim()) ? (
     <span
@@ -234,7 +244,7 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
         {socialIconsList.map((platform) => (
           <img
             key={platform}
-            src={getSocialIconSrc(platform)}
+            src={resolveFooterIconSrc(platform)}
             alt={platform}
             className={`${iconSizeClass} object-contain shrink-0`}
             style={{
@@ -243,8 +253,10 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
             }}
             loading="eager"
             onError={(e) => {
-              const target = e.currentTarget;
-              target.src = ICON_PATHS[platform] || `/assets/icons/${platform}.png`;
+              if (!useCustomSvgIcons) {
+                const target = e.currentTarget;
+                target.src = ICON_PATHS[platform] || `/assets/icons/${platform}.png`;
+              }
             }}
           />
         ))}
@@ -267,7 +279,7 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
   const websiteElement = isWebsiteActive ? (
     <div key="web" className="flex items-center gap-1.5 sm:gap-2 shrink-0" style={{ gap: computedInnerGap }}>
       <img
-        src={getSocialIconSrc('website')}
+        src={resolveFooterIconSrc('website')}
         alt="Website"
         className={`${iconSizeClass} object-contain shrink-0`}
         style={{
@@ -276,8 +288,10 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
         }}
         loading="eager"
         onError={(e) => {
-          const target = e.currentTarget;
-          target.src = ICON_PATHS.website || '/assets/icons/website.png';
+          if (!useCustomSvgIcons) {
+            const target = e.currentTarget;
+            target.src = ICON_PATHS.website || '/assets/icons/website.png';
+          }
         }}
       />
       <span
@@ -296,7 +310,7 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
   const phoneElement = isWhatsappActive ? (
     <div key="phone" className="flex items-center gap-1.5 sm:gap-2 shrink-0" style={{ gap: computedInnerGap }}>
       <img
-        src={getSocialIconSrc('whatsapp')}
+        src={resolveFooterIconSrc('whatsapp')}
         alt="WhatsApp"
         className={`${iconSizeClass} object-contain shrink-0`}
         style={{
@@ -305,8 +319,10 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
         }}
         loading="eager"
         onError={(e) => {
-          const target = e.currentTarget;
-          target.src = ICON_PATHS.whatsapp || '/assets/icons/whatsapp.png';
+          if (!useCustomSvgIcons) {
+            const target = e.currentTarget;
+            target.src = ICON_PATHS.whatsapp || '/assets/icons/whatsapp.png';
+          }
         }}
       />
       <span

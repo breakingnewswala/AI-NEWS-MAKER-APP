@@ -350,7 +350,7 @@ export interface NewsCardData {
   showMasterBranding?: boolean; // Toggle master branding (header logo + footer bar)
   footerBgColor?: string; // Manual footer strip background color (e.g. '#FFFFFF', '#FFE600', '#DC2626', etc.)
   footerTextColor?: string; // Text color on footer (auto-calculated from contrast if empty)
-  footerIconStyle?: 'color' | 'dark' | 'neutral'; // 'color' = official brand colors, 'dark' = sleek black, 'neutral' = clean monochrome
+  footerIconStyle?: 'color' | 'dark' | 'neutral' | 'white' | 'black' | 'auto'; // Icon style for footer/custom footer
   footerStyle?: 'single-line' | 'standard'; // Strict single-line horizontal layout
 
   // Advanced Graphic Tools

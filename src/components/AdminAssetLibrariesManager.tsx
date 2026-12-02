@@ -26,6 +26,11 @@ import {
   deleteAssetLibraryItem,
 } from '../lib/dynamicFramesManager';
 import { getAuthToken, ensureAuthToken } from '../lib/apiConfig';
+import {
+  CUSTOM_FOOTER_SOCIAL_PLATFORMS,
+  getCustomFooterSocialSvgDataUrl,
+  resolveCustomFooterIconTone,
+} from '../lib/customFooterSvgIcons';
 
 interface AdminAssetLibrariesManagerProps {
   onSelectAsset?: (asset: AssetLibraryItem) => void;
@@ -57,6 +62,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
   const [footerSocialIconsAlign, setFooterSocialIconsAlign] = useState<'left' | 'center' | 'right'>('right');
   const [footerPhoneAlign, setFooterPhoneAlign] = useState<'left' | 'center' | 'right'>('right');
   const [footerIconSize, setFooterIconSize] = useState<number>(20);
+  const [footerIconStyle, setFooterIconStyle] = useState<'auto' | 'color' | 'white' | 'black'>('auto');
   const [footerElementSpacing, setFooterElementSpacing] = useState<number>(12);
   const [footerPaddingX, setFooterPaddingX] = useState<number>(16);
   const [footerSeparator, setFooterSeparator] = useState<string>('|');
@@ -283,6 +289,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
       if (fc.socialIconsAlign) setFooterSocialIconsAlign(fc.socialIconsAlign);
       if (fc.phoneAlign) setFooterPhoneAlign(fc.phoneAlign);
       if (fc.iconSize) setFooterIconSize(fc.iconSize);
+      setFooterIconStyle((fc.footerIconStyle as any) || 'auto');
       if (fc.elementSpacing) setFooterElementSpacing(fc.elementSpacing);
       if (fc.paddingX) setFooterPaddingX(fc.paddingX);
       if (fc.separator) setFooterSeparator(fc.separator);
@@ -331,6 +338,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               socialIconsAlign: footerSocialIconsAlign,
               phoneAlign: footerPhoneAlign,
               iconSize: footerIconSize,
+              footerIconStyle,
               elementSpacing: footerElementSpacing,
               paddingX: footerPaddingX,
               separator: footerSeparator,
@@ -679,6 +687,32 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                     onChange={(e) => setFooterHeightPct(Number(e.target.value))}
                     className="w-full accent-amber-500 mt-2"
                   />
+                  <div className="mt-2.5">
+                    <label className="text-[10px] font-bold text-slate-300 block mb-1">
+                      आइकन रंग मोड (SVG Icon Theme):
+                    </label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {([
+                        { id: 'auto', label: 'ऑटो' },
+                        { id: 'color', label: 'कलर' },
+                        { id: 'white', label: 'सफ़ेद' },
+                        { id: 'black', label: 'काला' },
+                      ] as const).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setFooterIconStyle(t.id)}
+                          className={`py-1 px-1.5 rounded text-[10px] font-bold border cursor-pointer transition ${
+                            footerIconStyle === t.id
+                              ? 'bg-amber-500 text-slate-950 border-amber-400'
+                              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -926,11 +960,19 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                     else centerEls.push(el);
                   }
 
+                  const previewIconTone = resolveCustomFooterIconTone(footerBgColor, footerIconStyle);
                   if (footerElements.showSocialIcons) {
                     const el = (
-                      <span key="soc" className="px-1.5 py-0.5 rounded text-[10px] bg-black/20 font-mono shrink-0">
-                        ▶ f 𝕏 in
-                      </span>
+                      <div key="soc" className="flex items-center gap-1.5 shrink-0">
+                        {(['facebook', 'instagram', 'x', 'youtube', 'linkedin'] as const).map((plat) => (
+                          <img
+                            key={plat}
+                            src={getCustomFooterSocialSvgDataUrl(plat, previewIconTone, footerBgColor)}
+                            alt={plat}
+                            className="w-4 h-4 object-contain shrink-0"
+                          />
+                        ))}
+                      </div>
                     );
                     if (footerSocialIconsAlign === 'left') leftEls.push(el);
                     else if (footerSocialIconsAlign === 'right') rightEls.push(el);
@@ -938,14 +980,32 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                   }
 
                   if (footerElements.showWebsite) {
-                    const el = <span key="web" className="shrink-0 font-bold font-mono">ainewsmaker.online</span>;
+                    const el = (
+                      <span key="web" className="inline-flex items-center gap-1 shrink-0 font-bold font-mono">
+                        <img
+                          src={getCustomFooterSocialSvgDataUrl('website', previewIconTone, footerBgColor)}
+                          alt="website"
+                          className="w-3.5 h-3.5 object-contain shrink-0"
+                        />
+                        <span>ainewsmaker.online</span>
+                      </span>
+                    );
                     if (footerWebsiteAlign === 'left') leftEls.push(el);
                     else if (footerWebsiteAlign === 'right') rightEls.push(el);
                     else centerEls.push(el);
                   }
 
                   if (footerElements.showPhone) {
-                    const el = <span key="phone" className="shrink-0 font-bold font-mono">+91 99075-30001</span>;
+                    const el = (
+                      <span key="phone" className="inline-flex items-center gap-1 shrink-0 font-bold font-mono">
+                        <img
+                          src={getCustomFooterSocialSvgDataUrl('whatsapp', previewIconTone, footerBgColor)}
+                          alt="whatsapp"
+                          className="w-3.5 h-3.5 object-contain shrink-0"
+                        />
+                        <span>+91 99075-30001</span>
+                      </span>
+                    );
                     if (footerPhoneAlign === 'left') leftEls.push(el);
                     else if (footerPhoneAlign === 'right') rightEls.push(el);
                     else centerEls.push(el);
@@ -1117,34 +1177,61 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                   className="w-full h-24 rounded-lg bg-slate-900 border border-slate-800 overflow-hidden flex items-center justify-center p-2 relative cursor-pointer group-hover:border-amber-500/40 transition"
                   title="बड़ा प्रीव्यू देखें"
                 >
-                  {item.type === 'custom_footer' ? (
-                    <div
-                      className="w-full h-14 rounded-lg px-3 py-2 flex flex-col justify-center text-[10px] font-bold shadow-md border border-black/15 overflow-hidden relative"
-                      style={{
-                        backgroundColor: item.footerConfig?.footerBgColor || '#FACC15',
-                        color: item.footerConfig?.footerTextColor || '#000000',
-                      }}
-                    >
-                      <div className="flex items-center justify-between w-full truncate gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {item.footerConfig?.elements?.showSocialIcons !== false && (
-                            <span className="text-[8px] px-1 py-0.5 rounded bg-black/20 font-mono font-bold shrink-0">f 𝕏 in</span>
-                          )}
-                          <span className="truncate font-black text-[11px]">
-                            {item.footerConfig?.elements?.showChannelName !== false ? 'AI NEWS' : '@ainewsmaker'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[9px] shrink-0 font-medium">
-                          {item.footerConfig?.elements?.showWebsite !== false && (
-                            <span className="hidden sm:inline opacity-90">ainewsmaker.online</span>
-                          )}
-                          {item.footerConfig?.elements?.showPhone !== false && (
-                            <span className="px-1.5 py-0.5 rounded bg-black/15 font-mono text-[9px] font-bold">96698 02408</span>
-                          )}
+                  {item.type === 'custom_footer' ? (() => {
+                    const cardBg = item.footerConfig?.footerBgColor || '#FACC15';
+                    const cardIconTone = resolveCustomFooterIconTone(cardBg, item.footerConfig?.footerIconStyle);
+                    return (
+                      <div
+                        className="w-full h-14 rounded-lg px-3 py-2 flex flex-col justify-center text-[10px] font-bold shadow-md border border-black/15 overflow-hidden relative"
+                        style={{
+                          backgroundColor: cardBg,
+                          color: item.footerConfig?.footerTextColor || '#000000',
+                        }}
+                      >
+                        <div className="flex items-center justify-between w-full truncate gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {item.footerConfig?.elements?.showSocialIcons !== false && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                {(['facebook', 'instagram', 'x', 'youtube', 'linkedin'] as const).map((plat) => (
+                                  <img
+                                    key={plat}
+                                    src={getCustomFooterSocialSvgDataUrl(plat, cardIconTone, cardBg)}
+                                    alt={plat}
+                                    className="w-3.5 h-3.5 object-contain shrink-0"
+                                  />
+                                ))}
+                              </div>
+                            )}
+                            <span className="truncate font-black text-[11px]">
+                              {item.footerConfig?.elements?.showChannelName !== false ? 'AI NEWS' : '@ainewsmaker'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[9px] shrink-0 font-medium">
+                            {item.footerConfig?.elements?.showWebsite !== false && (
+                              <span className="hidden sm:inline-flex items-center gap-1 opacity-95">
+                                <img
+                                  src={getCustomFooterSocialSvgDataUrl('website', cardIconTone, cardBg)}
+                                  alt="website"
+                                  className="w-3 h-3 object-contain shrink-0"
+                                />
+                                <span>ainewsmaker.online</span>
+                              </span>
+                            )}
+                            {item.footerConfig?.elements?.showPhone !== false && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/15 font-mono text-[9px] font-bold">
+                                <img
+                                  src={getCustomFooterSocialSvgDataUrl('whatsapp', cardIconTone, cardBg)}
+                                  alt="whatsapp"
+                                  className="w-3 h-3 object-contain shrink-0"
+                                />
+                                <span>+91 99075-30001</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : item.url ? (
+                    );
+                  })() : item.url ? (
                     <img
                       src={item.url}
                       alt={item.name}
@@ -1642,32 +1729,59 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
             </div>
 
             <div className="w-full max-h-80 bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center p-4">
-              {previewItem.type === 'custom_footer' ? (
-                <div
-                  className="w-full py-4 px-5 rounded-xl flex items-center justify-between text-sm font-bold shadow-lg"
-                  style={{
-                    backgroundColor: previewItem.footerConfig?.footerBgColor || '#FACC15',
-                    color: previewItem.footerConfig?.footerTextColor || '#000000',
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    {previewItem.footerConfig?.elements?.showSocialIcons && (
-                      <span className="px-2 py-0.5 rounded bg-black/20 text-xs font-mono">f 𝕏 in</span>
-                    )}
-                    {previewItem.footerConfig?.elements?.showChannelName && (
-                      <span>AI NEWS MAKER</span>
-                    )}
+              {previewItem.type === 'custom_footer' ? (() => {
+                const modalBg = previewItem.footerConfig?.footerBgColor || '#FACC15';
+                const modalIconTone = resolveCustomFooterIconTone(modalBg, previewItem.footerConfig?.footerIconStyle);
+                return (
+                  <div
+                    className="w-full py-4 px-5 rounded-xl flex items-center justify-between text-sm font-bold shadow-lg"
+                    style={{
+                      backgroundColor: modalBg,
+                      color: previewItem.footerConfig?.footerTextColor || '#000000',
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      {previewItem.footerConfig?.elements?.showSocialIcons !== false && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(['facebook', 'instagram', 'x', 'youtube', 'linkedin'] as const).map((plat) => (
+                            <img
+                              key={plat}
+                              src={getCustomFooterSocialSvgDataUrl(plat, modalIconTone, modalBg)}
+                              alt={plat}
+                              className="w-4 h-4 object-contain shrink-0"
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {previewItem.footerConfig?.elements?.showChannelName && (
+                        <span>AI NEWS MAKER</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {previewItem.footerConfig?.elements?.showWebsite !== false && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <img
+                            src={getCustomFooterSocialSvgDataUrl('website', modalIconTone, modalBg)}
+                            alt="website"
+                            className="w-4 h-4 object-contain shrink-0"
+                          />
+                          <span>ainewsmaker.online</span>
+                        </span>
+                      )}
+                      {previewItem.footerConfig?.elements?.showPhone !== false && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <img
+                            src={getCustomFooterSocialSvgDataUrl('whatsapp', modalIconTone, modalBg)}
+                            alt="whatsapp"
+                            className="w-4 h-4 object-contain shrink-0"
+                          />
+                          <span>+91 99075-30001</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    {previewItem.footerConfig?.elements?.showWebsite && (
-                      <span>ainewsmaker.online</span>
-                    )}
-                    {previewItem.footerConfig?.elements?.showPhone && (
-                      <span>+91 99075-30001</span>
-                    )}
-                  </div>
-                </div>
-              ) : (
+                );
+              })() : (
                 <img
                   src={previewItem.url}
                   alt={previewItem.name}
