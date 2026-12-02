@@ -135,6 +135,99 @@ export function drawOverlayWithVideoCutout(
   ctx.restore();
 }
 
+function normalizeHighlightToken(tok: string): string {
+  return (tok || '').trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase();
+}
+
+/**
+ * Splits a single line of headline text into word tokens with highlight boolean flags,
+ * supporting both individual words and multi-word highlight phrases.
+ */
+export function parseHeadlineTokensWithHighlight(
+  lineText: string,
+  highlightWords: string[] = []
+): { text: string; highlighted: boolean }[] {
+  const words = (lineText || '').split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const cleanHighlights = highlightWords.map(normalizeHighlightToken).filter(Boolean);
+  if (cleanHighlights.length === 0) {
+    return words.map((w) => ({ text: w, highlighted: false }));
+  }
+
+  const singleSet = new Set(cleanHighlights.filter((h) => !h.includes(' ')));
+  const multiPhrases = cleanHighlights.filter((h) => h.includes(' ')).map((p) => p.split(/\s+/));
+
+  const flags = new Array<boolean>(words.length).fill(false);
+  const normWords = words.map(normalizeHighlightToken);
+
+  for (let i = 0; i < words.length; i++) {
+    if (singleSet.has(normWords[i])) {
+      flags[i] = true;
+    }
+    for (const phrase of multiPhrases) {
+      if (i + phrase.length <= words.length) {
+        let matched = true;
+        for (let k = 0; k < phrase.length; k++) {
+          if (normWords[i + k] !== phrase[k]) {
+            matched = false;
+            break;
+          }
+        }
+        if (matched) {
+          for (let k = 0; k < phrase.length; k++) flags[i + k] = true;
+        }
+      }
+    }
+  }
+
+  return words.map((text, idx) => ({ text, highlighted: flags[idx] }));
+}
+
+/**
+ * Renders a single line of Devanagari/Latin headline text onto Canvas with per-word highlight coloring.
+ */
+export function drawHighlightedHeadlineLine(
+  ctx: CanvasRenderingContext2D,
+  lineText: string,
+  centerX: number,
+  centerY: number,
+  baseColor: string,
+  highlightColor: string,
+  highlightWords: string[] = [],
+  maxLineWidth?: number
+): void {
+  const tokens = parseHeadlineTokensWithHighlight(lineText, highlightWords);
+  if (tokens.length === 0) return;
+
+  const hasAnyHighlight = tokens.some((t) => t.highlighted);
+  if (!hasAnyHighlight) {
+    ctx.fillStyle = baseColor;
+    ctx.textAlign = 'center';
+    ctx.fillText(lineText.trim(), centerX, centerY, maxLineWidth);
+    return;
+  }
+
+  const spaceW = ctx.measureText(' ').width;
+  const widths = tokens.map((t) => ctx.measureText(t.text).width);
+  const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, tokens.length - 1) * spaceW;
+  const xScale = maxLineWidth && totalW > maxLineWidth ? maxLineWidth / totalW : 1;
+
+  ctx.save();
+  ctx.textAlign = 'left';
+  if (xScale < 1) {
+    ctx.translate(centerX, 0);
+    ctx.scale(xScale, 1);
+    ctx.translate(-centerX, 0);
+  }
+  let curX = centerX - totalW / 2;
+  for (let i = 0; i < tokens.length; i++) {
+    ctx.fillStyle = tokens[i].highlighted ? (highlightColor || '#FFE600') : baseColor;
+    ctx.fillText(tokens[i].text, curX, centerY);
+    curX += widths[i] + spaceW;
+  }
+  ctx.restore();
+}
+
 export interface NormalizedVideoLayout {
   config: VideoFrameConfig;
   canvasAspect: DynamicAspectRatio;
@@ -435,6 +528,9 @@ export function normalizeVideoConfig(
     footerTextColor: rawV.footerTextColor,
     headlineTextColor: rawV.headlineTextColor,
     headlineBgColor: rawV.headlineBgColor,
+    headlineHighlightColor: rawV.headlineHighlightColor,
+    headlineFontFamily: rawV.headlineFontFamily,
+    headlineFontSize: rawV.headlineFontSize,
     videoWindowAspectRatio,
     safeZoneEnabled: rawV.safeZoneEnabled !== false && Boolean(rawV.safeZoneEnabled || rawV.safeZoneConfig?.enabled),
     safeZoneConfig: rawV.safeZoneConfig,

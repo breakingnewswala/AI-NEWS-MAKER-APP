@@ -83,6 +83,9 @@ export interface VideoFrameConfig {
   footerTextColor?: string;
   headlineTextColor?: string;
   headlineBgColor?: string;
+  headlineHighlightColor?: string;
+  headlineFontFamily?: string;
+  headlineFontSize?: number;
   videoWindowAspectRatio?: VideoWindowAspectRatio; // 9:16, 16:9, 4:5, 4:3, 1:1, custom
   safeZoneEnabled?: boolean;
   safeZoneConfig?: SafeZoneConfig;

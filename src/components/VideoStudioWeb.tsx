@@ -45,6 +45,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Shield,
+  ShieldCheck,
+  Lock,
+  Palette,
   ArrowLeftRight,
 } from 'lucide-react';
 import { ReporterUser } from './LoginModal';
@@ -60,6 +63,8 @@ import {
   wrapBalancedHeadlineLines,
   getInverseVideoCutoutClipPath,
   drawOverlayWithVideoCutout,
+  parseHeadlineTokensWithHighlight,
+  drawHighlightedHeadlineLine,
 } from '../lib/videoFrameLayoutModel';
 import { fetchDynamicFramesFromApi, getLocalDynamicFrames, getAssetLibraryItemById } from '../lib/dynamicFramesManager';
 import { calculateDynamicLocationMetrics, formatCleanLocationText, toSafeSvgDataUrl } from '../lib/locationUtils';
@@ -70,14 +75,29 @@ import { showAppConfirm } from '../lib/notificationService';
 import { generateVideoDownloadFileName } from '../lib/dateUtils';
 import { saveVideoDraft } from '../lib/draftsManager';
 import { addProjectToHistory } from '../lib/projectHistoryManager';
-import { getSocialIconSrc } from '../lib/socialIconsData';
+import { getSocialIconSrc, SOCIAL_ICONS_DATA } from '../lib/socialIconsData';
 import {
   VIDEO_FRAME_DEFINITIONS,
   getVideoFrameDefinition,
   getCompatibleFrames,
   VideoFrameDefinition,
 } from '../lib/videoTemplatesRegistry';
-import { isEffectiveAdmin, isEffectiveSuperAdmin, isUserAdmin, isUserSuperAdmin, getUserSubscription, isUserActionAllowed } from '../lib/userPlanManager';
+import {
+  isEffectiveAdmin,
+  isEffectiveSuperAdmin,
+  isUserAdmin,
+  isUserSuperAdmin,
+  getUserSubscription,
+  getEffectiveUserTier,
+  isUserActionAllowed,
+} from '../lib/userPlanManager';
+import { HEADLINE_FONTS, HIGHLIGHT_COLOR_PRESETS } from './CardEditor';
+import {
+  isFontAllowedForTier,
+  canUserUploadCustomFont,
+  registerCustomFont,
+  getCustomUploadedFonts,
+} from '../lib/fontManager';
 
 export type VideoAspect = '4:5' | '9:16' | '16:9' | '1:1' | '4:3';
 export type VideoTransitionType = 'none' | 'fade' | 'flash' | 'zoom' | 'slide' | 'glitch';
@@ -148,7 +168,19 @@ interface DrawCompositionOptions {
   socialPosition?: 'footer' | 'header';
   showLocation?: boolean;
   showTicker?: boolean;
-  socialIcons?: { fb?: HTMLImageElement | null; ig?: HTMLImageElement | null; yt?: HTMLImageElement | null; x?: HTMLImageElement | null };
+  socialIcons?: {
+    fb?: HTMLImageElement | null;
+    ig?: HTMLImageElement | null;
+    yt?: HTMLImageElement | null;
+    x?: HTMLImageElement | null;
+    website?: HTMLImageElement | null;
+    whatsapp?: HTMLImageElement | null;
+  };
+  headlineFontFamily?: string;
+  headlineFontSize?: number;
+  highlightWords?: string[];
+  highlightColor?: string;
+  showSafeZone?: boolean;
   activeDynamicFrame?: VideoFrameDefinition | null;
   drawMode?: 'full' | 'video-only' | 'overlay-only';
   preserveLastFrame?: boolean;
@@ -650,7 +682,11 @@ function drawAuthoritativeDynamicVideoFrame(
     // Single Headline positioned by authoritative headlineRect (clamped inside Safe Zone & balanced multi-line wrapped)
     const maxLines = (vConf.headlineLineCount === 2 ? 2 : 3) as 2 | 3;
     const rawHRectNorm = vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxLines === 3 ? 14 : 11 };
-    const hRectNorm = clampRectToSafeZone(rawHRectNorm, vConf.safeZoneConfig);
+    const effectiveSafeZone =
+      opts.showSafeZone === false
+        ? { enabled: false, topMarginPct: 0, bottomMarginPct: 0, leftMarginPct: 0, rightMarginPct: 0 }
+        : vConf.safeZoneConfig || { enabled: true, topMarginPct: 4, bottomMarginPct: 8, leftMarginPct: 4, rightMarginPct: 4 };
+    const hRectNorm = clampRectToSafeZone(rawHRectNorm, effectiveSafeZone as any);
     const headX = Math.round((hRectNorm.x / 100) * width);
     const headY = Math.round((hRectNorm.y / 100) * height);
     const headW = Math.round((hRectNorm.width / 100) * width);
@@ -680,16 +716,20 @@ function drawAuthoritativeDynamicVideoFrame(
     ctx.clip();
 
     const scale = width / 720;
-    let fSize = Math.round((maxLines === 3 ? 21 : 25) * scale);
+    const activeFont = opts.headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari';
+    const userPxBase = Math.max(20, Math.min(64, opts.headlineFontSize || 38));
+    let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.86 : 0.96)) * scale);
     const cleanText = (headline || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
-    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(12, Math.floor((headW - 36) / (fSize * 0.53))), maxLines);
-    while (fSize > 14 && lines.length * fSize * 1.32 > headH - 12) {
+    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 32) / (fSize * 0.54))), maxLines);
+    while (fSize > Math.round(14 * scale) && lines.length * fSize * 1.26 > headH - 10) {
       fSize -= 1;
-      lines = wrapBalancedHeadlineLines(cleanText, Math.max(12, Math.floor((headW - 36) / (fSize * 0.53))), maxLines);
+      lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 32) / (fSize * 0.54))), maxLines);
     }
 
-    ctx.font = `900 ${fSize}px "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
-    ctx.fillStyle = vConf.headlineTextColor || '#ffffff';
+    ctx.font = `900 ${fSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
+    const baseTxtColor = vConf.headlineTextColor || '#ffffff';
+    const hlColor = opts.highlightColor || vConf.headlineHighlightColor || '#FFE600';
+    const hlWords = opts.highlightWords || [];
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.85)';
@@ -697,37 +737,39 @@ function drawAuthoritativeDynamicVideoFrame(
     ctx.shadowOffsetX = 1;
     ctx.shadowOffsetY = 2;
 
-    const lineH = Math.round(fSize * 1.3);
+    const lineH = Math.round(fSize * 1.25);
     const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2;
     lines.forEach((line, idx) => {
-      ctx.fillText(line.trim(), headX + headW / 2, startY + idx * lineH, Math.max(40, headW - 28));
+      drawHighlightedHeadlineLine(
+        ctx,
+        line.trim(),
+        headX + headW / 2,
+        startY + idx * lineH,
+        baseTxtColor,
+        hlColor,
+        hlWords,
+        Math.max(40, headW - 24)
+      );
     });
     ctx.restore();
   }
 
-  // 8. Render Movable Footer (Honoring saved footerBgColor & footerTextColor)
+  // 8. Render Movable Footer (Photo News Studio core rule + 100% original social media icons)
   const fRectNorm = vConf.footerRect || { x: 0, y: 92, width: 100, height: 8 };
   const fx = Math.round((fRectNorm.x / 100) * width);
   const fy = Math.round((fRectNorm.y / 100) * height);
   const fw = Math.round((fRectNorm.width / 100) * width);
   const fh = Math.round((fRectNorm.height / 100) * height);
-
-  ctx.save();
-  ctx.fillStyle = vConf.footerBgColor || '#111827';
-  ctx.fillRect(fx, fy, fw, fh);
-  ctx.fillStyle = vConf.footerTextColor || '#f59e0b';
-  const footerScale = width / 720;
-  ctx.font = `bold ${Math.round(15 * footerScale)}px Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  const footerParts: string[] = [];
-  if (socialHandle && socialHandle.trim()) footerParts.push(socialHandle.trim());
-  if (opts.showWebsite !== false && websiteUrl && websiteUrl.trim()) footerParts.push(`🌐 ${websiteUrl.trim()}`);
-  if ((opts.showWhatsapp !== false && opts.showMobileNumber !== false) && mobileNumber && mobileNumber.trim()) footerParts.push(`📞 ${mobileNumber.trim()}`);
-  const footerText = footerParts.join('   •   ') || (channelTag || 'AI NEWS MAKER');
-  ctx.fillText(footerText, fx + fw / 2, fy + fh / 2, Math.max(40, fw - 20));
-  ctx.restore();
+  drawPhotoStyleFooterBarCanvas(
+    ctx,
+    fx,
+    fy,
+    fw,
+    fh,
+    vConf.footerBgColor || '#ffeb3b',
+    vConf.footerTextColor || '#0f172a',
+    opts
+  );
 
   // 9. Watermark (Strict Mutual Exclusion: none vs text vs image)
   const shouldShowWm = opts.showWatermark !== false && (opts.showWatermark || vConf.watermarkTextEnabled || vConf.watermarkLogoEnabled);
@@ -1087,17 +1129,41 @@ function drawVectorPlayTriangle(ctx: CanvasRenderingContext2D, cx: number, cy: n
   ctx.restore();
 }
 
+function getOriginalSocialIconImg(
+  key: 'facebook' | 'instagram' | 'youtube' | 'x' | 'website' | 'whatsapp',
+  socialIcons?: DrawCompositionOptions['socialIcons']
+): HTMLImageElement | null {
+  const map: Record<string, HTMLImageElement | null | undefined> = {
+    facebook: socialIcons?.fb,
+    instagram: socialIcons?.ig,
+    youtube: socialIcons?.yt,
+    x: socialIcons?.x,
+    website: socialIcons?.website,
+    whatsapp: socialIcons?.whatsapp,
+  };
+  if (map[key] && map[key]!.complete && map[key]!.naturalWidth > 0) return map[key]!;
+  return getCachedImage(getSocialIconSrc(key));
+}
+
 /**
- * Helper: Draws crisp 4-platform social icon badges (Facebook, Instagram, YouTube, X)
- * matching Live Preview 1:1 on both 720p and 1080p canvases.
+ * Helper: Draws 100% original 512px PNG social icon badges (Facebook, Instagram, YouTube, X),
+ * falling back to crisp vector circles only if image not yet decoded.
  */
 function drawSocialIconBadge(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   r: number,
-  platform: 'fb' | 'ig' | 'yt' | 'x'
+  platform: 'fb' | 'ig' | 'yt' | 'x',
+  socialIcons?: DrawCompositionOptions['socialIcons']
 ) {
+  const keyMap = { fb: 'facebook', ig: 'instagram', yt: 'youtube', x: 'x' } as const;
+  const origImg = getOriginalSocialIconImg(keyMap[platform], socialIcons);
+  if (origImg) {
+    ctx.drawImage(origImg, cx - r, cy - r, r * 2, r * 2);
+    return;
+  }
+
   ctx.save();
   if (platform === 'ig') {
     const grad = ctx.createLinearGradient(cx - r, cy + r, cx + r, cy - r);
@@ -1148,6 +1214,110 @@ function drawSocialIconBadge(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('𝕏', cx, cy + r * 0.05);
+  }
+  ctx.restore();
+}
+
+/**
+ * Shared Photo-Studio-Parity Footer Strip Renderer for Canvas
+ * Draws: [Original PNG Social Icons] @handle  |  [Website Icon] website  |  [WhatsApp Icon] number
+ */
+function drawPhotoStyleFooterBarCanvas(
+  ctx: CanvasRenderingContext2D,
+  fx: number,
+  fy: number,
+  fw: number,
+  fh: number,
+  bgColor: string,
+  textColor: string,
+  opts: DrawCompositionOptions
+) {
+  ctx.save();
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(fx, fy, fw, fh);
+
+  const midY = fy + fh / 2;
+  const maxContentW = Math.round(fw * 0.92);
+  let fontSize = Math.max(11, Math.min(26, Math.round(fh * 0.34)));
+  let iconDiam = Math.max(12, Math.round(fontSize * 1.18));
+  const iconGap = Math.max(3, Math.round(iconDiam * 0.22));
+  const sepGap = Math.max(6, Math.round(fontSize * 0.45));
+
+  const cleanHandle = (opts.socialHandle || '').trim();
+  const cleanWeb = opts.showWebsite !== false && opts.websiteUrl ? opts.websiteUrl.trim() : '';
+  const cleanPhone =
+    opts.showWhatsapp !== false && opts.showMobileNumber !== false && opts.mobileNumber
+      ? opts.mobileNumber.trim()
+      : '';
+
+  const socialKeys: Array<'fb' | 'ig' | 'yt' | 'x'> = ['fb', 'ig', 'yt', 'x'];
+  ctx.font = `700 ${fontSize}px Arial, Helvetica, sans-serif`;
+
+  const measureTotal = () => {
+    let w = socialKeys.length * iconDiam + (socialKeys.length - 1) * iconGap;
+    if (cleanHandle) w += iconGap + 4 + ctx.measureText(cleanHandle).width;
+    if (cleanWeb) w += sepGap * 2 + iconDiam + 5 + ctx.measureText(cleanWeb).width;
+    if (cleanPhone) w += sepGap * 2 + iconDiam + 5 + ctx.measureText(cleanPhone).width;
+    return w;
+  };
+
+  let totalW = measureTotal();
+  if (totalW > maxContentW) {
+    const scale = maxContentW / totalW;
+    fontSize = Math.max(10, Math.floor(fontSize * scale));
+    iconDiam = Math.max(10, Math.floor(iconDiam * scale));
+    ctx.font = `700 ${fontSize}px Arial, Helvetica, sans-serif`;
+    totalW = measureTotal();
+  }
+
+  let curX = fx + Math.max(8, Math.round((fw - totalW) / 2));
+  const iconR = iconDiam / 2;
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  socialKeys.forEach((p, idx) => {
+    drawSocialIconBadge(ctx, curX + iconR, midY, iconR, p, opts.socialIcons);
+    curX += iconDiam + (idx < socialKeys.length - 1 ? iconGap : 0);
+  });
+
+  if (cleanHandle) {
+    curX += iconGap + 4;
+    ctx.fillText(cleanHandle, curX, midY);
+    curX += ctx.measureText(cleanHandle).width;
+  }
+
+  if (cleanWeb) {
+    curX += sepGap;
+    ctx.globalAlpha = 0.55;
+    ctx.fillText('|', curX, midY);
+    ctx.globalAlpha = 1;
+    curX += sepGap + 4;
+    const webImg = getOriginalSocialIconImg('website', opts.socialIcons);
+    if (webImg) {
+      ctx.drawImage(webImg, curX, midY - iconR, iconDiam, iconDiam);
+    } else {
+      drawVectorGlobe(ctx, curX + iconR, midY, iconR * 0.9, textColor);
+    }
+    curX += iconDiam + 5;
+    ctx.fillText(cleanWeb, curX, midY);
+    curX += ctx.measureText(cleanWeb).width;
+  }
+
+  if (cleanPhone) {
+    curX += sepGap;
+    ctx.globalAlpha = 0.55;
+    ctx.fillText('|', curX, midY);
+    ctx.globalAlpha = 1;
+    curX += sepGap + 4;
+    const waImg = getOriginalSocialIconImg('whatsapp', opts.socialIcons);
+    if (waImg) {
+      ctx.drawImage(waImg, curX, midY - iconR, iconDiam, iconDiam);
+    } else {
+      ctx.fillText('📞', curX, midY);
+    }
+    curX += iconDiam + 5;
+    ctx.fillText(cleanPhone, curX, midY);
   }
   ctx.restore();
 }
@@ -1278,17 +1448,19 @@ function drawVideoCompositionToCanvas(
       const rawLines = (headline || '').split('\n').filter((l) => l.trim().length > 0);
       const sourceLines = rawLines.length > 0 ? rawLines : ['यहाँ आपकी वीडियो की हेडलाइन्स तीन लाइन में दिखाई देगी'];
 
-      let fontSize = Math.round(14.5 * s);
+      const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
+      const baseF1Size = Math.max(12, Math.round((opts.headlineFontSize || 38) * 0.44 * s));
+      let fontSize = baseF1Size;
       let lines: string[] = [];
 
       // Measure & wrap with auto-fit so up to 3 lines fit cleanly inside the header region
       while (fontSize >= Math.round(10.5 * s)) {
-        ctx.font = `900 ${fontSize}px "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
+        ctx.font = `900 ${fontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
         const wrapped: string[] = [];
         sourceLines.forEach((p) => {
           wrapped.push(...wrapDevanagariText(ctx, p, headlineMaxW));
         });
-        const lineSpacing = Math.round(fontSize * 1.28);
+        const lineSpacing = Math.round(fontSize * 1.24);
         const totalBlockH = wrapped.length * lineSpacing;
         const maxLineWidth = wrapped.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
         if (wrapped.length <= 3 && totalBlockH <= headlineAvailH && maxLineWidth <= headlineMaxW + 4) {
@@ -1299,12 +1471,21 @@ function drawVideoCompositionToCanvas(
         fontSize -= Math.max(1, Math.round(0.8 * s));
       }
 
-      ctx.font = `900 ${fontSize}px "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
-      const finalLineSpacing = Math.round(fontSize * 1.26);
+      ctx.font = `900 ${fontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
+      const finalLineSpacing = Math.round(fontSize * 1.22);
       const blockH = lines.length * finalLineSpacing;
       const firstCenterY = crimsonY + headlineTopPad + (headlineAvailH - blockH) / 2 + finalLineSpacing / 2;
       lines.forEach((l, idx) => {
-        ctx.fillText(l.trim(), width / 2, firstCenterY + idx * finalLineSpacing);
+        drawHighlightedHeadlineLine(
+          ctx,
+          l.trim(),
+          width / 2,
+          firstCenterY + idx * finalLineSpacing,
+          '#ffffff',
+          opts.highlightColor || '#FFE600',
+          opts.highlightWords || [],
+          headlineMaxW
+        );
       });
       ctx.restore();
 
@@ -1457,7 +1638,7 @@ function drawVideoCompositionToCanvas(
 
       platforms.forEach((platform, idx) => {
         const cx = firstIconCx + idx * (iconR * 2 + iconGap);
-        drawSocialIconBadge(ctx, cx, midY, iconR, platform);
+        drawSocialIconBadge(ctx, cx, midY, iconR, platform, opts.socialIcons);
       });
     }
   } else if (selectedFrameId === 'frame-custom-full-9-16') {
@@ -1504,12 +1685,29 @@ function drawVideoCompositionToCanvas(
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#1e293b';
-      ctx.font = `bold ${Math.round(15 * s720)}px Arial, sans-serif`;
-      ctx.textAlign = 'center';
+      const pillFontPx = Math.round(15 * s720);
+      ctx.font = `bold ${pillFontPx}px Arial, sans-serif`;
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const sText = `f ${socialHandle}   |   📷 ${socialHandle}   |   ▶ ${socialHandle}   |   𝕏 ${socialHandle}`;
-      ctx.fillText(sText, width / 2, pillY + pillH / 2);
+      const iconDia = Math.round(20 * s720);
+      const pillIcons: Array<'fb' | 'ig' | 'yt' | 'x'> = ['fb', 'ig', 'yt', 'x'];
+      const handleTxt = (socialHandle || '').trim();
+      const handleW = handleTxt ? ctx.measureText(handleTxt).width : 0;
+      const itemGap = Math.round(10 * s720);
+      const totalPillW =
+        pillIcons.length * iconDia +
+        Math.max(0, pillIcons.length - 1) * Math.round(6 * s720) +
+        (handleTxt ? itemGap + handleW : 0);
+      let pillCurX = (width - totalPillW) / 2;
+      pillIcons.forEach((plat, idx) => {
+        drawSocialIconBadge(ctx, pillCurX + iconDia / 2, pillY + pillH / 2, iconDia / 2, plat, opts.socialIcons);
+        pillCurX += iconDia + (idx < pillIcons.length - 1 ? Math.round(6 * s720) : 0);
+      });
+      if (handleTxt) {
+        pillCurX += itemGap;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(handleTxt, pillCurX, pillY + pillH / 2);
+      }
       ctx.restore();
 
       // 3. Sub-strip: Transparent Logo on Left, Location on Right
@@ -1647,8 +1845,9 @@ function drawVideoCompositionToCanvas(
       ctx.shadowColor = 'rgba(0,0,0,0.9)';
       ctx.shadowBlur = Math.round(6 * s720);
 
-      let bFontSize = Math.round(26 * s720);
-      ctx.font = `bold ${bFontSize}px "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
+      const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
+      let bFontSize = Math.max(18, Math.round((opts.headlineFontSize || 38) * 0.72 * s720));
+      ctx.font = `bold ${bFontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
       const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
       let bLines: string[] = [];
       if (rawH.length > 0) {
@@ -1662,15 +1861,17 @@ function drawVideoCompositionToCanvas(
         bLines.forEach((l) => {
           while (ctx.measureText(l).width > bannerW - Math.round(30 * s720) && bFontSize > Math.round(16 * s720)) {
             bFontSize -= 2;
-            ctx.font = `bold ${bFontSize}px "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
+            ctx.font = `bold ${bFontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
           }
         });
 
+        const hlColor = opts.highlightColor || '#FFE600';
+        const hlWords = opts.highlightWords || [];
         if (bLines.length === 1) {
-          ctx.fillText(bLines[0].trim(), width / 2, bannerY + bannerH / 2);
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, '#ffffff', hlColor, hlWords, bannerW - Math.round(28 * s720));
         } else {
-          ctx.fillText(bLines[0].trim(), width / 2, bannerY + bannerH * 0.34);
-          ctx.fillText(bLines[1].trim(), width / 2, bannerY + bannerH * 0.68);
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, '#ffffff', hlColor, hlWords, bannerW - Math.round(28 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, '#ffffff', hlColor, hlWords, bannerW - Math.round(28 * s720));
         }
       }
       ctx.restore();
@@ -1756,9 +1957,10 @@ function drawVideoCompositionToCanvas(
         ctx.fillText(`📍 लोकेशन: ${location.trim()} | BREAKING NEWS`, Math.round(24 * s720), jacketY + Math.round(26 * s720));
       }
 
+      const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       ctx.fillStyle = '#ffffff';
-      const hFontSize = Math.round(32 * s720);
-      ctx.font = `bold ${hFontSize}px "Noto Sans Devanagari", Arial, sans-serif`;
+      const hFontSize = Math.max(20, Math.round((opts.headlineFontSize || 38) * 0.88 * s720));
+      ctx.font = `bold ${hFontSize}px "${activeFont}", "Noto Sans Devanagari", Arial, sans-serif`;
 
       const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
       let headlineLines: string[] = [];
@@ -1770,8 +1972,20 @@ function drawVideoCompositionToCanvas(
       }
 
       if (headlineLines.length > 0) {
+        const hlColor = opts.highlightColor || '#FFE600';
+        const hlWords = opts.highlightWords || [];
+        const lineStep = Math.round(hFontSize * 1.28);
         headlineLines.forEach((line, idx) => {
-          ctx.fillText(line.trim(), Math.round(24 * s720), jacketY + Math.round(85 * s720) + idx * Math.round(42 * s720));
+          drawHighlightedHeadlineLine(
+            ctx,
+            line.trim(),
+            width / 2,
+            jacketY + Math.round(78 * s720) + idx * lineStep,
+            '#ffffff',
+            hlColor,
+            hlWords,
+            width - Math.round(40 * s720)
+          );
         });
       }
 
@@ -1782,21 +1996,16 @@ function drawVideoCompositionToCanvas(
       }
 
       const footerY = height - Math.round(58 * s720);
-      ctx.fillStyle = '#111827';
-      ctx.fillRect(0, footerY, width, Math.round(34 * s720));
-
-      ctx.fillStyle = '#f59e0b';
-      ctx.font = `bold ${Math.round(16 * s720)}px Arial, sans-serif`;
-      const footerParts: string[] = [];
-      if (socialHandle && socialHandle.trim()) footerParts.push(socialHandle.trim());
-      if (opts.showWebsite !== false && websiteUrl && websiteUrl.trim()) footerParts.push(`🌐 ${websiteUrl.trim()}`);
-      if ((opts.showWhatsapp !== false && opts.showMobileNumber !== false) && mobileNumber && mobileNumber.trim()) footerParts.push(`📞 ${mobileNumber.trim()}`);
-      const footerText = footerParts.join('   •   ');
-      if (footerText) {
-        ctx.textAlign = 'center';
-        ctx.fillText(footerText, width / 2, footerY + Math.round(23 * s720));
-        ctx.textAlign = 'left';
-      }
+      drawPhotoStyleFooterBarCanvas(
+        ctx,
+        0,
+        footerY,
+        width,
+        Math.round(34 * s720),
+        '#111827',
+        '#f59e0b',
+        opts
+      );
 
       if (opts.showTicker !== false && tickerText && tickerText.trim()) {
         ctx.fillStyle = '#020617';
@@ -2281,6 +2490,28 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const isOnly4_5 = initialVideo?.isOnly4_5 || false;
 
   // Overlay Content Controls - Clean blank initial state per Section 2
+  const effectiveUserTier = useMemo(() => getEffectiveUserTier(currentUser), [currentUser]);
+  const isAdminViewer = isEffectiveAdmin(currentUser);
+  const canEditWhatsappInFooter =
+    isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra';
+  const canToggleWhatsappInFooter =
+    isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra';
+  const canToggleWebsiteInFooter = isAdminViewer || effectiveUserTier !== 'basic';
+
+  const [showSafeZone, setShowSafeZone] = useState<boolean>(true);
+  const [headlineFontFamily, setHeadlineFontFamily] = useState<string>(() =>
+    effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
+  );
+  const [headlineFontSize, setHeadlineFontSize] = useState<number>(38);
+  const [headlineHighlightWords, setHeadlineHighlightWords] = useState<string[]>([]);
+  const [headlineHighlightColor, setHeadlineHighlightColor] = useState<string>(() => {
+    try {
+      return localStorage.getItem('primary_highlight_color') || '#FFE600';
+    } catch {
+      return '#FFE600';
+    }
+  });
+
   const [headline, setHeadline] = useState<string>(() => {
     if (initialVideo?.headlineVariants && initialVideo.headlineVariants.length > 0) {
       return initialVideo.headlineVariants[0];
@@ -2295,9 +2526,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
     return (profile as any)?.district || (profile as any)?.city || '';
   });
-  const [channelTag, setChannelTag] = useState<string>(
-    profile?.channelNameHi || currentUser?.channelName || ''
-  );
+  const [channelTag, setChannelTag] = useState<string>('');
 
   // Social Media Strip Position: 'footer' (नीचे) vs 'header' (ऊपर)
   const [socialPosition, setSocialPosition] = useState<'footer' | 'header'>('footer');
@@ -2418,8 +2647,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   );
   const [showWebsite, setShowWebsite] = useState<boolean>(true);
   const [showWhatsapp, setShowWhatsapp] = useState<boolean>(true);
-
-  const isAdminViewer = isEffectiveAdmin(currentUser);
 
   // Dynamic Published (+ Admin-Only Test) Video Frames
   const [dynamicVideoFrames, setDynamicVideoFrames] = useState<DynamicFrameTemplate[]>(() => {
@@ -2574,6 +2801,26 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       setIsLogoLocationSwapped(false);
     }
   }, [canSwapLogoLocation, selectedFrameId]);
+
+  // Auto-sync Master Admin frame defaults (highlight color & font family) when switching dynamic frames
+  useEffect(() => {
+    const rawDf = activeDynamicFrame?.rawDynamicFrame;
+    if (!rawDf) return;
+    const frameHighlight =
+      rawDf.videoConfig?.headlineHighlightColor ||
+      rawDf.primaryHighlightColor ||
+      rawDf.textSlots?.[0]?.highlightColor;
+    if (frameHighlight) {
+      setHeadlineHighlightColor(frameHighlight);
+    }
+    const frameFont =
+      rawDf.videoConfig?.headlineFontFamily ||
+      rawDf.typographyConfig?.primaryFontFamily ||
+      rawDf.textSlots?.[0]?.fontFamily;
+    if (frameFont && isFontAllowedForTier(frameFont, effectiveUserTier, isAdminViewer)) {
+      setHeadlineFontFamily(frameFont);
+    }
+  }, [activeDynamicFrame, effectiveUserTier, isAdminViewer]);
 
   // Compatible Frames List (Admins also see aspect-compatible TEST_FRAMES in the bottom "टेस्ट फ्रेम्स" section)
   const compatibleFrames = useMemo(() => {
@@ -2800,13 +3047,24 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     );
   };
 
-  // Listen to profile updates (Prioritizes GIF logo, falls back to PNG)
+  // Listen to profile updates (Synchronizes Logo, Social Handle, Website & WhatsApp cleanly)
   useEffect(() => {
     const handleProfileUpdate = (e: any) => {
       const p = e.detail;
       if (p) {
         const logo = p.channelLogoGifUrl || p.channelLogoPngUrl || p.channelLogoUrl || '';
         if (logo) setChannelLogoUrl(logo);
+        if (p.username !== undefined) {
+          const u = String(p.username || '').trim();
+          setSocialHandle(u ? (u.startsWith('@') ? u : `@${u}`) : '');
+        }
+        if (p.websiteUrl !== undefined) setWebsiteUrl(p.websiteUrl || '');
+        const phone = p.whatsappDisplayNumber || p.whatsappNumber || p.mobileNumber;
+        if (phone !== undefined) setMobileNumber(phone || '');
+        if (p.showMobileNumber !== undefined) {
+          setShowMobileNumber(Boolean(p.showMobileNumber));
+          setShowWhatsapp(Boolean(p.showMobileNumber));
+        }
       }
     };
     window.addEventListener('channel_profile_updated', handleProfileUpdate);
@@ -3066,6 +3324,109 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     const idx = Math.floor(currentTime / headlineInterval) % valid.length;
     return valid[idx];
   }, [headlineScheduleMode, scheduledHeadlines, headline, currentTime, headlineInterval]);
+
+  // Quick Video Ready-to-Use Mode vs Manual Quick Video Mode detection
+  const isReadyToUseQuickMode = Boolean(
+    isReadyToUseMode && (isFromVideoReels || (headlineVariants && headlineVariants.filter(Boolean).length > 0))
+  );
+  const frameSupportsSubheadline = Boolean(
+    (activeDynamicFrame?.videoConfig?.headlineBlocks && activeDynamicFrame.videoConfig.headlineBlocks.length > 1) ||
+      selectedFrameId === 'frame-classic-lower-third'
+  );
+  const canCustomizeHighlight = isAdminViewer || effectiveUserTier !== 'basic';
+  const canUploadCustomFont = canUserUploadCustomFont(effectiveUserTier, isAdminViewer);
+
+  const allHeadlineFontChoices = useMemo(() => {
+    const custom = getCustomUploadedFonts().map((cf) => ({
+      id: cf.id,
+      label: `${cf.name} (कस्टम फ़ॉन्ट)`,
+      minTier: 'VIP DESK' as const,
+      badge: 'VIP',
+      isCustom: true,
+    }));
+    return [...HEADLINE_FONTS, ...custom];
+  }, [headlineFontFamily]);
+
+  const headlineWordTokens = useMemo(() => {
+    return (headline || '').replace(/\n+/g, ' ').split(/\s+/).filter(Boolean);
+  }, [headline]);
+
+  const toggleHeadlineWordHighlight = (rawWord: string) => {
+    const clean = rawWord.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '');
+    if (!clean) return;
+    setHeadlineHighlightWords((prev) => {
+      const exists = prev.some(
+        (w) => w.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase() === clean.toLowerCase()
+      );
+      if (exists) {
+        return prev.filter(
+          (w) => w.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase() !== clean.toLowerCase()
+        );
+      }
+      return [...prev, clean];
+    });
+  };
+
+  // Shared DOM Helper: Renders a single headline line with token highlight colors matching Canvas export 1:1
+  const renderHighlightedDomLine = (lineText: string, baseColor: string = '#FFFFFF') => {
+    const tokens = parseHeadlineTokensWithHighlight(lineText, headlineHighlightWords);
+    if (tokens.length === 0) return lineText;
+    return tokens.map((tok, i) => (
+      <React.Fragment key={i}>
+        <span style={{ color: tok.highlighted ? headlineHighlightColor : baseColor }}>
+          {tok.text}
+        </span>
+        {i < tokens.length - 1 ? ' ' : ''}
+      </React.Fragment>
+    ));
+  };
+
+  // Shared DOM Helper: 100% Original PNG Social Icons Row
+  const renderOriginalSocialIconsRow = (sizeClass: string = 'w-3.5 h-3.5') => (
+    <div className="flex items-center gap-1 shrink-0">
+      {(['facebook', 'instagram', 'youtube', 'x'] as const).map((plat) => (
+        <img
+          key={plat}
+          src={getSocialIconSrc(plat)}
+          alt={plat}
+          className={`${sizeClass} object-contain shrink-0`}
+        />
+      ))}
+    </div>
+  );
+
+  // Shared DOM Helper: Photo News Studio Footer Content synced 1:1 with user profile
+  const renderPhotoStyleFooterContent = (textColor?: string) => (
+    <div
+      className="w-full flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap text-[9.5px] sm:text-[10px] font-bold"
+      style={textColor ? { color: textColor } : undefined}
+    >
+      <div className="flex items-center gap-1 shrink-0">
+        {renderOriginalSocialIconsRow('w-3.5 h-3.5')}
+        {socialHandle && socialHandle.trim() && (
+          <span className="font-extrabold truncate max-w-[95px]">{socialHandle.trim()}</span>
+        )}
+      </div>
+      {showWebsite !== false && websiteUrl && websiteUrl.trim() && (
+        <>
+          <span className="opacity-50">|</span>
+          <span className="flex items-center gap-1 shrink-0 truncate max-w-[125px]">
+            <img src={getSocialIconSrc('website')} alt="Web" className="w-3.5 h-3.5 object-contain shrink-0" />
+            <span className="truncate">{websiteUrl.trim()}</span>
+          </span>
+        </>
+      )}
+      {showWhatsapp !== false && showMobileNumber !== false && mobileNumber && mobileNumber.trim() && (
+        <>
+          <span className="opacity-50">|</span>
+          <span className="flex items-center gap-1 shrink-0 truncate max-w-[105px]">
+            <img src={getSocialIconSrc('whatsapp')} alt="WhatsApp" className="w-3.5 h-3.5 object-contain shrink-0" />
+            <span className="truncate">{mobileNumber.trim()}</span>
+          </span>
+        </>
+      )}
+    </div>
+  );
 
   // Formatted Social Caption Text (shows uploaded video caption + Core Hashtag Rule: #<username> ... #AINewsMaker)
   const generatedCaptionText = useMemo(() => {
@@ -3642,6 +4003,21 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
   };
 
+  // Ensure external cross-origin images route through /api/proxy-image so canvas stays untainted
+  const toCorsSafeImageUrl = (rawUrl: string): string => {
+    if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl.startsWith('/')) {
+      return rawUrl;
+    }
+    try {
+      const parsed = new URL(rawUrl, window.location.href);
+      if (parsed.origin === window.location.origin) return rawUrl;
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return getApiUrl(`/api/proxy-image?url=${encodeURIComponent(rawUrl)}`);
+      }
+    } catch {}
+    return rawUrl;
+  };
+
   // Shared CORS-safe image preloader used by both snapshot and video exporters
   const preloadCorsSafeImage = (origUrl: string, cacheKey?: string): Promise<HTMLImageElement | null> => {
     return new Promise((resolve) => {
@@ -3660,6 +4036,26 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       img.src = safeSrc;
       setTimeout(() => done(img.complete && img.naturalWidth > 0 ? img : null), 1500);
     });
+  };
+
+  // Preload 100% original 512px PNG social & contact icons cleanly for Canvas drawing
+  const preloadOriginalSocialIcons = async () => {
+    const keys = ['facebook', 'instagram', 'youtube', 'x', 'website', 'whatsapp'] as const;
+    const loaded: Record<string, HTMLImageElement | null> = {};
+    await Promise.all(
+      keys.map(async (k) => {
+        const src = getSocialIconSrc(k);
+        loaded[k] = src ? await preloadCorsSafeImage(src, src) : null;
+      })
+    );
+    return {
+      fb: loaded.facebook,
+      ig: loaded.instagram,
+      yt: loaded.youtube,
+      x: loaded.x,
+      website: loaded.website,
+      whatsapp: loaded.whatsapp,
+    };
   };
 
   // Export Video Snapshot / Frame with exact composition
@@ -3689,6 +4085,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         const bgUrl = activeDynamicFrame.rawDynamicFrame.primaryBackgroundAsset;
         await preloadCorsSafeImage(bgUrl, bgUrl);
       }
+      const socialIcons = await preloadOriginalSocialIcons();
 
       drawVideoCompositionToCanvas(ctx, width, height, {
         video,
@@ -3705,6 +4102,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         showMobileNumber,
         showWebsite,
         showWhatsapp,
+        socialIcons,
+        headlineFontFamily,
+        headlineFontSize,
+        highlightWords: headlineHighlightWords,
+        highlightColor: headlineHighlightColor,
+        showSafeZone,
         cropRegion,
         aspect,
         zoomScale,
@@ -3869,21 +4272,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     let keepAliveOsc: OscillatorNode | null = null;
     let activeCanvasStream: MediaStream | null = null;
     let activeCombinedStream: MediaStream | null = null;
-
-    // Helper: Ensure external cross-origin images route through /api/proxy-image so canvas stays untainted
-    const toCorsSafeImageUrl = (rawUrl: string): string => {
-      if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl.startsWith('/')) {
-        return rawUrl;
-      }
-      try {
-        const parsed = new URL(rawUrl, window.location.href);
-        if (parsed.origin === window.location.origin) return rawUrl;
-        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-          return getApiUrl(`/api/proxy-image?url=${encodeURIComponent(rawUrl)}`);
-        }
-      } catch {}
-      return rawUrl;
-    };
 
     // Helper: Detect if drawing the preview <video> taints canvas (e.g. crossOrigin stripped on remote video)
     const isVideoCanvasSafe = (vid: HTMLVideoElement): boolean => {
@@ -4153,6 +4541,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         const bgUrl = activeDynamicFrame.rawDynamicFrame.primaryBackgroundAsset;
         await preloadCorsSafeImage(bgUrl, bgUrl);
       }
+      const socialIconsPreload = await preloadOriginalSocialIcons();
 
       // Preload watermark image if image watermark selected (Part 8.H)
       let watermarkImgPreload: HTMLImageElement | null = null;
@@ -4335,6 +4724,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         socialPosition,
         showLocation,
         showTicker,
+        socialIcons: socialIconsPreload,
+        headlineFontFamily,
+        headlineFontSize,
+        highlightWords: headlineHighlightWords,
+        highlightColor: headlineHighlightColor,
+        showSafeZone,
         drawMode,
         preserveLastFrame: hasDrawnFirstVideoFrame,
         swapLogoAndLocation: isLogoLocationSwapped,
@@ -5167,15 +5562,30 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </div>
               <div className="flex items-center gap-1.5">
                 {!(isMobile && quickStep === 7) && (
-                  <button
-                    type="button"
-                    onClick={handleResetTask}
-                    className="px-2 py-0.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-bold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer transition active:scale-95"
-                    title="वर्तमान संपादन रीसेट करें"
-                  >
-                    <RotateCcw className="w-3 h-3 text-neutral-400" />
-                    <span className="hidden sm:inline">रीसेट</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowSafeZone((prev) => !prev)}
+                      className={`px-2 py-0.5 text-[11px] font-bold rounded-lg border flex items-center gap-1 cursor-pointer transition active:scale-95 ${
+                        showSafeZone
+                          ? 'bg-sky-500/20 text-sky-300 border-sky-400/60 shadow-xs'
+                          : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-400 border-neutral-700'
+                      }`}
+                      title="टेक्स्ट सेफ ज़ोन ऑन/ऑफ करें"
+                    >
+                      <ShieldCheck className={`w-3 h-3 ${showSafeZone ? 'text-sky-400' : 'text-neutral-500'}`} />
+                      <span>{showSafeZone ? 'सेफ ज़ोन: ऑन' : 'सेफ ज़ोन'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetTask}
+                      className="px-2 py-0.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-bold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer transition active:scale-95"
+                      title="वर्तमान संपादन रीसेट करें"
+                    >
+                      <RotateCcw className="w-3 h-3 text-neutral-400" />
+                      <span className="hidden sm:inline">रीसेट</span>
+                    </button>
+                  </>
                 )}
 
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-neutral-900 border border-neutral-700 text-amber-400 flex items-center gap-1 shrink-0">
@@ -5223,18 +5633,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         <Play className="w-2.5 h-2.5 fill-[#ffeb3b]" />
                       </div>
 
-                      {/* Social Icons row */}
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-black">f</span>
-                        <span className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-pink-500 text-white flex items-center justify-center text-[8px] font-black">📷</span>
-                        <span className="w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center text-[8px] font-black">▶</span>
-                        <span className="w-4 h-4 rounded-full bg-black text-white flex items-center justify-center text-[8px] font-black">𝕏</span>
-                      </div>
+                      {/* 100% Original Social Icons row */}
+                      {renderOriginalSocialIconsRow('w-4 h-4')}
 
                       {/* Website / Handle */}
-                      {websiteUrl ? (
+                      {showWebsite !== false && websiteUrl ? (
                         <div className="flex items-center gap-1 text-[10px] font-black text-neutral-950 truncate max-w-[120px]">
-                          <Globe className="w-3 h-3 text-neutral-950 shrink-0" />
+                          <img src={getSocialIconSrc('website')} alt="Web" className="w-3 h-3 object-contain shrink-0" />
                           <span className="truncate">{websiteUrl}</span>
                         </div>
                       ) : null}
@@ -5244,16 +5649,20 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   {/* Crimson Header with 3-Line Headline & Sub-Strip */}
                   <div className="w-full shrink-0 bg-gradient-to-b from-[#800707] via-[#5c0505] to-[#3b0303] text-white px-3 pt-3 pb-2 border-b border-red-900/60 shadow-lg flex flex-col justify-between z-10">
                     {/* 3-Line Headline */}
-                    <div className="space-y-0.5 text-center min-h-[50px] flex flex-col justify-center">
+                    <div
+                      className="space-y-0.5 text-center min-h-[54px] flex flex-col justify-center"
+                      style={{ fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif` }}
+                    >
                       {(activeHeadline.split('\n').filter((l) => l.trim().length > 0).length > 0
                         ? activeHeadline.split('\n').filter((l) => l.trim().length > 0).slice(0, 3)
                         : ['यहाँ आपकी वीडियो की हेडलाइन्स तीन लाइन में दिखाई देगी']
                       ).map((line, idx) => (
                         <h3
                           key={idx}
-                          className="font-black text-xs sm:text-sm tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] line-clamp-1 leading-snug"
+                          className="font-black tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words"
+                          style={{ fontSize: `${Math.max(12, Math.min(24, Math.round(headlineFontSize * 0.42)))}px` }}
                         >
-                          {line}
+                          {renderHighlightedDomLine(line, '#FFFFFF')}
                         </h3>
                       ))}
                     </div>
@@ -5340,18 +5749,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         <Play className="w-2.5 h-2.5 fill-[#ffeb3b]" />
                       </div>
 
-                      {/* Social Icons row */}
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-black">f</span>
-                        <span className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-pink-500 text-white flex items-center justify-center text-[8px] font-black">📷</span>
-                        <span className="w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center text-[8px] font-black">▶</span>
-                        <span className="w-4 h-4 rounded-full bg-black text-white flex items-center justify-center text-[8px] font-black">𝕏</span>
-                      </div>
+                      {/* 100% Original Social Icons row */}
+                      {renderOriginalSocialIconsRow('w-4 h-4')}
 
                       {/* Website / Handle */}
-                      {websiteUrl ? (
+                      {showWebsite !== false && websiteUrl ? (
                         <div className="flex items-center gap-1 text-[10px] font-black text-neutral-950 truncate max-w-[120px]">
-                          <Globe className="w-3 h-3 text-neutral-950 shrink-0" />
+                          <img src={getSocialIconSrc('website')} alt="Web" className="w-3 h-3 object-contain shrink-0" />
                           <span className="truncate">{websiteUrl}</span>
                         </div>
                       ) : null}
@@ -5398,14 +5802,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     renderVideoPlaceholder()
                   )}
 
-                  {/* Floating White Social Pill Banner (Top or Bottom based on socialPosition) */}
+                  {/* Floating White Social Pill Banner (Top or Bottom based on socialPosition — 100% Original Icons) */}
                   <div className={`absolute ${socialPosition === 'footer' ? 'bottom-2.5' : 'top-2.5'} left-3 right-3 z-10 pointer-events-none flex justify-center`}>
                     <div className="bg-white/95 backdrop-blur-xs text-neutral-900 border border-slate-200 shadow-lg rounded-full px-3 py-1 flex items-center justify-center gap-2 text-[9px] font-bold max-w-full overflow-hidden whitespace-nowrap">
-                      <span className="flex items-center gap-0.5 text-blue-600"><span className="w-3.5 h-3.5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[8px] font-bold">f</span> {socialHandle}</span>
-                      <span className="text-slate-300">|</span>
-                      <span className="flex items-center gap-0.5 text-pink-600"><span className="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-amber-500 to-pink-500 text-white flex items-center justify-center text-[7px]">📷</span> {socialHandle}</span>
-                      <span className="text-slate-300">|</span>
-                      <span className="flex items-center gap-0.5 text-red-600"><span className="w-3.5 h-3.5 rounded-full bg-red-600 text-white flex items-center justify-center text-[7px]">▶</span> {socialHandle}</span>
+                      {renderPhotoStyleFooterContent('#0f172a')}
                     </div>
                   </div>
 
@@ -5450,16 +5850,20 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       </div>
 
                       {/* Center Crimson Banner */}
-                      <div className="flex-1 bg-gradient-to-r from-red-800 via-red-600 to-red-800 border-2 border-yellow-400 rounded-md px-3 py-2 shadow-2xl text-center">
+                      <div
+                        className="flex-1 bg-gradient-to-r from-red-800 via-red-600 to-red-800 border-2 border-yellow-400 rounded-md px-3 py-2 shadow-2xl text-center"
+                        style={{ fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif` }}
+                      >
                         {(activeHeadline.split('\n').filter((l) => l.trim().length > 0).length > 0
                           ? activeHeadline.split('\n').filter((l) => l.trim().length > 0).slice(0, 2)
                           : ['यहाँ आपकी वीडियो की हेडलाइन्स दिखाई देंगी']
                         ).map((line, idx) => (
                           <h3
                             key={idx}
-                            className="font-black text-xs sm:text-sm text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] line-clamp-1 leading-snug"
+                            className="font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words"
+                            style={{ fontSize: `${Math.max(12, Math.min(24, Math.round(headlineFontSize * 0.42)))}px` }}
                           >
-                            {line}
+                            {renderHighlightedDomLine(line, '#FFFFFF')}
                           </h3>
                         ))}
                       </div>
@@ -5645,22 +6049,23 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         )}
                       </div>
 
-                      {/* Location Badge (3-Slice SVG or Map Pin Pill — Never overflows) */}
+                      {/* Location Badge (3-Slice SVG or Map Pin Pill — Never clips or overflows) */}
                       {showLocation && location.trim() && (
                         <div
-                          className={`absolute z-10 pointer-events-none flex items-center ${isRightLocDom ? 'justify-end' : 'justify-start'}`}
+                          className={`absolute z-25 pointer-events-none flex items-center ${isRightLocDom ? 'justify-end' : 'justify-start'}`}
                           style={{
                             left: isRightLocDom ? undefined : `${locRect.x}%`,
                             right: isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
                             top: `${locRect.y}%`,
                             minWidth: `${locRect.width}%`,
-                            height: `${Math.max(3.8, locRect.height)}%`,
+                            height: `${Math.max(4.4, locRect.height)}%`,
+                            minHeight: '22px',
                           }}
                         >
                           {safeDomBadgeUrl ? (
                             <div
-                              className="relative h-full inline-flex items-stretch overflow-hidden rounded shadow-md"
-                              style={{ minWidth: '84px', maxWidth: '210px' }}
+                              className="relative h-full inline-flex items-stretch overflow-hidden rounded-md shadow-md"
+                              style={{ minWidth: '92px', maxWidth: '240px' }}
                             >
                               <div className="h-full shrink-0 overflow-hidden" style={{ width: '22px' }}>
                                 <img
@@ -5670,7 +6075,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                   style={{ width: `${Math.round(22 / (sliceCfg.leftWidthPct ?? 0.21))}px` }}
                                 />
                               </div>
-                              <div className="relative flex-1 flex items-center justify-center px-2 overflow-hidden">
+                              <div className="relative flex-1 flex items-center justify-center px-2.5 overflow-hidden">
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
@@ -5678,31 +6083,31 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                   style={{ transform: 'scaleX(2.6)', transformOrigin: 'center center' }}
                                 />
                                 <span
-                                  className="relative z-10 font-black text-[10px] whitespace-nowrap leading-none"
+                                  className="relative z-10 font-black text-[10.5px] whitespace-nowrap leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
                                   style={{ color: rawDf?.headerConfig?.locationTextColor || '#FFFFFF' }}
                                 >
                                   {cleanLocDisplay}
                                 </span>
                               </div>
-                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '8px' }}>
+                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '10px' }}>
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
                                   className="h-full max-w-none object-cover object-right"
-                                  style={{ width: `${Math.round(8 / (sliceCfg.rightWidthPct ?? 0.09))}px` }}
+                                  style={{ width: `${Math.round(10 / (sliceCfg.rightWidthPct ?? 0.09))}px` }}
                                 />
                               </div>
                             </div>
                           ) : (
                             <div
-                              className="border border-yellow-400 rounded-full px-2 py-0.5 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
+                              className="border border-yellow-400 rounded-full px-2.5 py-1 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
                               style={{
                                 backgroundColor: rawDf?.headerConfig?.locationBgColor || '#DC2626',
                                 color: rawDf?.headerConfig?.locationTextColor || '#FFFFFF',
                               }}
                             >
-                              <MapPin className="w-2.5 h-2.5 shrink-0" />
-                              <span className="font-black text-[10px] leading-none">
+                              <MapPin className="w-3 h-3 shrink-0" />
+                              <span className="font-black text-[10.5px] leading-none">
                                 {cleanLocDisplay}
                               </span>
                             </div>
@@ -5755,52 +6160,56 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           );
                         })
                       ) : (
-                        /* Single Headline Banner (2 or 3 balanced wrapped lines inside Safe Zone) */
+                        /* Single Headline Banner (2 or 3 balanced wrapped lines inside Safe Zone with Font & Highlight support) */
                         <div
-                          className="absolute z-20 pointer-events-none flex justify-center overflow-hidden"
+                        className="absolute z-20 pointer-events-none flex justify-center overflow-hidden"
+                        style={{
+                          left: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).x}%`,
+                          top: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).y}%`,
+                          width: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).width}%`,
+                          height: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).height}%`,
+                        }}
+                      >
+                        <div
+                          className={`w-full h-full rounded-lg px-2 py-1 flex flex-col justify-center text-center overflow-hidden ${
+                            vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
+                              ? ''
+                              : rawDf?.primaryBackgroundAsset
+                              ? ''
+                              : 'bg-gradient-to-r from-red-800 via-red-600 to-red-800 border border-yellow-400 shadow-2xl'
+                          }`}
                           style={{
-                            left: `${hRect.x}%`,
-                            top: `${hRect.y}%`,
-                            width: `${hRect.width}%`,
-                            height: `${hRect.height}%`,
+                            backgroundColor:
+                              vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
+                                ? vConf.headlineBgColor
+                                : undefined,
+                            fontFamily: `'${headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari'}', "Noto Sans Devanagari", sans-serif`,
                           }}
                         >
-                          <div
-                            className={`w-full h-full rounded-lg px-2 py-1 flex flex-col justify-center text-center overflow-hidden ${
-                              vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
-                                ? ''
-                                : rawDf?.primaryBackgroundAsset
-                                ? ''
-                                : 'bg-gradient-to-r from-red-800 via-red-600 to-red-800 border border-yellow-400 shadow-2xl'
-                            }`}
-                            style={{
-                              backgroundColor:
-                                vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
-                                  ? vConf.headlineBgColor
-                                  : undefined,
-                            }}
-                          >
-                            {(() => {
-                              const domMaxChars = maxHeadLines === 3 ? 28 : 26;
-                              const wrappedDomLines = wrapBalancedHeadlineLines(
-                                activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
-                                domMaxChars,
-                                maxHeadLines
-                              );
-                              return wrappedDomLines.map((line, idx) => (
-                                <h3
-                                  key={idx}
-                                  className={`font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words ${
-                                    wrappedDomLines.length >= 3 || maxHeadLines === 3 ? 'text-[10px] sm:text-[11px]' : 'text-[11px] sm:text-xs'
-                                  }`}
-                                  style={{ color: vConf.headlineTextColor || '#FFFFFF' }}
-                                >
-                                  {line}
-                                </h3>
-                              ));
-                            })()}
-                          </div>
+                          {(() => {
+                            const domFontPx = Math.max(
+                              12,
+                              Math.min(26, Math.round(headlineFontSize * (maxHeadLines === 3 ? 0.40 : 0.45)))
+                            );
+                            const domMaxChars = maxHeadLines === 3 ? 26 : 24;
+                            const wrappedDomLines = wrapBalancedHeadlineLines(
+                              activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                              domMaxChars,
+                              maxHeadLines
+                            );
+                            const baseCol = vConf.headlineTextColor || '#FFFFFF';
+                            return wrappedDomLines.map((line, idx) => (
+                              <h3
+                                key={idx}
+                                className="font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words"
+                                style={{ color: baseCol, fontSize: `${domFontPx}px` }}
+                              >
+                                {renderHighlightedDomLine(line, baseCol)}
+                              </h3>
+                            ));
+                          })()}
                         </div>
+                      </div>
                       )}
 
                       {/* Watermark in dynamic frame (Only if dynamic frame template specifies it and central watermark is off) */}
@@ -5824,25 +6233,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </div>
                       )}
 
-                      {/* Movable Footer Bar (Matches saved footerBgColor & footerTextColor) */}
+                      {/* Movable Footer Bar (Matches Photo News Studio Core Rules + 100% Original Icons) */}
                       <div
-                        className="absolute z-20 pointer-events-none border-t border-white/15 flex items-center justify-center px-2 font-bold text-[10px] shadow-md truncate"
+                        className="absolute z-20 pointer-events-none border-t border-white/15 flex items-center justify-center px-2 shadow-md overflow-hidden"
                         style={{
                           left: `${fRect.x}%`,
                           top: `${fRect.y}%`,
                           width: `${fRect.width}%`,
                           height: `${fRect.height}%`,
-                          backgroundColor: vConf.footerBgColor || '#111827',
-                          color: vConf.footerTextColor || '#f59e0b',
+                          backgroundColor: vConf.footerBgColor || '#ffeb3b',
+                          color: vConf.footerTextColor || '#0f172a',
                         }}
                       >
-                        {(() => {
-                          const footerParts: string[] = [];
-                          if (socialHandle && socialHandle.trim()) footerParts.push(socialHandle.trim());
-                          if (showWebsite !== false && websiteUrl && websiteUrl.trim()) footerParts.push(`🌐 ${websiteUrl.trim()}`);
-                          if ((showWhatsapp !== false && showMobileNumber !== false) && mobileNumber && mobileNumber.trim()) footerParts.push(`📞 ${mobileNumber.trim()}`);
-                          return footerParts.join('  •  ') || (channelTag || 'AI NEWS MAKER');
-                        })()}
+                        {renderPhotoStyleFooterContent(vConf.footerTextColor || '#0f172a')}
                       </div>
                     </div>
                   );
@@ -5948,10 +6351,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     )}
 
                     {/* Red Headline Band */}
-                    <div className="bg-gradient-to-r from-red-700 via-red-600 to-red-800 text-white px-4 sm:px-6 py-2 border-t border-red-500/40 shadow-xl space-y-0.5">
+                    <div
+                      className="bg-gradient-to-r from-red-700 via-red-600 to-red-800 text-white px-4 sm:px-6 py-2 border-t border-red-500/40 shadow-xl space-y-0.5"
+                      style={{ fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif` }}
+                    >
                       {activeHeadline.split('\n').map((line, idx) => (
-                        <h3 key={idx} className="font-black text-xs sm:text-sm leading-snug drop-shadow-md line-clamp-1">
-                          {line}
+                        <h3
+                          key={idx}
+                          className="font-black leading-snug drop-shadow-md break-words"
+                          style={{ fontSize: `${Math.max(12, Math.min(24, Math.round(headlineFontSize * 0.42)))}px` }}
+                        >
+                          {renderHighlightedDomLine(line, '#FFFFFF')}
                         </h3>
                       ))}
                       {subHeadline && (
@@ -5961,33 +6371,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       )}
                     </div>
 
-                    {/* Bottom Center-Aligned Footer Bar */}
-                    <div className="bg-neutral-950/95 text-neutral-200 px-4 sm:px-6 py-1 text-[10px] border-t border-neutral-800 flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap shadow-inner">
-                      <div className="flex items-center gap-1 text-amber-400">
-                        <Youtube className="w-2.5 h-2.5 text-red-500" />
-                        <Facebook className="w-2.5 h-2.5 text-blue-500" />
-                        <Instagram className="w-2.5 h-2.5 text-pink-500" />
-                        <Twitter className="w-2.5 h-2.5 text-sky-400" />
-                      </div>
-                      <span className="font-bold text-amber-300">{socialHandle}</span>
-                      {showWebsite && websiteUrl && (
-                        <>
-                          <span>•</span>
-                          <span className="font-bold text-neutral-300 flex items-center gap-0.5">
-                            <Globe className="w-2.5 h-2.5 text-amber-400" />
-                            {websiteUrl}
-                          </span>
-                        </>
-                      )}
-                      {showWhatsapp && showMobileNumber && mobileNumber && (
-                        <>
-                          <span>•</span>
-                          <span className="font-bold text-neutral-300 flex items-center gap-0.5">
-                            <Phone className="w-2.5 h-2.5 text-emerald-400" />
-                            {mobileNumber}
-                          </span>
-                        </>
-                      )}
+                    {/* Bottom Center-Aligned Footer Bar (100% Original Social Icons) */}
+                    <div className="bg-neutral-950/95 text-neutral-200 px-3 sm:px-5 py-1.5 border-t border-neutral-800 flex items-center justify-center overflow-hidden shadow-inner">
+                      {renderPhotoStyleFooterContent('#fde047')}
                     </div>
 
                     {/* Scrolling Bottom Ticker */}
@@ -6001,6 +6387,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     )}
                   </div>
                 </>
+              )}
+
+              {/* Broadcast Safe-Zone Visual Overlay (Default ON; toggleable next to Reset) */}
+              {showSafeZone && !(isMobile && quickStep === 7) && (
+                <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden font-sans">
+                  <div className="absolute inset-[4%] border-2 border-dashed border-amber-400/65 rounded-lg">
+                    <div className="absolute -top-2.5 left-2 bg-amber-500/90 text-slate-950 font-black text-[8px] px-1.5 py-0.2 rounded shadow">
+                      🛡️ SAFE ZONE ON
+                    </div>
+                  </div>
+                  <div className="absolute inset-[8%] border border-dashed border-sky-400/65 rounded-md" />
+                </div>
               )}
 
               {/* Live Watermark Overlay (Strict Mutual Exclusion: text vs image) */}
@@ -6953,84 +7351,312 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     />
                   </div>
 
-                  {/* Sub-Headline Input */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300">
-                      उप-शीर्षक / टैगलाइन (वैकल्पिक):
-                    </label>
-                    <input
-                      type="text"
-                      value={subHeadline}
-                      onChange={(e) => setSubHeadline(e.target.value)}
-                      placeholder="जैसे: देखें विशेष रिपोर्ट..."
-                      className="w-full p-2.5 bg-slate-950/80 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-none transition"
-                    />
-                  </div>
+                  {/* Headline Font Picker (Synced with Photo News Studio Core Matrix) */}
+                  <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-300 font-bold flex-wrap gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <Type className="w-3.5 h-3.5 text-amber-400" />
+                        <span>हेडलाइन फ़ॉन्ट (Font Family):</span>
+                        <span className="text-amber-300 font-mono text-[11px] font-bold px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
+                          {headlineFontFamily}
+                        </span>
+                      </div>
 
-                  {/* Single Manual AI Generation Button */}
-                  <div className="flex items-center gap-2 flex-wrap pt-1">
-                    <span className="text-[11px] font-bold text-slate-400">AI सहायता:</span>
-                    <button
-                      type="button"
-                      disabled={isAiGenerating || (!headline.trim() && !rawScriptText.trim())}
-                      onClick={async () => {
-                        setIsAiGenerating(true);
-                        try {
-                          await handleGenerateAiHeadline(2);
-                        } finally {
-                          setIsAiGenerating(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40 transition cursor-pointer shadow-sm"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>{isAiGenerating ? 'AI हेडलाइन बना रहा है...' : 'AI से हेडलाइन जनरेट करें'}</span>
-                    </button>
-                  </div>
-
-                  {/* Raw Script / Facts Helper Box */}
-                  <div className="space-y-2 pt-2 border-t border-slate-800">
-                    <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-amber-400" />
-                      <span>रॉ स्क्रिप्ट या घटना के तथ्यों से हेडलाइन बनाएँ:</span>
-                    </span>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={rawScriptText}
-                        onChange={(e) => setRawScriptText(e.target.value)}
-                        placeholder="घटना के मुख्य बिंदु यहाँ पेस्ट करें..."
-                        className="flex-1 p-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        disabled={isGeneratingRawHeadlines || !rawScriptText.trim()}
-                        onClick={handleGenerateFromRawScript}
-                        className="px-3 py-2 bg-amber-400 text-slate-950 font-black text-xs rounded-xl disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>हेडलाइन बनाएँ</span>
-                      </button>
+                      {canUploadCustomFont ? (
+                        <label className="text-[10px] bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/50 px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer transition-all">
+                          <Upload className="w-3 h-3 text-amber-400" />
+                          <span>+ कस्टम फ़ॉन्ट (VIP Desk)</span>
+                          <input
+                            type="file"
+                            accept=".ttf,.otf,.woff,.woff2,font/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                try {
+                                  const fontName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+                                  const newFont = await registerCustomFont(fontName, file);
+                                  setHeadlineFontFamily(newFont.name);
+                                  showToast(`✅ कस्टम फ़ॉन्ट "${fontName}" लागू हुआ`);
+                                } catch (err: any) {
+                                  showToast(`❌ फ़ॉन्ट अपलोड विफल: ${err.message || err}`);
+                                }
+                              }
+                            }}
+                          />
+                        </label>
+                      ) : (
+                        <div className="text-[10px] bg-slate-900 text-slate-500 border border-slate-800 px-2 py-1 rounded-lg flex items-center gap-1 opacity-75">
+                          <Lock className="w-3 h-3" />
+                          <span>कस्टम फ़ॉन्ट (VIP Desk)</span>
+                        </div>
+                      )}
                     </div>
 
-                    {rawScriptSuggestions.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[10px] text-amber-300 font-bold">सुझाव (क्लिक करके चुनें):</span>
-                        <div className="flex flex-col gap-1.5">
-                          {rawScriptSuggestions.map((sug, i) => (
-                            <button
-                              key={i}
-                              type="button"
-                              onClick={() => setHeadline(sug)}
-                              className="text-left text-xs p-2 bg-slate-950 rounded-lg border border-slate-800 text-slate-200 hover:border-amber-400 hover:text-white transition"
-                            >
-                              💡 {sug}
-                            </button>
-                          ))}
+                    <div className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 overflow-x-auto pb-1">
+                      {allHeadlineFontChoices.map((f) => {
+                        const isAllowed = isFontAllowedForTier(f.id, effectiveUserTier, isAdminViewer);
+                        const isSel = headlineFontFamily === f.id;
+                        const tierBadge = (f as any).isCustom ? 'VIP Desk' : f.badge;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            disabled={!isAllowed}
+                            onClick={() => {
+                              if (!isAllowed) return;
+                              if (typeof document !== 'undefined' && document.fonts) {
+                                try {
+                                  document.fonts.load(`900 48px "${f.id}"`).catch(() => {});
+                                } catch {}
+                              }
+                              setHeadlineFontFamily(f.id);
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-left text-xs transition-all flex items-center justify-between gap-1.5 ${
+                              isSel
+                                ? 'border-amber-400 bg-amber-400/20 text-amber-300 font-black ring-1 ring-amber-400/60'
+                                : isAllowed
+                                ? 'border-slate-800 bg-slate-900/90 hover:border-slate-600 text-slate-300 cursor-pointer'
+                                : 'border-slate-900 bg-slate-950/60 text-slate-600 opacity-60 cursor-not-allowed'
+                            }`}
+                            style={{ fontFamily: `'${f.id}', sans-serif` }}
+                          >
+                            <span className="text-[11px] whitespace-nowrap">{f.label}</span>
+                            {!isAllowed && (
+                              <span className="flex items-center text-[9px] font-sans font-bold text-amber-400/90 bg-slate-900 px-1 py-0.5 rounded border border-slate-800 shrink-0">
+                                <Lock className="w-2.5 h-2.5 mr-0.5 inline" />
+                                {tierBadge}
+                              </span>
+                            )}
+                            {isAllowed && isSel && <Check className="w-3 h-3 text-amber-400 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Headline Size Control (+/- & Slider) */}
+                  <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
+                      <span className="flex items-center gap-1.5">
+                        <Type className="w-3.5 h-3.5 text-amber-400" />
+                        <span>हेडलाइन साइज़ (Size):</span>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setHeadlineFontSize((prev) => Math.max(22, prev - 2))}
+                          className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                          title="साइज़ कम करें"
+                        >
+                          -
+                        </button>
+                        <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
+                          {headlineFontSize}px
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setHeadlineFontSize((prev) => Math.min(64, prev + 2))}
+                          className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                          title="साइज़ बढ़ाएं"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHeadlineFontSize(38)}
+                          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+                        >
+                          रीसेट
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={22}
+                      max={64}
+                      step={1}
+                      value={headlineFontSize}
+                      onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[9px] text-slate-500 font-mono">
+                      <span>छोटा (22px)</span>
+                      <span className="text-amber-400 font-bold">डिफ़ॉल्ट (38px)</span>
+                      <span>बड़ा (64px)</span>
+                    </div>
+                  </div>
+
+                  {/* Interactive Word Highlight Picker & Color Presets */}
+                  <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs flex-wrap gap-1.5">
+                      <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        <span>हाइलाइट करने के लिए शब्द चुनें (Word Highlight):</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold text-amber-400">
+                          {headlineHighlightWords.length} शब्द चुने गए
+                        </span>
+                        {headlineHighlightWords.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setHeadlineHighlightWords([])}
+                            className="text-[10px] text-red-400 hover:text-red-300 font-bold underline cursor-pointer"
+                          >
+                            सब हटाएं
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {!canCustomizeHighlight ? (
+                      <div className="p-2.5 bg-slate-900/90 rounded-lg border border-slate-800 text-[11px] text-amber-300 flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                        <span>🔒 शब्द हाइलाइट कलर केवल ADVANCE, PRO और VIP Desk प्लान में उपलब्ध है।</span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-slate-900/90 rounded-lg border border-slate-800">
+                        <span className="text-[11px] text-slate-300 font-semibold flex items-center gap-1">
+                          <Palette className="w-3.5 h-3.5 text-amber-400" />
+                          <span>हाइलाइट रंग:</span>
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {HIGHLIGHT_COLOR_PRESETS.map((hc) => {
+                            const isSel = headlineHighlightColor.toUpperCase() === hc.color.toUpperCase();
+                            return (
+                              <button
+                                key={hc.color}
+                                type="button"
+                                onClick={() => setHeadlineHighlightColor(hc.color)}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                                  isSel ? 'ring-2 ring-amber-400 font-black scale-105 shadow-sm' : 'border-slate-700 opacity-90'
+                                } ${hc.bg} ${hc.text}`}
+                              >
+                                <span>{hc.label}</span>
+                                {isSel && <span>✓</span>}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
+
+                    {/* Clickable Headline Word Chips */}
+                    {headlineWordTokens.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 bg-slate-900 rounded-lg border border-slate-800">
+                        {headlineWordTokens.map((word, wIdx) => {
+                          const clean = word.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase();
+                          const isSel = headlineHighlightWords.some(
+                            (hw) => hw.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase() === clean
+                          );
+                          return (
+                            <button
+                              key={`${word}-${wIdx}`}
+                              type="button"
+                              disabled={!canCustomizeHighlight}
+                              onClick={() => toggleHeadlineWordHighlight(word)}
+                              className={`px-2 py-1 rounded text-xs font-bold transition-all ${
+                                isSel
+                                  ? 'text-slate-950 font-black ring-1 ring-amber-300 shadow-sm cursor-pointer'
+                                  : canCustomizeHighlight
+                                  ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
+                                  : 'bg-slate-900 text-slate-500 cursor-not-allowed opacity-70'
+                              }`}
+                              style={isSel ? { backgroundColor: headlineHighlightColor } : undefined}
+                            >
+                              {word} {isSel && '✓'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
+
+                  {/* Sub-Headline Input (Only shown if explicitly enabled in selected frame OR not Ready-to-Use Quick Mode) */}
+                  {(!isReadyToUseQuickMode || frameSupportsSubheadline) && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-300">
+                        उप-शीर्षक / टैगलाइन (वैकल्पिक):
+                      </label>
+                      <input
+                        type="text"
+                        value={subHeadline}
+                        onChange={(e) => setSubHeadline(e.target.value)}
+                        placeholder="जैसे: देखें विशेष रिपोर्ट..."
+                        className="w-full p-2.5 bg-slate-950/80 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-none transition"
+                      />
+                    </div>
+                  )}
+
+                  {/* Manual Quick Video AI Generation (Hidden in Ready-to-Use Quick Video Mode since default 4 headlines are preloaded) */}
+                  {!isReadyToUseQuickMode && (
+                    <>
+                      <div className="flex items-center gap-2 flex-wrap pt-1">
+                        <span className="text-[11px] font-bold text-slate-400">AI सहायता:</span>
+                        <button
+                          type="button"
+                          disabled={isAiGenerating || (!headline.trim() && !rawScriptText.trim())}
+                          onClick={async () => {
+                            setIsAiGenerating(true);
+                            try {
+                              await handleGenerateAiHeadline(2);
+                            } finally {
+                              setIsAiGenerating(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40 transition cursor-pointer shadow-sm"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{isAiGenerating ? 'AI हेडलाइन बना रहा है...' : 'AI से हेडलाइन जनरेट करें'}</span>
+                        </button>
+                      </div>
+
+                      {/* Raw Script / Facts Helper Box */}
+                      <div className="space-y-2 pt-2 border-t border-slate-800">
+                        <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-amber-400" />
+                          <span>रॉ स्क्रिप्ट या घटना के तथ्यों से हेडलाइन बनाएँ:</span>
+                        </span>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={rawScriptText}
+                            onChange={(e) => setRawScriptText(e.target.value)}
+                            placeholder="घटना के मुख्य बिंदु यहाँ पेस्ट करें..."
+                            className="flex-1 p-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={isGeneratingRawHeadlines || !rawScriptText.trim()}
+                            onClick={handleGenerateFromRawScript}
+                            className="px-3 py-2 bg-amber-400 text-slate-950 font-black text-xs rounded-xl disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>हेडलाइन बनाएँ</span>
+                          </button>
+                        </div>
+
+                        {rawScriptSuggestions.length > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            <span className="text-[10px] text-amber-300 font-bold">सुझाव (क्लिक करके चुनें):</span>
+                            <div className="flex flex-col gap-1.5">
+                              {rawScriptSuggestions.map((sug, i) => (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  onClick={() => setHeadline(sug)}
+                                  className="text-left text-xs p-2 bg-slate-950 rounded-lg border border-slate-800 text-slate-200 hover:border-amber-400 hover:text-white transition"
+                                >
+                                  💡 {sug}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -7229,104 +7855,145 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     )}
                   </div>
 
-                  {/* Footer Branding & Social Media Info */}
+                  {/* Footer Branding & Social Media Info (Synced 1:1 with Photo News Studio Core Rules) */}
                   <div className="pt-3 border-t border-slate-800 space-y-3">
-                    <span className="text-xs font-bold text-slate-300 block">फ़ूटर व संपर्क जानकारी:</span>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                          <img src={getSocialIconSrc('youtube')} alt="YouTube" className="w-3.5 h-3.5 object-contain" />
-                          <span>यूट्यूब / सोशल हैंडल:</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={socialHandle}
-                          onChange={(e) => setSocialHandle(e.target.value)}
-                          placeholder="@apnachannel"
-                          className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:border-amber-400 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>व्हाट्सएप / मोबाइल नंबर:</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={mobileNumber}
-                          onChange={(e) => setMobileNumber(e.target.value)}
-                          placeholder="+91 98765 43210"
-                          className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:border-amber-400 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                          <Globe className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>वेबसाइट URL:</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={websiteUrl}
-                          onChange={(e) => setWebsiteUrl(e.target.value)}
-                          placeholder="www.apnanews.com"
-                          className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:border-amber-400 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                          <Tag className="w-3.5 h-3.5 text-amber-400" />
-                          <span>चैनल टैग / नाम:</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={channelTag}
-                          onChange={(e) => setChannelTag(e.target.value)}
-                          placeholder="BREAKING NEWS WALA"
-                          className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:border-amber-400 focus:outline-none"
-                        />
-                      </div>
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <span className="text-xs font-bold text-slate-300">
+                        फ़ूटर व संपर्क जानकारी (Photo News Studio के कोर नियम के अनुसार):
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                        प्रोफ़ाइल से स्वतः सिंक्रोनाइज़्ड
+                      </span>
                     </div>
 
-                    {/* Independent Footer Element Toggles */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
-                      <div className="flex items-center justify-between p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl">
+                    {/* Profile-Synced Summary Preview */}
+                    <div className="p-3 bg-slate-950/90 border border-slate-800 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
                         <div className="flex items-center gap-2">
-                          <Globe className="w-4 h-4 text-cyan-400" />
-                          <span className="text-xs font-bold text-slate-200">वेबसाइट पता दिखाएं</span>
+                          <div className="flex items-center gap-1">
+                            {(['facebook', 'instagram', 'youtube', 'x'] as const).map((plat) => (
+                              <img
+                                key={plat}
+                                src={getSocialIconSrc(plat)}
+                                alt={plat}
+                                className="w-4 h-4 object-contain"
+                              />
+                            ))}
+                          </div>
+                          <span className="font-bold text-amber-300">
+                            {socialHandle || 'प्रोफ़ाइल से सेट नहीं'}
+                          </span>
                         </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={showWebsite}
-                            onChange={(e) => setShowWebsite(e.target.checked)}
-                            className="sr-only peer"
-                          />
-                          <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
-                        </label>
+                        <span className="text-[10px] text-slate-400">
+                          सोशल आइकन और यूज़रनेम सीधे आपकी प्रोफ़ाइल से आते हैं
+                        </span>
                       </div>
 
-                      <div className="flex items-center justify-between p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl">
-                        <div className="flex items-center gap-2">
-                          <Phone className="w-4 h-4 text-emerald-400" />
-                          <span className="text-xs font-bold text-slate-200">व्हाट्सएप / नंबर दिखाएं</span>
+                      {websiteUrl && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-cyan-300 font-semibold pt-1 border-t border-slate-800/80">
+                          <img src={getSocialIconSrc('website')} alt="Web" className="w-3.5 h-3.5 object-contain" />
+                          <span>वेबसाइट: {websiteUrl}</span>
                         </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={showWhatsapp}
-                            onChange={(e) => {
-                              setShowWhatsapp(e.target.checked);
-                              setShowMobileNumber(e.target.checked);
-                            }}
-                            className="sr-only peer"
-                          />
-                          <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
-                        </label>
+                      )}
+                    </div>
+
+                    {/* Independent Footer Element Toggles (Exact Photo News Studio Tier Gating) */}
+                    <div className="space-y-2.5">
+                      {/* Website Toggle */}
+                      <div className="flex items-center justify-between p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <img src={getSocialIconSrc('website')} alt="Web" className="w-4 h-4 object-contain" />
+                            <span className="text-xs font-bold text-sky-300">Footer में वेबसाइट (Website) दिखाएँ</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400 block">
+                            वेबसाइट लिंक सीधे आपकी प्रोफ़ाइल से प्राप्त होती है।
+                          </span>
+                        </div>
+                        {!canToggleWebsiteInFooter ? (
+                          <span className="px-2.5 py-1 text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-600/50 rounded-lg flex items-center gap-1">
+                            <Lock className="w-3 h-3" />
+                            <span>केवल ADVANCE/PRO/VIP</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setShowWebsite((prev) => !prev)}
+                            className={`px-3 py-1 text-xs font-black rounded-lg cursor-pointer transition-all shadow-sm shrink-0 ${
+                              showWebsite
+                                ? 'bg-sky-500 text-slate-950 ring-1 ring-sky-300'
+                                : 'bg-rose-950/80 text-rose-300 border border-rose-600/60 hover:bg-rose-900'
+                            }`}
+                          >
+                            {showWebsite ? '✓ ON (दिखेगा)' : '✕ OFF (छिपा)'}
+                          </button>
+                        )}
                       </div>
+
+                      {/* WhatsApp Toggle */}
+                      <div className="flex items-center justify-between p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <img src={getSocialIconSrc('whatsapp')} alt="WhatsApp" className="w-4 h-4 object-contain" />
+                            <span className="text-xs font-bold text-emerald-300">Footer में WhatsApp नंबर दिखाएँ</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400 block">
+                            नंबर सीधे आपकी प्रोफ़ाइल के वाट्सएप सेक्शन से प्राप्त होता है।
+                          </span>
+                        </div>
+                        {!canToggleWhatsappInFooter ? (
+                          <span className="px-2.5 py-1 text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-600/50 rounded-lg flex items-center gap-1">
+                            <Lock className="w-3 h-3" />
+                            <span>केवल PRO / VIP</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextVal = !(showWhatsapp && showMobileNumber);
+                              setShowWhatsapp(nextVal);
+                              setShowMobileNumber(nextVal);
+                            }}
+                            className={`px-3 py-1 text-xs font-black rounded-lg cursor-pointer transition-all shadow-sm shrink-0 ${
+                              showWhatsapp && showMobileNumber
+                                ? 'bg-emerald-500 text-slate-950 ring-1 ring-emerald-300'
+                                : 'bg-rose-950/80 text-rose-300 border border-rose-600/60 hover:bg-rose-900'
+                            }`}
+                          >
+                            {showWhatsapp && showMobileNumber ? '✓ ON (दिखेगा)' : '✕ OFF (छिपा)'}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Pro / VIP Desk WhatsApp Manual Number Override */}
+                      {canEditWhatsappInFooter ? (
+                        <div className="p-2.5 bg-slate-950/90 rounded-xl border border-amber-500/40 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                              <img src={getSocialIconSrc('whatsapp')} alt="WA" className="w-3.5 h-3.5 object-contain" />
+                              <span>WhatsApp नंबर बदलें (केवल इस वीडियो के लिए):</span>
+                            </span>
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                              PRO / VIP DESK
+                            </span>
+                          </div>
+                          <input
+                            type="text"
+                            value={mobileNumber}
+                            onChange={(e) => setMobileNumber(e.target.value)}
+                            placeholder="+91 9876543210 (खाली छोड़ने पर प्रोफ़ाइल नंबर दिखेगा)"
+                            className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-amber-400 focus:outline-none"
+                          />
+                          <span className="text-[10px] text-slate-400 block">
+                            * केवल इस वीडियो के लिए संपर्क नंबर बदलें। आपकी प्रोफ़ाइल का मुख्य नंबर सुरक्षित रहेगा।
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800 text-[11px] text-amber-300 flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                          <span>🔒 WhatsApp नंबर मैन्युअल बदलाव केवल PRO और VIP Desk पैकेज में उपलब्ध है।</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
