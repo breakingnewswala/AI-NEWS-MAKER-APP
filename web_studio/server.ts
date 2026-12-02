@@ -8585,6 +8585,7 @@ interface StoredVideoItem {
   channel?: string;
   views?: string;
   category?: string;
+  categories?: string[];
   isBonus?: boolean;
   rewardCoins?: number;
   isHighlighted?: boolean;
@@ -8836,7 +8837,12 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       views: videoData.views || "1K देखा गया",
       videoUrl: videoData.videoUrl,
       thumbnailUrl: videoData.thumbnailUrl || "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop",
-      category: videoData.category || "वायरल",
+      category: Array.isArray(videoData.categories) && videoData.categories.length > 0
+        ? String(videoData.categories[0]).trim()
+        : (videoData.category || "वायरल"),
+      categories: Array.isArray(videoData.categories) && videoData.categories.length > 0
+        ? Array.from(new Set(videoData.categories.map((c: any) => String(c || "").trim()).filter(Boolean)))
+        : [videoData.category || "वायरल"],
       isBonus: Boolean(videoData.isBonus),
       rewardCoins: videoData.rewardCoins ? Number(videoData.rewardCoins) : (videoData.isBonus ? 50 : undefined),
       isHighlighted: Boolean(videoData.isHighlighted),
@@ -8926,6 +8932,15 @@ app.put("/api/admin/videos/:id", (req, res) => {
         .map((h: any) => String(h || "").trim().slice(0, 100))
         .filter(Boolean)
         .slice(0, 4);
+    }
+    if (Array.isArray(updates.categories)) {
+      const cleanedCats = Array.from(new Set(updates.categories.map((c: any) => String(c || "").trim()).filter(Boolean)));
+      if (cleanedCats.length > 0) {
+        sanitizedUpdates.categories = cleanedCats;
+        if (!updates.category) {
+          sanitizedUpdates.category = cleanedCats[0];
+        }
+      }
     }
     currentVideos[idx] = {
       ...currentVideos[idx],
@@ -16510,11 +16525,11 @@ function isUserPlanAuthorizedForFrame(userTier: string | undefined | null, allow
 app.get("/api/dynamic-frames", async (req, res) => {
   try {
     const { aspectRatio, category } = req.query;
-    const isMaster = isAuthorizedMasterAdmin(req);
+    const isAdminOrMaster = isAuthorizedMasterAdmin(req) || isAuthorizedAdmin(req);
     let frames = await loadDynamicFramesDatabaseAsync();
 
-    // Filter by publication status and exclude sample/test templates unless Master Admin requests all
-    let filtered = isMaster
+    // Filter by publication status and exclude sample/test templates unless Admin / Master Admin requests all
+    let filtered = isAdminOrMaster
       ? frames
       : frames.filter(
           (f) =>

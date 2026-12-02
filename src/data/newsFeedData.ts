@@ -53,6 +53,7 @@ export interface VideoFeedItem {
   videoUrl: string;
   thumbnailUrl?: string;
   category: string;
+  categories?: string[]; // Multiple categories supported
   isBonus?: boolean;
   rewardCoins?: number;
   isHighlighted?: boolean;

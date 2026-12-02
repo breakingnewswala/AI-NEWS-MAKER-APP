@@ -21194,7 +21194,8 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       views: videoData.views || "1K \u0926\u0947\u0916\u093E \u0917\u092F\u093E",
       videoUrl: videoData.videoUrl,
       thumbnailUrl: videoData.thumbnailUrl || "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop",
-      category: videoData.category || "\u0935\u093E\u092F\u0930\u0932",
+      category: Array.isArray(videoData.categories) && videoData.categories.length > 0 ? String(videoData.categories[0]).trim() : videoData.category || "\u0935\u093E\u092F\u0930\u0932",
+      categories: Array.isArray(videoData.categories) && videoData.categories.length > 0 ? Array.from(new Set(videoData.categories.map((c) => String(c || "").trim()).filter(Boolean))) : [videoData.category || "\u0935\u093E\u092F\u0930\u0932"],
       isBonus: Boolean(videoData.isBonus),
       rewardCoins: videoData.rewardCoins ? Number(videoData.rewardCoins) : videoData.isBonus ? 50 : void 0,
       isHighlighted: Boolean(videoData.isHighlighted),
@@ -21261,6 +21262,15 @@ app.put("/api/admin/videos/:id", (req, res) => {
     }
     if (Array.isArray(updates.headlineVariants)) {
       sanitizedUpdates.headlineVariants = updates.headlineVariants.map((h) => String(h || "").trim().slice(0, 100)).filter(Boolean).slice(0, 4);
+    }
+    if (Array.isArray(updates.categories)) {
+      const cleanedCats = Array.from(new Set(updates.categories.map((c) => String(c || "").trim()).filter(Boolean)));
+      if (cleanedCats.length > 0) {
+        sanitizedUpdates.categories = cleanedCats;
+        if (!updates.category) {
+          sanitizedUpdates.category = cleanedCats[0];
+        }
+      }
     }
     currentVideos[idx] = {
       ...currentVideos[idx],
@@ -27739,9 +27749,9 @@ function isUserPlanAuthorizedForFrame(userTier, allowedPlans) {
 app.get("/api/dynamic-frames", async (req, res) => {
   try {
     const { aspectRatio, category } = req.query;
-    const isMaster = isAuthorizedMasterAdmin(req);
+    const isAdminOrMaster = isAuthorizedMasterAdmin(req) || isAuthorizedAdmin(req);
     let frames = await loadDynamicFramesDatabaseAsync();
-    let filtered = isMaster ? frames : frames.filter(
+    let filtered = isAdminOrMaster ? frames : frames.filter(
       (f) => (f.publicationStatus === "published" || f.publicationStatus === "PUBLISHED" || f.isPublished === true) && (f.approvalStatus === "APPROVED" || f.status === "APPROVED" || f.isApproved === true) && !f.isTestFrame && f.designCategory !== "TEST_FRAMES" && !f.isSampleTestTemplate && !f.isSample && f.name !== "11111" && f.name !== "2222" && !f.id.startsWith("df_sample_") && !f.id.startsWith("df_test_") && f.designCategory !== "Sample Frames"
     );
     const { frameType, frameMode } = req.query;

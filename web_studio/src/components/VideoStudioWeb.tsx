@@ -51,7 +51,7 @@ import { ReporterUser } from './LoginModal';
 import { VideoFeedItem, INITIAL_VIDEOS } from '../data/newsFeedData';
 import { ChannelProfile } from '../types';
 import { getApiUrl } from '../lib/apiConfig';
-import { DynamicFrameTemplate } from '../types/dynamicFrame';
+import { DynamicFrameTemplate, VIDEO_FRAME_CATEGORIES } from '../types/dynamicFrame';
 import { normalizeVideoConfig, getAuthoritativeVideoLayers, resolveVideoLogoAndLocationRects } from '../lib/videoFrameLayoutModel';
 import { fetchDynamicFramesFromApi, getLocalDynamicFrames, getAssetLibraryItemById } from '../lib/dynamicFramesManager';
 import { calculateDynamicLocationMetrics, formatCleanLocationText, toSafeSvgDataUrl } from '../lib/locationUtils';
@@ -69,7 +69,7 @@ import {
   getCompatibleFrames,
   VideoFrameDefinition,
 } from '../lib/videoTemplatesRegistry';
-import { isEffectiveSuperAdmin, isUserAdmin, isUserSuperAdmin, getUserSubscription, isUserActionAllowed } from '../lib/userPlanManager';
+import { isEffectiveAdmin, isEffectiveSuperAdmin, isUserAdmin, isUserSuperAdmin, getUserSubscription, isUserActionAllowed } from '../lib/userPlanManager';
 
 export type VideoAspect = '4:5' | '9:16' | '16:9' | '1:1' | '4:3';
 export type VideoTransitionType = 'none' | 'fade' | 'flash' | 'zoom' | 'slide' | 'glitch';
@@ -90,6 +90,7 @@ interface VideoStudioWebProps {
   initialVideo?: VideoFeedItem | null;
   initialVideoUrl?: string;
   initialHeadline?: string;
+  initialFrameId?: string;
   onOpenCloudSettings?: () => void;
   onShowToast?: (msg: string) => void;
   onBackToGraphic?: () => void;
@@ -1830,6 +1831,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   initialVideo,
   initialVideoUrl,
   initialHeadline,
+  initialFrameId,
   onOpenCloudSettings,
   onShowToast,
   onBackToGraphic,
@@ -2397,12 +2399,21 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [showWebsite, setShowWebsite] = useState<boolean>(true);
   const [showWhatsapp, setShowWhatsapp] = useState<boolean>(true);
 
-  // Dynamic Published Video Frames (Part 9 & 10)
+  const isAdminViewer = isEffectiveAdmin(currentUser);
+
+  // Dynamic Published (+ Admin-Only Test) Video Frames
   const [dynamicVideoFrames, setDynamicVideoFrames] = useState<DynamicFrameTemplate[]>(() => {
     if (typeof window !== 'undefined') {
-      return getLocalDynamicFrames().filter(
-        (f) => (f.frameMode === 'video' || f.frameType === 'video') && f.publicationStatus === 'published'
-      );
+      return getLocalDynamicFrames().filter((f) => {
+        if (f.frameMode !== 'video' && f.frameType !== 'video') return false;
+        if (isEffectiveAdmin(currentUser)) return true;
+        return (
+          f.publicationStatus === 'published' &&
+          f.approvalStatus === 'APPROVED' &&
+          !f.isTestFrame &&
+          f.designCategory !== 'TEST_FRAMES'
+        );
+      });
     }
     return [];
   });
@@ -2411,9 +2422,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     const loadPublishedVideoFrames = () => {
       fetchDynamicFramesFromApi({ frameType: 'video' })
         .then((frames) => {
-          const videoOnly = (frames || []).filter(
-            (f) => (f.frameMode === 'video' || f.frameType === 'video') && f.publicationStatus === 'published'
-          );
+          const isAdminNow = isEffectiveAdmin(currentUser);
+          const videoOnly = (frames || []).filter((f) => {
+            if (f.frameMode !== 'video' && f.frameType !== 'video') return false;
+            if (isAdminNow) return true;
+            return (
+              f.publicationStatus === 'published' &&
+              f.approvalStatus === 'APPROVED' &&
+              !f.isTestFrame &&
+              f.designCategory !== 'TEST_FRAMES'
+            );
+          });
           setDynamicVideoFrames(videoOnly);
         })
         .catch(() => {});
@@ -2421,18 +2440,43 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     loadPublishedVideoFrames();
     window.addEventListener('dynamic_frames_updated', loadPublishedVideoFrames);
     return () => window.removeEventListener('dynamic_frames_updated', loadPublishedVideoFrames);
-  }, []);
+  }, [currentUser?.email, currentUser?.role]);
+
+  const getVideoFrameCategoryLabel = (dfOrId: { id?: string; designCategory?: string; headline?: { maxLines?: number }; isTestFrame?: boolean; approvalStatus?: string; publicationStatus?: string }): string => {
+    const isPendingTest = Boolean(
+      dfOrId.isTestFrame ||
+      dfOrId.designCategory === 'TEST_FRAMES' ||
+      (dfOrId.approvalStatus && dfOrId.approvalStatus !== 'APPROVED') ||
+      dfOrId.publicationStatus === 'draft'
+    );
+    if (isPendingTest) return 'TEST_FRAMES';
+    const cat = dfOrId.designCategory;
+    if (cat && (VIDEO_FRAME_CATEGORIES as readonly string[]).includes(cat)) return cat;
+    const id = dfOrId.id || '';
+    if (id === 'frame-custom-full-9-16') return 'Clean Frame';
+    if (id === 'frame-square-minimal-1-1' || id === 'frame-breaking-portrait-4-5') return 'Breaking Frame';
+    if (id === 'frame-custom-3line-4-5' || id === 'frame-portrait-feed-4-5' || dfOrId.headline?.maxLines === 3) return 'Three Line Frame';
+    if (id === 'frame-classic-lower-third' || id === 'frame-broadcast-tv-4-3') return 'Two Line Frame';
+    return 'Regular Frame';
+  };
 
   const dynamicConvertedVideoFrames: VideoFrameDefinition[] = useMemo(() => {
     return dynamicVideoFrames.map((df) => {
       const ratio = (df.aspectRatio || '9:16') as '9:16' | '1:1' | '4:5' | '4:3';
       const vRect = df.videoConfig?.videoRect || { x: 0, y: 15, width: 100, height: 75 };
+      const isPendingTest = Boolean(
+        df.isTestFrame ||
+        df.designCategory === 'TEST_FRAMES' ||
+        (df.approvalStatus && df.approvalStatus !== 'APPROVED') ||
+        df.publicationStatus === 'draft'
+      );
+      const resolvedCategory = getVideoFrameCategoryLabel(df);
       return {
         id: df.id,
         name: df.name,
         nameHi: df.name,
         description: df.description || `AI जनरेटेड ${ratio} वीडियो फ्रेम`,
-        badge: `★ AI ${ratio}`,
+        badge: isPendingTest ? '🧪 टेस्ट फ्रेम' : `★ AI ${ratio}`,
         canvasRatio: ratio,
         supportedModes: ratio === '4:5' ? ['core_4_5', 'native_4_5'] : ratio === '9:16' ? ['full_9_16', 'core_4_5'] : ['standard'],
         headline: {
@@ -2470,9 +2514,31 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         videoConfig: df.videoConfig,
         videoTargetMode: df.videoTargetMode || 'quick_video',
         customLayers: df.layers,
-      };
+        designCategory: resolvedCategory,
+        isTestFrame: isPendingTest,
+      } as VideoFrameDefinition;
     });
   }, [dynamicVideoFrames]);
+
+  // Honor initialFrameId when opened from Admin Video Template Control ("स्टूडियो में खोलें")
+  useEffect(() => {
+    if (!initialFrameId) return;
+    const dynMatch = dynamicConvertedVideoFrames.find((f) => f.id === initialFrameId);
+    const builtinMatch = VIDEO_FRAME_DEFINITIONS.find((f) => f.id === initialFrameId);
+    const target = dynMatch || builtinMatch;
+    if (target) {
+      if (target.canvasRatio) {
+        setAspect(target.canvasRatio as VideoAspect);
+      }
+      const targetMode = (target as any).videoTargetMode;
+      if (targetMode === 'studio_mode') {
+        setIsReadyToUseMode(false);
+      } else if (targetMode === 'quick_video') {
+        setIsReadyToUseMode(true);
+      }
+      setSelectedFrameId(initialFrameId);
+    }
+  }, [initialFrameId, dynamicConvertedVideoFrames]);
 
   const activeDynamicFrame = useMemo(() => {
     return dynamicConvertedVideoFrames.find((f) => f.id === selectedFrameId) || null;
@@ -2489,7 +2555,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
   }, [canSwapLogoLocation, selectedFrameId]);
 
-  // Compatible Frames List
+  // Compatible Frames List (Admins also see aspect-compatible TEST_FRAMES in the bottom "टेस्ट फ्रेम्स" section)
   const compatibleFrames = useMemo(() => {
     const currentMode: 'quick_video' | 'studio_mode' = isReadyToUseMode ? 'quick_video' : 'studio_mode';
 
@@ -2497,14 +2563,23 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       aspectRatio: aspect,
       isOnly4_5,
       hasCoreCrop: Boolean(cropRegion),
-    }).filter((bf) => {
-      const mode = (bf as any).videoTargetMode || (bf.canvasRatio === '9:16' || bf.canvasRatio === '4:5' ? (isReadyToUseMode ? 'quick_video' : 'studio_mode') : 'studio_mode');
-      return mode === currentMode;
-    });
+    })
+      .filter((bf) => {
+        const mode = (bf as any).videoTargetMode || (bf.canvasRatio === '9:16' || bf.canvasRatio === '4:5' ? (isReadyToUseMode ? 'quick_video' : 'studio_mode') : 'studio_mode');
+        return mode === currentMode;
+      })
+      .map((bf) => ({
+        ...bf,
+        designCategory: getVideoFrameCategoryLabel({ id: bf.id, headline: bf.headline }),
+        isTestFrame: false,
+      }));
 
     const dynamicMatching = dynamicConvertedVideoFrames.filter((df) => {
+      const isPendingTest = Boolean((df as any).isTestFrame);
+      if (isPendingTest && !isAdminViewer) return false;
       const mode = (df as any).videoTargetMode || 'quick_video';
-      if (mode !== currentMode) return false;
+      // In Admin Test Frames, allow matching across modes so Admin can inspect & test every created test frame cleanly
+      if (!isPendingTest && mode !== currentMode) return false;
       if (aspect === '4:5') return df.canvasRatio === '4:5' || df.canvasRatio === '9:16';
       if (aspect === '9:16') return df.canvasRatio === '9:16';
       if (aspect === '1:1') return df.canvasRatio === '1:1';
@@ -2513,7 +2588,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     });
 
     const seen = new Set<string>();
-    const combined: VideoFrameDefinition[] = [];
+    const combined: (VideoFrameDefinition & { designCategory?: string; isTestFrame?: boolean })[] = [];
     for (const f of [...dynamicMatching, ...builtin]) {
       if (!seen.has(f.id)) {
         seen.add(f.id);
@@ -2521,7 +2596,127 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       }
     }
     return combined;
-  }, [aspect, isOnly4_5, cropRegion, dynamicConvertedVideoFrames, isReadyToUseMode]);
+  }, [aspect, isOnly4_5, cropRegion, dynamicConvertedVideoFrames, isReadyToUseMode, isAdminViewer]);
+
+  const categorizedFramesList = useMemo(() => {
+    const groups: { category: string; label: string; isTestGroup: boolean; frames: typeof compatibleFrames }[] = [];
+    const standardOrder = ['Clean Frame', 'Two Line Frame', 'Three Line Frame', 'Breaking Frame', 'Viral Frame', 'Regular Frame'];
+
+    for (const cat of standardOrder) {
+      const matched = compatibleFrames.filter((f) => !(f as any).isTestFrame && ((f as any).designCategory || 'Regular Frame') === cat);
+      if (matched.length > 0) {
+        groups.push({ category: cat, label: cat, isTestGroup: false, frames: matched });
+      }
+    }
+
+    const others = compatibleFrames.filter(
+      (f) => !(f as any).isTestFrame && !standardOrder.includes((f as any).designCategory || 'Regular Frame')
+    );
+    if (others.length > 0) {
+      groups.push({ category: 'Regular Frame', label: 'अन्य वीडियो फ्रेम', isTestGroup: false, frames: others });
+    }
+
+    if (isAdminViewer) {
+      const testFrames = compatibleFrames.filter((f) => Boolean((f as any).isTestFrame) || (f as any).designCategory === 'TEST_FRAMES');
+      if (testFrames.length > 0) {
+        groups.push({
+          category: 'TEST_FRAMES',
+          label: '🧪 टेस्ट फ्रेम्स (केवल एडमिन प्रीव्यू व जांच हेतु)',
+          isTestGroup: true,
+          frames: testFrames,
+        });
+      }
+    }
+
+    return groups;
+  }, [compatibleFrames, isAdminViewer]);
+
+  const handleSelectVideoFrame = (f: any) => {
+    const targetMode = f?.videoTargetMode;
+    if (f?.isTestFrame && targetMode === 'studio_mode' && isReadyToUseMode) {
+      setIsReadyToUseMode(false);
+    } else if (f?.isTestFrame && targetMode === 'quick_video' && !isReadyToUseMode) {
+      setIsReadyToUseMode(true);
+    }
+    setSelectedFrameId(f.id);
+    if (typeof showToast === 'function') {
+      showToast(`✅ ${f.nameHi} चुना गया`);
+    }
+  };
+
+  const renderCategorizedFrameCards = (layout: 'quick' | 'studio') => (
+    <div className="space-y-3">
+      {categorizedFramesList.map((group) => (
+        <div
+          key={group.category}
+          className={`space-y-2 ${
+            group.isTestGroup
+              ? 'pt-3 mt-2 border-t border-amber-500/40 bg-amber-950/15 p-2.5 rounded-xl'
+              : ''
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px]">
+            <span className={`font-black flex items-center gap-1.5 ${group.isTestGroup ? 'text-amber-300' : 'text-slate-200'}`}>
+              <span>{group.label}</span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                {group.frames.length}
+              </span>
+            </span>
+            {group.isTestGroup && (
+              <span className="text-[9px] font-bold text-amber-400 bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 rounded-full">
+                Admin Only
+              </span>
+            )}
+          </div>
+
+          <div
+            className={
+              layout === 'quick'
+                ? 'flex flex-wrap gap-2'
+                : 'grid grid-cols-1 sm:grid-cols-2 gap-2.5'
+            }
+          >
+            {group.frames.map((f) => {
+              const isSel = selectedFrameId === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => handleSelectVideoFrame(f)}
+                  className={`${
+                    layout === 'quick'
+                      ? 'p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 w-full sm:w-[260px] shrink-0'
+                      : 'p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5'
+                  } ${
+                    isSel
+                      ? 'bg-amber-400/20 border-amber-400 text-white ring-2 ring-amber-400/60 shadow-lg'
+                      : group.isTestGroup
+                      ? 'bg-slate-950/90 border-amber-500/30 text-slate-200 hover:border-amber-400'
+                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <div className={`${layout === 'quick' ? 'text-lg p-1.5 bg-slate-950' : 'text-xl p-1.5 bg-slate-900'} rounded-lg shrink-0`}>
+                    {group.isTestGroup ? '🧪' : f.canvasRatio === '9:16' ? '📱' : f.canvasRatio === '4:5' ? '📰' : '📺'}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-black text-amber-300 flex items-center justify-between gap-1">
+                      <span className="truncate">{f.nameHi}</span>
+                      <span className="text-[9px] font-bold bg-slate-800 px-1.5 py-0.5 rounded text-slate-300 shrink-0">
+                        {f.canvasRatio}
+                      </span>
+                    </div>
+                    <div className={`text-[10px] text-slate-400 ${layout === 'quick' ? 'truncate' : 'line-clamp-2 leading-snug'} mt-0.5`}>
+                      {f.description}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   // Listen to profile updates (Prioritizes GIF logo, falls back to PNG)
   useEffect(() => {
@@ -4853,41 +5048,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-rows-2 grid-flow-col auto-cols-[250px] sm:auto-cols-[280px] gap-2.5 overflow-x-auto pb-2 pt-1 scrollbar-thin scrollbar-thumb-amber-500/40">
-          {compatibleFrames.map((f) => {
-            const isSel = selectedFrameId === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => {
-                  setSelectedFrameId(f.id);
-                  showToast(`✅ ${f.nameHi} चुना गया`);
-                }}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 w-full shrink-0 ${
-                  isSel
-                    ? 'bg-amber-400/20 border-amber-400 text-white ring-2 ring-amber-400/60 shadow-lg'
-                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
-                }`}
-              >
-                <div className="text-lg p-1.5 bg-slate-950 rounded-lg shrink-0">
-                  {f.canvasRatio === '9:16' ? '📱' : f.canvasRatio === '4:5' ? '📰' : '📺'}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-black text-amber-300 flex items-center justify-between gap-1">
-                    <span className="truncate">{f.nameHi}</span>
-                    <span className="text-[9px] font-bold bg-slate-800 px-1.5 py-0.2 rounded text-slate-300 shrink-0">
-                      {f.canvasRatio}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                    {f.description}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        {renderCategorizedFrameCards('quick')}
       </div>
     </div>
   );
@@ -7744,39 +7905,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {compatibleFrames.map((f) => {
-                        const isSel = selectedFrameId === f.id;
-                        return (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedFrameId(f.id);
-                              showToast(`✅ ${f.nameHi} चुना गया`);
-                            }}
-                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
-                              isSel
-                                ? 'bg-amber-400/20 border-amber-400 text-white ring-2 ring-amber-400/60 shadow-lg'
-                                : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                            }`}
-                          >
-                            <div className="text-xl p-1.5 bg-slate-900 rounded-lg shrink-0">
-                              {f.id === 'frame-custom-3line-4-5' ? '📰' : f.id === 'frame-custom-full-9-16' ? '📱' : '📺'}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-black text-amber-300 flex items-center justify-between">
-                                <span className="truncate">{f.nameHi}</span>
-                                {isSel && <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
-                              </div>
-                              <div className="text-[10px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">
-                                {f.description}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {renderCategorizedFrameCards('studio')}
                   </div>
                 )}
 

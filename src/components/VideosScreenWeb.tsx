@@ -80,6 +80,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [editHeadlines, setEditHeadlines] = useState<string[]>(['', '', '', '']);
   const [editThumbnailUrl, setEditThumbnailUrl] = useState('');
   const [editCategory, setEditCategory] = useState('विशेष रिपोर्ट');
+  const [editCategories, setEditCategories] = useState<string[]>(['विशेष रिपोर्ट']);
   const [isUploadingEditThumb, setIsUploadingEditThumb] = useState(false);
   const [isGeneratingEditHeadlines, setIsGeneratingEditHeadlines] = useState(false);
   const [isCapturingEditFrame, setIsCapturingEditFrame] = useState(false);
@@ -420,7 +421,11 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     while (existingHeadlines.length < 4) existingHeadlines.push('');
     setEditHeadlines(existingHeadlines.slice(0, 4));
     setEditThumbnailUrl(vid.thumbnailUrl || '');
-    setEditCategory(vid.category || 'विशेष रिपोर्ट');
+    const initialCats = Array.isArray(vid.categories) && vid.categories.length > 0
+      ? vid.categories
+      : (vid.category ? [vid.category] : ['विशेष रिपोर्ट']);
+    setEditCategories(initialCats);
+    setEditCategory(initialCats[0] || 'विशेष रिपोर्ट');
   };
 
   const handleEditThumbnailFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -514,7 +519,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       title: editTitle.trim() || editingVideo.title,
       caption: editCaption.trim(),
       aspectRatio: editRatio as any,
-      category: editCategory || editingVideo.category,
+      category: editCategories[0] || editCategory || editingVideo.category,
+      categories: editCategories.length > 0 ? editCategories : [editCategory || editingVideo.category],
       location: trimmedLoc,
       showLocation: trimmedLoc ? Boolean(editShowLocation) : false,
       headlineVariants: cleanHeadlines.length > 0 ? cleanHeadlines : editingVideo.headlineVariants,
@@ -690,6 +696,43 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
   const [adminChannel] = useState(currentUser?.channelName || 'एडमिन वायरल डेस्क');
   const [adminCategory, setAdminCategory] = useState<string>('breaking');
+  const [adminCategories, setAdminCategories] = useState<string[]>(['breaking']);
+
+  const toggleCategorySelection = (list: string[], id: string): string[] => {
+    if (list.includes(id)) {
+      if (list.length <= 1) return list; // keep at least 1 active category
+      return list.filter((c) => c !== id);
+    }
+    return [...list, id];
+  };
+
+  const formatVideoUploadTime = (ts?: number | string): string => {
+    if (!ts) return '';
+    const ms = typeof ts === 'number' ? ts : new Date(ts).getTime();
+    if (!ms || Number.isNaN(ms) || ms <= 0) return '';
+    try {
+      const d = new Date(ms);
+      const timeStr = d.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+      const nowDay = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const uploadDay = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      if (nowDay === uploadDay) {
+        return `आज • ${timeStr}`;
+      }
+      const dateStr = d.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+      });
+      return `${dateStr} • ${timeStr}`;
+    } catch {
+      return '';
+    }
+  };
   const [adminIsBonus, setAdminIsBonus] = useState(false);
   const [adminRewardCoins, setAdminRewardCoins] = useState(50);
   const [adminDuration, setAdminDuration] = useState<number | string>('');
@@ -968,7 +1011,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       thumbnailUrl:
         adminThumbnailUrl.trim() ||
         'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop',
-      category: adminCategory,
+      category: adminCategories[0] || adminCategory,
+      categories: adminCategories.length > 0 ? adminCategories : [adminCategory],
       isBonus: adminIsBonus,
       rewardCoins: adminIsBonus ? adminRewardCoins : undefined,
       headlineVariants: adminHeadlines.map((h) => h.trim()).filter(Boolean),
@@ -1152,15 +1196,27 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         return false;
       }
       if (selectedCategoryFilter !== 'all') {
-        const vCat = String(v.category || '').trim().toLowerCase();
+        const videoCats: string[] = Array.isArray(v.categories) && v.categories.length > 0
+          ? v.categories.map((c) => String(c || '').trim()).filter(Boolean)
+          : [String(v.category || '').trim()].filter(Boolean);
         const targetId = selectedCategoryFilter.trim().toLowerCase();
         const targetName = (selectedCatObj?.name || '').replace(/[^\p{L}\p{N}\s/]/gu, '').trim().toLowerCase();
-        const vCatClean = vCat.replace(/[^\p{L}\p{N}\s/]/gu, '').trim().toLowerCase();
-        if (
-          vCat !== targetId &&
-          vCatClean !== targetId &&
-          (!targetName || (!vCatClean.includes(targetName) && !targetName.includes(vCatClean)))
-        ) {
+        const matchesAny = videoCats.some((rawCat) => {
+          const vCat = rawCat.toLowerCase();
+          const vCatClean = vCat.replace(/[^\p{L}\p{N}\s/]/gu, '').trim().toLowerCase();
+          const catByIdOrName = videoCategories.find(
+            (c) => c.id.toLowerCase() === vCat || c.name.replace(/[^\p{L}\p{N}\s/]/gu, '').trim().toLowerCase() === vCatClean
+          );
+          const resolvedId = catByIdOrName?.id?.toLowerCase() || '';
+          const resolvedName = (catByIdOrName?.name || '').replace(/[^\p{L}\p{N}\s/]/gu, '').trim().toLowerCase();
+          return (
+            vCat === targetId ||
+            vCatClean === targetId ||
+            resolvedId === targetId ||
+            (Boolean(targetName) && (vCatClean.includes(targetName) || targetName.includes(vCatClean) || (Boolean(resolvedName) && (resolvedName.includes(targetName) || targetName.includes(resolvedName)))))
+          );
+        });
+        if (!matchesAny) {
           return false;
         }
       }
@@ -1324,11 +1380,19 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
           </div>
 
           <div className="p-4 space-y-2">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span className="flex items-center gap-1.5 font-medium text-amber-400">
-                <Eye className="w-3.5 h-3.5" />
-                {vid.views}
-              </span>
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-400 flex-wrap">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="flex items-center gap-1.5 font-medium text-amber-400">
+                  <Eye className="w-3.5 h-3.5" />
+                  {vid.views}
+                </span>
+                {formatVideoUploadTime(vid.createdAt || (vid as any).timestamp) && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 bg-slate-800/70 px-2 py-0.5 rounded-full">
+                    <Clock className="w-3 h-3 text-sky-400" />
+                    {formatVideoUploadTime(vid.createdAt || (vid as any).timestamp)}
+                  </span>
+                )}
+              </div>
               {vid.isBonus && (
                 <span className="text-[10px] text-amber-300 font-bold bg-amber-950/60 border border-amber-500/30 px-2 py-0.5 rounded-full">
                   +{vid.rewardCoins || 50} कॉइन्स
@@ -1461,7 +1525,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               className="flex-1 py-2.5 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer active:scale-95"
             >
               <Sparkles className="w-3.5 h-3.5 text-slate-950" />
-              <span>इस वीडियो को बनाएँ (शेष {remainingVideoQuota})</span>
+              <span>{isAdmin ? 'इस वीडियो को बनाएँ' : `इस वीडियो को बनाएँ (शेष ${remainingVideoQuota})`}</span>
             </button>
           )}
 
@@ -1518,15 +1582,17 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               {activeVideos.length} वीडियो
             </span>
 
-            {/* Remaining Daily Video Quota Badge (Web Desktop) */}
-            <span
-              className="px-3 py-1.5 bg-red-950/80 border border-red-700/50 text-red-300 text-xs font-bold rounded-full flex items-center gap-1.5 shadow-xs select-none"
-              title="आज का शेष वीडियो कोटा"
-            >
-              <Film className="w-3.5 h-3.5 text-red-500 shrink-0" />
-              <span className="font-mono font-black">{remainingVideoQuota}</span>
-              <span>शेष वीडियो</span>
-            </span>
+            {/* Remaining Daily Video Quota Badge (Web Desktop - Hidden for Admin / Unlimited) */}
+            {!isAdmin && (
+              <span
+                className="px-3 py-1.5 bg-red-950/80 border border-red-700/50 text-red-300 text-xs font-bold rounded-full flex items-center gap-1.5 shadow-xs select-none"
+                title="आज का शेष वीडियो कोटा"
+              >
+                <Film className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                <span className="font-mono font-black">{remainingVideoQuota}</span>
+                <span>शेष वीडियो</span>
+              </span>
+            )}
 
             {/* Admin Latest Sort Indicator */}
 
@@ -2449,25 +2515,43 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </div>
               </div>
 
-              {/* Step 7B: Video Category Selection (Part 7A) */}
-              <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
-                <label className="text-xs font-black text-amber-400 flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-amber-400" />
-                  <span>वीडियो की श्रेणी (Category) चुनें: *</span>
-                </label>
-                <select
-                  value={adminCategory}
-                  onChange={(e) => setAdminCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white font-bold text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden cursor-pointer"
-                >
-                  {(activeVideoCategories.length > 0 ? activeVideoCategories : DEFAULT_PRESET_CATEGORIES).map((cat) => (
-                    <option key={cat.id} value={cat.id} className="bg-slate-900 text-white font-bold">
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
+              {/* Step 7B: Video Category Multi-Selection (Multi-Category Feed Placement) */}
+              <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-black text-amber-400 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-amber-400" />
+                    <span>वीडियो की श्रेणियाँ (Multi-Category) चुनें: *</span>
+                  </label>
+                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                    {adminCategories.length} श्रेणी चयनित
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(activeVideoCategories.length > 0 ? activeVideoCategories : DEFAULT_PRESET_CATEGORIES).map((cat) => {
+                    const isSelected = adminCategories.includes(cat.id) || adminCategories.includes(cat.name);
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          const next = toggleCategorySelection(adminCategories, cat.id);
+                          setAdminCategories(next);
+                          setAdminCategory(next[0] || cat.id);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+                          isSelected
+                            ? 'bg-amber-400 text-slate-950 border-amber-300 font-black shadow'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        <span>{cat.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <p className="text-[11px] text-slate-400">
-                  चयनित श्रेणी में यह वीडियो होम फ़ीड और वीडियो सेक्शन में प्रदर्शित होगा।
+                  आप एक से अधिक श्रेणियाँ (जैसे मध्य प्रदेश + मनोरंजन) चुन सकते हैं — वीडियो सभी चुनी हुई श्रेणियों के फ़ीड में दिखेगा।
                 </p>
               </div>
 
@@ -2722,7 +2806,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 className="px-5 py-3 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-sm rounded-xl shadow-xl flex items-center justify-center gap-2 shrink-0 transition-transform active:scale-95 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-slate-950" />
-                <span>इस वीडियो को बनाएँ (शेष {remainingVideoQuota})</span>
+                <span>{isAdmin ? 'इस वीडियो को बनाएँ' : `इस वीडियो को बनाएँ (शेष ${remainingVideoQuota})`}</span>
               </button>
             </div>
           </div>
@@ -3003,22 +3087,38 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 block">श्रेणी (Category):</label>
-                  <select
-                    value={editCategory}
-                    onChange={(e) => setEditCategory(e.target.value)}
-                    className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:border-amber-400 focus:outline-hidden"
-                  >
-                    {activeVideoCategories.map((cat) => (
-                      <option key={cat.id} value={cat.name}>
-                        {cat.name}
-                      </option>
-                    ))}
-                    {!activeVideoCategories.some((c) => c.name === editCategory) && editCategory && (
-                      <option value={editCategory}>{editCategory}</option>
-                    )}
-                  </select>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-300 block">श्रेणियाँ (Multi-Category):</label>
+                    <span className="text-[10px] text-emerald-400 font-bold">{editCategories.length} चयनित</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 p-2 bg-slate-950 border border-slate-700 rounded-xl max-h-32 overflow-y-auto">
+                    {activeVideoCategories.map((cat) => {
+                      const isSel = editCategories.includes(cat.id) || editCategories.includes(cat.name);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            const next = toggleCategorySelection(
+                              editCategories.map((ec) => (ec === cat.name ? cat.id : ec)),
+                              cat.id
+                            );
+                            setEditCategories(next);
+                            setEditCategory(next[0] || cat.id);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center gap-1 cursor-pointer ${
+                            isSel
+                              ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                          }`}
+                        >
+                          {isSel && <Check className="w-3 h-3 shrink-0" />}
+                          <span>{cat.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

@@ -50,6 +50,7 @@ import {
   DynamicAspectRatio,
   DynamicDesignCategory,
   DYNAMIC_FRAME_CATEGORIES,
+  VIDEO_FRAME_CATEGORIES,
   DynamicPlanTier,
   DYNAMIC_PLAN_TIERS,
   NormalizedRect,
@@ -1245,7 +1246,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [frameName, setFrameName] = useState<string>(initialFrame?.name || '');
   const [frameDescription, setFrameDescription] = useState<string>(initialFrame?.description || '');
   const [designCategory, setDesignCategory] = useState<DynamicDesignCategory>(
-    initialFrame?.designCategory || 'TEST_FRAMES'
+    initialFrame?.designCategory || ((initialFrame?.frameMode || initialMode) === 'video' ? 'Regular Frame' : 'TEST_FRAMES')
   );
   const [isTestFrame, setIsTestFrame] = useState<boolean>(
     initialFrame?.isTestFrame !== undefined ? initialFrame.isTestFrame : true
@@ -3078,6 +3079,13 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     const derivedLogoType: 'png' | 'gif' =
       /\.gif(\?|#|$)/i.test(effectiveSaveLogoUrl) || /^data:image\/gif/i.test(effectiveSaveLogoUrl) ? 'gif' : 'png';
     const finalVersion = initialFrame?.id ? (initialFrame.version || 1) + 1 : 1;
+    const isEditingApproved = Boolean(initialFrame?.id && initialFrame.approvalStatus === 'APPROVED' && !initialFrame.isTestFrame);
+    const keepAsTestFrame = designCategory === 'TEST_FRAMES' || (isEditingApproved ? isTestFrame : true);
+    const resolvedTargetCat = designCategory !== 'TEST_FRAMES'
+      ? designCategory
+      : ((initialFrame as any)?.targetCategory && (initialFrame as any).targetCategory !== 'TEST_FRAMES'
+          ? (initialFrame as any).targetCategory
+          : (isVideo ? 'Regular Frame' : 'Regular Frames'));
     const templateData: Partial<DynamicFrameTemplate> = {
       ...(initialFrame?.id ? { id: initialFrame.id } : {}),
       name: frameName.trim(),
@@ -3100,11 +3108,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       bannedFooterColors,
       footerMode,
       customFooterId: footerMode === 'custom_footer' ? selectedCustomFooterId : undefined,
-      isTestFrame: true,
-      approvalStatus: (initialFrame?.approvalStatus && initialFrame.approvalStatus !== 'PENDING_TEST') ? initialFrame.approvalStatus : 'PENDING_TEST',
-      designCategory: 'TEST_FRAMES',
-      allowedPlans: initialFrame?.allowedPlans || ['BASIC'],
-      publicationStatus: 'draft',
+      isTestFrame: keepAsTestFrame,
+      approvalStatus: keepAsTestFrame ? 'PENDING_TEST' : 'APPROVED',
+      designCategory: designCategory || (isVideo ? 'Regular Frame' : 'TEST_FRAMES'),
+      targetCategory: resolvedTargetCat,
+      allowedPlans: allowedPlans.length > 0 ? allowedPlans : (initialFrame?.allowedPlans || ['BASIC']),
+      publicationStatus: keepAsTestFrame ? 'draft' : 'published',
       createdBy: currentUser?.email || initialFrame?.createdBy || 'breakingnewswala.com@gmail.com',
       version: finalVersion,
       primaryHighlightColor: textSlots[0]?.highlightColor || '#FFE600',
@@ -5681,7 +5690,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                               onChange={(e) => {
                                 const newRatio = e.target.value as VideoWindowAspectRatio;
                                 setVideoWindowRatio(newRatio);
-                                const newRect = calculateDefaultVideoRect(selectedRatio, newRatio, videoFocalPreset);
+                                const footerTop = videoFooterPosition === 'bottom' ? (footerRect?.y ?? 92) : 92;
+                                const newRect = calculateDefaultVideoRect(selectedRatio, newRatio, videoFocalPreset, footerTop);
                                 setVideoRect(newRect);
                                 updateSelectedLayerRect(newRect);
                               }}
@@ -5718,7 +5728,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                 type="button"
                                 onClick={() => {
                                   setVideoFocalPreset(preset);
-                                  const newRect = calculateDefaultVideoRect(selectedRatio, videoWindowRatio, preset);
+                                  const footerTop = videoFooterPosition === 'bottom' ? (footerRect?.y ?? 92) : 92;
+                                  const newRect = calculateDefaultVideoRect(selectedRatio, videoWindowRatio, preset, footerTop);
                                   setVideoRect(newRect);
                                   updateSelectedLayerRect(newRect);
                                 }}
@@ -6056,8 +6067,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             onClick={() => {
                               setVideoWindowRatio(item.ratio);
                               if (item.ratio !== 'custom') {
-                                const newRect = calculateDefaultVideoRect(selectedRatio, item.ratio, videoFocalPreset);
+                                const footerTop = videoFooterPosition === 'bottom' ? (footerRect?.y ?? 92) : 92;
+                                const newRect = calculateDefaultVideoRect(selectedRatio, item.ratio, videoFocalPreset, footerTop);
                                 setVideoRect(newRect);
+                                updateSelectedLayerRect(newRect);
                               }
                             }}
                             className={`p-3 rounded-xl border text-center transition cursor-pointer flex flex-col items-center justify-between ${
@@ -6154,8 +6167,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             type="button"
                             onClick={() => {
                               setVideoFocalPreset(preset);
-                              const newRect = calculateDefaultVideoRect(selectedRatio, videoWindowRatio, preset);
+                              const footerTop = videoFooterPosition === 'bottom' ? (footerRect?.y ?? 92) : 92;
+                              const newRect = calculateDefaultVideoRect(selectedRatio, videoWindowRatio, preset, footerTop);
                               setVideoRect(newRect);
+                              updateSelectedLayerRect(newRect);
                             }}
                             className={`p-2.5 rounded-xl border text-xs font-bold transition flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                               videoFocalPreset === preset
@@ -8194,9 +8209,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   onChange={(e) => setDesignCategory(e.target.value as any)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white font-bold"
                 >
-                  {DYNAMIC_FRAME_CATEGORIES.map((cat) => (
+                  {(generatorMode === 'video' ? VIDEO_FRAME_CATEGORIES : DYNAMIC_FRAME_CATEGORIES).map((cat) => (
                     <option key={cat} value={cat}>
-                      {cat}
+                      {cat === 'TEST_FRAMES' ? 'टेस्ट फ्रेम्स (TEST_FRAMES)' : cat}
                     </option>
                   ))}
                 </select>

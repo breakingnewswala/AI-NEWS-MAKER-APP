@@ -239,7 +239,7 @@ export const BrandedNewsLoadingModal: React.FC<BrandedNewsLoadingModalProps> = (
 
         {/* Part 6.1 & 6.2: Prominent Original Transparent PNG Logo & Single Subtitle "संपादकीय न्यूज़रूम डेस्क" */}
         <div className="flex flex-col items-center justify-center gap-2.5 pt-1">
-          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-900/90 border border-indigo-400/30 p-2 shadow-lg shadow-indigo-950/40 flex items-center justify-center overflow-hidden">
+          <div className="w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center drop-shadow-[0_6px_20px_rgba(56,189,248,0.28)]">
             <img
               src="/assets/ai_news_maker_logo.png"
               alt="AI News Maker Logo"

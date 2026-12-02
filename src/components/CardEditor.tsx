@@ -486,6 +486,30 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   });
   const [footerCategoryFilter, setFooterCategoryFilter] = React.useState<string>('all');
   const [calloutCategoryFilter, setCalloutCategoryFilter] = React.useState<string>('all');
+  // Custom Footer Library is OFF by default for ALL tiers and strictly toggleable ONLY by Pro, VIP Desk, or Master Admin
+  const [customFooterLibraryEnabled, setCustomFooterLibraryEnabled] = React.useState<boolean>(false);
+  const canUseCustomFooterLibrary = Boolean(
+    effectiveAdmin ||
+      effectiveTier === 'professional' ||
+      effectiveTier === 'ultra' ||
+      effectiveTier === 'pro' ||
+      effectiveTier === 'vip' ||
+      effectiveTier === 'vip desk'
+  );
+
+  // Enforce Custom Footer OFF for Basic/Advanced plans and prevent unwanted auto-activation unless opted-in
+  React.useEffect(() => {
+    if (!canUseCustomFooterLibrary) {
+      if (customFooterLibraryEnabled) setCustomFooterLibraryEnabled(false);
+      if (card.selectedCustomFooterId || card.customFooterConfig) {
+        onChange({
+          selectedCustomFooterId: undefined,
+          customFooterConfig: undefined,
+          customFooterPng: undefined,
+        });
+      }
+    }
+  }, [canUseCustomFooterLibrary, customFooterLibraryEnabled, card.selectedCustomFooterId, card.customFooterConfig]);
 
   // Auto-select custom footer if dynamic frame specifies customFooterId
   React.useEffect(() => {
@@ -542,8 +566,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       updates.footerWidthPct = activeDf.footerConfig.footerWidthPct;
     }
 
-    // Bug J: Built-in custom footer auto-selection
-    if (activeDf.customFooterId && !card.selectedCustomFooterId && libraryFooters.length > 0) {
+    // Bug J: Built-in custom footer auto-selection ONLY when explicitly permitted & enabled by Pro/VIP/Admin
+    if (
+      canUseCustomFooterLibrary &&
+      customFooterLibraryEnabled &&
+      activeDf.customFooterId &&
+      !card.selectedCustomFooterId &&
+      libraryFooters.length > 0
+    ) {
       const matchingFooter = libraryFooters.find((lf) => lf.id === activeDf.customFooterId);
       if (matchingFooter) {
         updates.selectedCustomFooterId = matchingFooter.id;
@@ -6120,9 +6150,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
             </div>
 
-        {/* 4. Central Custom Footer Library Selection (Visible to all; Selectable only for Pro & VIP Desk) */}
+        {/* 4. Central Custom Footer Library Selection (Default OFF for all; Toggleable ONLY for Pro, VIP Desk, & Master Admin) */}
         {(() => {
-          const isProOrVip = effectiveAdmin || effectiveTier === 'professional' || effectiveTier === 'ultra' || effectiveTier === 'pro' || effectiveTier === 'vip' || effectiveTier === 'vip desk';
+          const isProOrVip = canUseCustomFooterLibrary;
           const activeDf = getDynamicFrameById(card.frameDesign || '');
           const bannedFooterColor = activeDf?.footerConfig?.bannedFooterColor || (activeDf as any)?.bannedFooterColor;
 
@@ -6132,33 +6162,77 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             return null;
           }
 
+          const isLibraryOn = isProOrVip && customFooterLibraryEnabled;
+
           return (
             <div className="p-3 bg-neutral-950/80 border border-amber-500/40 rounded-xl space-y-3 text-xs shadow-md">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-amber-300 font-bold">
                   <span className="text-base">🏛️</span>
                   <span>कस्टम फ़ुटर लाइब्रेरी (Custom Footers)</span>
                 </span>
-                {card.selectedCustomFooterId && (
+                <div className="flex items-center gap-2 shrink-0">
+                  {card.selectedCustomFooterId && isLibraryOn && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChange({
+                          selectedCustomFooterId: undefined,
+                          customFooterConfig: undefined,
+                          customFooterPng: undefined,
+                        });
+                      }}
+                      className="text-[10px] text-red-400 hover:text-red-300 underline font-semibold cursor-pointer"
+                    >
+                      ✕ फ़ुटर हटाएं
+                    </button>
+                  )}
                   <button
                     type="button"
+                    aria-pressed={isLibraryOn}
+                    disabled={!isProOrVip}
                     onClick={() => {
-                      onChange({
-                        selectedCustomFooterId: undefined,
-                        customFooterConfig: undefined,
-                        customFooterPng: undefined,
-                      });
+                      if (!isProOrVip) return;
+                      const nextOn = !customFooterLibraryEnabled;
+                      setCustomFooterLibraryEnabled(nextOn);
+                      if (!nextOn) {
+                        onChange({
+                          selectedCustomFooterId: undefined,
+                          customFooterConfig: undefined,
+                          customFooterPng: undefined,
+                        });
+                      }
                     }}
-                    className="text-[10px] text-red-400 hover:text-red-300 underline font-semibold cursor-pointer"
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black border flex items-center gap-1 transition ${
+                      !isProOrVip
+                        ? 'bg-neutral-900 border-neutral-800 text-neutral-500 cursor-not-allowed opacity-75'
+                        : isLibraryOn
+                        ? 'bg-emerald-500 border-emerald-400 text-neutral-950 cursor-pointer shadow'
+                        : 'bg-neutral-900 border-neutral-700 text-neutral-300 hover:border-amber-400 cursor-pointer'
+                    }`}
+                    title={
+                      !isProOrVip
+                        ? 'केवल Pro, VIP Desk या Master Admin के लिए उपलब्ध'
+                        : isLibraryOn
+                        ? 'कस्टम फ़ुटर बंद करें'
+                        : 'कस्टम फ़ुटर चालू करें'
+                    }
                   >
-                    ✕ फ़ुटर हटाएं
+                    {!isProOrVip && <Lock className="w-2.5 h-2.5" />}
+                    <span>{!isProOrVip ? 'OFF (PRO/VIP)' : isLibraryOn ? 'ON (चालू)' : 'OFF (बंद)'}</span>
                   </button>
-                )}
+                </div>
               </div>
               <p className="text-[11px] text-neutral-400 leading-relaxed">
-                सेंट्रल एसेट लाइब्रेरी से आधुनिक फ़ुटर डिज़ाइन चुनें। केवल प्रो और वीआईपी डेस्क प्लान के लिए चयन योग्य है। बेसिक और एडवांस उपयोगकर्ता नीचे दिए गए फ़ुटर ब्रांडिंग विकल्प का उपयोग कर सकते हैं।
+                {!isProOrVip
+                  ? 'यह सुविधा डिफ़ॉल्ट रूप से बंद है और केवल प्रो (Pro), वीआईपी डेस्क (VIP Desk) व मास्टर एडमिन के लिए उपलब्ध है। बेसिक व एडवांस यूज़र नीचे दिए गए सामान्य फ़ुटर ब्रांडिंग विकल्प का उपयोग कर सकते हैं।'
+                  : isLibraryOn
+                  ? 'सेंट्रल एसेट लाइब्रेरी से आधुनिक फ़ुटर डिज़ाइन चुनें।'
+                  : 'कस्टम फ़ुटर चुनने के लिए ऊपर दिए गए ON बटन को चालू करें।'}
               </p>
 
+              {isLibraryOn && (
+                <>
               {/* Category Filter Pills */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
                 {[
@@ -6260,6 +6334,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 );
               })}
           </div>
+                </>
+              )}
         </div>
       );
     })()}

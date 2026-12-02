@@ -119,8 +119,12 @@ export interface VideoFrameConfig {
 export function calculateDefaultVideoRect(
   canvasRatio: DynamicAspectRatio,
   videoRatio: VideoWindowAspectRatio,
-  preset: 'center' | 'top' | 'bottom' | 'custom' = 'center'
+  preset: 'center' | 'top' | 'bottom' | 'custom' = 'center',
+  footerTopY: number = 92
 ): NormalizedRect {
+  const safeBottomTop = (h: number, fallbackY: number) =>
+    preset === 'bottom' ? Math.max(0, Math.round((footerTopY - h) * 10) / 10) : fallbackY;
+
   // 9:16 Canvas (1080 x 1920)
   if (canvasRatio === '9:16') {
     if (videoRatio === '9:16') {
@@ -130,28 +134,28 @@ export function calculateDefaultVideoRect(
       // 1080x1350 in 1080x1920 -> height = (1350 / 1920) * 100 = 70.3125%
       const h = 70.3;
       if (preset === 'top') return { x: 0, y: 5, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 24.6, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 21.7), width: 100, height: h };
       return { x: 0, y: 14.8, width: 100, height: h }; // Center: 285px top/bottom
     }
     if (videoRatio === '16:9') {
       // 1080x607.5 in 1080x1920 -> height = (607.5 / 1920) * 100 = 31.64%
       const h = 31.6;
       if (preset === 'top') return { x: 0, y: 15, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 55, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 60.4), width: 100, height: h };
       return { x: 0, y: 34.2, width: 100, height: h };
     }
     if (videoRatio === '1:1') {
       // 1080x1080 in 1080x1920 -> height = (1080 / 1920) * 100 = 56.25%
       const h = 56.2;
       if (preset === 'top') return { x: 0, y: 10, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 33.7, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 35.8), width: 100, height: h };
       return { x: 0, y: 21.9, width: 100, height: h };
     }
     if (videoRatio === '4:3') {
       // 1080x810 in 1080x1920 -> height = (810 / 1920) * 100 = 42.18%
       const h = 42.2;
       if (preset === 'top') return { x: 0, y: 15, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 42.7, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 49.8), width: 100, height: h };
       return { x: 0, y: 28.9, width: 100, height: h };
     }
   }
@@ -162,7 +166,7 @@ export function calculateDefaultVideoRect(
       // 1080x607.5 in 1080x1350 -> height = (607.5 / 1350) * 100 = 45%
       const h = 45;
       if (preset === 'top') return { x: 0, y: 12, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 45, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 47), width: 100, height: h };
       return { x: 0, y: 27.5, width: 100, height: h };
     }
     if (videoRatio === '4:5') {
@@ -172,7 +176,7 @@ export function calculateDefaultVideoRect(
       // 1080x1080 in 1080x1350 -> height = 80%
       const h = 80;
       if (preset === 'top') return { x: 0, y: 5, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 15, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 12), width: 100, height: h };
       return { x: 0, y: 10, width: 100, height: h };
     }
   }
@@ -183,7 +187,7 @@ export function calculateDefaultVideoRect(
       // 1440x810 in 1440x1080 -> height = (810 / 1080) * 100 = 75%
       const h = 75;
       if (preset === 'top') return { x: 0, y: 5, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 20, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 17), width: 100, height: h };
       return { x: 0, y: 12.5, width: 100, height: h };
     }
     if (videoRatio === '4:3') {
@@ -197,7 +201,7 @@ export function calculateDefaultVideoRect(
       // 1080x607.5 in 1080x1080 -> height = 56.25%
       const h = 56.2;
       if (preset === 'top') return { x: 0, y: 10, width: 100, height: h };
-      if (preset === 'bottom') return { x: 0, y: 33.7, width: 100, height: h };
+      if (preset === 'bottom') return { x: 0, y: safeBottomTop(h, 35.8), width: 100, height: h };
       return { x: 0, y: 21.9, width: 100, height: h };
     }
     if (videoRatio === '1:1') {
@@ -289,6 +293,12 @@ export type DynamicDesignCategory =
   | 'Special Frames'
   | 'Bonus Frames'
   | 'Custom Frames'
+  | 'Clean Frame'
+  | 'Two Line Frame'
+  | 'Three Line Frame'
+  | 'Breaking Frame'
+  | 'Viral Frame'
+  | 'Regular Frame'
   | 'TEST_FRAMES';
 
 export const DYNAMIC_FRAME_CATEGORIES: DynamicDesignCategory[] = [
@@ -300,6 +310,16 @@ export const DYNAMIC_FRAME_CATEGORIES: DynamicDesignCategory[] = [
   'Special Frames',
   'Bonus Frames',
   'Custom Frames',
+  'TEST_FRAMES',
+];
+
+export const VIDEO_FRAME_CATEGORIES: DynamicDesignCategory[] = [
+  'Clean Frame',
+  'Two Line Frame',
+  'Three Line Frame',
+  'Breaking Frame',
+  'Viral Frame',
+  'Regular Frame',
   'TEST_FRAMES',
 ];
 

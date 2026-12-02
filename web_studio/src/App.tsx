@@ -136,6 +136,7 @@ import {
   getEffectiveUserTier,
 } from './lib/userPlanManager';
 import { isTemplateAvailableForUserPlan } from './lib/graphicTemplatesRegistry';
+import { VIDEO_FRAME_DEFINITIONS } from './lib/videoTemplatesRegistry';
 import { markNewsGraphicCreated } from './lib/newsGraphicTracker';
 import {
   NewsFeedPost,
@@ -1836,6 +1837,7 @@ export default function App() {
   const [studioInitialItem, setStudioInitialItem] = useState<VideoFeedItem | null>(null);
   const [studioInitialVideo, setStudioInitialVideo] = useState<string | null>(null);
   const [studioInitialHeadline, setStudioInitialHeadline] = useState<string | null>(null);
+  const [studioInitialVideoFrameId, setStudioInitialVideoFrameId] = useState<string | null>(null);
 
   // Mobile editor active step state
   const [activeStep, setActiveStep] = useState<number>(1);
@@ -5411,6 +5413,7 @@ export default function App() {
                     initialVideo={studioInitialItem}
                     initialVideoUrl={studioInitialVideo || undefined}
                     initialHeadline={studioInitialHeadline || undefined}
+                    initialFrameId={studioInitialVideoFrameId || undefined}
                     onBackToGraphic={() => updateStudioMode('graphic')}
                     onNavigateHome={() => setCurrentTab('home')}
                     onMobileFocusDownloadChange={setIsVideoStudioFocusedDownload}
@@ -6201,6 +6204,16 @@ export default function App() {
             onOpenStudio={(templateId?: string) => {
               if (templateId) {
                 const df = getDynamicFrameById(templateId);
+                const isVideoBuiltIn = VIDEO_FRAME_DEFINITIONS.some((vf) => vf.id === templateId);
+                const isVideoFrame = Boolean(df && (df.frameMode === 'video' || df.frameType === 'video')) || isVideoBuiltIn;
+                if (isVideoFrame) {
+                  setStudioInitialVideoFrameId(templateId);
+                  updateStudioMode('video');
+                  navigateToTab('studio');
+                  return;
+                }
+                setStudioInitialVideoFrameId(null);
+                updateStudioMode('graphic');
                 if (df) {
                   setCard((prev) => ({
                     ...prev,

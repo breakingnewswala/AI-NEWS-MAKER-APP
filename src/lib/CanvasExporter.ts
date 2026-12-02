@@ -165,23 +165,30 @@ export const loadImage = async (
   return fallback;
 };
 
-export const getDomImageFallback = (srcUrl?: string): HTMLImageElement | null => {
+export const getDomImageFallback = (
+  srcUrl?: string,
+  allowGenericPhotoFallback: boolean = false
+): HTMLImageElement | null => {
   if (typeof document === 'undefined') return null;
   try {
     const rawClean = (srcUrl || '').trim();
     const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('#news-card-container img, [data-card-preview="true"] img, img'));
-    // 1. Exact or partial src match
-    for (const el of imgs) {
-      if (el.complete && el.naturalWidth > 1) {
-        if (rawClean && (el.src === rawClean || el.src.includes(rawClean) || rawClean.includes(el.src))) {
-          return el;
+    // 1. Exact or partial src match (never match blob: placeholders against unrelated remote/data URLs)
+    if (rawClean && !rawClean.startsWith('blob:')) {
+      for (const el of imgs) {
+        if (el.complete && el.naturalWidth > 1 && el.src) {
+          if (el.src === rawClean || el.src.includes(rawClean) || rawClean.includes(el.src)) {
+            return el;
+          }
         }
       }
     }
-    // 2. Photo slot match inside news-card-container
-    const photoImg = document.querySelector<HTMLImageElement>('#news-card-container img[alt*="Photo"], #news-card-container img[alt*="फोटो"], #news-card-container .overflow-hidden img');
-    if (photoImg && photoImg.complete && photoImg.naturalWidth > 1) {
-      return photoImg;
+    // 2. Photo slot match inside news-card-container (ONLY when explicitly rescuing a main news photo!)
+    if (allowGenericPhotoFallback) {
+      const photoImg = document.querySelector<HTMLImageElement>('#news-card-container img[alt*="Photo"], #news-card-container img[alt*="फोटो"], #news-card-container .overflow-hidden img');
+      if (photoImg && photoImg.complete && photoImg.naturalWidth > 1) {
+        return photoImg;
+      }
     }
   } catch {}
   return null;
@@ -1874,7 +1881,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
         try {
           pImg = await loadImage(src, isMainRequired ? { isMandatory: true, assetName: 'समाचार फोटो' } : undefined);
         } catch (loadErr) {
-          const domFallback = getDomImageFallback(src);
+          const domFallback = getDomImageFallback(src, sIdx === 0);
           if (domFallback && domFallback.naturalWidth > 1) {
             pImg = domFallback;
           } else {
@@ -1882,7 +1889,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
           }
         }
         if (isMainRequired && (pImg.naturalWidth <= 1 || pImg.naturalHeight <= 1)) {
-          const domFallback = getDomImageFallback(src);
+          const domFallback = getDomImageFallback(src, true);
           if (domFallback && domFallback.naturalWidth > 1) {
             pImg = domFallback;
           } else {

@@ -125,12 +125,18 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
       }
       const rawPlan = assignedPlan || configs[frameId]?.selectedTier || existing.allowedPlans?.[0] || 'BASIC';
       const selectedPlan = (rawPlan === 'ADVANCE' ? 'ADVANCED' : rawPlan) as any;
+      const targetCat =
+        (existing as any).targetCategory && (existing as any).targetCategory !== 'TEST_FRAMES'
+          ? (existing as any).targetCategory
+          : existing.designCategory && existing.designCategory !== 'TEST_FRAMES'
+            ? existing.designCategory
+            : 'Regular Frame';
       const updated: DynamicFrameTemplate = {
         ...existing,
         isTestFrame: false,
         approvalStatus: 'APPROVED',
         publicationStatus: 'published',
-        designCategory: 'Special Frames',
+        designCategory: targetCat,
         allowedPlans: [selectedPlan],
         approvedAt: Date.now(),
         updatedAt: Date.now(),
@@ -336,7 +342,6 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
         df.designCategory === 'TEST_FRAMES' ||
         df.publicationStatus === 'draft' ||
         df.id.startsWith('df_test_') ||
-        df.name?.toUpperCase().startsWith('TEST') ||
         df.id === 'df_1794938610435_g8pec'
       );
       const vRect = df.videoConfig?.videoRect || {
@@ -418,7 +423,6 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
              f.approvalStatus !== 'PENDING_TEST' &&
              f.approvalStatus !== 'REJECTED' &&
              !f.id.startsWith('df_test_') &&
-             !f.name.toUpperCase().startsWith('TEST') &&
              f.id !== 'df_1794938610435_g8pec' &&
              !tombstones.has(f.id) &&
              !tombstones.has(f.name)
@@ -431,7 +435,6 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
              f.approvalStatus === 'PENDING_TEST' ||
              f.approvalStatus === 'REJECTED' ||
              f.id.startsWith('df_test_') ||
-             f.name.toUpperCase().startsWith('TEST') ||
              f.id === 'df_1794938610435_g8pec'
     );
   }, [allVideoItems]);
@@ -1122,81 +1125,121 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
                     height: previewFrame.aspectRatio === '4:5' ? '350px' : previewFrame.aspectRatio === '9:16' ? '426px' : previewFrame.aspectRatio === '1:1' ? '260px' : '225px',
                   }}
                 >
-                  {/* Top Bar or Top Footer if configured */}
-                  {(previewFrame.footerPosition === 'top' || previewFrame.footerPosition === 'header') && (
-                    <div className="absolute top-0 inset-x-0 h-6 bg-amber-400 text-slate-950 px-2 flex items-center justify-between text-[7px] font-bold z-30">
-                      <span>@breakingnewswala</span>
-                      <span>वीडियो न्यूज़ नेटवर्क</span>
-                    </div>
-                  )}
+                  {(() => {
+                    const df = previewFrame.rawDynamicFrame;
+                    const vc = df?.videoConfig;
+                    const vRect = vc?.videoRect || previewFrame.videoRect || { x: 0, y: 12, width: 100, height: 76 };
+                    const logoRect = vc?.logoRect || df?.headerConfig?.logoRect || { x: 5, y: 3.5, width: 18, height: 7 };
+                    const locRect = vc?.locationRect || vc?.locationBadgeRect || df?.headerConfig?.locationRect || { x: 5, y: 12, width: 28, height: 4.5 };
+                    const headRect = vc?.headlineRect || df?.textSlots?.[0]?.rect || { x: 7, y: 63, width: 86, height: 22 };
+                    const footRect = vc?.footerRect || (previewFrame.footerPosition === 'top' ? { x: 0, y: 0, width: 100, height: 8 } : previewFrame.footerPosition === 'header' ? { x: 0, y: 8, width: 100, height: 8 } : { x: 0, y: 92, width: 100, height: 8 });
+                    const footerBg = df?.footerConfig?.primaryFooterColor || df?.footerConfig?.footerBgColor || '#FFFFFF';
+                    const footerText = df?.footerConfig?.footerTextColor || '#0B132B';
+                    const showLogo = df?.headerConfig?.showLogo !== false;
+                    const showLoc = df?.headerConfig?.showLocation !== false;
+                    const headColor = df?.textSlots?.[0]?.textColor || '#FFFFFF';
 
-                  {/* Custom Positioned Footer if configured */}
-                  {previewFrame.footerPosition === 'custom' && previewFrame.rawDynamicFrame?.videoConfig?.footerRect && (
-                    <div
-                      className="absolute bg-slate-900 border border-slate-700 text-amber-300 px-2 flex items-center justify-between text-[7px] font-bold z-30"
-                      style={{
-                        left: `${previewFrame.rawDynamicFrame.videoConfig.footerRect.x}%`,
-                        top: `${previewFrame.rawDynamicFrame.videoConfig.footerRect.y}%`,
-                        width: `${previewFrame.rawDynamicFrame.videoConfig.footerRect.width}%`,
-                        height: `${previewFrame.rawDynamicFrame.videoConfig.footerRect.height}%`,
-                      }}
-                    >
-                      <span>@breakingnewswala</span>
-                      <span>कस्टम फुटर</span>
-                    </div>
-                  )}
+                    return (
+                      <>
+                        {/* Actual Video Visibility Area */}
+                        <div
+                          className="absolute bg-slate-900 border border-amber-500/40 overflow-hidden flex items-center justify-center z-5"
+                          style={{
+                            left: `${vRect.x}%`,
+                            top: `${vRect.y}%`,
+                            width: `${vRect.width}%`,
+                            height: `${vRect.height}%`,
+                          }}
+                        >
+                          <div className="text-center p-2">
+                            <Play className="w-7 h-7 text-amber-400/70 mx-auto mb-1 animate-pulse" />
+                            <span className="text-[10px] font-bold text-slate-300 block">मुख्य वीडियो विज़िबिलिटी क्षेत्र</span>
+                            <span className="text-[8px] text-slate-400">({vc?.videoWindowAspectRatio || previewFrame.aspectRatio} विंडो)</span>
+                          </div>
+                        </div>
 
-                  {/* Channel Logo */}
-                  <div className="absolute top-2 left-2 bg-slate-900/90 border border-white/20 rounded px-1.5 py-0.5 text-[8px] font-black text-white z-20">
-                    चैनल लोगो
-                  </div>
+                        {/* Saved PNG Artwork Layer */}
+                        {df?.primaryBackgroundAsset && (
+                          <img
+                            src={df.primaryBackgroundAsset}
+                            alt={previewFrame.nameHi}
+                            className="absolute inset-0 w-full h-full object-contain pointer-events-none z-10"
+                          />
+                        )}
 
-                  {/* Location Badge */}
-                  <div className="absolute top-7 left-2 bg-red-600 rounded-full px-2 py-0.5 text-[8px] font-bold text-white z-20 flex items-center gap-0.5 shadow">
-                    <MapPin className="w-2.5 h-2.5" />
-                    <span>नई दिल्ली</span>
-                  </div>
+                        {/* Channel Logo at exact saved coordinates */}
+                        {showLogo && (
+                          <div
+                            className="absolute flex items-center justify-center bg-slate-900/85 border border-white/25 rounded px-1 text-[7px] font-black text-white z-20 overflow-hidden"
+                            style={{
+                              left: `${logoRect.x}%`,
+                              top: `${logoRect.y}%`,
+                              width: `${logoRect.width}%`,
+                              height: `${logoRect.height}%`,
+                            }}
+                          >
+                            {vc?.logoUrl ? (
+                              <img src={vc.logoUrl} alt="Logo" className="w-full h-full object-contain" />
+                            ) : (
+                              <span className="truncate">चैनल लोगो</span>
+                            )}
+                          </div>
+                        )}
 
-                  {/* Actual Video Visibility Area */}
-                  <div
-                    className="absolute bg-slate-900 border border-amber-500/40 overflow-hidden flex items-center justify-center"
-                    style={{
-                      left: `${previewFrame.videoRect.x}%`,
-                      top: `${previewFrame.videoRect.y}%`,
-                      width: `${previewFrame.videoRect.width}%`,
-                      height: `${previewFrame.videoRect.height}%`,
-                    }}
-                  >
-                    <div className="text-center p-2">
-                      <Play className="w-8 h-8 text-amber-400/60 mx-auto mb-1 animate-pulse" />
-                      <span className="text-[10px] font-bold text-slate-400 block">मुख्य वीडियो विज़िबिलिटी क्षेत्र</span>
-                      <span className="text-[8px] text-slate-500">({previewFrame.aspectRatio} विज़िबल विंडो)</span>
-                    </div>
+                        {/* Location Badge at exact saved coordinates */}
+                        {showLoc && (
+                          <div
+                            className="absolute flex items-center justify-center z-20"
+                            style={{
+                              left: `${locRect.x}%`,
+                              top: `${locRect.y}%`,
+                              minWidth: `${Math.max(16, locRect.width)}%`,
+                              height: `${Math.max(3.6, locRect.height)}%`,
+                            }}
+                          >
+                            <div className="w-full h-full bg-red-600 rounded-full px-1.5 flex items-center justify-center gap-0.5 text-[7px] font-bold text-white shadow">
+                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">नई दिल्ली</span>
+                            </div>
+                          </div>
+                        )}
 
-                    {/* Centered Watermark in Video Region */}
-                    {previewFrame.watermarkText && (
-                      <div className="absolute inset-x-0 bottom-4 text-center pointer-events-none">
-                        <span className="text-[8px] font-black text-white/40 tracking-widest uppercase bg-black/30 px-2 py-0.5 rounded">
-                          {previewFrame.watermarkText}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                        {/* Headline Area at exact saved coordinates */}
+                        <div
+                          className="absolute flex items-center justify-center px-1.5 z-25 pointer-events-none"
+                          style={{
+                            left: `${headRect.x}%`,
+                            top: `${headRect.y}%`,
+                            width: `${headRect.width}%`,
+                            height: `${headRect.height}%`,
+                          }}
+                        >
+                          <div
+                            className="w-full font-bold text-[10px] leading-tight text-center drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] line-clamp-3"
+                            style={{ color: headColor }}
+                          >
+                            देश भर में मानसून का असर: कई राज्यों में भारी बारिश का अलर्ट जारी
+                          </div>
+                        </div>
 
-                  {/* Headline Area */}
-                  <div className="absolute inset-x-2 bottom-8 z-25 text-center">
-                    <div className="bg-red-700 text-white font-bold text-[10px] px-2 py-1 rounded shadow-lg leading-tight">
-                      देश भर में मानसून का असर: कई राज्यों में भारी बारिश का अलर्ट जारी
-                    </div>
-                  </div>
-
-                  {/* Bottom Footer if configured */}
-                  {previewFrame.footerPosition === 'bottom' && (
-                    <div className="absolute bottom-0 inset-x-0 h-6 bg-slate-900 border-t border-slate-800 text-slate-300 px-2 flex items-center justify-between text-[7px] font-bold z-30">
-                      <span>@breakingnewswala</span>
-                      <span>डिजिटल वीडियो बुलेटिन</span>
-                    </div>
-                  )}
+                        {/* Footer at exact saved coordinates */}
+                        <div
+                          className="absolute px-2 flex items-center justify-between text-[7px] font-bold z-30 border-t border-black/15"
+                          style={{
+                            left: `${footRect.x}%`,
+                            top: `${footRect.y}%`,
+                            width: `${footRect.width}%`,
+                            height: `${footRect.height}%`,
+                            backgroundColor: footerBg,
+                            color: footerText,
+                          }}
+                        >
+                          <span>@breakingnewswala</span>
+                          <span>वीडियो न्यूज़ नेटवर्क</span>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
                 <span className="text-[11px] text-slate-400 mt-2 font-bold">वास्तविक वीडियो फ्रेम लेआउट</span>
               </div>
@@ -1288,7 +1331,7 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
                     className="flex-1 py-2.5 px-4 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-2 cursor-pointer transition"
                   >
                     <Edit2 className="w-4 h-4" />
-                    <span>✏️ इस वीडियो फ्रेम को एडिट करें (Edit & New Version)</span>
+                    <span>✏️ इस वीडियो फ्रेम को एडिट करें</span>
                   </button>
 
                   {onOpenStudioWithVideoFrame && (
