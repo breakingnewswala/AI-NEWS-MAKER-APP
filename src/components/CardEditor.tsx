@@ -5101,6 +5101,92 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           )}
 
+          {/* Location Badge Size (छोटा/बड़ा) & Text Size Controls */}
+          <div className="pt-2 border-t border-neutral-800 space-y-2.5">
+            <div className="p-2.5 bg-neutral-950/80 rounded-xl border border-neutral-800 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-neutral-300 font-bold text-[11px] flex items-center gap-1.5">
+                  <span>📐</span>
+                  <span>लोकेशन बैज आकार (Badge Size — छोटा / बड़ा):</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ locationBadgeScale: Math.max(65, (card.locationBadgeScale ?? 86) - 5) })}
+                    className="w-6 h-6 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                    title="बैज छोटा करें"
+                  >
+                    -
+                  </button>
+                  <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                    {card.locationBadgeScale ?? 86}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ locationBadgeScale: Math.min(135, (card.locationBadgeScale ?? 86) + 5) })}
+                    className="w-6 h-6 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                    title="बैज बड़ा करें"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ locationBadgeScale: 86, locationFontSize: 19 })}
+                    className="px-2 py-0.5 rounded bg-neutral-900 hover:bg-neutral-800 text-[10px] font-bold text-neutral-300 border border-neutral-700 cursor-pointer"
+                  >
+                    रीसेट
+                  </button>
+                </div>
+              </div>
+              <input
+                type="range"
+                min={65}
+                max={135}
+                step={1}
+                value={card.locationBadgeScale ?? 86}
+                onChange={(e) => onChange({ locationBadgeScale: Number(e.target.value) })}
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+
+              <div className="flex items-center justify-between text-xs pt-1 border-t border-neutral-800/80">
+                <span className="text-neutral-300 font-bold text-[11px] flex items-center gap-1.5">
+                  <span>🔤</span>
+                  <span>लोकेशन टेक्स्ट साइज़ (Text Size):</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ locationFontSize: Math.max(13, (card.locationFontSize ?? 19) - 1) })}
+                    className="w-6 h-6 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                    title="टेक्स्ट छोटा करें"
+                  >
+                    -
+                  </button>
+                  <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                    {card.locationFontSize ?? 19}px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ locationFontSize: Math.min(28, (card.locationFontSize ?? 19) + 1) })}
+                    className="w-6 h-6 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                    title="टेक्स्ट बड़ा करें"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <input
+                type="range"
+                min={13}
+                max={28}
+                step={1}
+                value={card.locationFontSize ?? 19}
+                onChange={(e) => onChange({ locationFontSize: Number(e.target.value) })}
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+            </div>
+          </div>
+
           {/* Location Controls:
               1. If default theme ('jacket-default' or 'graphic_001' with no dynamic frame): Show Location Color Presets.
               2. If dynamic or custom frame: Hide color box presets and show the 12 Location Badges in a horizontal scroll (left-to-right)!

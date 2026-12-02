@@ -57,6 +57,7 @@ interface CardPreviewProps {
   containerClassName?: string;
   showSafeZone?: boolean;
   onChange?: (updates: Partial<NewsCardData>) => void;
+  onFrameLoadStatusChange?: (status: 'ready' | 'loading' | 'error') => void;
 }
 
 const FALLBACK_NEWS_BG = '/assets/preview_placeholder.jpg';
@@ -242,7 +243,7 @@ const DynamicLocationBadgePreview: React.FC<{
             />
           )}
           <div
-            className="absolute inset-y-0 flex items-center justify-center text-center overflow-hidden px-1.5 z-10"
+            className="absolute inset-y-0 flex items-center justify-center text-center overflow-hidden px-1 z-10"
             style={{
               left: `${offsets.leftPct}%`,
               right: `${offsets.rightPct}%`,
@@ -253,7 +254,7 @@ const DynamicLocationBadgePreview: React.FC<{
               style={{
                 color: locColor,
                 fontFamily: `"${fontFamily}", "Noto Sans Devanagari", sans-serif`,
-                fontSize: `${Math.max(8.5, Math.round((cleanLoc.length > 15 ? fontSize * 0.86 : fontSize) * previewScale))}px`,
+                fontSize: `${Math.max(8, Math.round(fontSize * previewScale))}px`,
               }}
             >
               {cleanLoc}
@@ -270,7 +271,12 @@ const DynamicLocationBadgePreview: React.FC<{
             border: isBox ? '1.5px solid #FFFFFF' : '1.5px solid rgba(255, 255, 255, 0.4)',
           }}
         >
-          {showIcon !== false && <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white shrink-0 drop-shadow-xs" />}
+          {showIcon !== false && (
+            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0 drop-shadow-xs">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#FFFFFF" />
+              <circle cx="12" cy="9" r="2.7" fill={fallbackBg} />
+            </svg>
+          )}
           <span
             className="truncate font-black tracking-wide"
             style={{
@@ -287,7 +293,7 @@ const DynamicLocationBadgePreview: React.FC<{
   );
 };
 
-export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale = 1, className, showSafeZone = false, onChange }) => {
+export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale = 1, className, showSafeZone = false, onChange, onFrameLoadStatusChange }) => {
   // If Admin Test Mode is active, override preview identity cleanly without modifying real admin profile
   const card = React.useMemo(() => {
     if (!rawCard.isTestMode) return rawCard;
@@ -321,6 +327,37 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
     return raw ? normalizeDynamicFrame(raw) : null;
   }, [card.customDynamicFrame, card.frameDesign, dynamicFramesRevision]);
   const df = currentDynamicFrame;
+
+  const [frameAssetStatus, setFrameAssetStatus] = React.useState<'ready' | 'loading' | 'error'>('ready');
+  const dfBgArtworkUrl = df?.primaryBackgroundAsset || '';
+  const customOverlayArtworkUrl = !df && card.customFrameOverlayPng ? card.customFrameOverlayPng : '';
+  const isExpectingDfArtwork = Boolean(
+    (card.frameDesign?.startsWith('df_') && !df && !card.customDynamicFrame) ||
+    dfBgArtworkUrl ||
+    (card.frameDesign === 'custom-png' && !customOverlayArtworkUrl) ||
+    customOverlayArtworkUrl
+  );
+
+  React.useEffect(() => {
+    if (card.frameDesign?.startsWith('df_') && !df && !card.customDynamicFrame) {
+      // Dynamic frame template not yet loaded or missing
+      setFrameAssetStatus('error');
+      onFrameLoadStatusChange?.('error');
+      return;
+    }
+    if (card.frameDesign === 'custom-png' && !customOverlayArtworkUrl) {
+      setFrameAssetStatus('error');
+      onFrameLoadStatusChange?.('error');
+      return;
+    }
+    if (dfBgArtworkUrl || customOverlayArtworkUrl) {
+      setFrameAssetStatus('loading');
+      onFrameLoadStatusChange?.('loading');
+      return;
+    }
+    setFrameAssetStatus('ready');
+    onFrameLoadStatusChange?.('ready');
+  }, [card.frameDesign, df?.id, dfBgArtworkUrl, customOverlayArtworkUrl, Boolean(card.customDynamicFrame)]);
 
   const isSuperBreaking = card.frameDesign === 'jacket-breaking-red';
   const resolvedMainRaw = (
@@ -1077,13 +1114,40 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         return (
           <div className="absolute inset-0 z-12 overflow-hidden pointer-events-none select-none">
             <img
+              key={`df-bg-${df.id}-${bgUrl}`}
               src={getProxiedImageUrl(bgUrl)}
               alt="Dynamic Frame Artwork Overlay"
               className="w-full h-full object-contain pointer-events-none select-none"
+              onLoad={(e) => {
+                if (e.currentTarget.naturalWidth > 1) {
+                  setFrameAssetStatus('ready');
+                  onFrameLoadStatusChange?.('ready');
+                } else {
+                  setFrameAssetStatus('error');
+                  onFrameLoadStatusChange?.('error');
+                }
+              }}
+              onError={(e) => {
+                const target = e.currentTarget;
+                const currentSrc = target.src;
+                if (currentSrc.includes('/api/proxy-image') && bgUrl && !bgUrl.includes('/api/proxy-image')) {
+                  target.src = bgUrl;
+                  return;
+                }
+                setFrameAssetStatus('error');
+                onFrameLoadStatusChange?.('error');
+              }}
             />
           </div>
         );
       })()}
+      {frameAssetStatus === 'error' && isExpectingDfArtwork && (
+        <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 z-40 pointer-events-none flex justify-center">
+          <div className="px-3 py-2 rounded-xl bg-red-950/90 border border-red-500/80 text-red-100 text-[11px] font-bold text-center shadow-2xl">
+            ⚠️ फ्रेम इमेज लोड नहीं हुई — कृपया इंटरनेट जांचें या दूसरी फ्रेम चुनें
+          </div>
+        </div>
+      )}
 
       {/* 0. BASE BACKGROUND FOR GRAPHIC_001 & 22 BASIC THEMES */}
       {!df && (!card.frameDesign || card.frameDesign === 'graphic_001' || isBasicNewsTheme(card.frameDesign)) && (
@@ -1652,9 +1716,28 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       {/* Optional Full Frame Overlay PNG - active when customFrameOverlayPng is present and not dynamic frame */}
       {!df && card.customFrameOverlayPng && (
         <img
-          src={card.customFrameOverlayPng}
+          key={`custom-overlay-${card.customFrameOverlayPng}`}
+          src={getProxiedImageUrl(card.customFrameOverlayPng)}
           alt="Frame Overlay"
           className="absolute inset-0 w-full h-full object-contain pointer-events-none z-25"
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth > 1) {
+              setFrameAssetStatus('ready');
+              onFrameLoadStatusChange?.('ready');
+            } else {
+              setFrameAssetStatus('error');
+              onFrameLoadStatusChange?.('error');
+            }
+          }}
+          onError={(e) => {
+            const target = e.currentTarget;
+            if (target.src.includes('/api/proxy-image') && card.customFrameOverlayPng) {
+              target.src = card.customFrameOverlayPng;
+              return;
+            }
+            setFrameAssetStatus('error');
+            onFrameLoadStatusChange?.('error');
+          }}
         />
       )}
 
@@ -1799,7 +1882,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   locationRect: df.headerConfig.locationRect,
                   sliceConfig: effectiveSliceConfig,
                   typographyConfig: df.headerConfig.typographyConfig,
-                  locationFontSize: df.headerConfig.locationFontSize,
+                  locationFontSize: card.locationFontSize ?? df.headerConfig.locationFontSize ?? 19,
+                  badgeScale: card.locationBadgeScale ?? 86,
+                  tightFit: true,
                   hasBadgeAsset: Boolean(effectiveBadgeAsset),
                 });
 
@@ -1818,7 +1903,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     locColor={locColor}
                     locBgColor={locBgColor}
                     fontFamily={card.locationFont || df.headerConfig.typographyConfig?.fontFamily || 'Baloo 2'}
-                    fontSize={df.headerConfig.locationFontSize || 22}
+                    fontSize={dynamicLoc.fontSize}
                     showIcon={df.headerConfig.locationShowIcon !== false}
                     styleMode={df.headerConfig.locationStyle}
                     previewScale={previewScale}
@@ -2236,8 +2321,11 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               const badgeItemObj = card.selectedLocationBadgeId ? getAssetLibraryItemById(card.selectedLocationBadgeId) : undefined;
               const dynamicLoc = calculateDynamicLocationMetrics({
                 locationText: cleanLoc,
-                locationRect: { x: 68, y: 6.6, width: 28, height: 4.2 },
+                locationRect: { x: 68, y: 6.6, width: 28, height: 3.9 },
                 sliceConfig: badgeItemObj?.sliceConfig,
+                locationFontSize: card.locationFontSize ?? 19,
+                badgeScale: card.locationBadgeScale ?? 86,
+                tightFit: true,
                 hasBadgeAsset: true,
               });
               return (
@@ -2248,7 +2336,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   locColor={card.locationTextColor || '#FFFFFF'}
                   locBgColor={card.locationBgColor || '#DC2626'}
                   fontFamily={card.locationFont || 'Baloo 2'}
-                  fontSize={22}
+                  fontSize={dynamicLoc.fontSize}
                   showIcon={true}
                   previewScale={previewScale}
                   widthPct={dynamicLoc.widthPct}
@@ -2264,19 +2352,22 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               );
             }
 
-            // Authentic Default White Pill with Red Pin Icon
+            // Authentic Default White Pill with Crisp Teardrop Red Pin Icon
             const dynamicLoc = calculateDynamicLocationMetrics({
               locationText: cleanLoc,
-              locationRect: { x: 68, y: 6.6, width: 28, height: 4.2 },
+              locationRect: { x: 68, y: 6.6, width: 28, height: 3.9 },
+              locationFontSize: card.locationFontSize ?? 19,
+              badgeScale: card.locationBadgeScale ?? 86,
+              tightFit: true,
               hasBadgeAsset: false,
             });
 
             // Scaled padding, icon size, and font size based on previewScale
-            const scaledPadY = Math.max(1, Math.round(4 * previewScale));
-            const scaledPadX = Math.max(4, Math.round(14 * previewScale));
-            const scaledIconSize = Math.max(10, Math.round(22 * previewScale));
-            const scaledPinIcon = Math.max(6, Math.round(13 * previewScale));
-            const scaledFontSize = Math.max(8.5, Math.round(20 * previewScale));
+            const badgeScaleFactor = (card.locationBadgeScale ?? 86) / 100;
+            const scaledPadY = Math.max(1, Math.round(3 * previewScale * badgeScaleFactor));
+            const scaledPadX = Math.max(4, Math.round(10 * previewScale * badgeScaleFactor));
+            const scaledPinIcon = Math.max(8, Math.round(17 * previewScale * badgeScaleFactor));
+            const scaledFontSize = Math.max(8, Math.round(dynamicLoc.fontSize * previewScale));
 
             return (
               <div
@@ -2285,32 +2376,33 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   right: '5%',
                   top: '6.6%',
                   height: `${dynamicLoc.heightPct}%`,
-                  minHeight: `${Math.max(18, Math.round(36 * previewScale))}px`,
+                  minHeight: `${Math.max(15, Math.round(28 * previewScale * badgeScaleFactor))}px`,
                   width: `${dynamicLoc.widthPct}%`,
-                  minWidth: `${Math.max(70, Math.round(dynamicLoc.dynamicBw * previewScale))}px`,
+                  minWidth: `${Math.max(54, Math.round(dynamicLoc.dynamicBw * previewScale))}px`,
                   maxWidth: '75%',
                   padding: `${scaledPadY}px ${scaledPadX}px`,
-                  gap: `${Math.max(2, Math.round(6 * previewScale))}px`,
+                  gap: `${Math.max(2, Math.round(5 * previewScale))}px`,
                   backgroundColor: card.locationBgColor || '#FFFFFF',
                 }}
               >
-                <div
-                  className="rounded-full bg-[#DC2626] flex items-center justify-center shrink-0 shadow-xs"
+                <svg
+                  viewBox="0 0 24 24"
+                  className="shrink-0 drop-shadow-xs"
                   style={{
-                    width: `${scaledIconSize}px`,
-                    height: `${scaledIconSize}px`,
+                    width: `${scaledPinIcon}px`,
+                    height: `${scaledPinIcon}px`,
                   }}
                 >
-                  <MapPin
-                    className="text-white shrink-0"
-                    style={{
-                      width: `${scaledPinIcon}px`,
-                      height: `${scaledPinIcon}px`,
-                    }}
+                  <path
+                    d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"
+                    fill="#DC2626"
+                    stroke="#7F1D1D"
+                    strokeWidth="1.2"
                   />
-                </div>
+                  <circle cx="12" cy="9" r="2.7" fill="#FFFFFF" />
+                </svg>
                 <span
-                  className="font-bold tracking-wide whitespace-nowrap leading-none text-center"
+                  className="font-bold tracking-normal whitespace-nowrap leading-none text-center"
                   style={{
                     color: card.locationTextColor || '#090A0E',
                     fontSize: `${scaledFontSize}px`,

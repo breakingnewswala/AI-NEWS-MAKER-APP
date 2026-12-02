@@ -945,7 +945,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                   }
 
                   if (footerElements.showPhone) {
-                    const el = <span key="phone" className="shrink-0 font-bold font-mono">+91 9669802408</span>;
+                    const el = <span key="phone" className="shrink-0 font-bold font-mono">+91 99075-30001</span>;
                     if (footerPhoneAlign === 'left') leftEls.push(el);
                     else if (footerPhoneAlign === 'right') rightEls.push(el);
                     else centerEls.push(el);
@@ -1663,7 +1663,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                       <span>ainewsmaker.online</span>
                     )}
                     {previewItem.footerConfig?.elements?.showPhone && (
-                      <span>+91 9669802408</span>
+                      <span>+91 99075-30001</span>
                     )}
                   </div>
                 </div>

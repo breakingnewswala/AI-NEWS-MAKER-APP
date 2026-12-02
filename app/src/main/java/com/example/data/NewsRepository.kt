@@ -201,7 +201,8 @@ object NewsRepository {
         _favoritePostIds.value = if (isNowFav) current + postId else current - postId
         scope.launch(Dispatchers.IO) {
             try {
-                val email = AuthManager.currentUser.value?.email ?: "breakingnewswala.com@gmail.com"
+                val email = AuthManager.currentUser.value?.email ?: ""
+                if (email.isBlank()) return@launch
                 val token = AuthManager.currentUser.value?.token ?: ""
                 val url = java.net.URL("${AuthManager.DEFAULT_CLOUD_SERVER_URL}/api/user-favorites")
                 val conn = url.openConnection() as java.net.HttpURLConnection
@@ -226,7 +227,8 @@ object NewsRepository {
     fun setReminder(postId: String, delayMinutes: Int, onComplete: ((Boolean) -> Unit)? = null) {
         scope.launch(Dispatchers.IO) {
             try {
-                val email = AuthManager.currentUser.value?.email ?: "breakingnewswala.com@gmail.com"
+                val email = AuthManager.currentUser.value?.email ?: ""
+                if (email.isBlank()) return@launch
                 val token = AuthManager.currentUser.value?.token ?: ""
                 val post = _posts.value.find { it.id == postId }
                 val title = post?.title ?: "समाचार"

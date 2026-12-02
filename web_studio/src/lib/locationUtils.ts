@@ -116,6 +116,8 @@ export interface DynamicLocationOptions {
   sliceConfig?: { leftWidthPct?: number; rightWidthPct?: number };
   typographyConfig?: { fontSize?: number; fontFamily?: string; weight?: number | string };
   locationFontSize?: number;
+  badgeScale?: number;
+  tightFit?: boolean;
   hasBadgeAsset?: boolean;
   canvasWidth?: number;
   canvasHeight?: number;
@@ -144,10 +146,18 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
   const width = options.canvasWidth || 1080;
   const height = options.canvasHeight || 1350;
   const isCompact = Boolean(options.compact);
-  // Balanced badge height: compact for crisp Video Studio proportions, up to 4.3% for photo cards
-  const targetHeightPct = isCompact
-    ? (options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 2.8), 3.6) : 3.3)
+  const isTight = Boolean(options.tightFit || isCompact || options.badgeScale !== undefined);
+  const badgeScaleFactor = options.badgeScale !== undefined
+    ? Math.max(0.60, Math.min(1.40, options.badgeScale / 100))
+    : 1;
+
+  // Balanced badge height: compact for crisp proportions, scaled proportionally when badgeScale is provided
+  const rawHeightPct = isCompact
+    ? (options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 2.7), 3.4) : 3.1)
+    : isTight
+    ? (options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 3.6), 4.1) : 3.85)
     : (options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 4.1), 4.5) : 4.2);
+  const targetHeightPct = Number((rawHeightPct * badgeScaleFactor).toFixed(2));
   const locRect = options.locationRect
     ? { ...options.locationRect, height: targetHeightPct }
     : { x: 5, y: 13.5, width: 28, height: targetHeightPct };
@@ -156,12 +166,18 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
 
   const cleanLocText = formatCleanLocationText(options.locationText || '');
   const typo = options.typographyConfig;
-  const fontSize = Math.round((typo?.fontSize || options.locationFontSize || 22) * (width / 1080));
+  const baseFontPx = options.locationFontSize ?? typo?.fontSize ?? (isTight ? 19 : 22);
+  const scaledFontPx = isTight
+    ? Math.max(13, Math.min(Math.round(bh * 0.62), Math.round(baseFontPx * (width / 1080) * Math.max(0.82, Math.min(1.18, badgeScaleFactor)))))
+    : Math.round(baseFontPx * (width / 1080));
+  const fontSize = scaledFontPx;
   const fontFamily = typo?.fontFamily || 'Baloo 2';
   const fontWeight = typo?.weight || 800;
 
   // Accurately measure or approximate text width using canvas if available
-  let measuredTextW = Math.round(cleanLocText.length * fontSize * (isCompact ? 0.82 : 0.92));
+  let measuredTextW = Math.round(
+    cleanLocText.length * fontSize * (isTight ? 0.64 : isCompact ? 0.82 : 0.92)
+  );
   if (typeof document !== 'undefined') {
     try {
       const c = document.createElement('canvas');
@@ -169,7 +185,7 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
       if (ctx) {
         ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", "Noto Sans Devanagari", sans-serif`;
         const m = ctx.measureText(cleanLocText).width;
-        if (m > 0) measuredTextW = Math.round(m * (isCompact ? 1.12 : 1.22));
+        if (m > 0) measuredTextW = Math.round(m * (isTight ? 1.04 : 1.22));
       }
     } catch {}
   }
@@ -186,8 +202,8 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
     : Math.min(Math.round(width * 0.72), width - bx - 20);
 
   if (options.hasBadgeAsset) {
-    const leftSlicePct = options.sliceConfig?.leftWidthPct ?? 0.21;
-    const rightSlicePct = options.sliceConfig?.rightWidthPct ?? 0.09;
+    const leftSlicePct = options.sliceConfig?.leftWidthPct ?? 0.18;
+    const rightSlicePct = options.sliceConfig?.rightWidthPct ?? 0.05;
     const nw = 360;
     const nh = 72;
     const pinW = Math.round(nw * leftSlicePct);
@@ -195,16 +211,16 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
     leftDestW = Math.round((pinW / nh) * bh);
     rightDestW = Math.round((capW / nh) * bh);
 
-    // Compact horizontal padding in video mode so badges never stretch awkwardly past the text
-    const padX = isCompact ? 24 : 76;
-    const minTotalW = isCompact ? 88 : 150;
-    const neededCenterW = Math.max(20, measuredTextW + padX);
+    // Snug horizontal padding in tightFit/compact mode so text hugs the badge with zero wasted tail space
+    const padX = isTight ? 14 : 76;
+    const minTotalW = isTight ? Math.max(68, Math.round(bh * 1.8)) : 150;
+    const neededCenterW = Math.max(16, measuredTextW + padX);
     dynamicBw = Math.min(maxAvailableW, Math.max(minTotalW, Math.round(leftDestW + neededCenterW + rightDestW)));
-    finalCenterW = Math.max(20, dynamicBw - leftDestW - rightDestW);
+    finalCenterW = Math.max(16, dynamicBw - leftDestW - rightDestW);
   } else {
-    // For default pill: pin circle + gap + crisp horizontal padding
-    const pillPad = isCompact ? Math.round(bh * 0.9 + 24) : 96;
-    const minPillW = isCompact ? 92 : 150;
+    // For default pill: standalone MapPin icon + tight gap + snug horizontal padding
+    const pillPad = isTight ? Math.round(bh * 0.65 + 16) : 96;
+    const minPillW = isTight ? Math.max(68, Math.round(bh * 1.85)) : 150;
     dynamicBw = Math.min(maxAvailableW, Math.max(minPillW, Math.round(measuredTextW + pillPad)));
     finalCenterW = dynamicBw;
   }

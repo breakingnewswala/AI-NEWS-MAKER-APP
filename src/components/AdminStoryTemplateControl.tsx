@@ -803,7 +803,7 @@ export const AdminStoryTemplateControl: React.FC<AdminStoryTemplateControlProps>
                   {/* Footer Simulation */}
                   <div className="w-full bg-slate-900 text-[8px] text-slate-400 py-0.5 px-1 rounded flex justify-between border-t border-red-500">
                     <span>AI NEWS MAKER</span>
-                    <span>व्हाट्सएप: 9669802408</span>
+                    <span>सपोर्ट: +91 99075-30001</span>
                   </div>
                 </div>
 

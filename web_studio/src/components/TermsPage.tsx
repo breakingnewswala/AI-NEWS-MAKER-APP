@@ -185,13 +185,11 @@ export const TermsPage: React.FC<TermsPageProps> = ({
             <p>इन नियमों व शर्तों के संबंध में किसी भी स्पष्टीकरण या शिकायत के लिए हमसे संपर्क करें:</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-1">
-                <span className="text-xs text-slate-400 font-bold block">आधिकारिक ईमेल:</span>
+                <span className="text-xs text-slate-400 font-bold block">आधिकारिक सपोर्ट ईमेल व हेल्पलाइन:</span>
                 <a href="mailto:support.ainewsmaker@gmail.com" className="text-amber-400 hover:underline font-mono text-xs font-bold block truncate">
                   support.ainewsmaker@gmail.com
                 </a>
-                <a href="mailto:breakingnewswala.com@gmail.com" className="text-slate-300 hover:underline font-mono text-[11px] block truncate">
-                  breakingnewswala.com@gmail.com
-                </a>
+                <span className="text-emerald-300 font-mono text-xs font-bold block">+91 99075-30001</span>
               </div>
               <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-1">
                 <span className="text-xs text-slate-400 font-bold block">आधिकारिक वेब पोर्टल:</span>

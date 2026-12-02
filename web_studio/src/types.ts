@@ -299,6 +299,8 @@ export interface NewsCardData {
   // Badges
   showLocation?: boolean;
   locationBgColor?: string; // Soft background color for location box pill
+  locationBadgeScale?: number; // Scale percentage (65 to 135, default 86) for location badge size
+  locationFontSize?: number; // Custom font size (14 to 30, default 19) for location text
   calloutTag: string;
   showCallout: boolean;
   newsUpdateBadge: string;

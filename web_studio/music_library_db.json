@@ -6,7 +6,7 @@
     "url": "https://example.com/audio/s1.mp3",
     "duration": 45,
     "uploadedAt": 1795028904597,
-    "uploadedBy": "breakingnewswala.com@gmail.com",
+    "uploadedBy": "master-admin",
     "isCopyrightSafe": true,
     "targetModes": "quick",
     "allowedTiers": [
@@ -21,7 +21,7 @@
     "url": "https://example.com/audio/test.mp3",
     "duration": 30,
     "uploadedAt": 1795028897817,
-    "uploadedBy": "breakingnewswala.com@gmail.com",
+    "uploadedBy": "master-admin",
     "isCopyrightSafe": true,
     "targetModes": "quick",
     "allowedTiers": [
@@ -52,7 +52,7 @@
     "url": "https://assets.mixkit.co/music/preview/mixkit-news-bulletin-966.mp3",
     "duration": 45,
     "uploadedAt": 1740000000000,
-    "uploadedBy": "breakingnewswala.com@gmail.com",
+    "uploadedBy": "master-admin",
     "isCopyrightSafe": true,
     "targetModes": "both",
     "allowedTiers": [

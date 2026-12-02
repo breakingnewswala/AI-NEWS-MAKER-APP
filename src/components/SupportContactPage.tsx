@@ -143,22 +143,20 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
           <div className="p-4 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-md space-y-2">
             <div className="flex items-center gap-2 text-amber-400 font-bold text-xs sm:text-sm">
               <Mail className="w-4 h-4" />
-              <span>आधिकारिक ईमेल (Email Support)</span>
+              <span>आधिकारिक ईमेल व हेल्पलाइन (Email & Phone Support)</span>
             </div>
             <a
-              href="mailto:support.ainewsmaker@gmail.com"
+              href={`mailto:${APP_SUPPORT_CONFIG.supportEmail}`}
               className="text-white hover:text-amber-300 font-mono text-xs sm:text-sm font-bold block truncate"
             >
-              support.ainewsmaker@gmail.com
+              {APP_SUPPORT_CONFIG.supportEmail}
             </a>
-            <a
-              href="mailto:breakingnewswala.com@gmail.com"
-              className="text-slate-300 hover:text-amber-300 font-mono text-xs block truncate"
-            >
-              breakingnewswala.com@gmail.com
-            </a>
+            <div className="flex items-center gap-1.5 text-emerald-300 font-mono text-xs sm:text-sm font-bold pt-0.5">
+              <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>सपोर्ट संपर्क: {APP_SUPPORT_CONFIG.supportPhoneFormatted}</span>
+            </div>
             <p className="text-[11px] text-slate-400 pt-1">
-              लॉगिन समस्या, बिलिंग, सदस्यता एक्टिवेशन एवं तकनीकी रिपोर्टिंग हेतु लिखें
+              लॉगिन समस्या, बिलिंग, सदस्यता एक्टिवेशन एवं तकनीकी रिपोर्टिंग हेतु संपर्क करें
             </p>
           </div>
 

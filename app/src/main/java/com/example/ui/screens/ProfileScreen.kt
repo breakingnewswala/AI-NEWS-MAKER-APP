@@ -3576,7 +3576,7 @@ fun ProfileHeaderFooterSection(context: Context) {
                 value = whatsappNumber,
                 onValueChange = { whatsappNumber = it },
                 label = { Text("व्हाट्सएप नंबर (WhatsApp Number)") },
-                placeholder = { Text("उदा. +91 96698 02408") },
+                placeholder = { Text("उदा. +91 99075-30001") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp)

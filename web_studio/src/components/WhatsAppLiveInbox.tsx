@@ -1241,7 +1241,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                     : 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900/60'
                 }`}
               >
-                👑 +91 9907530001 सपोर्ट
+                👑 +91 99075-30001 सपोर्ट
               </button>
               <button
                 type="button"
@@ -1374,7 +1374,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {conv.channelType === 'vip_support' ? (
                             <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-black rounded border border-emerald-500/40">
-                              👑 +91 9907530001 {conv.priorityTier ? `• ${conv.priorityTier}` : ''}
+                              👑 +91 99075-30001 {conv.priorityTier ? `• ${conv.priorityTier}` : ''}
                             </span>
                           ) : (
                             <span className="px-1.5 py-0.5 bg-slate-800 text-slate-400 text-[9px] font-bold rounded border border-slate-700">

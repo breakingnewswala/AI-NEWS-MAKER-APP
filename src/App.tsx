@@ -2336,6 +2336,7 @@ export default function App() {
   const [showWelcomeBackModal, setShowWelcomeBackModal] = useState(false);
   const [showCelebrationModal, setShowCelebrationModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [frameLoadStatus, setFrameLoadStatus] = useState<'ready' | 'loading' | 'error'>('ready');
   const [copied, setCopied] = useState(false);
 
   // Authoritative Subscription & Trial Lock Management
@@ -3422,6 +3423,14 @@ export default function App() {
 
   const handleDownload = async (formatOverride?: 'png' | 'jpeg') => {
     if (downloading) return;
+    if (frameLoadStatus !== 'ready') {
+      showToast(
+        frameLoadStatus === 'loading'
+          ? '⏳ चुनी गई फ्रेम लोड हो रही है, कृपया कुछ सेकंड प्रतीक्षा करें...'
+          : '⚠️ चुनी गई फ्रेम लोड नहीं हुई है! ब्लैंक डाउनलोड से बचने के लिए डाउनलोड बंद है — कृपया नेटवर्क जांचें या दूसरी फ्रेम चुनें।'
+      );
+      return;
+    }
     const progress = calculateEditorProgress(card, activeStep);
     if (!progress.is100Percent) {
       showToast(`⚠️ JPG डाउनलोड के लिए कृपया सभी 7 स्टेप पूरे करें (वर्तमान: ${progress.percentage}% पूर्ण)।`);
@@ -5499,6 +5508,7 @@ export default function App() {
                             className="w-full h-full"
                             showSafeZone={showSafeZone}
                             onChange={handleUpdateCard}
+                            onFrameLoadStatusChange={setFrameLoadStatus}
                           />
                         </div>
                       </div>
@@ -5586,13 +5596,22 @@ export default function App() {
                       {/* 1. JPG डाउनलोड (Download JPG) - Gated until 100% completion (Part 6) */}
                       {(() => {
                         const editorProgress = calculateEditorProgress(card, activeStep);
-                        const isEnabled = editorProgress.is100Percent;
+                        const isDynamicFrameReady = frameLoadStatus === 'ready';
+                        const isEnabled = editorProgress.is100Percent && isDynamicFrameReady;
                         return (
                           <button
                             type="button"
                             disabled={!isEnabled || downloading || (isActionLocked && !isCurrentCardBonus)}
                             onClick={() => {
-                              if (!isEnabled) {
+                              if (!isDynamicFrameReady) {
+                                showToast(
+                                  frameLoadStatus === 'loading'
+                                    ? '⏳ फ्रेम अभी लोड हो रही है, कृपया प्रतीक्षा करें...'
+                                    : '⚠️ फ्रेम लोड नहीं हुई है! कृपया दूसरी फ्रेम चुनें या इंटरनेट जांचें।'
+                                );
+                                return;
+                              }
+                              if (!editorProgress.is100Percent) {
                                 showToast(`⚠️ डाउनलोड के लिए कृपया सभी 7 स्टेप 100% पूरे करें (${editorProgress.percentage}% पूर्ण)`);
                                 return;
                               }
@@ -5604,7 +5623,9 @@ export default function App() {
                               handleDownload('jpeg');
                             }}
                             title={
-                              !isEnabled
+                              !isDynamicFrameReady
+                                ? (frameLoadStatus === 'loading' ? 'फ्रेम लोड हो रही है — डाउनलोड प्रतीक्षा में है' : 'फ्रेम लोड नहीं हुई — डाउनलोड अक्षम है')
+                                : !editorProgress.is100Percent
                                 ? `डाउनलोड लॉक है — कृपया सभी 7 स्टेप्स 100% पूरे करें (${editorProgress.missingSteps.join(', ')})`
                                 : isActionLocked && !isCurrentCardBonus
                                 ? 'ट्रायल समाप्त — डाउनलोड लॉक'
@@ -5626,7 +5647,13 @@ export default function App() {
                               <Download className="w-3.5 h-3.5 text-slate-950" />
                             )}
                             <span className="truncate">
-                              {downloading ? (downloadProgressText || 'डाउनलोड...') : 'खबर डाउनलोड करें'}
+                              {downloading
+                                ? (downloadProgressText || 'डाउनलोड...')
+                                : frameLoadStatus === 'loading'
+                                ? 'लोड हो रही...'
+                                : frameLoadStatus === 'error'
+                                ? 'फ़्रेम त्रुटि'
+                                : 'खबर डाउनलोड करें'}
                             </span>
                           </button>
                         );
@@ -5848,6 +5875,7 @@ export default function App() {
                           className="w-full h-full object-contain"
                           showSafeZone={showSafeZone}
                           onChange={handleUpdateCard}
+                          onFrameLoadStatusChange={setFrameLoadStatus}
                         />
                       </div>
                     </div>
@@ -5855,16 +5883,25 @@ export default function App() {
                     {/* Action Bar below Preview: 3 Responsive Buttons Row (1. JPG डाउनलोड, 2. कैप्शन, 3. ड्राफ्ट, 4. रिफ्रेश) */}
                     {(() => {
                       const editorProgress = calculateEditorProgress(card, activeStep);
-                      const isExportReady = editorProgress.is100Percent;
+                      const isDynamicFrameReady = frameLoadStatus === 'ready';
+                      const isExportReady = editorProgress.is100Percent && isDynamicFrameReady;
 
                       return (
                         <>
                           <div className="flex items-center gap-1.5 sm:gap-2 w-full mt-1.5 pt-1.5 border-t border-neutral-800/80 shrink-0">
-                            {/* 1. JPG डाउनलोड - Locked until 100% completion */}
+                            {/* 1. JPG डाउनलोड - Locked until 100% completion AND frame asset loaded */}
                             <button
                               type="button"
                               onClick={() => {
-                                if (!isExportReady) {
+                                if (!isDynamicFrameReady) {
+                                  showToast(
+                                    frameLoadStatus === 'loading'
+                                      ? '⏳ फ्रेम अभी लोड हो रही है, कृपया प्रतीक्षा करें...'
+                                      : '⚠️ फ्रेम लोड नहीं हुई है! कृपया दूसरी फ्रेम चुनें या इंटरनेट जांचें।'
+                                  );
+                                  return;
+                                }
+                                if (!editorProgress.is100Percent) {
                                   showToast(`⚠️ JPG डाउनलोड के लिए कृपया सभी 7 स्टेप पूरे करें (वर्तमान: ${editorProgress.percentage}% पूर्ण)।`);
                                   return;
                                 }
@@ -5879,7 +5916,9 @@ export default function App() {
                                   : 'bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 cursor-pointer disabled:opacity-50'
                               }`}
                               title={
-                                !isExportReady
+                                !isDynamicFrameReady
+                                  ? (frameLoadStatus === 'loading' ? 'फ्रेम लोड हो रही है — डाउनलोड प्रतीक्षा में है' : 'फ्रेम लोड नहीं हुई — डाउनलोड अक्षम है')
+                                  : !editorProgress.is100Percent
                                   ? `डाउनलोड लॉक: कृपया सभी 7 स्टेप पूरे करें (${editorProgress.percentage}% पूर्ण)`
                                   : isActionLocked && !isCurrentCardBonus
                                   ? 'ट्रायल समाप्त — डाउनलोड लॉक'
@@ -5893,7 +5932,15 @@ export default function App() {
                               ) : (
                                 <Download className="w-3.5 h-3.5 shrink-0 text-slate-950" />
                               )}
-                              <span className="whitespace-nowrap font-bold text-xs">{downloading ? (downloadProgressText || 'डाउनलोड...') : 'खबर डाउनलोड करें'}</span>
+                              <span className="whitespace-nowrap font-bold text-xs">
+                                {downloading
+                                  ? (downloadProgressText || 'डाउनलोड...')
+                                  : frameLoadStatus === 'loading'
+                                  ? 'फ्रेम लोड हो रही...'
+                                  : frameLoadStatus === 'error'
+                                  ? '⚠️ फ्रेम लोड नहीं हुई'
+                                  : 'खबर डाउनलोड करें'}
+                              </span>
                             </button>
 
                             {/* 2. कैप्शन - Locked until 100% completion */}

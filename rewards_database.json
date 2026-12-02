@@ -780,21 +780,6 @@
       "createdBy": "admin"
     },
     {
-      "id": "tx-welcome-graphic-1792988142447-cqrp",
-      "transactionId": "tx-welcome-graphic-1792988142447-cqrp",
-      "userId": "breakingnewswala.com@gmail.com",
-      "userEmail": "breakingnewswala.com@gmail.com",
-      "description": "वेलकम रिवॉर्ड: प्रथम सफल ग्राफिक डाउनलोड (500 कॉइन)",
-      "transactionType": "credit",
-      "type": "credit",
-      "coinAmount": 500,
-      "amount": 500,
-      "balanceAfter": 500,
-      "status": "completed",
-      "createdAt": 1792988142447,
-      "createdBy": "system"
-    },
-    {
       "id": "tx-frame-1792962000355-scae",
       "transactionId": "tx-frame-1792962000355-scae",
       "userId": "coin_test_1792962000344@example.com",
@@ -2750,11 +2735,6 @@
       "pendingCoins": 0,
       "totalEarnedCoins": 50
     },
-    "breakingnewswala.com@gmail.com": {
-      "coinBalance": 500,
-      "pendingCoins": 0,
-      "totalEarnedCoins": 500
-    },
     "coin_test_1792988239488@example.com": {
       "coinBalance": 35,
       "pendingCoins": 0,
@@ -2891,9 +2871,6 @@
   },
   "welcomeRewards": {
     "admin.ainewsmaker@gmail.com": {
-      "graphicClaimed": true
-    },
-    "breakingnewswala.com@gmail.com": {
       "graphicClaimed": true
     }
   },

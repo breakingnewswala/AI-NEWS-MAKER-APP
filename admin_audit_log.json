@@ -2,7 +2,7 @@
   {
     "id": "audit_1795016794888_bo8j",
     "timestamp": 1795016794888,
-    "adminEmail": "breakingnewswala.com@gmail.com",
+    "adminEmail": "master-admin",
     "action": "UPDATE_PAID_API_KEY",
     "target": "paid_key",
     "details": {
@@ -14,7 +14,7 @@
   {
     "id": "audit_1794805967829_h732",
     "timestamp": 1794805967829,
-    "adminEmail": "breakingnewswala.com@gmail.com",
+    "adminEmail": "master-admin",
     "action": "UPDATE_PAID_API_KEY",
     "target": "paid_key",
     "details": {
@@ -26,7 +26,7 @@
   {
     "id": "audit_1794724373713_oi1c",
     "timestamp": 1794724373713,
-    "adminEmail": "breakingnewswala.com@gmail.com",
+    "adminEmail": "master-admin",
     "action": "UPDATE_PAID_API_KEY",
     "target": "paid_key",
     "details": {
@@ -38,7 +38,7 @@
   {
     "id": "audit_1794724196989_uh2g",
     "timestamp": 1794724196989,
-    "adminEmail": "breakingnewswala.com@gmail.com",
+    "adminEmail": "master-admin",
     "action": "UPDATE_PAID_API_KEY",
     "target": "paid_key",
     "details": {
@@ -50,7 +50,7 @@
   {
     "id": "audit_1794102524633_kp2a",
     "timestamp": 1794102524633,
-    "adminEmail": "breakingnewswala.com@gmail.com",
+    "adminEmail": "master-admin",
     "action": "REJECT_NEWS",
     "target": "rss-src_aajtak_live-1794102524593",
     "ip": "internal"
@@ -58,7 +58,7 @@
   {
     "id": "audit_1794102524633_kp2a",
     "timestamp": 1794102524633,
-    "adminEmail": "breakingnewswala.com@gmail.com",
+    "adminEmail": "master-admin",
     "action": "REJECT_NEWS",
     "target": "rss-src_aajtak_live-1794102524593",
     "ip": "internal"
@@ -66,7 +66,7 @@
   {
     "id": "audit_1794102524623_wffg",
     "timestamp": 1794102524623,
-    "adminEmail": "breakingnewswala.com@gmail.com",
+    "adminEmail": "master-admin",
     "action": "APPROVE_NEWS",
     "target": "rss-src_aajtak_live-1794102524593",
     "ip": "internal"

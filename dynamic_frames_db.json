@@ -37,9 +37,9 @@
     "isLayoutLocked": false,
     "activePhotoLayoutMode": "single",
     "sliceConfig": {
-      "leftWidthPct": 0.28,
-      "rightWidthPct": 0.15,
-      "centerMinPct": 0.57
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.045,
+      "centerMinPct": 0.775
     },
     "layers": [
       {
@@ -228,9 +228,9 @@
       "logoPaddingPx": 4,
       "logoPosition": "top_left",
       "sliceConfig": {
-        "leftWidthPct": 0.28,
-        "rightWidthPct": 0.15,
-        "centerMinPct": 0.57
+        "leftWidthPct": 0.18,
+        "rightWidthPct": 0.045,
+        "centerMinPct": 0.775
       },
       "logoScalePct": 100,
       "locationRect": {
@@ -246,7 +246,7 @@
       "showDate": true,
       "locationShowIcon": true,
       "dateOpacity": 0.9,
-      "manualLocationAsset": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='6' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2' stroke-dasharray='6 3'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FBBF24' stroke-width='1'/><circle cx='38' cy='36' r='16' fill='%23FBBF24'/><circle cx='38' cy='36' r='12' fill='none' stroke='%23450A0A' stroke-width='2'/><circle cx='38' cy='36' r='4' fill='%23450A0A'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FBBF24' stroke-width='1.5'/></svg>",
+      "manualLocationAsset": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='6' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2' stroke-dasharray='6 3'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FBBF24' stroke-width='1'/><path d='M34.5 13 C25 13 18 20 18 29.5 C18 41.2 34.5 58 34.5 58 C34.5 58 51 41.2 51 29.5 C51 20 44 13 34.5 13 Z' fill='%23FBBF24' stroke='%23450A0A' stroke-width='1.2'/><circle cx='34.5' cy='28.5' r='5.8' fill='%23450A0A'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FBBF24' stroke-width='1.5'/></svg>",
       "typographyConfig": {
         "textColor": "#000000",
         "fontWeight": "bold",
@@ -347,7 +347,7 @@
     ],
     "updatedAt": 1794411111559,
     "calloutAssetId": "callout_story_live_update",
-    "createdBy": "breakingnewswala.com@gmail.com",
+    "createdBy": "",
     "designCategory": "Special Frames",
     "description": "",
     "bannedFooterColor": "",

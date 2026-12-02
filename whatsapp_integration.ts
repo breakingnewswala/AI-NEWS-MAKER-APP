@@ -2030,8 +2030,8 @@ export function registerWhatsAppIntegration(
   const DEFAULT_SUPPORT_PHONE_NUMBER_ID = "1428023400397744";
   let cachedSupportPhoneNumberId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
   let lastSupportPhoneLookupAt = 0;
-  const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").replace(/\D/g, "") || "919907530001";
-  const getSupportDisplayNumber = () => (process.env.WHATSAPP_SUPPORT_DISPLAY_NUMBER || process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").trim();
+  const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 99075-30001").replace(/\D/g, "") || "919907530001";
+  const getSupportDisplayNumber = () => (process.env.WHATSAPP_SUPPORT_DISPLAY_NUMBER || process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 99075-30001").trim();
 
   const resolveSupportPhoneNumberId = async (): Promise<string> => {
     const envId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
@@ -2644,8 +2644,8 @@ export function registerWhatsAppIntegration(
                       { type: "text", text: String(otpCode) },
                       { type: "text", text: "verification" },
                       { type: "text", text: `${validityMinutes} minutes` },
-                      { type: "text", text: "+919669802408" },
-                      { type: "text", text: "+919669802408" }
+                      { type: "text", text: "+91 99075-30001" },
+                      { type: "text", text: "+91 99075-30001" }
                     ]
                   },
                   {

@@ -83,7 +83,7 @@ class AppFirebaseMessagingService : FirebaseMessagingService() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = if (isVipSupport) {
-                    "+91 9907530001 VIP/PRO डायरेक्ट सपोर्ट चैट नोटिफिकेशन"
+                    "+91 99075-30001 VIP/PRO डायरेक्ट सपोर्ट चैट नोटिफिकेशन"
                 } else {
                     "AI News Maker ताज़ा ब्रेकिंग न्यूज़ सूचनाएं"
                 }

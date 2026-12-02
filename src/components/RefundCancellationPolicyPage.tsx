@@ -207,13 +207,10 @@ export const RefundCancellationPolicyPage: React.FC<RefundCancellationPolicyPage
                 <a href="mailto:support.ainewsmaker@gmail.com" className="font-mono text-white hover:text-amber-300 font-bold block truncate">
                   support.ainewsmaker@gmail.com
                 </a>
-                <a href="mailto:breakingnewswala.com@gmail.com" className="font-mono text-slate-300 hover:text-amber-300 block truncate">
-                  breakingnewswala.com@gmail.com
-                </a>
               </div>
               <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-1">
                 <span className="font-bold text-slate-400 block">हेल्पलाइन व WhatsApp सपोर्ट:</span>
-                <span className="font-mono text-white font-bold block">+91 9669802408</span>
+                <span className="font-mono text-white font-bold block">+91 99075-30001</span>
                 <span className="text-[11px] text-slate-400 block">समय: सोमवार–शनिवार (सुबह 9:00 से रात 8:00 IST)</span>
               </div>
             </div>

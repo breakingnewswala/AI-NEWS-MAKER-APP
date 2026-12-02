@@ -181,6 +181,7 @@ interface DrawCompositionOptions {
   socialPosition?: 'footer' | 'header';
   showLocation?: boolean;
   locationFontSize?: number;
+  locationBadgeScale?: number;
   locationBadgeIdOverride?: string;
   locationBadgeUrlOverride?: string;
   locationTextColorOverride?: string;
@@ -557,7 +558,9 @@ function drawAuthoritativeDynamicVideoFrame(
       locationText: cleanLoc,
       locationRect: locNorm,
       sliceConfig: sliceCfg,
-      locationFontSize: Math.max(14, Math.min(34, Number(opts.locationFontSize || 20))),
+      locationFontSize: Math.max(13, Math.min(32, Number(opts.locationFontSize || 19))),
+      badgeScale: opts.locationBadgeScale ?? 88,
+      tightFit: true,
       hasBadgeAsset: Boolean(badgeImg),
       canvasWidth: width,
       canvasHeight: height,
@@ -2540,7 +2543,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
   );
   const [headlineFontSize, setHeadlineFontSize] = useState<number>(38);
-  const [locationFontSize, setLocationFontSize] = useState<number>(20);
+  const [locationFontSize, setLocationFontSize] = useState<number>(19);
+  const [locationBadgeScale, setLocationBadgeScale] = useState<number>(88);
   const [libraryLocationBadges, setLibraryLocationBadges] = useState<any[]>(() =>
     getDefaultAssetLibrariesFallback('location_badge') || []
   );
@@ -3798,12 +3802,56 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     </div>
   );
 
-  // Shared Renderer: Location Text Size & Tier-Gated Location Badge Library (Basic=Default, Advance=3, Pro=7, VIP/Admin=All)
+  // Shared Renderer: Location Badge Size (छोटा/बड़ा), Text Size & Tier-Gated Location Badge Library
   const renderLocationBadgeStyleAndSizeControls = () => (
     <div className="space-y-3">
-      {/* Location Text Size Slider + Step Buttons */}
-      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+      {/* Location Badge Overall Size (छोटा / बड़ा) + Text Size */}
+      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2.5">
         <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
+          <span className="flex items-center gap-1.5">
+            <span>📐</span>
+            <span>लोकेशन बैज आकार (Badge Size — छोटा / बड़ा):</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setLocationBadgeScale((prev) => Math.max(65, prev - 5))}
+              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="बैज छोटा करें"
+            >
+              -
+            </button>
+            <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
+              {locationBadgeScale}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setLocationBadgeScale((prev) => Math.min(135, prev + 5))}
+              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="बैज बड़ा करें"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => { setLocationBadgeScale(88); setLocationFontSize(19); }}
+              className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+            >
+              रीसेट
+            </button>
+          </div>
+        </div>
+        <input
+          type="range"
+          min={65}
+          max={135}
+          step={1}
+          value={locationBadgeScale}
+          onChange={(e) => setLocationBadgeScale(Number(e.target.value))}
+          className="w-full accent-amber-400 cursor-pointer"
+        />
+
+        <div className="flex items-center justify-between text-xs text-slate-300 font-bold pt-2 border-t border-slate-800/80">
           <span className="flex items-center gap-1.5">
             <Type className="w-3.5 h-3.5 text-amber-400" />
             <span>लोकेशन टेक्स्ट साइज़ (Badge Text Size):</span>
@@ -3811,7 +3859,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setLocationFontSize((prev) => Math.max(14, prev - 1))}
+              onClick={() => setLocationFontSize((prev) => Math.max(13, prev - 1))}
               className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
               title="लोकेशन टेक्स्ट छोटा करें"
             >
@@ -3822,25 +3870,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => setLocationFontSize((prev) => Math.min(32, prev + 1))}
+              onClick={() => setLocationFontSize((prev) => Math.min(30, prev + 1))}
               className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
               title="लोकेशन टेक्स्ट बड़ा करें"
             >
               +
             </button>
-            <button
-              type="button"
-              onClick={() => setLocationFontSize(20)}
-              className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
-            >
-              रीसेट
-            </button>
           </div>
         </div>
         <input
           type="range"
-          min={14}
-          max={32}
+          min={13}
+          max={30}
           step={1}
           value={locationFontSize}
           onChange={(e) => setLocationFontSize(Number(e.target.value))}
@@ -4829,6 +4870,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         socialPosition,
         showLocation,
         locationFontSize,
+        locationBadgeScale,
         locationBadgeIdOverride: selectedLocationBadgeId || undefined,
         locationBadgeUrlOverride: selectedLocationBadgeUrl || undefined,
         locationTextColorOverride: selectedLocationTextColor || undefined,
@@ -5444,6 +5486,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         socialPosition,
         showLocation,
         locationFontSize,
+        locationBadgeScale,
         locationBadgeIdOverride: selectedLocationBadgeId || undefined,
         locationBadgeUrlOverride: selectedLocationBadgeUrl || undefined,
         locationTextColorOverride: selectedLocationTextColor || undefined,
@@ -6623,9 +6666,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   const locAssetItem = effectiveDomBadgeId ? getAssetLibraryItemById(effectiveDomBadgeId) : undefined;
                   const domBadgeUrl = selectedLocationBadgeUrl || vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
                   const safeDomBadgeUrl = domBadgeUrl ? (toSafeSvgDataUrl(domBadgeUrl) || domBadgeUrl) : '';
-                  const sliceCfg = selectedLocationSliceConfig || rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
+                  const sliceCfg = selectedLocationSliceConfig || rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.18, rightWidthPct: 0.05 };
                   const domLocTextColor = selectedLocationTextColor || locAssetItem?.typographyConfig?.textColor || rawDf?.headerConfig?.locationTextColor || '#FFFFFF';
-                  const domLocFontPx = Math.max(8.5, Math.min(16, Math.round(locationFontSize * 0.48)));
+                  const domBadgeScaleFactor = Math.max(0.60, Math.min(1.40, locationBadgeScale / 100));
+                  const domLocFontPx = Math.max(8, Math.min(18, Math.round(locationFontSize * 0.44 * Math.max(0.82, Math.min(1.18, domBadgeScaleFactor)))));
                   const isRightLocDom = locRect.x > 45;
                   const isMultiHeadline = vConf.headlineMode === 'multiple' || vConf.headlineMode === 'multi';
                   const maxHeadLines = (vConf.headlineLineCount === 2 ? 2 : 3) as 2 | 3;
@@ -6786,24 +6830,24 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             right: isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
                             top: `${locRect.y}%`,
                             maxWidth: '72%',
-                            height: `${Math.max(3.1, Math.min(3.8, locRect.height || 3.4))}%`,
-                            minHeight: '19px',
+                            height: `${Math.max(2.0, Math.min(4.6, (locRect.height || 3.1) * domBadgeScaleFactor))}%`,
+                            minHeight: `${Math.round(16 * domBadgeScaleFactor)}px`,
                           }}
                         >
                           {safeDomBadgeUrl ? (
                             <div
                               className="relative h-full inline-flex items-stretch overflow-hidden rounded shadow-md"
-                              style={{ minWidth: '68px', maxWidth: '210px' }}
+                              style={{ minWidth: `${Math.round(48 * domBadgeScaleFactor)}px`, maxWidth: '210px' }}
                             >
-                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '19px' }}>
+                              <div className="h-full shrink-0 overflow-hidden" style={{ width: `${Math.round(16 * domBadgeScaleFactor)}px` }}>
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
                                   className="h-full max-w-none object-cover object-left"
-                                  style={{ width: `${Math.round(19 / (sliceCfg.leftWidthPct ?? 0.21))}px` }}
+                                  style={{ width: `${Math.round((16 * domBadgeScaleFactor) / (sliceCfg.leftWidthPct ?? 0.18))}px` }}
                                 />
                               </div>
-                              <div className="relative flex-1 flex items-center justify-center px-2 overflow-hidden">
+                              <div className="relative flex-1 flex items-center justify-center px-1.5 overflow-hidden">
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
@@ -6817,24 +6861,27 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                   {cleanLocDisplay}
                                 </span>
                               </div>
-                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '8px' }}>
+                              <div className="h-full shrink-0 overflow-hidden" style={{ width: `${Math.round(6 * domBadgeScaleFactor)}px` }}>
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
                                   className="h-full max-w-none object-cover object-right"
-                                  style={{ width: `${Math.round(8 / (sliceCfg.rightWidthPct ?? 0.09))}px` }}
+                                  style={{ width: `${Math.round((6 * domBadgeScaleFactor) / (sliceCfg.rightWidthPct ?? 0.05))}px` }}
                                 />
                               </div>
                             </div>
                           ) : (
                             <div
-                              className="border border-yellow-400 rounded-full px-2 py-0.5 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
+                              className="border border-yellow-400 rounded-full px-1.5 py-0.5 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
                               style={{
                                 backgroundColor: rawDf?.headerConfig?.locationBgColor || '#DC2626',
                                 color: domLocTextColor,
                               }}
                             >
-                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 shrink-0">
+                                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#FFFFFF" />
+                                <circle cx="12" cy="9" r="2.6" fill={rawDf?.headerConfig?.locationBgColor || '#DC2626'} />
+                              </svg>
                               <span
                                 className="font-black leading-none"
                                 style={{ fontSize: `${domLocFontPx}px` }}

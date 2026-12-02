@@ -8157,8 +8157,8 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
   const DEFAULT_SUPPORT_PHONE_NUMBER_ID = "1428023400397744";
   let cachedSupportPhoneNumberId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
   let lastSupportPhoneLookupAt = 0;
-  const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").replace(/\D/g, "") || "919907530001";
-  const getSupportDisplayNumber = () => (process.env.WHATSAPP_SUPPORT_DISPLAY_NUMBER || process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 9907530001").trim();
+  const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 99075-30001").replace(/\D/g, "") || "919907530001";
+  const getSupportDisplayNumber = () => (process.env.WHATSAPP_SUPPORT_DISPLAY_NUMBER || process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 99075-30001").trim();
   const resolveSupportPhoneNumberId = async () => {
     const envId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
     if (envId) {
@@ -8687,8 +8687,8 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
                       { type: "text", text: String(otpCode) },
                       { type: "text", text: "verification" },
                       { type: "text", text: `${validityMinutes} minutes` },
-                      { type: "text", text: "+919669802408" },
-                      { type: "text", text: "+919669802408" }
+                      { type: "text", text: "+91 99075-30001" },
+                      { type: "text", text: "+91 99075-30001" }
                     ]
                   },
                   {
@@ -14672,7 +14672,7 @@ async function sendFcmToAdmins(payload) {
         waId: String(payload.waId || ""),
         planName: String(payload.planName || ""),
         tier: String(payload.tier || ""),
-        channelDisplayNumber: String(payload.channelDisplayNumber || "+91 9907530001"),
+        channelDisplayNumber: String(payload.channelDisplayNumber || "+91 99075-30001"),
         tab: "newsroom"
       },
       android: {
@@ -26703,6 +26703,8 @@ function loadAdminBranding() {
     channelLogoUrl: "/assets/breaking_news_wala_logo.png",
     websiteUrl: "breakingnewswala.com",
     mobileNumber: "9669802408",
+    supportPhone: "+91 99075-30001",
+    supportPhoneFormatted: "+91 99075-30001",
     showMobileNumber: true,
     activeSocialIcons: ["youtube", "facebook", "instagram", "twitter", "x", "linkedin"],
     updatedAt: Date.now()
@@ -30628,7 +30630,7 @@ var serveAccountDeletionHtml = (_req, res) => {
       return res.sendFile(p);
     }
   }
-  return res.send("<h1>Account & Data Deletion Portal</h1><p>Please contact breakingnewswala.com@gmail.com</p>");
+  return res.send("<h1>Account & Data Deletion Portal</h1><p>Please contact support.ainewsmaker@gmail.com or +91 99075-30001</p>");
 };
 app.get("/delete-account", serveAccountDeletionHtml);
 app.get("/account-deletion", serveAccountDeletionHtml);
@@ -41648,7 +41650,7 @@ async function startServer() {
             canonical = `${cleanBase}/refunds`;
           } else if (rawPath.startsWith("/support")) {
             title = "\u0938\u0939\u093E\u092F\u0924\u093E \u090F\u0935\u0902 \u0938\u0902\u092A\u0930\u094D\u0915 (Support) \u2014 AI News Maker";
-            description = "\u0917\u094D\u0930\u093E\u0939\u0915 \u0938\u0939\u093E\u092F\u0924\u093E \u0935 \u0938\u0902\u092A\u0930\u094D\u0915 \u2014 \u090F\u0906\u0908 \u0928\u094D\u092F\u0942\u091C\u093C \u092E\u0947\u0915\u0930 \u0939\u0947\u0932\u094D\u092A\u0921\u0947\u0938\u094D\u0915, \u0935\u094D\u0939\u093E\u091F\u094D\u0938\u090F\u092A \u0938\u092A\u094B\u0930\u094D\u091F +91 9669802408\u0964";
+            description = "\u0917\u094D\u0930\u093E\u0939\u0915 \u0938\u0939\u093E\u092F\u0924\u093E \u0935 \u0938\u0902\u092A\u0930\u094D\u0915 \u2014 \u090F\u0906\u0908 \u0928\u094D\u092F\u0942\u091C\u093C \u092E\u0947\u0915\u0930 \u0939\u0947\u0932\u094D\u092A\u0921\u0947\u0938\u094D\u0915, \u0935\u094D\u0939\u093E\u091F\u094D\u0938\u090F\u092A \u0938\u092A\u094B\u0930\u094D\u091F +91 99075-30001\u0964";
             canonical = `${cleanBase}/support`;
           } else if (rawPath.startsWith("/delete-account")) {
             title = "\u0916\u093E\u0924\u093E \u0939\u091F\u093E\u0928\u0947 \u0915\u093E \u0905\u0928\u0941\u0930\u094B\u0927 \u2014 AI News Maker";

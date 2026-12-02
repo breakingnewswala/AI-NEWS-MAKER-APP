@@ -681,7 +681,7 @@ async function sendFcmToAdmins(payload: {
         waId: String(payload.waId || ""),
         planName: String(payload.planName || ""),
         tier: String(payload.tier || ""),
-        channelDisplayNumber: String(payload.channelDisplayNumber || "+91 9907530001"),
+        channelDisplayNumber: String(payload.channelDisplayNumber || "+91 99075-30001"),
         tab: "newsroom",
       },
       android: {
@@ -15365,6 +15365,8 @@ function loadAdminBranding(): AdminBrandingRecord {
     channelLogoUrl: "/assets/breaking_news_wala_logo.png",
     websiteUrl: "breakingnewswala.com",
     mobileNumber: "9669802408",
+    supportPhone: "+91 99075-30001",
+    supportPhoneFormatted: "+91 99075-30001",
     showMobileNumber: true,
     activeSocialIcons: ["youtube", "facebook", "instagram", "twitter", "x", "linkedin"],
     updatedAt: Date.now(),
@@ -20003,7 +20005,7 @@ const serveAccountDeletionHtml = (_req: express.Request, res: express.Response) 
       return res.sendFile(p);
     }
   }
-  return res.send("<h1>Account & Data Deletion Portal</h1><p>Please contact breakingnewswala.com@gmail.com</p>");
+  return res.send("<h1>Account & Data Deletion Portal</h1><p>Please contact support.ainewsmaker@gmail.com or +91 99075-30001</p>");
 };
 
 app.get("/delete-account", serveAccountDeletionHtml);
@@ -33861,7 +33863,7 @@ async function startServer() {
             canonical = `${cleanBase}/refunds`;
           } else if (rawPath.startsWith("/support")) {
             title = "सहायता एवं संपर्क (Support) — AI News Maker";
-            description = "ग्राहक सहायता व संपर्क — एआई न्यूज़ मेकर हेल्पडेस्क, व्हाट्सएप सपोर्ट +91 9669802408।";
+            description = "ग्राहक सहायता व संपर्क — एआई न्यूज़ मेकर हेल्पडेस्क, व्हाट्सएप सपोर्ट +91 99075-30001।";
             canonical = `${cleanBase}/support`;
           } else if (rawPath.startsWith("/delete-account")) {
             title = "खाता हटाने का अनुरोध — AI News Maker";
