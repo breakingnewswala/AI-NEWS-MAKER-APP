@@ -45,16 +45,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Shield,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { ReporterUser } from './LoginModal';
 import { VideoFeedItem, INITIAL_VIDEOS } from '../data/newsFeedData';
 import { ChannelProfile } from '../types';
 import { getApiUrl } from '../lib/apiConfig';
 import { DynamicFrameTemplate } from '../types/dynamicFrame';
-import { normalizeVideoConfig, getAuthoritativeVideoLayers } from '../lib/videoFrameLayoutModel';
-import { fetchDynamicFramesFromApi, getLocalDynamicFrames } from '../lib/dynamicFramesManager';
+import { normalizeVideoConfig, getAuthoritativeVideoLayers, resolveVideoLogoAndLocationRects } from '../lib/videoFrameLayoutModel';
+import { fetchDynamicFramesFromApi, getLocalDynamicFrames, getAssetLibraryItemById } from '../lib/dynamicFramesManager';
+import { calculateDynamicLocationMetrics, formatCleanLocationText, toSafeSvgDataUrl } from '../lib/locationUtils';
 import { processNewsLocally } from '../lib/clientAiProcessor';
-import { generate5BalancedHeadlineOptions } from '../lib/speakerUtils';
+import { generate5BalancedHeadlineOptions, getUserFirstHashtag, buildHashtags } from '../lib/speakerUtils';
 import { newsAudio, BUILTIN_NEWS_TRACKS } from '../lib/newsAudioEngine';
 import { showAppConfirm } from '../lib/notificationService';
 import { generateVideoDownloadFileName } from '../lib/dateUtils';
@@ -67,7 +69,7 @@ import {
   getCompatibleFrames,
   VideoFrameDefinition,
 } from '../lib/videoTemplatesRegistry';
-import { isEffectiveSuperAdmin, isUserAdmin, isUserSuperAdmin, getUserSubscription } from '../lib/userPlanManager';
+import { isEffectiveSuperAdmin, isUserAdmin, isUserSuperAdmin, getUserSubscription, isUserActionAllowed } from '../lib/userPlanManager';
 
 export type VideoAspect = '4:5' | '9:16' | '16:9' | '1:1' | '4:3';
 export type VideoTransitionType = 'none' | 'fade' | 'flash' | 'zoom' | 'slide' | 'glitch';
@@ -141,6 +143,7 @@ interface DrawCompositionOptions {
   activeDynamicFrame?: VideoFrameDefinition | null;
   drawMode?: 'full' | 'video-only' | 'overlay-only';
   preserveLastFrame?: boolean;
+  swapLogoAndLocation?: boolean;
 }
 
 /**
@@ -426,12 +429,15 @@ function drawAuthoritativeDynamicVideoFrame(
     });
   }
 
-  // 4. Render Channel Logo (PNG or GIF)
-  // Master Admin explicitly defined template logo overrides profile logo fallback
+  // 4. Render Channel Logo (PNG or GIF) & 5. Render Location Badge (with optional Left/Right Swap)
   const templateLogoImg = vConf.logoUrl ? getCachedImage(vConf.logoUrl) : null;
   const effectiveLogo = templateLogoImg || logoImg;
 
-  const lRect = vConf.logoRect || { x: 3, y: 3, width: 22, height: 7 };
+  const { logoRect: lRect, locationRect: locNorm } = resolveVideoLogoAndLocationRects(
+    vConf.logoRect || { x: 3, y: 3, width: 16, height: 6 },
+    vConf.locationRect || vConf.locationBadgeRect || { x: 68, y: 3, width: 28, height: 4.5 },
+    Boolean(opts.swapLogoAndLocation && vConf.allowLogoPositionSwitch)
+  );
   const lx = Math.round((lRect.x / 100) * width);
   const ly = Math.round((lRect.y / 100) * height);
   const lw = Math.round((lRect.width / 100) * width);
@@ -454,7 +460,7 @@ function drawAuthoritativeDynamicVideoFrame(
         dh = lh * scalePct;
         dw = dh * imgAspect;
       }
-      const dx = lx + Math.round((lw - dw) / 2);
+      const dx = lRect.x > 50 ? lx + Math.max(0, lw - dw) : lRect.x > 25 ? lx + Math.round((lw - dw) / 2) : lx;
       const dy = ly + Math.round((lh - dh) / 2);
       ctx.drawImage(effectiveLogo, dx, dy, dw, dh);
     } catch {
@@ -469,33 +475,97 @@ function drawAuthoritativeDynamicVideoFrame(
   }
   ctx.restore();
 
-  // 5. Render Location Badge
+  // 5. Render Location Badge (3-slice SVG badge or crisp vector Map Pin pill — zero text clipping)
   if (opts.showLocation !== false && location && location.trim()) {
-    const locNorm = vConf.locationRect || vConf.locationBadgeRect || { x: 68, y: 3, width: 29, height: 6 };
-    const locX = Math.round((locNorm.x / 100) * width);
-    const locY = Math.round((locNorm.y / 100) * height);
-    const locW = Math.round((locNorm.width / 100) * width);
-    const locH = Math.round((locNorm.height / 100) * height);
+    const cleanLoc = formatCleanLocationText(location.trim()) || location.trim();
+    const locAssetItem = vConf.locationBadgeId ? getAssetLibraryItemById(vConf.locationBadgeId) : undefined;
+    const rawBadgeUrl = vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
+    const safeBadgeUrl = rawBadgeUrl ? (toSafeSvgDataUrl(rawBadgeUrl) || rawBadgeUrl) : '';
+    const badgeImg = safeBadgeUrl ? getCachedImage(safeBadgeUrl) : null;
+    const sliceCfg = rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
+    const textColor = rawDf?.headerConfig?.locationTextColor || '#FFFFFF';
+
+    const locMetrics = calculateDynamicLocationMetrics({
+      locationText: cleanLoc,
+      locationRect: locNorm,
+      sliceConfig: sliceCfg,
+      locationFontSize: 20,
+      hasBadgeAsset: Boolean(badgeImg),
+      canvasWidth: width,
+      canvasHeight: height,
+    });
+    const by = Math.round((locNorm.y / 100) * height);
+    const bh = locMetrics.bh;
+    const bx = locMetrics.actualBx;
+    const bw = locMetrics.dynamicBw;
 
     ctx.save();
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#dc2626';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (typeof (ctx as any).roundRect === 'function') {
-      (ctx as any).roundRect(locX, locY, locW, locH, 6);
-    } else {
-      ctx.rect(locX, locY, locW, locH);
-    }
-    ctx.fill();
-    ctx.stroke();
+    if (badgeImg && badgeImg.complete && badgeImg.naturalWidth > 0) {
+      const nw = badgeImg.naturalWidth || 360;
+      const nh = badgeImg.naturalHeight || 72;
+      const leftSlicePct = sliceCfg.leftWidthPct ?? 0.21;
+      const rightSlicePct = sliceCfg.rightWidthPct ?? 0.09;
+      const pinW = Math.round(nw * leftSlicePct);
+      const capW = Math.round(nw * rightSlicePct);
+      const midW = Math.max(10, nw - pinW - capW);
+      const leftDestW = Math.round((pinW / nh) * bh);
+      const rightDestW = Math.round((capW / nh) * bh);
+      const finalCenterW = Math.max(24, bw - leftDestW - rightDestW);
 
-    ctx.fillStyle = '#0f172a';
-    const locScale = width / 720;
-    ctx.font = `bold ${Math.round(15 * locScale)}px "Noto Sans Devanagari", Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`📍 ${location.trim()}`, locX + locW / 2, locY + locH / 2);
+      ctx.drawImage(badgeImg, 0, 0, pinW, nh, bx, by, leftDestW, bh);
+      ctx.drawImage(badgeImg, pinW, 0, midW, nh, bx + leftDestW, by, finalCenterW, bh);
+      ctx.drawImage(badgeImg, nw - capW, 0, capW, nh, bx + leftDestW + finalCenterW, by, rightDestW, bh);
+
+      let fSize = locMetrics.fontSize;
+      ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+      while (ctx.measureText(cleanLoc).width > finalCenterW - 18 && fSize > 13) {
+        fSize -= 1;
+        ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+      }
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cleanLoc, bx + leftDestW + finalCenterW / 2, by + bh / 2);
+    } else {
+      ctx.fillStyle = rawDf?.headerConfig?.locationBgColor || '#DC2626';
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (typeof (ctx as any).roundRect === 'function') {
+        (ctx as any).roundRect(bx, by, bw, bh, Math.round(bh / 2));
+      } else {
+        ctx.rect(bx, by, bw, bh);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      // Vector Map Pin icon on left of pill
+      const pinCx = bx + Math.round(bh * 0.45);
+      const pinCy = by + Math.round(bh * 0.43);
+      const pinR = Math.max(5, Math.round(bh * 0.19));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(pinCx, pinCy, pinR, Math.PI * 0.85, Math.PI * 2.15, false);
+      ctx.lineTo(pinCx, by + bh * 0.80);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = rawDf?.headerConfig?.locationBgColor || '#DC2626';
+      ctx.beginPath();
+      ctx.arc(pinCx, pinCy, Math.max(2, pinR * 0.42), 0, Math.PI * 2);
+      ctx.fill();
+
+      let fSize = locMetrics.fontSize;
+      const textAreaW = bw - Math.round(bh * 0.95);
+      ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+      while (ctx.measureText(cleanLoc).width > textAreaW && fSize > 13) {
+        fSize -= 1;
+        ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cleanLoc, bx + Math.round(bh * 0.75) + textAreaW / 2, by + bh / 2);
+    }
     ctx.restore();
   }
 
@@ -711,6 +781,167 @@ function validateMp4HasVideoStream(buffer: ArrayBuffer): boolean {
     return true; // Gracefully accept valid non-empty buffer
   } catch {
     return true; // Fallback gracefully if parser error
+  }
+}
+
+/**
+ * Inspects an exported fragmented/standard MP4 Blob to measure the actual encoded
+ * duration (in seconds) of the video track vs audio track.
+ * Catches Chromium MediaRecorder silent video-track stalls (e.g. 18s frozen video inside 47s audio).
+ */
+async function inspectMp4VideoTrackDurationSec(blob: Blob): Promise<number | null> {
+  try {
+    if (!blob || blob.size < 1024 || blob.size > 80 * 1024 * 1024) return null;
+    const buf = await blob.arrayBuffer();
+    const dv = new DataView(buf);
+    const u8 = new Uint8Array(buf);
+    const len = buf.byteLength;
+
+    const readType = (p: number) =>
+      String.fromCharCode(u8[p], u8[p + 1], u8[p + 2], u8[p + 3]);
+
+    let videoTrackId: number | null = null;
+    let videoTimescale = 30000;
+    let moovVideoDurationSec = 0;
+
+    const parseMoov = (start: number, end: number) => {
+      let p = start;
+      while (p + 8 <= end) {
+        let sz = dv.getUint32(p);
+        const bt = readType(p + 4);
+        let hdr = 8;
+        if (sz === 1 && p + 16 <= end) {
+          sz = Number(dv.getBigUint64(p + 8));
+          hdr = 16;
+        } else if (sz === 0) {
+          sz = end - p;
+        }
+        if (sz < hdr || p + sz > end) break;
+        if (bt === 'trak') {
+          let tid: number | null = null;
+          let ts = 0;
+          let mdDur = 0;
+          let hdlr = '';
+          const walkTrak = (s: number, e: number) => {
+            let q = s;
+            while (q + 8 <= e) {
+              const csz = dv.getUint32(q);
+              const cbt = readType(q + 4);
+              if (csz < 8 || q + csz > e) break;
+              if (cbt === 'tkhd' && q + 24 <= q + csz) {
+                const ver = u8[q + 8];
+                tid = ver === 1 ? dv.getUint32(q + 28) : dv.getUint32(q + 20);
+              } else if (cbt === 'mdhd' && q + 28 <= q + csz) {
+                const ver = u8[q + 8];
+                if (ver === 1 && q + 40 <= q + csz) {
+                  ts = dv.getUint32(q + 28);
+                  mdDur = Number(dv.getBigUint64(q + 32));
+                } else {
+                  ts = dv.getUint32(q + 20);
+                  mdDur = dv.getUint32(q + 24);
+                }
+              } else if (cbt === 'hdlr' && q + 20 <= q + csz) {
+                hdlr = readType(q + 16);
+              } else if (cbt === 'mdia' || cbt === 'minf' || cbt === 'stbl') {
+                walkTrak(q + 8, q + csz);
+              }
+              q += csz;
+            }
+          };
+          walkTrak(p + hdr, p + sz);
+          if (hdlr === 'vide' && tid !== null) {
+            videoTrackId = tid;
+            if (ts > 0) {
+              videoTimescale = ts;
+              moovVideoDurationSec = mdDur / ts;
+            }
+          }
+        }
+        p += sz;
+      }
+    };
+
+    let moofVideoDurUnits = 0;
+    let hasMoof = false;
+    let pos = 0;
+    while (pos + 8 <= len) {
+      let sz = dv.getUint32(pos);
+      const bt = readType(pos + 4);
+      let hdr = 8;
+      if (sz === 1 && pos + 16 <= len) {
+        sz = Number(dv.getBigUint64(pos + 8));
+        hdr = 16;
+      } else if (sz === 0) {
+        sz = len - pos;
+      }
+      if (sz < hdr || pos + sz > len) break;
+
+      if (bt === 'moov') {
+        parseMoov(pos + hdr, pos + sz);
+      } else if (bt === 'moof' && videoTrackId !== null) {
+        hasMoof = true;
+        let mp = pos + hdr;
+        const mend = pos + sz;
+        while (mp + 8 <= mend) {
+          const tsz = dv.getUint32(mp);
+          const tbt = readType(mp + 4);
+          if (tsz < 8 || mp + tsz > mend) break;
+          if (tbt === 'traf') {
+            let qp = mp + 8;
+            const qend = mp + tsz;
+            let tid: number | null = null;
+            let defDur = 0;
+            let trafDur = 0;
+            while (qp + 8 <= qend) {
+              const csz = dv.getUint32(qp);
+              const cbt = readType(qp + 4);
+              if (csz < 8 || qp + csz > qend) break;
+              if (cbt === 'tfhd' && qp + 16 <= qp + csz) {
+                const flags = dv.getUint32(qp + 8) & 0xffffff;
+                tid = dv.getUint32(qp + 12);
+                let off = qp + 16;
+                if (flags & 0x01) off += 8;
+                if (flags & 0x02) off += 4;
+                if ((flags & 0x08) && off + 4 <= qp + csz) {
+                  defDur = dv.getUint32(off);
+                }
+              } else if (cbt === 'trun' && qp + 16 <= qp + csz) {
+                const flags = dv.getUint32(qp + 8) & 0xffffff;
+                const sc = dv.getUint32(qp + 12);
+                let off = qp + 16;
+                if (flags & 0x01) off += 4;
+                if (flags & 0x04) off += 4;
+                for (let i = 0; i < sc && off <= qp + csz; i++) {
+                  let sd = defDur;
+                  if (flags & 0x100) {
+                    if (off + 4 <= qp + csz) sd = dv.getUint32(off);
+                    off += 4;
+                  }
+                  if (flags & 0x200) off += 4;
+                  if (flags & 0x400) off += 4;
+                  if (flags & 0x800) off += 4;
+                  trafDur += sd;
+                }
+              }
+              qp += csz;
+            }
+            if (tid === videoTrackId) {
+              moofVideoDurUnits += trafDur;
+            }
+          }
+          mp += tsz;
+        }
+      }
+      pos += sz;
+    }
+
+    if (videoTrackId === null) return null;
+    if (hasMoof) {
+      return moofVideoDurUnits / Math.max(1, videoTimescale);
+    }
+    return moovVideoDurationSec > 0 ? moovVideoDurationSec : null;
+  } catch {
+    return null;
   }
 }
 
@@ -1711,7 +1942,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [isMuted, setIsMuted] = useState<boolean>(false);
 
   // Location & Ticker Independent Controls (Part E.9 & F.17)
-  const [showLocation, setShowLocation] = useState<boolean>(true);
+  // Quick Video Mode: location is ON only if uploaded video has an explicit location (with showLocation !== false)
+  const [showLocation, setShowLocation] = useState<boolean>(() => {
+    if (initialVideo) {
+      return Boolean(initialVideo.location && initialVideo.location.trim()) && initialVideo.showLocation !== false;
+    }
+    return Boolean((profile as any)?.district || (profile as any)?.city);
+  });
   const [showTicker, setShowTicker] = useState<boolean>(true);
 
   // Raw Script AI Headline Generator State (Part E.11)
@@ -1759,6 +1996,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const completedBlobRef = useRef<Blob | null>(null);
   const [isVideoSuccessModalOpen, setIsVideoSuccessModalOpen] = useState<boolean>(false);
   const [isResetConfirmModalOpen, setIsResetConfirmModalOpen] = useState<boolean>(false);
+  const [modalPlayerPlaying, setModalPlayerPlaying] = useState<boolean>(false);
+  const [modalPlayerMuted, setModalPlayerMuted] = useState<boolean>(false);
+  const [modalPlayerTime, setModalPlayerTime] = useState<number>(0);
+  const [modalPlayerDuration, setModalPlayerDuration] = useState<number>(0);
+  const modalVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Listen for native Android MediaStore video save results
   useEffect(() => {
@@ -1994,6 +2236,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
     return 'frame-classic-lower-third';
   });
+  const [isLogoLocationSwapped, setIsLogoLocationSwapped] = useState<boolean>(false);
 
   // 4 Headline Variants State
   const [headlineVariants, setHeadlineVariants] = useState<string[]>(() => {
@@ -2023,9 +2266,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     return initialHeadline || initialVideo?.title || '';
   });
   const [subHeadline, setSubHeadline] = useState<string>('');
-  const [location, setLocation] = useState<string>(
-    initialVideo?.location || (profile as any)?.district || (profile as any)?.city || ''
-  );
+  const [location, setLocation] = useState<string>(() => {
+    if (initialVideo) {
+      const hasUploadedLoc = Boolean(initialVideo.location && initialVideo.location.trim()) && initialVideo.showLocation !== false;
+      return hasUploadedLoc ? initialVideo.location!.trim() : '';
+    }
+    return (profile as any)?.district || (profile as any)?.city || '';
+  });
   const [channelTag, setChannelTag] = useState<string>(
     profile?.channelNameHi || currentUser?.channelName || ''
   );
@@ -2231,6 +2478,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     return dynamicConvertedVideoFrames.find((f) => f.id === selectedFrameId) || null;
   }, [dynamicConvertedVideoFrames, selectedFrameId]);
 
+  const canSwapLogoLocation = Boolean(
+    activeDynamicFrame?.rawDynamicFrame?.videoConfig?.allowLogoPositionSwitch ||
+    activeDynamicFrame?.rawDynamicFrame?.headerConfig?.allowLogoPositionSwitch
+  );
+
+  useEffect(() => {
+    if (!canSwapLogoLocation) {
+      setIsLogoLocationSwapped(false);
+    }
+  }, [canSwapLogoLocation, selectedFrameId]);
+
   // Compatible Frames List
   const compatibleFrames = useMemo(() => {
     const currentMode: 'quick_video' | 'studio_mode' = isReadyToUseMode ? 'quick_video' : 'studio_mode';
@@ -2335,8 +2593,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       missing.push({ key: 'headline', label: 'मुख्य हेडलाइन दर्ज करें (Headline Required)', step: 3 });
     }
 
-    // 6. Location entered (trimmed non-empty)
-    const hasLocation = Boolean(location && location.trim().length > 0);
+    // 6. Location entered (required only when showLocation is ON)
+    const hasLocation = !showLocation || Boolean(location && location.trim().length > 0);
     if (!hasLocation) {
       missing.push({ key: 'location', label: 'खबर की लोकेशन दर्ज करें (Location Required)', step: 4 });
     }
@@ -2368,7 +2626,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         5: isValid,
       } as Record<number, boolean>,
     };
-  }, [videoUrl, clips, aspect, selectedFrameId, compatibleFrames, audioOption, headline, location, socialHandle, channelTag, mobileNumber]);
+  }, [videoUrl, clips, aspect, selectedFrameId, compatibleFrames, audioOption, headline, location, showLocation, socialHandle, channelTag, mobileNumber]);
 
   // Render interactive empty-state video placeholder per Part 2
   const renderVideoPlaceholder = (customClass?: string) => (
@@ -2532,12 +2790,82 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     return valid[idx];
   }, [headlineScheduleMode, scheduledHeadlines, headline, currentTime, headlineInterval]);
 
-  // Formatted Social Caption Text
+  // Formatted Social Caption Text (shows uploaded video caption + Core Hashtag Rule: #<username> ... #AINewsMaker)
   const generatedCaptionText = useMemo(() => {
-    const userTag = profile?.username ? `#${profile.username.replace(/[^a-zA-Z0-9_]/g, '')}` : '#reporter';
-    const locLine = (showLocation && location.trim()) ? `📍 लोकेशन: ${location.trim()}\n` : '';
-    return `🎬 【वीडियो बुलेटिन】\n\n🚨 ${activeHeadline}\n${subHeadline ? `📌 ${subHeadline}\n` : ''}${locLine}🏷️ चैनल: ${channelTag}\n🌐 वेबसाइट: ${websiteUrl}\n📱 संपर्क: ${mobileNumber}\n\n${userTag} #BreakingNews #VideoReport #DigitalNews #LiveNews`;
-  }, [activeHeadline, subHeadline, location, channelTag, websiteUrl, mobileNumber, profile?.username, showLocation]);
+    const firstTag = getUserFirstHashtag(
+      { socialHandle } as any,
+      profile?.username || currentUser?.username || ''
+    );
+    const rawCap = (videoCaption || '').trim();
+    const extractedTags = rawCap.match(/#[a-zA-Z0-9_\u0900-\u097F]+/g) || [];
+    const prohibited = new Set([
+      '#breakingnewswala',
+      '#bnwtv',
+      '#breaking_news_wala',
+      '#ब्रेकिंगन्यूजवाला',
+      '#ainewsmaker',
+      '#ai_news_maker',
+      '#ainewsmakeruser',
+      firstTag.toLowerCase(),
+    ]);
+    const middleTags: string[] = [];
+    const seenMiddle = new Set<string>();
+    for (const t of extractedTags) {
+      const cleanT = t.trim();
+      const lowerT = cleanT.toLowerCase();
+      if (!cleanT.startsWith('#') || prohibited.has(lowerT) || seenMiddle.has(lowerT)) continue;
+      seenMiddle.add(lowerT);
+      middleTags.push(cleanT);
+    }
+
+    let finalHashtagsLine = '';
+    if (middleTags.length > 0) {
+      finalHashtagsLine = [firstTag, ...middleTags, '#AINewsMaker'].join(' ');
+    } else {
+      finalHashtagsLine = buildHashtags(
+        showLocation ? location : '',
+        rawCap,
+        { socialHandle, category: initialVideo?.category } as any,
+        profile?.username || currentUser?.username || ''
+      );
+    }
+
+    // Remove trailing standalone hashtag cluster from uploaded caption body so tags aren't duplicated
+    const cleanBody = rawCap
+      .replace(/(?:\s*#[a-zA-Z0-9_\u0900-\u097F]+)+\s*$/g, '')
+      .trim();
+
+    const locLine = showLocation && location.trim() ? `📍 लोकेशन: ${location.trim()}\n` : '';
+    const metaParts: string[] = [];
+    if (channelTag && channelTag.trim()) metaParts.push(`🏷️ चैनल: ${channelTag.trim()}`);
+    if (showWebsite !== false && websiteUrl && websiteUrl.trim()) metaParts.push(`🌐 वेबसाइट: ${websiteUrl.trim()}`);
+    if (showMobileNumber !== false && mobileNumber && mobileNumber.trim()) metaParts.push(`📱 संपर्क: ${mobileNumber.trim()}`);
+    const metaBlock = metaParts.length > 0 ? `\n${metaParts.join('\n')}` : '';
+
+    if (cleanBody) {
+      const cleanHeadline = (activeHeadline || '').trim();
+      const headlinePrefix =
+        cleanHeadline && !cleanBody.startsWith(cleanHeadline) ? `🚨 ${cleanHeadline}\n\n` : '';
+      return `${headlinePrefix}${cleanBody}\n${locLine ? `\n${locLine.trimEnd()}` : ''}${metaBlock}\n\n${finalHashtagsLine}`;
+    }
+
+    return `🎬 【वीडियो बुलेटिन】\n\n🚨 ${activeHeadline}\n${subHeadline ? `📌 ${subHeadline}\n` : ''}${locLine}${metaBlock ? metaBlock.slice(1) : ''}\n\n${finalHashtagsLine}`;
+  }, [
+    videoCaption,
+    activeHeadline,
+    subHeadline,
+    location,
+    showLocation,
+    channelTag,
+    websiteUrl,
+    showWebsite,
+    mobileNumber,
+    showMobileNumber,
+    socialHandle,
+    profile?.username,
+    currentUser?.username,
+    initialVideo?.category,
+  ]);
 
   // Raw Script to Headlines AI Generator reusing canonical AI Tools rules (Part 5)
   const handleGenerateFromRawScript = async () => {
@@ -2640,7 +2968,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       if (initialVideo.caption) setVideoCaption(initialVideo.caption);
       if (initialVideo.channel) setChannelTag(initialVideo.channel);
       if (initialVideo.aspectRatio) setAspect(initialVideo.aspectRatio as VideoAspect);
-      if (initialVideo.location) setLocation(initialVideo.location);
+      const hasUploadedLoc = Boolean(initialVideo.location && initialVideo.location.trim()) && initialVideo.showLocation !== false;
+      if (hasUploadedLoc) {
+        setLocation(initialVideo.location!.trim());
+        setShowLocation(true);
+      } else {
+        setLocation('');
+        setShowLocation(false);
+      }
 
       if (initialVideo.audioMix) {
         if (initialVideo.audioMix.bgmTrack) setBgmTrack(initialVideo.audioMix.bgmTrack);
@@ -3022,10 +3357,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
   // Copy Social Media Caption
   const handleCopyCaption = () => {
-    const userTag = profile?.username ? `#${profile.username.replace(/[^a-zA-Z0-9_]/g, '')}` : '#reporter';
-    const caption = `🎬 【वीडियो बुलेटिन】\n\n🚨 ${headline}\n${subHeadline ? `📌 ${subHeadline}\n` : ''}\n📍 लोकेशन: ${location}\n🏷️ चैनल: ${channelTag}\n🌐 वेबसाइट: ${websiteUrl}\n📱 संपर्क: ${mobileNumber}\n\n${userTag} #BreakingNews #VideoReport #DigitalNews #LiveNews`;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(caption);
+      navigator.clipboard.writeText(generatedCaptionText);
       setCopiedCaption(true);
       showToast('✅ वीडियो सोशल मीडिया कैप्शन कॉपी हो गया!');
       setTimeout(() => setCopiedCaption(false), 2500);
@@ -3090,6 +3423,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         watermarkType,
         watermarkCustomText: watermarkCustomText || watermarkText || profile?.channelNameHi || '',
         socialPosition,
+        showLocation,
+        swapLogoAndLocation: isLogoLocationSwapped,
       });
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
@@ -3141,6 +3476,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     if (isExporting) return;
     const shouldForceRerender = forceRerender === true;
 
+    // Enforce Trial / Paid Plan Lock strictly before any export or re-download
+    const currentSub = getUserSubscription(currentUser?.email);
+    const allowance = isUserActionAllowed(currentUser, currentSub);
+    if (!allowance.allowed) {
+      showToast(allowance.reason || 'आपका ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए पैकेज चुनें।');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+      }
+      return;
+    }
+
     // If video is already rendered and ready, instantly download without re-rendering or consuming additional quota!
     if (!shouldForceRerender && (completedDownloadUrl || completedBlobRef.current)) {
       handleImmediateDownload();
@@ -3173,8 +3519,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           }),
         });
         const quotaData = await quotaRes.json();
-        if (quotaRes.status === 403 || quotaData.exhausted) {
+        if (quotaRes.status === 403 || quotaData.exhausted || quotaData.trialExpired) {
           showToast(quotaData.error || 'आज की वीडियो निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।');
+          if (quotaData.trialExpired && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+          }
           return;
         }
         if (quotaData && quotaData.success) {
@@ -3212,11 +3561,15 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     let originalLoop = video.loop;
     // Hoisted export resources so catch & finally NEVER hit ReferenceError and always clean up
     let canvas: HTMLCanvasElement | null = null;
+    let exportHudHost: HTMLDivElement | null = null;
     let exportVideoEl: HTMLVideoElement = video;
     let tempExportVideoEl: HTMLVideoElement | null = null;
     let tempExportBlobUrl: string | null = null;
-    const extraAudioEls: HTMLAudioElement[] = [];
+    let activeWorker: Worker | null = null;
+    let activeWorkerUrl: string | null = null;
+    const extraAudioEls: Array<{ el: HTMLAudioElement; baseTimeOffset: number }> = [];
     const tempAudioNodes: AudioNode[] = [];
+    let videoGainNode: GainNode | null = null;
     let keepAliveOsc: OscillatorNode | null = null;
     let activeCanvasStream: MediaStream | null = null;
     let activeCombinedStream: MediaStream | null = null;
@@ -3275,13 +3628,34 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         return;
       }
 
-      // Dedicated IN-VIEWPORT offscreen export <video>:
-      // 1. Keeps visible preview <video ref={videoRef}> 100% PAUSED (never plays in background during rendering)
-      // 2. Stays inside viewport (2x2px, opacity 0.001, z-index -1) so Android Chrome / WebView NEVER throttles hardware decoding
-      // 3. Automatically routes cross-origin remote videos through /api/proxy-video so canvas never taints
+      // Create an UNOCCLUDED, VISIBLE miniature render monitor host in bottom-right corner.
+      // CRITICAL: Chromium suspends video decoding after ~15-18s on opacity:0.001 / z-index:-1 occluded <video> elements!
+      // Keeping both decoder <video> and <canvas> visible & unoccluded guarantees 100% continuous frame decoding for any duration.
+      exportHudHost = document.createElement('div');
+      exportHudHost.style.position = 'fixed';
+      exportHudHost.style.right = '12px';
+      exportHudHost.style.bottom = '12px';
+      exportHudHost.style.zIndex = '99998';
+      exportHudHost.style.display = 'flex';
+      exportHudHost.style.alignItems = 'flex-end';
+      exportHudHost.style.gap = '6px';
+      exportHudHost.style.padding = '6px';
+      exportHudHost.style.borderRadius = '12px';
+      exportHudHost.style.background = 'rgba(2, 6, 23, 0.88)';
+      exportHudHost.style.border = '1px solid rgba(251, 191, 36, 0.45)';
+      exportHudHost.style.boxShadow = '0 10px 30px rgba(0,0,0,0.6)';
+      exportHudHost.style.pointerEvents = 'none';
+      exportHudHost.style.opacity = '1';
+      document.body.appendChild(exportHudHost);
+
+      // Dedicated IN-MEMORY BLOB offscreen export <video>:
+      // 1. Pre-buffers remote HTTP/HTTPS video into a local Blob URL so mid-playback network stalls NEVER occur.
+      // 2. Stays unoccluded inside exportHudHost so Chromium NEVER suspends its video decoder track at 18s.
+      // 3. Keeps visible preview <video ref={videoRef}> 100% PAUSED.
       const rawSourceUrl = (video.currentSrc || video.src || videoUrl || '').trim();
+      const isRemoteHttp = rawSourceUrl.startsWith('http://') || rawSourceUrl.startsWith('https://');
       const needsCorsProxy =
-        rawSourceUrl.startsWith('http://') || rawSourceUrl.startsWith('https://')
+        isRemoteHttp
           ? (!isVideoCanvasSafe(video) && (() => {
               try {
                 return new URL(rawSourceUrl, window.location.href).origin !== window.location.origin || !video.crossOrigin;
@@ -3292,12 +3666,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           : false;
 
       if (rawSourceUrl) {
-        setVideoExportProgress(10);
-        setVideoExportStatus(
-          needsCorsProxy
-            ? 'सुरक्षित वीडियो स्ट्रीम तैयार हो रही है...'
-            : 'बैकग्राउंड रेंडरिंग इंजन तैयार हो रहा है...'
-        );
+        setVideoExportProgress(8);
+        setVideoExportStatus('वीडियो डेटा बफ़र हो रहा है (Zero-Freeze Sync)...');
         try {
           const offscreenVid = document.createElement('video');
           offscreenVid.crossOrigin = 'anonymous';
@@ -3306,15 +3676,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           offscreenVid.setAttribute('webkit-playsinline', '');
           offscreenVid.preload = 'auto';
           offscreenVid.muted = false;
-          offscreenVid.style.position = 'fixed';
-          offscreenVid.style.right = '0px';
-          offscreenVid.style.bottom = '0px';
-          offscreenVid.style.width = '2px';
-          offscreenVid.style.height = '2px';
-          offscreenVid.style.opacity = '0.001';
+          offscreenVid.style.width = '48px';
+          offscreenVid.style.height = '48px';
+          offscreenVid.style.objectFit = 'cover';
+          offscreenVid.style.borderRadius = '6px';
+          offscreenVid.style.opacity = '1';
+          offscreenVid.style.display = 'block';
           offscreenVid.style.pointerEvents = 'none';
-          offscreenVid.style.zIndex = '-1';
-          document.body.appendChild(offscreenVid);
+          exportHudHost.appendChild(offscreenVid);
           tempExportVideoEl = offscreenVid;
 
           const loadViaSrc = (srcToLoad: string) =>
@@ -3335,24 +3704,59 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               offscreenVid.addEventListener('error', onErr);
               offscreenVid.src = srcToLoad;
               offscreenVid.load();
-              setTimeout(() => finish(offscreenVid.readyState >= 2), 12000);
+              setTimeout(() => finish(offscreenVid.readyState >= 2), 15000);
             });
 
           const primarySrc = needsCorsProxy
             ? getApiUrl(`/api/proxy-video?url=${encodeURIComponent(rawSourceUrl)}`)
             : rawSourceUrl;
 
-          let offscreenLoaded = await loadViaSrc(primarySrc);
-          if (!offscreenLoaded && needsCorsProxy) {
-            // Fallback: fetch proxied video as Blob URL
-            const resp = await fetch(primarySrc);
-            if (resp.ok) {
-              const vBlob = await resp.blob();
-              if (vBlob.size > 1024) {
-                tempExportBlobUrl = URL.createObjectURL(vBlob);
-                offscreenLoaded = await loadViaSrc(tempExportBlobUrl);
+          let offscreenLoaded = false;
+
+          // Pre-buffer remote HTTP(S) videos into a local Blob URL first so network hiccups cannot freeze video mid-export
+          if (isRemoteHttp || primarySrc.startsWith('/api/proxy-video')) {
+            try {
+              const controller = new AbortController();
+              const fetchTimeout = setTimeout(() => controller.abort(), 35000);
+              const fetchTarget = needsCorsProxy ? primarySrc : rawSourceUrl;
+              const resp = await fetch(fetchTarget, { signal: controller.signal, mode: 'cors' }).catch(() => null);
+              clearTimeout(fetchTimeout);
+              if (resp && resp.ok) {
+                const cLen = Number(resp.headers.get('content-length') || 0);
+                if (!cLen || cLen <= 120 * 1024 * 1024) {
+                  const vBlob = await resp.blob();
+                  if (vBlob.size > 1024 && vBlob.size <= 120 * 1024 * 1024) {
+                    tempExportBlobUrl = URL.createObjectURL(vBlob);
+                    offscreenLoaded = await loadViaSrc(tempExportBlobUrl);
+                  }
+                }
               }
+            } catch {}
+
+            if (!offscreenLoaded && !needsCorsProxy) {
+              // Retry via server proxy Blob if direct CORS fetch failed
+              try {
+                const proxiedUrl = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(rawSourceUrl)}`);
+                const resp2 = await fetch(proxiedUrl).catch(() => null);
+                if (resp2 && resp2.ok) {
+                  const vBlob2 = await resp2.blob();
+                  if (vBlob2.size > 1024 && vBlob2.size <= 120 * 1024 * 1024) {
+                    if (tempExportBlobUrl) try { URL.revokeObjectURL(tempExportBlobUrl); } catch {}
+                    tempExportBlobUrl = URL.createObjectURL(vBlob2);
+                    offscreenLoaded = await loadViaSrc(tempExportBlobUrl);
+                  }
+                }
+              } catch {}
             }
+          }
+
+          if (!offscreenLoaded) {
+            setVideoExportStatus(
+              needsCorsProxy
+                ? 'सुरक्षित वीडियो स्ट्रीम तैयार हो रही है...'
+                : 'बैकग्राउंड रेंडरिंग इंजन तैयार हो रहा है...'
+            );
+            offscreenLoaded = await loadViaSrc(primarySrc);
           }
 
           if (offscreenLoaded && offscreenVid.readyState >= 2 && isVideoCanvasSafe(offscreenVid)) {
@@ -3370,6 +3774,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         } catch (proxyErr) {
           console.warn('[VideoExport] Offscreen export video setup notice:', proxyErr);
         }
+      }
+
+      // Check cancellation after buffering
+      if (cancelExportRef.current || activeExportIdRef.current !== currentExportId) {
+        setIsExporting(false);
+        isExportingRef.current = false;
+        return;
       }
 
       // Prevent active export video from looping back to 0 during export
@@ -3406,16 +3817,15 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       canvas.height = height;
       canvas.style.position = 'fixed';
       canvas.style.left = '0px';
-      canvas.style.top = '0px';
-      canvas.style.width = '1px';
-      canvas.style.height = '1px';
-      canvas.style.opacity = '0.001';
+      canvas.style.bottom = '0px';
+      canvas.style.width = '4px';
+      canvas.style.height = '4px';
+      canvas.style.opacity = '0.01';
+      canvas.style.zIndex = '99997';
       canvas.style.pointerEvents = 'none';
-      canvas.style.zIndex = '-1';
       document.body.appendChild(canvas);
       const ctx = canvas.getContext('2d', { alpha: false });
       if (!ctx) {
-        if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
         throw new Error('कैनवास संदर्भ उपलब्ध नहीं है');
       }
 
@@ -3486,12 +3896,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       activeCanvasStream = canvasStream;
       const vTracks = canvasStream.getVideoTracks();
       if (!vTracks || vTracks.length === 0) {
-        if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
         throw new Error('कैनवास वीडियो स्ट्रीम प्रारंभ नहीं हो सकी। कृपया पुनः प्रयास करें।');
       }
+      const primaryVideoTrack = vTracks[0] as MediaStreamTrack & { requestFrame?: () => void };
       let combinedStream: MediaStream = canvasStream;
       let audioCtx: AudioContext | null = null;
       let isAudioRoutedSilently = false;
+      const effectiveVideoGainLevel = audioOption === 'none' ? 0 : (videoVolume / 100);
 
       try {
         const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
@@ -3533,16 +3944,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           if (mediaSource) {
             try {
               const videoGain = audioCtx.createGain();
-              const effectiveVideoGain = audioOption === 'none' ? 0 : (videoVolume / 100);
-              videoGain.gain.setValueAtTime(effectiveVideoGain, audioCtx.currentTime);
+              videoGain.gain.setValueAtTime(effectiveVideoGainLevel, audioCtx.currentTime);
               mediaSource.connect(videoGain);
               videoGain.connect(dest);
+              videoGainNode = videoGain;
               tempAudioNodes.push(videoGain);
               isAudioRoutedSilently = true;
             } catch {}
           }
 
-          // 2. Background music source (if active)
+          // 2. Background music source (if active) — synced to start when video plays
           if (customAudioUrl || bgmTrack !== 'none') {
             try {
               if (customAudioUrl) {
@@ -3554,14 +3965,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 bgmGain.gain.setValueAtTime(bgmVolume / 100, audioCtx.currentTime);
                 bgmSource.connect(bgmGain);
                 bgmGain.connect(dest);
-                extraAudioEls.push(bgmAudio);
+                extraAudioEls.push({ el: bgmAudio, baseTimeOffset: 0 });
                 tempAudioNodes.push(bgmSource, bgmGain);
-                bgmAudio.play().catch(() => {});
               }
             } catch {}
           }
 
-          // 3. Voiceover track (if active)
+          // 3. Voiceover track (if active) — synced to start when video plays
           if (voiceoverUrl) {
             try {
               const voAudio = new Audio(voiceoverUrl);
@@ -3571,9 +3981,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               voGain.gain.setValueAtTime(voiceoverVolume / 100, audioCtx.currentTime);
               voSource.connect(voGain);
               voGain.connect(dest);
-              extraAudioEls.push(voAudio);
+              extraAudioEls.push({ el: voAudio, baseTimeOffset: voiceoverStartTime || 0 });
               tempAudioNodes.push(voSource, voGain);
-              voAudio.play().catch(() => {});
             } catch {}
           }
 
@@ -3603,7 +4012,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
       // Pre-render static frame jacket (crimson header, headline, location badge, logo, yellow footer, watermark)
       // onto a cached offscreen overlayCanvas ONCE (only re-rendered if scheduled headline changes).
-      // Cuts per-frame CPU overhead from ~45ms to <2ms GPU blit -> silky-smooth zero-lag export!
       const overlayCanvas = document.createElement('canvas');
       overlayCanvas.width = width;
       overlayCanvas.height = height;
@@ -3649,12 +4057,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         showTicker,
         drawMode,
         preserveLastFrame: hasDrawnFirstVideoFrame,
+        swapLogoAndLocation: isLogoLocationSwapped,
       });
 
       const drawFrameWithHeadline = (expHeadlineText: string) => {
         if (activeDynamicFrame?.rawDynamicFrame || !overlayCtx) {
           drawVideoCompositionToCanvas(ctx, width, height, buildCompositionOpts(expHeadlineText, 'full'));
           if (exportVideoEl.readyState >= 2) hasDrawnFirstVideoFrame = true;
+          try { primaryVideoTrack?.requestFrame?.(); } catch {}
           return;
         }
         if (cachedOverlayHeadline !== expHeadlineText) {
@@ -3664,9 +4074,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         drawVideoCompositionToCanvas(ctx, width, height, buildCompositionOpts(expHeadlineText, 'video-only'));
         if (exportVideoEl.readyState >= 2) hasDrawnFirstVideoFrame = true;
         ctx.drawImage(overlayCanvas, 0, 0);
+        try { primaryVideoTrack?.requestFrame?.(); } catch {}
       };
 
-      // Resilient recording pass runner (supports automatic retry on video-only WebM if primary codec/audio stalls)
+      // Resilient recording pass runner with Web Worker heartbeat + waiting/stall sync + decoder stall auto-recovery
       const executeRecordingPass = async (
         streamToRecord: MediaStream,
         mimeCandidates: string[],
@@ -3705,7 +4116,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
         const recordingDone = new Promise<Blob>((resolve, reject) => {
           let settled = false;
-          const watchdogMs = Math.max(45000, Math.round((totalDuration + 20) * 1000));
+          const watchdogMs = Math.max(45000, Math.round((totalDuration + 35) * 1000));
           const fallbackTimer = setTimeout(() => {
             if (settled) return;
             settled = true;
@@ -3751,6 +4162,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           });
         }
 
+        // Align & reset extra audio tracks to startTime before playing
+        extraAudioEls.forEach(({ el, baseTimeOffset }) => {
+          try {
+            el.pause();
+            el.currentTime = Math.max(0, startTime - baseTimeOffset);
+          } catch {}
+        });
+
         const scheduledList = scheduledHeadlines.filter((h) => h.trim().length > 0);
         const initialExpHeadline =
           headlineScheduleMode === 'scheduled' && scheduledList.length > 1
@@ -3765,7 +4184,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         setVideoExportProgress(20);
         setVideoExportStatus('वीडियो फ्रेम व जैकेट रेंडर हो रहे हैं...');
 
-        // Play background offscreen export decoder (silent to speakers: audio routed into MediaStreamDestination, or muted if fallback)
+        // Play background export decoder (silent to speakers: audio routed into MediaStreamDestination, or muted if fallback)
         exportVideoEl.muted = !isAudioRoutedSilently;
         exportVideoEl.playbackRate = 1.0;
         try {
@@ -3775,30 +4194,98 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           try { await exportVideoEl.play(); } catch {}
         }
 
+        // Start synced extra audio tracks at exact moment exportVideoEl starts
+        extraAudioEls.forEach(({ el }) => {
+          try { el.play().catch(() => {}); } catch {}
+        });
+
         const exportStartWallTime = Date.now();
         let maxReportedPct = 20;
         let hasEnded = false;
+        let isWaitingForBuffer = false;
 
         await new Promise<void>((resolve) => {
           let animId = 0;
           let rvfcHandle = 0;
           let healthTimerId: ReturnType<typeof setInterval> | null = null;
+          let passWorker: Worker | null = null;
+          let passWorkerUrl: string | null = null;
           let lastDrawMs = 0;
+          let lastRvfcTimeMs = Date.now();
+          let lastDecodedCount = (exportVideoEl as any).webkitDecodedFrameCount || 0;
+          let lastStallRecoveryMs = 0;
           const minFrameIntervalMs = Math.floor(1000 / exportFps);
           const hasRvfc = typeof (exportVideoEl as any).requestVideoFrameCallback === 'function';
+
+          const pauseSyncForBuffer = () => {
+            if (hasEnded || isWaitingForBuffer) return;
+            isWaitingForBuffer = true;
+            try {
+              if (recorder.state === 'recording' && typeof recorder.pause === 'function') {
+                recorder.pause();
+              }
+            } catch {}
+            extraAudioEls.forEach(({ el }) => {
+              try { el.pause(); } catch {}
+            });
+            if (videoGainNode && audioCtx) {
+              try { videoGainNode.gain.setValueAtTime(0, audioCtx.currentTime); } catch {}
+            }
+          };
+
+          const resumeSyncFromBuffer = () => {
+            if (hasEnded || !isWaitingForBuffer) return;
+            isWaitingForBuffer = false;
+            if (videoGainNode && audioCtx) {
+              try { videoGainNode.gain.setValueAtTime(effectiveVideoGainLevel, audioCtx.currentTime); } catch {}
+            }
+            extraAudioEls.forEach(({ el }) => {
+              try { el.play().catch(() => {}); } catch {}
+            });
+            try {
+              if (recorder.state === 'paused' && typeof recorder.resume === 'function') {
+                recorder.resume();
+              }
+            } catch {}
+          };
+
+          const onVideoWaiting = () => pauseSyncForBuffer();
+          const onVideoPlaying = () => resumeSyncFromBuffer();
+          exportVideoEl.addEventListener('waiting', onVideoWaiting);
+          exportVideoEl.addEventListener('stalled', onVideoWaiting);
+          exportVideoEl.addEventListener('playing', onVideoPlaying);
+          exportVideoEl.addEventListener('canplay', onVideoPlaying);
 
           const stopAndFinish = () => {
             if (hasEnded) return;
             hasEnded = true;
             try {
               exportVideoEl.removeEventListener('ended', handleVideoEnded);
+              exportVideoEl.removeEventListener('waiting', onVideoWaiting);
+              exportVideoEl.removeEventListener('stalled', onVideoWaiting);
+              exportVideoEl.removeEventListener('playing', onVideoPlaying);
+              exportVideoEl.removeEventListener('canplay', onVideoPlaying);
             } catch {}
             if (animId) cancelAnimationFrame(animId);
             if (hasRvfc && rvfcHandle && typeof (exportVideoEl as any).cancelVideoFrameCallback === 'function') {
               try { (exportVideoEl as any).cancelVideoFrameCallback(rvfcHandle); } catch {}
             }
             if (healthTimerId) clearInterval(healthTimerId);
+            if (passWorker) {
+              try { passWorker.terminate(); } catch {}
+              passWorker = null;
+            }
+            if (passWorkerUrl) {
+              try { URL.revokeObjectURL(passWorkerUrl); } catch {}
+              passWorkerUrl = null;
+            }
+            extraAudioEls.forEach(({ el }) => {
+              try { el.pause(); } catch {}
+            });
             try {
+              if (recorder.state === 'paused' && typeof recorder.resume === 'function') {
+                recorder.resume();
+              }
               if (recorder.state === 'recording') {
                 try { recorder.requestData(); } catch {}
                 recorder.stop();
@@ -3841,7 +4328,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               exportVideoEl.ended ||
               (exportVideoEl.currentTime >= endTime - 0.08 && exportVideoEl.currentTime <= endTime + 5);
             const isTimeComplete = wallElapsed >= minElapsedBeforeStop && !exportVideoEl.seeking && isVideoAtEnd;
-            const isHardTimeout = wallElapsed >= totalDuration + 15.0;
+            const isHardTimeout = wallElapsed >= totalDuration + 30.0;
 
             if (isTimeComplete || isHardTimeout) {
               stopAndFinish();
@@ -3852,29 +4339,58 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
           const drawCurrentVideoFrame = () => {
             if (hasEnded) return;
+            const nowMs = Date.now();
+            if (nowMs - lastDrawMs < Math.max(10, Math.floor(minFrameIntervalMs * 0.55))) return;
+            lastDrawMs = nowMs;
             const currentExpH =
               headlineScheduleMode === 'scheduled' && scheduledList.length > 1
                 ? (scheduledList[Math.floor(exportVideoEl.currentTime / headlineInterval) % scheduledList.length] || headline)
                 : headline;
             drawFrameWithHeadline(currentExpH);
+            const vTrack = canvasStream?.getVideoTracks?.()?.[0];
+            if (vTrack && typeof (vTrack as any).requestFrame === 'function') {
+              try { (vTrack as any).requestFrame(); } catch {}
+            }
           };
 
           if (hasRvfc) {
-            // Hardware-synced decoded frame callback: 1:1 lockstep with video decoder, ZERO lag or duplicate draws!
+            // Hardware-synced decoded frame callback: 1:1 lockstep with video decoder
             const onVideoFrame = () => {
               if (hasEnded) return;
+              lastRvfcTimeMs = Date.now();
+              lastDecodedCount = (exportVideoEl as any).webkitDecodedFrameCount || lastDecodedCount + 1;
               drawCurrentVideoFrame();
               if (!checkCompletionAndProgress() && !hasEnded) {
                 rvfcHandle = (exportVideoEl as any).requestVideoFrameCallback(onVideoFrame);
               }
             };
             rvfcHandle = (exportVideoEl as any).requestVideoFrameCallback(onVideoFrame);
-          } else {
-            // Single clean throttled rAF loop fallback when requestVideoFrameCallback is unavailable
-            const renderLoop = (nowMs: number) => {
+          }
+
+          // Background-immune Web Worker Heartbeat: ensures canvasStream keeps emitting frames at target FPS
+          // even if requestVideoFrameCallback skips or tab loses focus!
+          try {
+            const workerCode = `const iv = setInterval(() => postMessage(1), ${minFrameIntervalMs}); self.onmessage = () => clearInterval(iv);`;
+            const wBlob = new Blob([workerCode], { type: 'application/javascript' });
+            passWorkerUrl = URL.createObjectURL(wBlob);
+            passWorker = new Worker(passWorkerUrl);
+            activeWorker = passWorker;
+            activeWorkerUrl = passWorkerUrl;
+            passWorker.onmessage = () => {
               if (hasEnded) return;
+              const nowMs = Date.now();
+              // Paint if rvfc hasn't painted within the frame budget
               if (nowMs - lastDrawMs >= minFrameIntervalMs - 2) {
-                lastDrawMs = nowMs;
+                drawCurrentVideoFrame();
+                checkCompletionAndProgress();
+              }
+            };
+          } catch {
+            // rAF fallback when inline Blob Worker is blocked by CSP
+            const renderLoop = () => {
+              if (hasEnded) return;
+              const nowMs = Date.now();
+              if (nowMs - lastDrawMs >= minFrameIntervalMs - 2) {
                 drawCurrentVideoFrame();
                 checkCompletionAndProgress();
               }
@@ -3885,14 +4401,37 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             animId = requestAnimationFrame(renderLoop);
           }
 
-          // Gentle non-destructive health check: only updates progress / resumes if accidentally paused (NEVER seeks currentTime!)
+          // Non-destructive decoder stall detector & resume watchdog
           healthTimerId = setInterval(() => {
             if (hasEnded) return;
             if (checkCompletionAndProgress()) return;
             if (exportVideoEl.paused && !exportVideoEl.ended && exportVideoEl.currentTime < endTime - 0.15) {
               exportVideoEl.play().catch(() => {});
+              return;
             }
-          }, 400);
+            // Detect silent decoder suspension (currentTime advancing or playing, but no decoded frame callback for >900ms)
+            const nowMs = Date.now();
+            const curDecoded = (exportVideoEl as any).webkitDecodedFrameCount;
+            const decodedStalled =
+              hasRvfc
+                ? (nowMs - lastRvfcTimeMs > 900)
+                : (typeof curDecoded === 'number' && curDecoded === lastDecodedCount && nowMs - lastRvfcTimeMs > 900);
+            if (
+              decodedStalled &&
+              !exportVideoEl.paused &&
+              !exportVideoEl.ended &&
+              !exportVideoEl.seeking &&
+              exportVideoEl.readyState >= 2 &&
+              nowMs - lastStallRecoveryMs > 1200
+            ) {
+              lastStallRecoveryMs = nowMs;
+              try {
+                exportVideoEl.currentTime = Math.min(endTime - 0.05, exportVideoEl.currentTime + 0.002);
+                exportVideoEl.play().catch(() => {});
+              } catch {}
+              drawCurrentVideoFrame();
+            }
+          }, 350);
         });
 
         return await recordingDone;
@@ -3914,21 +4453,38 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         console.warn('[VideoExport] Pass 1 failed, preparing safe fallback pass:', pass1Err);
       }
 
-      // Automatic Pass 2 Recovery: if combined audio+video MP4 stalled/returned tiny/0 bytes, retry cleanly with video-only safe stream
-      if ((!rawBlob || rawBlob.size < 4096) && !cancelExportRef.current && activeExportIdRef.current === currentExportId) {
+      // Check for silent MP4 video-track truncation (e.g. 18s frozen video inside 47s audio)
+      let pass1Truncated = false;
+      if (rawBlob && rawBlob.size >= 4096 && (rawBlob.type.includes('mp4') || rawBlob.type.includes('avc1'))) {
+        const encodedVideoSec = await inspectMp4VideoTrackDurationSec(rawBlob);
+        if (encodedVideoSec !== null && totalDuration > 4 && encodedVideoSec < totalDuration * 0.65) {
+          console.warn(`[VideoExport] Detected truncated MP4 video track (${encodedVideoSec.toFixed(2)}s vs expected ${totalDuration.toFixed(2)}s). Retrying full synced pass...`);
+          pass1Truncated = true;
+        }
+      }
+
+      // Automatic Pass 2 Recovery: if combined MP4 stalled/returned tiny bytes or had truncated video track, retry with synced VP8+Opus WebM (preserving audio!)
+      if ((!rawBlob || rawBlob.size < 4096 || pass1Truncated) && !cancelExportRef.current && activeExportIdRef.current === currentExportId) {
         setVideoExportProgress(25);
-        setVideoExportStatus('कम्पैटिबल वीडियो फॉर्मेट में पुनः रेंडर हो रहा है...');
-        const safeFallbackMimes = [
-          'video/webm;codecs=vp8',
-          'video/webm',
-          'video/mp4',
-          '',
-        ];
-        rawBlob = await executeRecordingPass(canvasStream, safeFallbackMimes, Math.min(exportBitrate, 2200000));
+        setVideoExportStatus('100% ऑडियो-वीडियो सिंक के साथ पुनः रेंडर हो रहा है...');
+        const safeFallbackMimes = pass1Truncated
+          ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm', '']
+          : ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4', ''];
+        const fallbackStream = pass1Truncated ? combinedStream : canvasStream;
+        rawBlob = await executeRecordingPass(fallbackStream, safeFallbackMimes, Math.min(exportBitrate, 2500000));
       }
 
       // Immediately release GPU canvases, media streams, and offscreen decoder BEFORE post-processing & download
-      // Prevents 80-120MB peak RAM OOM crashes / page reloads on Android Chrome & WebView!
+      try {
+        if (activeWorker) {
+          activeWorker.terminate();
+          activeWorker = null;
+        }
+        if (activeWorkerUrl) {
+          URL.revokeObjectURL(activeWorkerUrl);
+          activeWorkerUrl = null;
+        }
+      } catch {}
       try {
         canvasStream.getTracks().forEach((t) => t.stop());
         combinedStream.getTracks().forEach((t) => t.stop());
@@ -3956,6 +4512,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         if (tempExportBlobUrl) {
           URL.revokeObjectURL(tempExportBlobUrl);
           tempExportBlobUrl = null;
+        }
+        if (exportHudHost && exportHudHost.parentNode) {
+          exportHudHost.parentNode.removeChild(exportHudHost);
+          exportHudHost = null;
         }
       } catch {}
 
@@ -4068,8 +4628,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         }).catch(() => {});
       } catch {}
 
-      // On Desktop, open the full Success Modal; on Mobile, stay cleanly on Step 7 Preview with instant green Save/Share card (prevents mobile 2nd-<video> OOM reload!)
+      // On Desktop, open the full Success Modal; on Mobile, stay cleanly on Step 7 Preview with instant green Save card
       if (!isMobileExportDevice) {
+        setModalPlayerPlaying(false);
+        setModalPlayerTime(0);
+        setModalPlayerDuration(totalDuration);
         setIsVideoSuccessModalOpen(true);
       }
 
@@ -4088,6 +4651,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       showToast('❌ वीडियो एक्सपोर्ट में समस्या आई — कृपया पुनः प्रयास करें');
     } finally {
       try {
+        if (activeWorker) activeWorker.terminate();
+        if (activeWorkerUrl) URL.revokeObjectURL(activeWorkerUrl);
+      } catch {}
+      try {
         if (keepAliveOsc) {
           keepAliveOsc.stop();
           keepAliveOsc.disconnect();
@@ -4096,10 +4663,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       tempAudioNodes.forEach((n) => {
         try { n.disconnect(); } catch {}
       });
-      extraAudioEls.forEach((a) => {
+      extraAudioEls.forEach(({ el }) => {
         try {
-          a.pause();
-          a.src = '';
+          el.pause();
+          el.src = '';
         } catch {}
       });
       try {
@@ -4121,6 +4688,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           if (tempExportVideoEl.parentNode) tempExportVideoEl.parentNode.removeChild(tempExportVideoEl);
         }
         if (tempExportBlobUrl) URL.revokeObjectURL(tempExportBlobUrl);
+        if (exportHudHost && exportHudHost.parentNode) exportHudHost.parentNode.removeChild(exportHudHost);
       } catch {}
       try {
         video.loop = originalLoop;
@@ -4669,8 +5237,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   const vRect = vConf.videoRect;
                   const fRect = vConf.footerRect;
                   const isCrop = vConf.displayMode === 'crop';
-                  const lRect = vConf.logoRect;
-                  const locRect = vConf.locationRect;
+                  const { logoRect: lRect, locationRect: locRect } = resolveVideoLogoAndLocationRects(
+                    vConf.logoRect,
+                    vConf.locationRect,
+                    Boolean(isLogoLocationSwapped && vConf.allowLogoPositionSwitch)
+                  );
+                  const logoHAlign = lRect.x > 50 ? 'justify-end' : lRect.x > 25 ? 'justify-center' : 'justify-start';
+                  const cleanLocDisplay = formatCleanLocationText(location.trim()) || location.trim();
+                  const locAssetItem = vConf.locationBadgeId ? getAssetLibraryItemById(vConf.locationBadgeId) : undefined;
+                  const domBadgeUrl = vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
+                  const safeDomBadgeUrl = domBadgeUrl ? (toSafeSvgDataUrl(domBadgeUrl) || domBadgeUrl) : '';
+                  const sliceCfg = rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
+                  const isRightLocDom = locRect.x > 45;
                   const isMultiHeadline = vConf.headlineMode === 'multiple' || vConf.headlineMode === 'multi';
                   const maxHeadLines = vConf.headlineLineCount || 2;
                   const headlineBlocks = vConf.headlineBlocks || [];
@@ -4769,7 +5347,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
                       {/* Logo Container */}
                       <div
-                        className="absolute z-10 pointer-events-none flex items-center overflow-hidden"
+                        className={`absolute z-10 pointer-events-none flex items-center ${logoHAlign} overflow-hidden`}
                         style={{
                           left: `${lRect.x}%`,
                           top: `${lRect.y}%`,
@@ -4793,23 +5371,68 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         )}
                       </div>
 
-                      {/* Location Badge */}
+                      {/* Location Badge (3-Slice SVG or Map Pin Pill — Never overflows) */}
                       {showLocation && location.trim() && (
                         <div
-                          className="absolute z-10 pointer-events-none flex items-center justify-center"
+                          className={`absolute z-10 pointer-events-none flex items-center ${isRightLocDom ? 'justify-end' : 'justify-start'}`}
                           style={{
-                            left: `${locRect.x}%`,
+                            left: isRightLocDom ? undefined : `${locRect.x}%`,
+                            right: isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
                             top: `${locRect.y}%`,
-                            width: `${locRect.width}%`,
-                            height: `${locRect.height}%`,
+                            minWidth: `${locRect.width}%`,
+                            height: `${Math.max(3.8, locRect.height)}%`,
                           }}
                         >
-                          <div className="bg-white border border-red-600 rounded-md px-1.5 py-0.5 shadow-md flex items-center gap-1 max-w-full">
-                            <MapPin className="w-3 h-3 text-red-600 fill-red-600 shrink-0" />
-                            <span className="text-slate-900 font-black text-[10px] truncate">
-                              {location.trim()}
-                            </span>
-                          </div>
+                          {safeDomBadgeUrl ? (
+                            <div
+                              className="relative h-full inline-flex items-stretch overflow-hidden rounded shadow-md"
+                              style={{ minWidth: '84px', maxWidth: '210px' }}
+                            >
+                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '22px' }}>
+                                <img
+                                  src={safeDomBadgeUrl}
+                                  alt=""
+                                  className="h-full max-w-none object-cover object-left"
+                                  style={{ width: `${Math.round(22 / (sliceCfg.leftWidthPct ?? 0.21))}px` }}
+                                />
+                              </div>
+                              <div className="relative flex-1 flex items-center justify-center px-2 overflow-hidden">
+                                <img
+                                  src={safeDomBadgeUrl}
+                                  alt=""
+                                  className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                                  style={{ transform: 'scaleX(2.6)', transformOrigin: 'center center' }}
+                                />
+                                <span
+                                  className="relative z-10 font-black text-[10px] whitespace-nowrap leading-none"
+                                  style={{ color: rawDf?.headerConfig?.locationTextColor || '#FFFFFF' }}
+                                >
+                                  {cleanLocDisplay}
+                                </span>
+                              </div>
+                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '8px' }}>
+                                <img
+                                  src={safeDomBadgeUrl}
+                                  alt=""
+                                  className="h-full max-w-none object-cover object-right"
+                                  style={{ width: `${Math.round(8 / (sliceCfg.rightWidthPct ?? 0.09))}px` }}
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div
+                              className="border border-yellow-400 rounded-full px-2 py-0.5 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
+                              style={{
+                                backgroundColor: rawDf?.headerConfig?.locationBgColor || '#DC2626',
+                                color: rawDf?.headerConfig?.locationTextColor || '#FFFFFF',
+                              }}
+                            >
+                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              <span className="font-black text-[10px] leading-none">
+                                {cleanLocDisplay}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -5204,17 +5827,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   </div>
                 )}
 
-                {/* Step 7 Layout Hierarchy: Download Button directly below preview, Captions beneath it */}
+                {/* Step 7 Layout Hierarchy: Single Save/Download Button directly below preview, Captions visible beneath it */}
                 {quickStep === 7 ? (
                   <div className="flex flex-col gap-2.5 w-full">
-                    {/* Primary Download Video Button */}
+                    {/* Single Primary Download / Save Again Button */}
                     <button
                       type="button"
                       onClick={() => handleDownloadVideo(false)}
                       disabled={isExporting || !quickVideoValidation.isValid}
                       className={`w-full py-3 px-3 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all ${
                         completedDownloadUrl
-                          ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95 animate-pulse'
+                          ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95'
                           : quickVideoValidation.isValid && !isExporting
                           ? 'bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white cursor-pointer active:scale-95'
                           : 'bg-neutral-800/80 text-neutral-500 cursor-not-allowed border border-neutral-700'
@@ -5226,38 +5849,44 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         {isExporting
                           ? 'वीडियो रेंडर हो रहा है...'
                           : completedDownloadUrl
-                          ? '✅ तैयार वीडियो डाउनलोड करें (Save Video)'
+                          ? `✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`
                           : quickVideoValidation.isValid
                           ? '🚀 फुल HD वीडियो डाउनलोड करें (1080p)'
                           : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
                       </span>
                     </button>
 
-                    {/* Social Media Captions Display (Beneath Download Button on Step 7) */}
+                    {/* Social Media Captions Display (Visible beneath Download Button on Step 7) */}
                     <div className="w-full p-3 bg-neutral-900/90 border border-neutral-800 rounded-xl space-y-2 text-left">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                          <Share2 className="w-3.5 h-3.5 text-amber-400" />
+                          <FileText className="w-3.5 h-3.5 text-amber-400" />
                           <span>सोशल मीडिया कैप्शन</span>
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(generatedCaptionText);
-                            setCopiedCaption(true);
-                            showToast('✅ सोशल कैप्शन क्लिपबोर्ड पर कॉपी हो गया!');
-                            setTimeout(() => setCopiedCaption(false), 2500);
-                          }}
+                          onClick={handleCopyCaption}
                           className="px-2.5 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] rounded-lg transition cursor-pointer flex items-center gap-1 active:scale-95"
                         >
                           <Copy className="w-3 h-3" />
                           <span>{copiedCaption ? 'कॉपी हो गया!' : 'कॉपी करें'}</span>
                         </button>
                       </div>
-                      <div className="p-2.5 bg-black/60 border border-neutral-800 rounded-lg text-[11px] text-neutral-300 leading-relaxed font-sans max-h-32 overflow-y-auto whitespace-pre-wrap select-all">
+                      <div className="p-2.5 bg-black/60 border border-neutral-800 rounded-lg text-[11px] text-neutral-300 leading-relaxed font-sans max-h-36 overflow-y-auto whitespace-pre-wrap select-all">
                         {generatedCaptionText}
                       </div>
                     </div>
+
+                    {isProjectCompleted && (
+                      <button
+                        type="button"
+                        onClick={handleNavigateHome}
+                        className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 text-slate-950 font-black text-xs rounded-xl shadow cursor-pointer transition active:scale-95 flex items-center justify-center gap-1.5"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>होम पेज पर लौटें</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2 w-full">
@@ -5274,7 +5903,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       title={quickVideoValidation.isValid ? 'वीडियो डाउनलोड करें' : 'डाउनलोड के लिए सभी आवश्यक चरण पूरे करें'}
                     >
                       <Download className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{isExporting ? 'रेंडरिंग जारी...' : completedDownloadUrl ? 'तैयार वीडियो डाउनलोड' : 'वीडियो डाउनलोड'}</span>
+                      <span className="truncate">{isExporting ? 'रेंडरिंग जारी...' : completedDownloadUrl ? 'पुनः सेव करें' : 'वीडियो डाउनलोड'}</span>
                     </button>
 
                     {/* Caption Button */}
@@ -5303,8 +5932,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </div>
             )}
 
-            {/* Direct Clickable Download & Share Card (Part G.21) */}
-            {completedDownloadUrl && (
+            {/* Direct Save Card for Steps 1-6 when already rendered */}
+            {quickStep !== 7 && completedDownloadUrl && (
               <div className="w-full mt-2.5 p-3 bg-emerald-950/80 border border-emerald-500 rounded-xl space-y-2">
                 <div className="text-xs font-bold text-emerald-300 flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 truncate">
@@ -5315,67 +5944,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     {completedFileSizeLabel || '100% पूर्ण'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleImmediateDownload();
-                    }}
-                    className="py-2 px-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">वीडियो सेव करें</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleShareExportedVideo();
-                    }}
-                    className="py-2 px-2 bg-sky-600 hover:bg-sky-500 text-white font-black text-xs rounded-lg flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
-                  >
-                    <Share2 className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">शेयर करें</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Project Completion Banner with Prominent Back to Home Page Button */}
-            {isProjectCompleted && (
-              <div className="w-full mt-3 p-3 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-emerald-950/90 border-2 border-emerald-500/70 rounded-2xl shadow-xl flex flex-col gap-2.5 animate-in fade-in">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-emerald-500 rounded-lg text-slate-950 shrink-0">
-                    <CheckCircle className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-black text-emerald-300">
-                      वीडियो डाउनलोड पूर्ण! (Project Ready)
-                    </div>
-                    <div className="text-[10px] text-slate-300">
-                      आपका वीडियो डिवाइस में सेव हो चुका है।
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsCaptionModalOpen(true)}
-                    className="flex-1 py-1.5 px-2.5 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs rounded-lg shadow cursor-pointer transition active:scale-95 flex items-center justify-center gap-1"
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span>कैप्शन देखें</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNavigateHome}
-                    className="flex-1 py-1.5 px-2.5 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 text-slate-950 font-black text-xs rounded-lg shadow cursor-pointer transition active:scale-95 flex items-center justify-center gap-1"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>होम पेज पर लौटें</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleImmediateDownload();
+                  }}
+                  className="w-full py-2 px-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">पुनः सेव करें</span>
+                </button>
               </div>
             )}
           </div>
@@ -6190,8 +6769,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       <MapPin className="w-4 h-4 text-amber-400" />
                       4. खबर की लोकेशन (News Location)
                     </span>
-                    <span className="text-[10px] text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-bold">
-                      आवश्यक (Required)
+                    <span className={`text-[10px] px-2 py-0.5 rounded border font-bold ${
+                      showLocation
+                        ? 'text-amber-400 bg-amber-400/10 border-amber-400/20'
+                        : 'text-slate-400 bg-slate-800 border-slate-700'
+                    }`}>
+                      {showLocation ? 'आवश्यक (Required)' : 'बंद / वैकल्पिक'}
                     </span>
                   </div>
 
@@ -6225,6 +6808,31 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
                     </label>
                   </div>
+
+                  {canSwapLogoLocation && (
+                    <div className="flex items-center justify-between p-3 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
+                      <div>
+                        <span className="text-xs font-black text-cyan-300 block">
+                          🔄 लोगो ⇄ लोकेशन स्विच करें (Left ↔ Right)
+                        </span>
+                        <span className="text-[10px] text-slate-300 block">
+                          इस फ्रेम में लोकेशन और लोगो की जगह आपस में बदलें।
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsLogoLocationSwapped((prev) => !prev)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer transition ${
+                          isLogoLocationSwapped
+                            ? 'bg-cyan-400 text-slate-950 shadow'
+                            : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800'
+                        }`}
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>{isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -6319,6 +6927,31 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         className="w-full accent-amber-400 cursor-pointer"
                       />
                     </div>
+
+                    {canSwapLogoLocation && (
+                      <div className="flex items-center justify-between p-3 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
+                        <div>
+                          <span className="text-xs font-black text-cyan-300 block">
+                            🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right Swap)
+                          </span>
+                          <span className="text-[10px] text-slate-300 block">
+                            एक क्लिक से इसी फ्रेम में लोगो की जगह लोकेशन और लोकेशन की जगह लोगो आ जाएगा।
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsLogoLocationSwapped((prev) => !prev)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer transition ${
+                            isLogoLocationSwapped
+                              ? 'bg-cyan-400 text-slate-950 shadow'
+                              : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800'
+                          }`}
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                          <span>{isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Footer Branding & Social Media Info */}
@@ -6651,21 +7284,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     </div>
                   )}
 
-                  {/* Caption Action */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsCaptionModalOpen(true)}
-                      disabled={!headline.trim() || !location.trim()}
-                      className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer shadow transition"
-                    >
-                      <Share2 className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{copiedCaption ? '✓ कैप्शन कॉपी हो गया!' : '📋 सोशल कैप्शन देखें व कॉपी करें'}</span>
-                    </button>
+                  {/* Visible Social Media Caption & Copy Box */}
+                  <div className="p-3 bg-slate-950/90 border border-slate-800 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-amber-400" />
+                        <span>सोशल मीडिया कैप्शन</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyCaption}
+                        className="px-3 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] rounded-lg flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>{copiedCaption ? '✓ कॉपी हो गया!' : 'कैप्शन कॉपी करें'}</span>
+                      </button>
+                    </div>
+                    <div className="p-2.5 bg-black/60 border border-slate-800 rounded-lg text-[11px] text-slate-200 leading-relaxed font-sans max-h-36 overflow-y-auto whitespace-pre-wrap select-all">
+                      {generatedCaptionText}
+                    </div>
                   </div>
 
-                  {/* Completed Download Card - Show immediately when completed */}
-                  {completedDownloadUrl && (
+                  {/* Single Download / Save Button (no duplicate save/download buttons) */}
+                  {completedDownloadUrl ? (
                     <div className="p-3.5 bg-emerald-950/90 border border-emerald-500 rounded-xl space-y-2.5 animate-in fade-in">
                       <div className="text-xs font-bold text-emerald-300 flex items-center justify-between gap-1.5">
                         <span className="flex items-center gap-1.5">
@@ -6680,39 +7321,34 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={handleImmediateDownload}
-                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-lg flex items-center justify-center gap-2 shadow cursor-pointer transition active:scale-95"
+                        onClick={() => handleDownloadVideo(false)}
+                        className="w-full py-3 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-xl flex items-center justify-center gap-2 shadow-lg cursor-pointer transition active:scale-95"
                       >
                         <Download className="w-4 h-4" />
-                        <span>✅ सीधे वीडियो फाइल सेव करें (Save Video Now)</span>
+                        <span>✅ पुनः सेव करें (Save Video)</span>
                       </button>
                     </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadVideo(false)}
+                      disabled={!quickVideoValidation.isValid || isExporting}
+                      className={`w-full py-3.5 rounded-xl font-extrabold text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition active:scale-95 ${
+                        quickVideoValidation.isValid && !isExporting
+                          ? 'bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white animate-pulse'
+                          : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
+                      }`}
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>
+                        {isExporting
+                          ? 'वीडियो रेंडर हो रहा है...'
+                          : quickVideoValidation.isValid
+                          ? '🚀 फुल HD वीडियो डाउनलोड करें (Download 1080p)'
+                          : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} आवश्यक फ़ील्ड बाकी)`}
+                      </span>
+                    </button>
                   )}
-
-                  {/* Download Video Button */}
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadVideo(false)}
-                    disabled={!quickVideoValidation.isValid || isExporting}
-                    className={`w-full py-3.5 rounded-xl font-extrabold text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition active:scale-95 ${
-                      completedDownloadUrl
-                        ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white animate-pulse'
-                        : quickVideoValidation.isValid && !isExporting
-                        ? 'bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white animate-pulse'
-                        : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
-                    }`}
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {isExporting
-                        ? 'वीडियो रेंडर हो रहा है...'
-                        : completedDownloadUrl
-                        ? '✅ तैयार वीडियो डाउनलोड करें (Save 1080p Video)'
-                        : quickVideoValidation.isValid
-                        ? '🚀 फुल HD वीडियो डाउनलोड करें (Download 1080p)'
-                        : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} आवश्यक फ़ील्ड बाकी)`}
-                    </span>
-                  </button>
 
                   {/* Export Progress Interface with Visible X / Cancel Button (Section 10) */}
                   {isExporting && (
@@ -6772,6 +7408,15 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     <span>अगला चरण (स्टेप {quickStep + 1})</span>
                     <ChevronRight className="w-4 h-4 text-white" />
                   </button>
+                ) : completedDownloadUrl ? (
+                  <button
+                    type="button"
+                    onClick={handleNavigateHome}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black cursor-pointer shadow hover:from-amber-300 transition flex items-center justify-center gap-1.5 active:scale-95"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>होम पेज पर लौटें</span>
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -6780,7 +7425,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white cursor-pointer shadow hover:from-emerald-500 hover:to-teal-400 transition flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Download className="w-4 h-4 text-white" />
-                    <span>{isExporting ? 'रेंडरिंग जारी...' : completedDownloadUrl ? '✅ तैयार वीडियो डाउनलोड' : 'फुल HD वीडियो डाउनलोड करें'}</span>
+                    <span>{isExporting ? 'रेंडरिंग जारी...' : 'फुल HD वीडियो डाउनलोड करें'}</span>
                   </button>
                 )}
               </div>
@@ -7651,6 +8296,25 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     <p className="text-[11px] text-slate-400">
                       💡 जब लोकेशन खाली हो या टॉगल बंद हो, तो स्क्रीन पर कोई खाली पट्टी नहीं आएगी।
                     </p>
+                    {canSwapLogoLocation && (
+                      <div className="flex items-center justify-between p-2.5 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
+                        <span className="text-xs font-bold text-cyan-300">
+                          🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsLogoLocationSwapped((prev) => !prev)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                            isLogoLocationSwapped
+                              ? 'bg-cyan-400 text-slate-950'
+                              : 'bg-slate-900 text-cyan-300 border border-cyan-500/50'
+                          }`}
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                          <span>{isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -7992,7 +8656,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       {/* Video Render Complete & Instant Download Modal Dialog */}
       {isVideoSuccessModalOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in">
-          <div className="bg-gradient-to-b from-slate-900 via-slate-950 to-black border-2 border-emerald-500/80 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-5 sm:p-6 space-y-4">
+          <div className="bg-gradient-to-b from-slate-900 via-slate-950 to-black border-2 border-emerald-500/80 rounded-3xl w-full max-w-md max-h-[92vh] overflow-y-auto shadow-2xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-emerald-500/30">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shadow-inner shrink-0">
@@ -8005,7 +8669,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setIsVideoSuccessModalOpen(false)}
+                onClick={() => {
+                  try { modalVideoRef.current?.pause(); } catch {}
+                  setModalPlayerPlaying(false);
+                  setIsVideoSuccessModalOpen(false);
+                }}
                 className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -8013,14 +8681,98 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             </div>
 
             {completedDownloadUrl && (
-              <div className="w-full rounded-2xl overflow-hidden bg-black border border-slate-800 shadow-inner">
-                <video
-                  src={completedDownloadUrl}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="w-full max-h-56 object-contain mx-auto"
-                />
+              <div className="space-y-2">
+                {/* Clean Aspect-Matched Video Screen with Full News Jacket & ZERO 3-dot/Download/PiP native controls */}
+                <div
+                  className={`mx-auto rounded-2xl overflow-hidden bg-black border border-slate-700/80 shadow-2xl flex items-center justify-center cursor-pointer ${
+                    aspect === '9:16'
+                      ? 'aspect-[9/16] max-h-[320px]'
+                      : aspect === '4:5'
+                      ? 'aspect-[4/5] max-h-[300px]'
+                      : aspect === '1:1'
+                      ? 'aspect-square max-h-[260px]'
+                      : aspect === '4:3'
+                      ? 'aspect-[4/3] w-full max-h-[240px]'
+                      : 'aspect-video w-full'
+                  }`}
+                  onClick={() => {
+                    const v = modalVideoRef.current;
+                    if (!v) return;
+                    if (v.paused) {
+                      v.play().then(() => setModalPlayerPlaying(true)).catch(() => {});
+                    } else {
+                      v.pause();
+                      setModalPlayerPlaying(false);
+                    }
+                  }}
+                >
+                  <video
+                    ref={modalVideoRef}
+                    src={completedDownloadUrl}
+                    playsInline
+                    muted={modalPlayerMuted}
+                    preload="metadata"
+                    controlsList="nodownload noplaybackrate noremoteplayback"
+                    disablePictureInPicture
+                    onContextMenu={(e) => e.preventDefault()}
+                    onLoadedMetadata={(e) => {
+                      const el = e.currentTarget;
+                      if (el.duration && isFinite(el.duration)) setModalPlayerDuration(el.duration);
+                    }}
+                    onTimeUpdate={(e) => setModalPlayerTime(e.currentTarget.currentTime)}
+                    onPlay={() => setModalPlayerPlaying(true)}
+                    onPause={() => setModalPlayerPlaying(false)}
+                    onEnded={() => setModalPlayerPlaying(false)}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+
+                {/* Minimal Clean Controls BELOW video (never covers jacket, zero 3-dot overflow menu) */}
+                <div className="flex items-center gap-2 px-2 py-1.5 bg-slate-900/90 border border-slate-800 rounded-xl text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = modalVideoRef.current;
+                      if (!v) return;
+                      if (v.paused) {
+                        v.play().then(() => setModalPlayerPlaying(true)).catch(() => {});
+                      } else {
+                        v.pause();
+                        setModalPlayerPlaying(false);
+                      }
+                    }}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 cursor-pointer shrink-0"
+                    title={modalPlayerPlaying ? 'पॉज़ करें' : 'प्ले करें'}
+                  >
+                    {modalPlayerPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  </button>
+                  <span className="font-mono text-[10px] text-slate-300 shrink-0">
+                    {formatTime(modalPlayerTime)} / {formatTime(modalPlayerDuration || duration)}
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, modalPlayerDuration || duration || 1)}
+                    step={0.1}
+                    value={Math.min(modalPlayerTime, modalPlayerDuration || duration || 1)}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (modalVideoRef.current) {
+                        modalVideoRef.current.currentTime = val;
+                        setModalPlayerTime(val);
+                      }
+                    }}
+                    className="flex-1 accent-amber-400 cursor-pointer h-1.5"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setModalPlayerMuted((m) => !m)}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+                    title={modalPlayerMuted ? 'आवाज़ चालू करें' : 'म्यूट करें'}
+                  >
+                    {modalPlayerMuted ? <VolumeX className="w-3.5 h-3.5 text-red-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -8034,59 +8786,47 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 )}
               </div>
               <div className="text-[11px] text-slate-300">
-                यदि आपका ब्राउज़र या ऐप स्वचालित सेव प्रारंभ न करे, तो नीचे हरे बटन पर क्लिक करें:
+                वीडियो स्वचालित रूप से डाउनलोड हो चुका है। यदि पुनः सेव करना हो, तो नीचे बटन पर क्लिक करें:
               </div>
             </div>
 
-            {/* Direct 1-Click Native Save Button (no duplicate <a>+onClick firing) */}
+            {/* Save Again Button */}
             <button
               type="button"
               onClick={handleImmediateDownload}
               className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
             >
               <Download className="w-5 h-5" />
-              <span>⬇ सीधे वीडियो फाइल सेव करें (Save Video Now)</span>
+              <span>⬇ पुनः सेव करें</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleShareExportedVideo}
-              className="w-full py-2.5 px-4 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
-            >
-              <Share2 className="w-4 h-4" />
-              <span>📤 वीडियो शेयर करें (WhatsApp / Reels / Social)</span>
-            </button>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(generatedCaptionText);
-                  showToast('✅ सोशल कैप्शन कॉपी हो गया!');
-                }}
-                className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
-              >
-                <Copy className="w-4 h-4 text-amber-400" />
-                <span>📋 कैप्शन कॉपी करें</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsVideoSuccessModalOpen(false);
-                  handleDownloadVideo(true);
-                }}
-                className="py-2.5 px-3 bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
-              >
-                <RotateCcw className="w-4 h-4 text-slate-400" />
-                <span>🔄 पुनः रेंडर करें</span>
-              </button>
+            {/* Visible Video Caption + Copy Button */}
+            <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl space-y-2 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-amber-400" />
+                  <span>वीडियो कैप्शन व हैशटैग्स</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyCaption}
+                  className="px-3 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] rounded-lg flex items-center gap-1 transition cursor-pointer active:scale-95"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>{copiedCaption ? '✓ कॉपी हो गया!' : 'कैप्शन कॉपी करें'}</span>
+                </button>
+              </div>
+              <div className="p-2.5 bg-black/60 border border-slate-800 rounded-xl text-[11px] text-slate-200 leading-relaxed font-sans max-h-36 overflow-y-auto whitespace-pre-wrap select-all">
+                {generatedCaptionText}
+              </div>
             </div>
 
             {onNavigateHome && (
               <button
                 type="button"
                 onClick={() => {
+                  try { modalVideoRef.current?.pause(); } catch {}
+                  setModalPlayerPlaying(false);
                   setIsVideoSuccessModalOpen(false);
                   handleNavigateHome();
                 }}

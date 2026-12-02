@@ -76,6 +76,7 @@ import {
   getUserSubscription,
   fetchUserDailyDownloadStatus,
   getCachedUserDailyDownloadStatus,
+  isUserActionAllowed,
   UserDailyDownloadStatus,
 } from '../lib/userPlanManager';
 import { isNewsGraphicCreated } from '../lib/newsGraphicTracker';
@@ -1331,8 +1332,18 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       return;
     }
 
+    // Strict trial/block guard before studio access or quota consumption
+    const sub = getUserSubscription(currentUser?.email);
+    const allowance = isUserActionAllowed(currentUser, sub);
+    if (!allowance.allowed) {
+      showAppWarning(allowance.reason || 'आपका ट्रायल समाप्त हो चुका है। कृपया पैकेज सब्सक्राइब करें।', 'ट्रायल समाप्त');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+      }
+      return;
+    }
+
     // Check if daily quota is already exhausted before opening studio
-    const sub = getUserSubscription();
     const defaultMax = sub.planKey === 'VIP DESK'
       ? 75
       : (sub.planKey === 'PRO' || sub.tier === 'professional' || sub.isTrialActive)
@@ -1377,14 +1388,20 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         body: JSON.stringify({
           email: currentUser.email,
           userId: currentUser.userId,
+          createdAt: sub.trialStartedAt || currentUser?.createdAt,
+          trialEndsAt: sub.trialEndsAt,
           requestId,
           postId: post.id,
         }),
       });
 
       const data = await res.json();
-      if (res.status === 403 || data.exhausted) {
-        showAppWarning(data.error || 'आज की ग्राफिक निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।', 'दैनिक सीमा');
+      if (res.status === 403 || data.exhausted || data.trialExpired) {
+        fetchDownloadStatus();
+        showAppWarning(data.error || 'आज की ग्राफिक निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।', data.trialExpired ? 'ट्रायल समाप्त' : 'दैनिक सीमा');
+        if (data.trialExpired || data.requiresUpgrade) {
+          window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+        }
         return;
       }
 
@@ -1512,7 +1529,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     }
     const cost = post.coinCost || 0;
     if (cost <= 0) {
-      onOpenStudioWithNews(post);
+      handleOpenStudioSafe(post);
       return;
     }
     showAppConfirm({
@@ -1546,7 +1563,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
             });
             window.dispatchEvent(new CustomEvent('wallet_balance_updated'));
             showAppSuccess(`बधाई! ${cost} कॉइन में यह खबर अनलॉक हो गई।`, 'अनलॉक सफल');
-            onOpenStudioWithNews(post);
+            handleOpenStudioSafe(post);
           } else {
             showAppError(data.error || 'अनलॉक विफल रहा। कृपया पर्याप्त कॉइन बैलेंस सुनिश्चित करें।', 'विफलता');
           }
@@ -5602,7 +5619,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                     localStorage.setItem('bonus_news_intro_dismissed', 'true');
                   } catch {}
                   setBonusIntroPost(null);
-                  onOpenStudioWithNews(bonusIntroPost);
+                  handleOpenStudioSafe(bonusIntroPost);
                 }}
                 className="flex-1 py-2.5 px-4 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
               >
@@ -6449,7 +6466,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
             currentUser={currentUser}
             onOpenStudioWithStory={(storyConfig) => {
               if (selectedStoryPost) {
-                onOpenStudioWithNews(selectedStoryPost);
+                handleOpenStudioSafe(selectedStoryPost);
               }
             }}
             onNavigateToPlans={() => {

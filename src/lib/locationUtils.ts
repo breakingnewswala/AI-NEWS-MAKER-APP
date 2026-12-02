@@ -142,8 +142,8 @@ export interface DynamicLocationResult {
 export function calculateDynamicLocationMetrics(options: DynamicLocationOptions): DynamicLocationResult {
   const width = options.canvasWidth || 1080;
   const height = options.canvasHeight || 1350;
-  // Sleeker badge height: 3.8% of card height (approx 51px on 1350px canvas) instead of bulky 4.5%
-  const targetHeightPct = options.locationRect?.height ? Math.min(options.locationRect.height, 3.8) : 3.8;
+  // Balanced badge height: up to 4.3% of card height (~58px on 1350px canvas) so text and pin breathe cleanly
+  const targetHeightPct = options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 4.1), 4.5) : 4.2;
   const locRect = options.locationRect
     ? { ...options.locationRect, height: targetHeightPct }
     : { x: 5, y: 13.5, width: 28, height: targetHeightPct };
@@ -157,7 +157,7 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
   const fontWeight = typo?.weight || 800;
 
   // Accurately measure or approximate text width using canvas if available
-  let measuredTextW = Math.round(cleanLocText.length * fontSize * 0.85);
+  let measuredTextW = Math.round(cleanLocText.length * fontSize * 0.92);
   if (typeof document !== 'undefined') {
     try {
       const c = document.createElement('canvas');
@@ -165,7 +165,7 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
       if (ctx) {
         ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", "Noto Sans Devanagari", sans-serif`;
         const m = ctx.measureText(cleanLocText).width;
-        if (m > 0) measuredTextW = Math.round(m * 1.15); // Include safety margin for letter-spacing/tracking and font variants
+        if (m > 0) measuredTextW = Math.round(m * 1.22); // Generous margin for Devanagari matras, bindis & webfont fallback variance
       }
     } catch {}
   }
@@ -176,14 +176,14 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
   let finalCenterW = 0;
 
   const isRightAnchored = (locRect.x > 45);
-  // Max available width: on right side, allows leftward growth up to 70% of card width
+  // Max available width: allows comfortable growth up to 72% of card width
   const maxAvailableW = isRightAnchored
-    ? Math.round(width * 0.70)
-    : Math.min(Math.round(width * 0.70), width - bx - 20);
+    ? Math.round(width * 0.72)
+    : Math.min(Math.round(width * 0.72), width - bx - 20);
 
   if (options.hasBadgeAsset) {
-    const leftSlicePct = options.sliceConfig?.leftWidthPct ?? 0.28;
-    const rightSlicePct = options.sliceConfig?.rightWidthPct ?? 0.15;
+    const leftSlicePct = options.sliceConfig?.leftWidthPct ?? 0.21;
+    const rightSlicePct = options.sliceConfig?.rightWidthPct ?? 0.09;
     const nw = 360;
     const nh = 72;
     const pinW = Math.round(nw * leftSlicePct);
@@ -191,13 +191,13 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
     leftDestW = Math.round((pinW / nh) * bh);
     rightDestW = Math.round((capW / nh) * bh);
 
-    // Generous internal text padding (+52px) so long location names never touch pin divider or edges
-    const neededCenterW = Math.max(10, measuredTextW + 52);
-    dynamicBw = Math.min(maxAvailableW, Math.max(130, Math.round(leftDestW + neededCenterW + rightDestW)));
-    finalCenterW = Math.max(10, dynamicBw - leftDestW - rightDestW);
+    // Generous internal text padding (+76px) so city/state text stays 100% inside pin divider & right edge
+    const neededCenterW = Math.max(24, measuredTextW + 76);
+    dynamicBw = Math.min(maxAvailableW, Math.max(150, Math.round(leftDestW + neededCenterW + rightDestW)));
+    finalCenterW = Math.max(24, dynamicBw - leftDestW - rightDestW);
   } else {
-    // For default pill: pin circle (approx 36px) + gap + text + horizontal padding
-    dynamicBw = Math.min(maxAvailableW, Math.max(130, Math.round(measuredTextW + 85)));
+    // For default pill: pin circle + gap + generous horizontal padding
+    dynamicBw = Math.min(maxAvailableW, Math.max(150, Math.round(measuredTextW + 96)));
     finalCenterW = dynamicBw;
   }
 

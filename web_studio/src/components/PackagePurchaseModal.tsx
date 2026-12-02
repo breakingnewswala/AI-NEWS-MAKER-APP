@@ -77,7 +77,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="package-modal-title"
-      className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain animate-in fade-in duration-200"
+      className="fixed inset-0 z-[150] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain animate-in fade-in duration-200"
     >
       <div className="bg-slate-900 border-2 border-amber-500/50 rounded-3xl w-full max-w-5xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden relative my-auto">
         {/* Ambient Top Glow */}

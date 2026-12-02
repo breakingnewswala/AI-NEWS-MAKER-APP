@@ -296,6 +296,14 @@ export interface UserDailyDownloadStatus {
 
 let cachedDownloadStatus: UserDailyDownloadStatus | null = null;
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('ai_news_download_status_updated', (e: any) => {
+    if (e?.detail && (e.detail.success || e.detail.allowed)) {
+      cachedDownloadStatus = e.detail;
+    }
+  });
+}
+
 export async function fetchUserDailyDownloadStatus(email?: string): Promise<UserDailyDownloadStatus> {
   const cleanEmail = (email || '').toLowerCase().trim();
   try {
@@ -319,7 +327,7 @@ export async function fetchUserDailyDownloadStatus(email?: string): Promise<User
     console.warn('Failed fetching download status:', err);
   }
 
-  const sub = getUserSubscription();
+  const sub = getUserSubscription(cleanEmail);
   const max = sub.planKey === 'VIP DESK'
     ? 75
     : (sub.planKey === 'PRO' || sub.tier === 'professional' || sub.isTrialActive)
@@ -333,9 +341,9 @@ export async function fetchUserDailyDownloadStatus(email?: string): Promise<User
     maxAllowed: max,
     dailyQuota: max,
     downloadsToday: 0,
-    remainingToday: max,
-    remainingDownloads: max,
-    isExhausted: false,
+    remainingToday: (!sub.hasActivePaidPlan && sub.isTrialExpired) ? 0 : max,
+    remainingDownloads: (!sub.hasActivePaidPlan && sub.isTrialExpired) ? 0 : max,
+    isExhausted: !sub.hasActivePaidPlan && sub.isTrialExpired,
     unlimited: false,
     dateStr: new Date().toISOString().slice(0, 10),
   };
@@ -344,6 +352,22 @@ export async function fetchUserDailyDownloadStatus(email?: string): Promise<User
 }
 
 export function getCachedUserDailyDownloadStatus(): UserDailyDownloadStatus | null {
+  if (!cachedDownloadStatus && typeof window !== 'undefined') {
+    try {
+      const uRaw = localStorage.getItem('app_current_user');
+      const u = uRaw ? JSON.parse(uRaw) : null;
+      const email = (u?.email || '').toLowerCase().trim();
+      if (email) {
+        const stored = localStorage.getItem(`daily_quota_${email}`);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && typeof parsed.remainingToday === 'number') {
+            cachedDownloadStatus = parsed;
+          }
+        }
+      }
+    } catch {}
+  }
   return cachedDownloadStatus;
 }
 
@@ -2544,12 +2568,15 @@ export async function fetchAuthoritativeSubscription(email?: string): Promise<Us
   const current = getUserSubscription(email);
   if (!email) return current;
   try {
-    const res = await fetch(getApiUrl(`/api/user-subscription?email=${encodeURIComponent(email)}`));
+    const cleanEmail = email.toLowerCase().trim();
+    const qs = new URLSearchParams({ email: cleanEmail });
+    if (current.trialStartedAt) qs.set('createdAt', String(current.trialStartedAt));
+    if (current.trialEndsAt) qs.set('trialEndsAt', String(current.trialEndsAt));
+    const res = await fetch(getApiUrl(`/api/user-subscription?${qs.toString()}`));
     if (res.ok) {
       const data = await res.json();
       if (data?.success && data.subscription) {
         const sub = data.subscription;
-        const cleanEmail = email.toLowerCase().trim();
         if (sub.isBlocked) {
           localStorage.setItem(`user_blocked_${cleanEmail}`, 'true');
           window.dispatchEvent(new CustomEvent('user_account_blocked', { detail: sub }));
@@ -2557,8 +2584,27 @@ export async function fetchAuthoritativeSubscription(email?: string): Promise<Us
           localStorage.removeItem(`user_blocked_${cleanEmail}`);
         }
 
-        // Authoritative synchronization with local state
-        if (sub.tier && sub.tier !== 'basic') {
+        // Preserve local expired trial if server returned a synthetic !isAuthoritativeMatch active fallback
+        if (
+          data.isAuthoritativeMatch === false &&
+          !sub.hasActivePaidPlan &&
+          sub.tier === 'basic' &&
+          !current.hasActivePaidPlan &&
+          current.isTrialExpired
+        ) {
+          return current;
+        }
+
+        // Persist authoritative trial timestamps for the current email
+        if (sub.trialStartedAt) {
+          try { localStorage.setItem(`user_trial_start_${cleanEmail}`, String(sub.trialStartedAt)); } catch {}
+        }
+        if (sub.trialEndsAt) {
+          try { localStorage.setItem(`user_trial_ends_${cleanEmail}`, String(sub.trialEndsAt)); } catch {}
+        }
+
+        // Authoritative synchronization with local state (ONLY persist upgraded tier when paid plan is active)
+        if (sub.tier && sub.tier !== 'basic' && sub.hasActivePaidPlan) {
           localStorage.setItem(STORAGE_KEY_TIER, sub.tier);
           const exp = sub.expiresAt && sub.expiresAt > Date.now() ? sub.expiresAt : (Date.now() + 365 * 86400000);
           localStorage.setItem('ai_news_maker_plan_expires_at', exp.toString());
@@ -2583,6 +2629,11 @@ export async function fetchAuthoritativeSubscription(email?: string): Promise<Us
             localStorage.setItem(STORAGE_KEY_ASSIGNED_USERS, JSON.stringify(users));
           } catch {}
 
+          window.dispatchEvent(new CustomEvent('ai_news_user_plan_updated', { detail: sub }));
+        } else if (!sub.hasActivePaidPlan) {
+          try {
+            localStorage.setItem(STORAGE_KEY_TIER, 'basic');
+          } catch {}
           window.dispatchEvent(new CustomEvent('ai_news_user_plan_updated', { detail: sub }));
         }
 

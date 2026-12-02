@@ -2182,7 +2182,7 @@ export function fitHeadlinesTo5TierRanges(
   const factsList = rawSources
     .flatMap((f: string) => f.split(/[।\n\.\r]+/))
     .map((s: string) => sanitizeHeadlineClean(s))
-    .filter((s: string) => s.length >= 12 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
+    .filter((s: string) => s.length >= 45 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
 
   const workingHeadlines = [...safeHeadlines];
   if (workingHeadlines.length < 5 && baseText) {
@@ -2197,7 +2197,18 @@ export function fitHeadlinesTo5TierRanges(
     }
   }
 
-  workingHeadlines.sort((a, b) => countCharacters(a) - countCharacters(b));
+  // Keep authentic full headlines (>= 55 chars) sorted ahead of short (< 55 chars) fragments so Option 1 never picks a short body sentence
+  const primaryAiOption1 = safeHeadlines[0] || '';
+  workingHeadlines.sort((a, b) => {
+    const lenA = countCharacters(a);
+    const lenB = countCharacters(b);
+    const shortA = lenA < 55 ? 1 : 0;
+    const shortB = lenB < 55 ? 1 : 0;
+    if (shortA !== shortB) return shortA - shortB;
+    if (a === primaryAiOption1 && lenA >= 55 && lenA <= 115) return -1;
+    if (b === primaryAiOption1 && lenB >= 55 && lenB <= 115) return 1;
+    return lenA - lenB;
+  });
 
   const result: string[] = [];
 
@@ -2322,10 +2333,10 @@ export function generate5BalancedHeadlineOptions(
     : cleanBase;
   addOptionIfDistinct(angle1Base, 0.90, 18, 110);
 
-  // Extract clean, bounded fact sentences from source article
+  // Extract clean, bounded fact sentences from source article (ignore tiny body fragments for headline slots)
   const validFacts = (factSentences || [])
     .map((s) => clampToEditorialBounds(s, 24, 180))
-    .filter((s) => s.length >= 20 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s));
+    .filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s));
 
   // Angle 2: Factual & Informative style (14-18 words, ~100-130 chars)
   if (validFacts.length > 0) {

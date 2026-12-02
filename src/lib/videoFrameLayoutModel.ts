@@ -273,7 +273,7 @@ export function normalizeVideoConfig(
         width: Number(rawLoc.width),
         height: Number(rawLoc.height),
       }
-    : { x: 68, y: 3, width: 29, height: 6 };
+    : { x: 68, y: 3, width: 28, height: 4.5 };
 
   // Logo Rectangle & Attributes
   const rawLogoRect = rawV.logoRect;
@@ -284,7 +284,7 @@ export function normalizeVideoConfig(
         width: Number(rawLogoRect.width),
         height: Number(rawLogoRect.height),
       }
-    : { x: 3, y: 3, width: 22, height: 7 };
+    : { x: 3, y: 3, width: 16, height: 6 };
 
   const logoType: 'png' | 'gif' = (rawV.logoType === 'gif' || (rawV.logoUrl && String(rawV.logoUrl).endsWith('.gif'))) ? 'gif' : 'png';
 
@@ -335,6 +335,7 @@ export function normalizeVideoConfig(
     logoScalePct: Number(rawV.logoScalePct ?? 100),
     logoOpacity: Number(rawV.logoOpacity ?? 1),
     logoRotation: Number(rawV.logoRotation ?? 0),
+    allowLogoPositionSwitch: Boolean(rawV.allowLogoPositionSwitch),
     dateRect,
     dateVisible: Boolean(rawV.dateVisible),
     dateRotation: Number(rawV.dateRotation ?? 0),
@@ -378,6 +379,45 @@ export function getVideoLayerRect(
     y: Math.round((r.y / 100) * canvasHeight),
     width: Math.round((r.width / 100) * canvasWidth),
     height: Math.round((r.height / 100) * canvasHeight),
+  };
+}
+
+/**
+ * Resolves effective Logo & Location rectangles when a frame enables Left/Right Logo <-> Location swapping.
+ * Places Logo into Location's corner/slot (respecting Logo's readable width/height) and Location into Logo's slot.
+ */
+export function resolveVideoLogoAndLocationRects(
+  logoRect?: NormalizedRect | null,
+  locationRect?: NormalizedRect | null,
+  swapped: boolean = false
+): { logoRect: NormalizedRect; locationRect: NormalizedRect } {
+  const origLogo: NormalizedRect = logoRect && typeof logoRect.width === 'number'
+    ? { ...logoRect }
+    : { x: 3, y: 3, width: 16, height: 6 };
+  const origLoc: NormalizedRect = locationRect && typeof locationRect.width === 'number'
+    ? { ...locationRect }
+    : { x: 68, y: 3, width: 28, height: 4.5 };
+
+  if (!swapped) {
+    return { logoRect: origLogo, locationRect: origLoc };
+  }
+
+  const locIsRight = origLoc.x > 45;
+  const logoIsRight = origLogo.x > 45;
+
+  const newLogoX = locIsRight
+    ? Math.max(0, Math.min(100 - origLogo.width, origLoc.x + origLoc.width - origLogo.width))
+    : Math.max(0, Math.min(100 - origLogo.width, origLoc.x));
+  const newLogoY = Math.max(0, Math.min(100 - origLogo.height, origLoc.y + (origLoc.height - origLogo.height) / 2));
+
+  const newLocX = logoIsRight
+    ? Math.max(0, Math.min(100 - origLoc.width, origLogo.x + origLogo.width - origLoc.width))
+    : Math.max(0, Math.min(100 - origLoc.width, origLogo.x));
+  const newLocY = Math.max(0, Math.min(100 - origLoc.height, origLogo.y + (origLogo.height - origLoc.height) / 2));
+
+  return {
+    logoRect: { ...origLogo, x: Math.round(newLogoX * 10) / 10, y: Math.round(newLogoY * 10) / 10 },
+    locationRect: { ...origLoc, x: Math.round(newLocX * 10) / 10, y: Math.round(newLocY * 10) / 10 },
   };
 }
 

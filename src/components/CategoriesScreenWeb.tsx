@@ -14,6 +14,9 @@ import {
 import { NewsFeedPost, VideoFeedItem } from '../data/newsFeedData';
 import { EPaperScreenWeb } from './EPaperScreenWeb';
 import { VideosScreenWeb } from './VideosScreenWeb';
+import { getApiUrl } from '../lib/apiConfig';
+import { isEffectiveAdmin, getUserSubscription, isUserActionAllowed } from '../lib/userPlanManager';
+import { showAppWarning } from '../lib/notificationService';
 
 interface CategoriesScreenWebProps {
   posts: NewsFeedPost[];
@@ -183,7 +186,57 @@ export const CategoriesScreenWeb: React.FC<CategoriesScreenWebProps> = ({
 
               {/* Action Button */}
               <button
-                onClick={() => onOpenStudioWithNews(post)}
+                onClick={async () => {
+                  try {
+                    const uRaw = localStorage.getItem('app_current_user');
+                    const u = uRaw ? JSON.parse(uRaw) : null;
+                    if (u?.email && !isEffectiveAdmin(u)) {
+                      const sub = getUserSubscription(u.email);
+                      const allow = isUserActionAllowed(u, sub);
+                      if (!allow.allowed) {
+                        showAppWarning(allow.reason || 'आपका ट्रायल समाप्त हो चुका है। कृपया पैकेज सब्सक्राइब करें।', 'ट्रायल समाप्त');
+                        window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                        return;
+                      }
+                      const res = await fetch(getApiUrl('/api/user/consume-graphic-creation-quota'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          email: u.email,
+                          userId: u.userId,
+                          createdAt: sub.trialStartedAt || u.createdAt,
+                          trialEndsAt: sub.trialEndsAt,
+                          requestId: `req_cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                          postId: post.id,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (res.status === 403 || data.exhausted || data.trialExpired) {
+                        showAppWarning(data.error || 'दैनिक सीमा समाप्त हो चुकी है।', data.trialExpired ? 'ट्रायल समाप्त' : 'दैनिक सीमा');
+                        if (data.trialExpired || data.requiresUpgrade) {
+                          window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                        }
+                        return;
+                      }
+                      if (data && typeof data.remainingToday === 'number') {
+                        const updatedStatus = {
+                          remainingToday: data.remainingToday,
+                          remainingDownloads: data.remainingToday,
+                          usedToday: data.usedToday,
+                          downloadsToday: data.usedToday,
+                          limit: data.limit,
+                          dailyQuota: data.limit,
+                          maxAllowed: data.limit,
+                          isExhausted: data.remainingToday <= 0,
+                          unlimited: Boolean(data.unlimited),
+                        };
+                        window.dispatchEvent(new CustomEvent('ai_news_download_status_updated', { detail: updatedStatus }));
+                        try { localStorage.setItem(`daily_quota_${u.email.toLowerCase().trim()}`, JSON.stringify(updatedStatus)); } catch {}
+                      }
+                    }
+                  } catch {}
+                  onOpenStudioWithNews(post);
+                }}
                 className="w-full py-2.5 px-3 bg-gradient-to-r from-red-600 via-amber-500 to-red-600 hover:from-red-500 hover:to-amber-400 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-red-950/40 transition active:scale-95 cursor-pointer mt-auto"
               >
                 <Sparkles className="w-3.5 h-3.5 stroke-[2.5]" />

@@ -26,6 +26,7 @@ export interface NewsFeedPost {
   fullContent?: string;
   district?: string;
   location?: string;
+  showLocation?: boolean;
   timestamp: number;
   imageSource?: 'source' | 'default' | 'manual';
   manualThumbnailUrl?: string;
@@ -76,6 +77,7 @@ export interface VideoFeedItem {
     height: number;
   };
   location?: string;
+  showLocation?: boolean;
   audioMix?: {
     originalVolume?: number;
     bgmVolume?: number;

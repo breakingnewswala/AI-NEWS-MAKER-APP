@@ -87,7 +87,7 @@ import {
   VideoFooterPlacement,
   calculateDefaultVideoRect,
 } from '../types/dynamicFrame';
-import { normalizeVideoConfig, getAuthoritativeVideoLayers } from '../lib/videoFrameLayoutModel';
+import { normalizeVideoConfig, getAuthoritativeVideoLayers, resolveVideoLogoAndLocationRects } from '../lib/videoFrameLayoutModel';
 import {
   saveDynamicFrameToApi,
   requestAiFrameAnalysis,
@@ -99,7 +99,7 @@ import { drawThemeFooterBar } from '../lib/CanvasExporter';
 import { BUILTIN_RIBBONS } from '../lib/ribbonPresets';
 import { STATEMENT_BACKGROUND_PRESETS } from '../lib/statementBackgroundPresets';
 import { getAuthToken, ensureAuthToken, isTokenExpired, reauthenticateAdmin } from '../lib/apiConfig';
-import { toSafeSvgDataUrl } from '../lib/locationUtils';
+import { toSafeSvgDataUrl, calculateDynamicLocationMetrics, formatCleanLocationText } from '../lib/locationUtils';
 
 /**
  * Robust image loader that avoids setting crossOrigin on data: and blob: URLs
@@ -493,8 +493,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     initialFrame?.videoConfig?.logoRotation || 0
   );
   const [videoLogoRect, setVideoLogoRect] = useState<NormalizedRect>(
-    initialFrame?.videoConfig?.logoRect || { x: 5, y: 3.5, width: 22, height: 9 }
+    initialFrame?.videoConfig?.logoRect || { x: 5, y: 3.5, width: 16, height: 6 }
   );
+  const [allowLogoPositionSwitch, setAllowLogoPositionSwitch] = useState<boolean>(
+    Boolean(initialFrame?.videoConfig?.allowLogoPositionSwitch || initialFrame?.headerConfig?.allowLogoPositionSwitch)
+  );
+  const [isStep7LogoSwapped, setIsStep7LogoSwapped] = useState<boolean>(false);
   const [videoLocationBadgeUrl, setVideoLocationBadgeUrl] = useState<string>(
     initialFrame?.videoConfig?.locationBadgeUrl || ''
   );
@@ -551,330 +555,330 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
   // Central Approved Built-in Fallbacks for Location Badge & Story Callout
   const FALLBACK_LOCATION_BADGES = [
-    {
-        "id": "loc_style_classic_ribbon_pin",
-        "name": "Classic Ribbon Pin (क्लासिक रिबन पिन)",
-        "type": "location_badge",
-        "category": "ribbon",
-        "styleKey": "classic_ribbon",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='crpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='70%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23crpGrad)' stroke='%23FACC15' stroke-width='2.5'/><circle cx='38' cy='36' r='18' fill='%23FACC15'/><path d='M38 23 C32 23 27 28 27 34 C27 41 38 50 38 50 C38 50 49 41 49 34 C49 28 44 23 38 23 Z' fill='%23DC2626'/><circle cx='38' cy='33' r='4' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FACC15' stroke-width='2'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FFFFFF",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.7
-        }
+  {
+    "id": "loc_style_classic_ribbon_pin",
+    "name": "Classic Ribbon Pin (क्लासिक रिबन पिन)",
+    "type": "location_badge",
+    "category": "ribbon",
+    "styleKey": "classic_ribbon",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='crpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='70%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23crpGrad)' stroke='%23FACC15' stroke-width='2.5'/><circle cx='37' cy='36' r='19' fill='%23FACC15'/><path d='M37 21 C30.5 21 25.5 26 25.5 32 C25.5 40.5 37 51.5 37 51.5 C37 51.5 48.5 40.5 48.5 32 C48.5 26 43.5 21 37 21 Z' fill='%23DC2626'/><circle cx='37' cy='31.5' r='4.5' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FACC15' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
     },
-    {
-        "id": "loc_style_glassmorphism_pill",
-        "name": "Glassmorphism Pill (ग्लासमॉर्फिज्म पिल)",
-        "type": "location_badge",
-        "category": "modern",
-        "styleKey": "glass_pill",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%230F172AE6' stroke='%2306B6D4' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%2306B6D4'/><path d='M38 25 C33 25 29 29 29 34 C29 40 38 47 38 47 C38 47 47 40 47 34 C47 29 43 25 38 25 Z' fill='%230F172A'/><circle cx='38' cy='33' r='3.5' fill='%23FFFFFF'/><line x1='64' y1='16' x2='64' y2='56' stroke='%2306B6D4' stroke-width='1.5' stroke-dasharray='3 3'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#38BDF8",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.1,
-            "centerMinPct": 0.68
-        }
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
     },
-    {
-        "id": "loc_style_3d_bevel_plate",
-        "name": "3D Bevel Plate (3D बेवेल प्लेट)",
-        "type": "location_badge",
-        "category": "3d",
-        "styleKey": "3d_bevel",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='bevelGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23334155'/><stop offset='50%' stop-color='%231E293B'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23bevelGrad)' stroke='%2364748B' stroke-width='3'/><polygon points='16,36 34,18 52,36 34,54' fill='%23E2E8F0'/><circle cx='34' cy='36' r='6' fill='%23DC2626'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23F59E0B' stroke-width='2.5'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FFFFFF",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.7
-        }
-    },
-    {
-        "id": "loc_style_minimal_tag",
-        "name": "Minimal Tag (मिनिमल टैग)",
-        "type": "location_badge",
-        "category": "minimal",
-        "styleKey": "minimal_tag",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='8' fill='%23000000' stroke='%23E2E8F0' stroke-width='1.5'/><circle cx='36' cy='36' r='14' fill='%23EF4444'/><circle cx='36' cy='36' r='5' fill='%23FFFFFF'/><line x1='60' y1='18' x2='60' y2='54' stroke='%23475569' stroke-width='1.5'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 20,
-            "y": 15,
-            "width": 76,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FFFFFF",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.2,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.72
-        }
-    },
-    {
-        "id": "loc_style_gradient_flare",
-        "name": "Gradient Flare (ग्रेडिएंट फ्लेयर)",
-        "type": "location_badge",
-        "category": "vibrant",
-        "styleKey": "gradient_flare",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='flareGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23EA580C'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='16' fill='url(%23flareGrad)' stroke='%23FED7AA' stroke-width='2'/><circle cx='38' cy='36' r='17' fill='%23FFF7ED'/><path d='M38 24 C33 24 28 29 28 35 C28 42 38 49 38 49 C38 49 48 42 48 35 C48 29 43 24 38 24 Z' fill='%23EA580C'/><circle cx='38' cy='34' r='3.5' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FED7AA' stroke-width='2'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FFFFFF",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.7
-        }
-    },
-    {
-        "id": "loc_style_dark_neon_outline",
-        "name": "Dark Neon Outline (डार्क नियॉन आउटलाइन)",
-        "type": "location_badge",
-        "category": "neon",
-        "styleKey": "dark_neon",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='14' fill='%23050811' stroke='%2322D3EE' stroke-width='3'/><rect x='16' y='18' width='36' height='36' rx='8' fill='%2322D3EE22' stroke='%2322D3EE' stroke-width='2'/><circle cx='34' cy='36' r='7' fill='%2322D3EE'/><line x1='64' y1='14' x2='64' y2='58' stroke='%2322D3EE' stroke-width='2'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#22D3EE",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.7
-        }
-    },
-    {
-        "id": "loc_style_dual_tone_split",
-        "name": "Dual Tone Split (ड्यूअल टोन स्प्लिट)",
-        "type": "location_badge",
-        "category": "dualtone",
-        "styleKey": "dual_tone",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='12' fill='%231E3A8A' stroke='%23FACC15' stroke-width='2'/><path d='M3 16 C3 9.4 8.4 4 15 4 L72 4 L56 68 L15 68 C8.4 68 3 62.6 3 56 Z' fill='%23DC2626'/><circle cx='32' cy='36' r='14' fill='%23FACC15'/><circle cx='32' cy='36' r='6' fill='%23DC2626'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FFFFFF",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.7
-        }
-    },
-    {
-        "id": "loc_style_vintage_stamp",
-        "name": "Vintage Stamp (विंटेज स्टैम्प)",
-        "type": "location_badge",
-        "category": "vintage",
-        "styleKey": "vintage_stamp",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='6' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2' stroke-dasharray='6 3'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FBBF24' stroke-width='1'/><circle cx='38' cy='36' r='16' fill='%23FBBF24'/><circle cx='38' cy='36' r='12' fill='none' stroke='%23450A0A' stroke-width='2'/><circle cx='38' cy='36' r='4' fill='%23450A0A'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FBBF24' stroke-width='1.5'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FDE68A",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.7
-        }
-    },
-    {
-        "id": "loc_style_modern_floating_capsule",
-        "name": "Modern Floating Capsule (मॉडर्न फ्लोटिंग कैप्सूल)",
-        "type": "location_badge",
-        "category": "modern",
-        "styleKey": "floating_capsule",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23111827' stroke='%2310B981' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%2310B981'/><circle cx='38' cy='36' r='6' fill='%23111827'/><line x1='64' y1='16' x2='64' y2='56' stroke='%2310B981' stroke-width='2'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FFFFFF",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.1,
-            "centerMinPct": 0.68
-        }
-    },
-    {
-        "id": "loc_style_metallic_badge",
-        "name": "Metallic Badge (मेटैलिक बैज)",
-        "type": "location_badge",
-        "category": "metallic",
-        "styleKey": "metallic_badge",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%230F172A'/><circle cx='38' cy='36' r='7' fill='%23EF4444'/><line x1='66' y1='14' x2='66' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#0F172A",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.7
-        }
-    },
-    {
-        "id": "loc_style_compact_chip",
-        "name": "Compact Chip (कॉम्पैक्ट चिप)",
-        "type": "location_badge",
-        "category": "compact",
-        "styleKey": "compact_chip",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='14' fill='%2318181B' stroke='%23E4E4E7' stroke-width='2'/><circle cx='36' cy='36' r='14' fill='%23F59E0B'/><polygon points='36,26 44,42 28,42' fill='%2318181B'/><line x1='60' y1='16' x2='60' y2='56' stroke='%2352525B' stroke-width='1.5'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 20,
-            "y": 15,
-            "width": 76,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FAFAFA",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.2,
-            "rightWidthPct": 0.08,
-            "centerMinPct": 0.72
-        }
-    },
-    {
-        "id": "loc_style_elegant_outline_pill",
-        "name": "Elegant Outline Pill (एलिगेंट आउटलाइन पिल)",
-        "type": "location_badge",
-        "category": "elegant",
-        "styleKey": "elegant_pill",
-        "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23172554' stroke='%23EAB308' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='none' stroke='%23EAB308' stroke-width='2.5'/><circle cx='38' cy='36' r='6' fill='%23EAB308'/><line x1='64' y1='16' x2='64' y2='56' stroke='%23EAB308' stroke-width='2'/></svg>",
-        "enabled": true,
-        "textRegion": {
-            "x": 22,
-            "y": 15,
-            "width": 74,
-            "height": 70
-        },
-        "typographyConfig": {
-            "fontFamily": "Mukta",
-            "fontSize": 48,
-            "fontWeight": "bold",
-            "textColor": "#FEF08A",
-            "textAlign": "center"
-        },
-        "sliceConfig": {
-            "leftWidthPct": 0.22,
-            "rightWidthPct": 0.1,
-            "centerMinPct": 0.68
-        }
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.71
     }
+  },
+  {
+    "id": "loc_style_glassmorphism_pill",
+    "name": "Glassmorphism Pill (ग्लासमॉर्फिज्म पिल)",
+    "type": "location_badge",
+    "category": "modern",
+    "styleKey": "glass_pill",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%230F172A' fill-opacity='0.94' stroke='%2306B6D4' stroke-width='2.5'/><circle cx='37' cy='36' r='18' fill='%2306B6D4'/><path d='M37 22 C31 22 26.5 26.5 26.5 32.5 C26.5 40.5 37 50.5 37 50.5 C37 50.5 47.5 40.5 47.5 32.5 C47.5 26.5 43 22 37 22 Z' fill='%230F172A'/><circle cx='37' cy='32' r='4.2' fill='%23FFFFFF'/><line x1='65' y1='16' x2='65' y2='56' stroke='%2306B6D4' stroke-width='1.5' stroke-dasharray='3 3'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#38BDF8",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.09,
+      "centerMinPct": 0.7
+    }
+  },
+  {
+    "id": "loc_style_3d_bevel_plate",
+    "name": "3D Bevel Plate (3D बेवेल प्लेट)",
+    "type": "location_badge",
+    "category": "3d",
+    "styleKey": "3d_bevel",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='bevelGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23334155'/><stop offset='50%' stop-color='%231E293B'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23bevelGrad)' stroke='%2364748B' stroke-width='3'/><circle cx='37' cy='36' r='18' fill='%23E2E8F0'/><path d='M37 21.5 C31 21.5 26 26.5 26 32.5 C26 40.5 37 51 37 51 C37 51 48 40.5 48 32.5 C48 26.5 43 21.5 37 21.5 Z' fill='%23DC2626'/><circle cx='37' cy='32' r='4.2' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23F59E0B' stroke-width='2.5'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.71
+    }
+  },
+  {
+    "id": "loc_style_minimal_tag",
+    "name": "Minimal Tag (मिनिमल टैग)",
+    "type": "location_badge",
+    "category": "minimal",
+    "styleKey": "minimal_tag",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='5' width='354' height='62' rx='8' fill='%230B0F19' fill-opacity='0.96' stroke='%23E2E8F0' stroke-width='2'/><circle cx='36' cy='36' r='17' fill='%23EF4444'/><path d='M36 22.5 C30.5 22.5 26 27 26 32.5 C26 40 36 49.5 36 49.5 C36 49.5 46 40 46 32.5 C46 27 41.5 22.5 36 22.5 Z' fill='%23FFFFFF'/><circle cx='36' cy='32' r='4' fill='%23EF4444'/><line x1='62' y1='16' x2='62' y2='56' stroke='%23475569' stroke-width='1.5'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 20,
+      "y": 15,
+      "width": 76,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.2,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.72
+    }
+  },
+  {
+    "id": "loc_style_gradient_flare",
+    "name": "Gradient Flare (ग्रेडिएंट फ्लेयर)",
+    "type": "location_badge",
+    "category": "vibrant",
+    "styleKey": "gradient_flare",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='flareGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23EA580C'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='16' fill='url(%23flareGrad)' stroke='%23FED7AA' stroke-width='2'/><circle cx='37' cy='36' r='18' fill='%23FFF7ED'/><path d='M37 22 C31 22 26.5 26.5 26.5 32.5 C26.5 40.5 37 50.5 37 50.5 C37 50.5 47.5 40.5 47.5 32.5 C47.5 26.5 43 22 37 22 Z' fill='%23EA580C'/><circle cx='37' cy='32' r='4' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FED7AA' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.71
+    }
+  },
+  {
+    "id": "loc_style_dark_neon_outline",
+    "name": "Dark Neon Outline (डार्क नियॉन आउटलाइन)",
+    "type": "location_badge",
+    "category": "neon",
+    "styleKey": "dark_neon",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='14' fill='%23050811' fill-opacity='0.96' stroke='%2322D3EE' stroke-width='3'/><circle cx='36' cy='36' r='17' fill='%230E7490' stroke='%2322D3EE' stroke-width='2'/><path d='M36 22 C30.5 22 26 26.5 26 32.5 C26 40 36 50 36 50 C36 50 46 40 46 32.5 C46 26.5 41.5 22 36 22 Z' fill='%2322D3EE'/><circle cx='36' cy='32' r='4' fill='%23050811'/><line x1='64' y1='14' x2='64' y2='58' stroke='%2322D3EE' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#22D3EE",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.71
+    }
+  },
+  {
+    "id": "loc_style_dual_tone_split",
+    "name": "Dual Tone Split (ड्यूअल टोन स्प्लिट)",
+    "type": "location_badge",
+    "category": "dualtone",
+    "styleKey": "dual_tone",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='12' fill='%231E3A8A' stroke='%23FACC15' stroke-width='2'/><path d='M3 16 C3 9.4 8.4 4 15 4 L70 4 L56 68 L15 68 C8.4 68 3 62.6 3 56 Z' fill='%23DC2626'/><circle cx='33' cy='36' r='17' fill='%23FACC15'/><path d='M33 22 C27.5 22 23 26.5 23 32.5 C23 40 33 50 33 50 C33 50 43 40 43 32.5 C43 26.5 38.5 22 33 22 Z' fill='%23DC2626'/><circle cx='33' cy='32' r='4' fill='%23FFFFFF'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.71
+    }
+  },
+  {
+    "id": "loc_style_vintage_stamp",
+    "name": "Vintage Stamp (विंटेज स्टैम्प)",
+    "type": "location_badge",
+    "category": "vintage",
+    "styleKey": "vintage_stamp",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='6' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2' stroke-dasharray='6 3'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FBBF24' stroke-width='1'/><circle cx='37' cy='36' r='17' fill='%23FBBF24'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23450A0A'/><circle cx='37' cy='32' r='4' fill='%23FDE68A'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FBBF24' stroke-width='1.5'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FDE68A",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.71
+    }
+  },
+  {
+    "id": "loc_style_modern_floating_capsule",
+    "name": "Modern Floating Capsule (मॉडर्न फ्लोटिंग कैप्सूल)",
+    "type": "location_badge",
+    "category": "modern",
+    "styleKey": "floating_capsule",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23111827' stroke='%2310B981' stroke-width='2.5'/><circle cx='37' cy='36' r='18' fill='%2310B981'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23111827'/><circle cx='37' cy='32' r='4' fill='%23FFFFFF'/><line x1='65' y1='16' x2='65' y2='56' stroke='%2310B981' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.09,
+      "centerMinPct": 0.7
+    }
+  },
+  {
+    "id": "loc_style_metallic_badge",
+    "name": "Metallic Badge (मेटैलिक बैज)",
+    "type": "location_badge",
+    "category": "metallic",
+    "styleKey": "metallic_badge",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><circle cx='37' cy='36' r='18' fill='%230F172A'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23EF4444'/><circle cx='37' cy='32' r='4' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#0F172A",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.71
+    }
+  },
+  {
+    "id": "loc_style_compact_chip",
+    "name": "Compact Chip (कॉम्पैक्ट चिप)",
+    "type": "location_badge",
+    "category": "compact",
+    "styleKey": "compact_chip",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='6' fill='%2318181B' stroke='%23FFFFFF' stroke-width='2.5'/><circle cx='36' cy='36' r='17' fill='%23DC2626'/><path d='M36 22.5 C30.5 22.5 26 27 26 32.5 C26 40 36 49.5 36 49.5 C36 49.5 46 40 46 32.5 C46 27 41.5 22.5 36 22.5 Z' fill='%23FFFFFF'/><circle cx='36' cy='32' r='4' fill='%23DC2626'/><line x1='62' y1='14' x2='62' y2='58' stroke='%23FFFFFF' stroke-width='1.5' stroke-opacity='0.65'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 20,
+      "y": 15,
+      "width": 76,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.2,
+      "rightWidthPct": 0.08,
+      "centerMinPct": 0.72
+    }
+  },
+  {
+    "id": "loc_style_elegant_outline_pill",
+    "name": "Elegant Outline Pill (एलिगेंट आउटलाइन पिल)",
+    "type": "location_badge",
+    "category": "elegant",
+    "styleKey": "elegant_pill",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23172554' stroke='%23EAB308' stroke-width='2.5'/><circle cx='37' cy='36' r='17' fill='%23EAB308'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23172554'/><circle cx='37' cy='32' r='4' fill='%23FEF08A'/><line x1='65' y1='16' x2='65' y2='56' stroke='%23EAB308' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FEF08A",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.09,
+      "centerMinPct": 0.7
+    }
+  }
 ];
 
   const FALLBACK_CALLOUTS = [
@@ -1259,13 +1263,13 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   // Stage 7 Test Inputs State
   const [testPhotos, setTestPhotos] = useState<string[]>(['', '', '', '']);
   const [testHeadline, setTestHeadline] = useState<string>(
-    'कृपया स्टेप 3 (हेडलाइन) में जाकर अपनी मुख्य खबर का शीर्षक दर्ज करें...'
+    'मध्य प्रदेश में भारी बारिश का अलर्ट जारी, सभी स्कूलों में छुट्टी घोषित'
   );
 
   // Part 2: Sample Test Mode (Dummy Text Input) State
-  const [dummyLine1, setDummyLine1] = useState<string>('कृपया स्टेप 3 (हेडलाइन) में');
-  const [dummyLine2, setDummyLine2] = useState<string>('जाकर अपनी मुख्य खबर का');
-  const [dummyLine3, setDummyLine3] = useState<string>('शीर्षक दर्ज करें...');
+  const [dummyLine1, setDummyLine1] = useState<string>('मध्य प्रदेश में भारी बारिश का');
+  const [dummyLine2, setDummyLine2] = useState<string>('अलर्ट जारी, सभी स्कूलों में');
+  const [dummyLine3, setDummyLine3] = useState<string>('छुट्टी घोषित');
   const [dummyLocation, setDummyLocation] = useState<string>('भोपाल');
   const [dummyCalloutText, setDummyCalloutText] = useState<string>('पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें');
   const [isSampleTestModeExpanded, setIsSampleTestModeExpanded] = useState<boolean>(true);
@@ -1274,12 +1278,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [isLayoutLocked, setIsLayoutLocked] = useState<boolean>(Boolean(initialFrame?.isLayoutLocked));
 
   const handleResetSampleText = () => {
-    setDummyLine1('कृपया स्टेप 3 (हेडलाइन) में');
-    setDummyLine2('जाकर अपनी मुख्य खबर का');
-    setDummyLine3('शीर्षक दर्ज करें...');
+    setDummyLine1('मध्य प्रदेश में भारी बारिश का');
+    setDummyLine2('अलर्ट जारी, सभी स्कूलों में');
+    setDummyLine3('छुट्टी घोषित');
     setDummyLocation('भोपाल');
     setDummyCalloutText('पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें');
-    setTestHeadline('कृपया स्टेप 3 (हेडलाइन) में जाकर अपनी मुख्य खबर का शीर्षक दर्ज करें...');
+    setTestHeadline('मध्य प्रदेश में भारी बारिश का अलर्ट जारी, सभी स्कूलों में छुट्टी घोषित');
   };
 
   // Keep footer height aligned with ratio
@@ -1379,32 +1383,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       });
     }
 
-    // Ribbon layers
-    if (generatorMode === 'video') {
-      if (videoRibbonLayers && videoRibbonLayers.length > 0) {
-        videoRibbonLayers.forEach((rib, idx) => {
-          newLayers.push({
-            id: `layer_ribbon_${rib.id}`,
-            name: `रिबन #${idx + 1} (${rib.type || 'Ribbon'})`,
-            type: 'ribbon',
-            rect: rib.rect,
-            visible: rib.visible !== false,
-            locked: false,
-            zIndex: 22 + idx,
-          });
-        });
-      } else if (ribbonConfig.enabled && ribbonConfig.rect) {
-        newLayers.push({
-          id: 'layer_ribbon',
-          name: 'ब्रेकिंग रिबन (Ribbon)',
-          type: 'ribbon',
-          rect: ribbonConfig.rect,
-          visible: true,
-          locked: false,
-          zIndex: 25,
-        });
-      }
-    } else {
+    // Ribbon layers (Photo Mode ONLY — Removed from Video Frame Generator)
+    if (generatorMode !== 'video') {
       if (ribbonConfig.enabled && ribbonConfig.rect) {
         newLayers.push({
           id: 'layer_ribbon',
@@ -1421,9 +1401,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     // Logo layer
     newLayers.push({
       id: 'layer_logo',
-      name: generatorMode === 'video' ? `चैनल लोगो (${videoLogoType.toUpperCase()})` : 'चैनल लोगो (Logo)',
+      name: 'चैनल लोगो (Logo)',
       type: 'logo',
-      rect: generatorMode === 'video' ? (videoLogoRect || headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 }) : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 }),
+      rect: generatorMode === 'video' ? (videoLogoRect || headerConfig.logoRect || { x: 5, y: 3.5, width: 16, height: 6 }) : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 }),
       visible: Boolean(headerConfig.showLogo),
       locked: false,
       zIndex: 30,
@@ -1435,38 +1415,37 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       id: 'layer_location',
       name: 'लोकेशन बैज (Location Badge)',
       type: 'location',
-      rect: generatorMode === 'video' ? (videoLocationRect || headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 }) : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 }),
+      rect: generatorMode === 'video' ? (videoLocationRect || headerConfig.locationRect || { x: 5, y: 12, width: 26, height: 4.2 }) : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 }),
       visible: Boolean(headerConfig.showLocation),
       locked: false,
       zIndex: 31,
       rotation: headerConfig.locationRotation || 0,
     });
 
-    // Date stamp layer
-    newLayers.push({
-      id: 'layer_date',
-      name: 'दिनांक मुहर (Date Stamp)',
-      type: 'date',
-      rect: generatorMode === 'video' ? (videoDateRect || headerConfig.dateRect || { x: 2, y: 35, width: 4, height: 26 }) : (headerConfig.dateRect || { x: 5, y: 18.5, width: 34, height: 3.5 }),
-      visible: generatorMode === 'video' ? Boolean(videoDateVisible || headerConfig.showDate) : Boolean(headerConfig.showDate),
-      locked: false,
-      zIndex: 32,
-      rotation: generatorMode === 'video' ? (videoDateRotation ?? headerConfig.dateRotation ?? 270) : (headerConfig.dateRotation ?? 270),
-    });
+    // Date stamp & Frame Watermark layers: Photo Mode ONLY (Video Mode uses Studio category-wise watermark and no date)
+    if (generatorMode !== 'video') {
+      newLayers.push({
+        id: 'layer_date',
+        name: 'दिनांक मुहर (Date Stamp)',
+        type: 'date',
+        rect: headerConfig.dateRect || { x: 5, y: 18.5, width: 34, height: 3.5 },
+        visible: Boolean(headerConfig.showDate),
+        locked: false,
+        zIndex: 32,
+        rotation: headerConfig.dateRotation ?? 270,
+      });
 
-    // Watermark layer
-    newLayers.push({
-      id: 'layer_watermark',
-      name: 'वॉटरमार्क (AI Watermark)',
-      type: 'watermark',
-      rect: generatorMode === 'video' ? (videoWatermarkRect || watermarkConfig.rect || { x: 80, y: 35, width: 15, height: 3 }) : (watermarkConfig.rect || { x: 80, y: 35, width: 15, height: 3 }),
-      visible: generatorMode === 'video'
-        ? Boolean(videoWatermarkTextEnabled || videoWatermarkLogoEnabled || watermarkConfig.enabled)
-        : Boolean(watermarkConfig.enabled),
-      locked: false,
-      zIndex: 33,
-      rotation: watermarkConfig.rotation ?? 270,
-    });
+      newLayers.push({
+        id: 'layer_watermark',
+        name: 'वॉटरमार्क (AI Watermark)',
+        type: 'watermark',
+        rect: watermarkConfig.rect || { x: 80, y: 35, width: 15, height: 3 },
+        visible: Boolean(watermarkConfig.enabled),
+        locked: false,
+        zIndex: 33,
+        rotation: watermarkConfig.rotation ?? 270,
+      });
+    }
 
     // Callout layer: STRICTLY ONLY IN PHOTO MODE (Omitted 100% in video mode)
     if (generatorMode === 'photo') {
@@ -1769,9 +1748,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           maxLines: (layout as any).headlineMaxLines || 3,
         },
       ]);
+      if ((layout as any).headlineMaxLines === 2 || (layout as any).headlineMaxLines === 3) {
+        setHeadlineLineCount((layout as any).headlineMaxLines);
+      }
     }
-    const pRect = layout.recommendedPhotoSlots?.[0]?.rect || (layout as any).photoSlotArea;
-    if (pRect) {
+    const pRect = (layout as any).videoRect || layout.recommendedPhotoSlots?.[0]?.rect || (layout as any).photoSlotArea;
+    if (pRect && generatorMode !== 'video') {
       setPhotoSlots((prev) => [
         {
           ...prev[0],
@@ -1795,19 +1777,21 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         locationRect: locRect,
       }));
     }
-    if (layout.dateRect) {
-      setHeaderConfig((prev) => ({
-        ...prev,
-        showDate: true,
-        dateRect: layout.dateRect,
-      }));
-    }
-    if (layout.watermarkRect) {
-      setWatermarkConfig((prev) => ({
-        ...prev,
-        enabled: true,
-        rect: layout.watermarkRect,
-      }));
+    if (generatorMode !== 'video') {
+      if (layout.dateRect) {
+        setHeaderConfig((prev) => ({
+          ...prev,
+          showDate: true,
+          dateRect: layout.dateRect,
+        }));
+      }
+      if (layout.watermarkRect) {
+        setWatermarkConfig((prev) => ({
+          ...prev,
+          enabled: true,
+          rect: layout.watermarkRect,
+        }));
+      }
     }
     if (layout.footerRect) {
       const fH = Math.min(15, Math.max(5, layout.footerRect.height || 8));
@@ -1816,6 +1800,16 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         footerHeightRatio: fH / 100,
         footerWidthPct: layout.footerRect.width || 100,
       }));
+      if (generatorMode === 'video') {
+        const fPos = (layout as any).footerPosition === 'top' || layout.footerRect.y < 12 ? 'top' : 'bottom';
+        setVideoFooterPosition(fPos);
+        setFooterRect({
+          x: layout.footerRect.x ?? 0,
+          y: layout.footerRect.y ?? (fPos === 'top' ? 0 : 100 - fH),
+          width: layout.footerRect.width ?? 100,
+          height: fH,
+        });
+      }
     }
 
     if (generatorMode === 'video') {
@@ -1823,8 +1817,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       if (hRect) setVideoHeadlineRect(hRect);
       if (lRect) setVideoLogoRect(lRect);
       if (locRect) setVideoLocationRect(locRect);
-      if (layout.dateRect) setVideoDateRect(layout.dateRect);
-      if (layout.watermarkRect) setVideoWatermarkRect(layout.watermarkRect);
+      setVideoDateVisible(false);
+      setVideoWatermarkTextEnabled(false);
+      setVideoWatermarkLogoEnabled(false);
     }
   };
 
@@ -3079,6 +3074,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     setFeedbackMsg(null);
 
     const isVideo = generatorMode === 'video';
+    const effectiveSaveLogoUrl = videoLogoUrl || currentUser?.channelLogo || currentUser?.profileLogo || '';
+    const derivedLogoType: 'png' | 'gif' =
+      /\.gif(\?|#|$)/i.test(effectiveSaveLogoUrl) || /^data:image\/gif/i.test(effectiveSaveLogoUrl) ? 'gif' : 'png';
     const finalVersion = initialFrame?.id ? (initialFrame.version || 1) + 1 : 1;
     const templateData: Partial<DynamicFrameTemplate> = {
       ...(initialFrame?.id ? { id: initialFrame.id } : {}),
@@ -3116,6 +3114,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       supportsLocationBadgeBackgroundColor: headerConfig.supportsLocationBadgeBackgroundColor !== false,
       headerConfig: {
         ...headerConfig,
+        showDate: isVideo ? false : headerConfig.showDate,
+        allowLogoPositionSwitch: isVideo ? allowLogoPositionSwitch : false,
         locationBadgeAssetId: headerConfig.locationBadgeAssetId,
         manualLocationAsset: videoLocationBadgeUrl || headerConfig.manualLocationAsset,
         locationBadgeMode: 'static_image',
@@ -3145,8 +3145,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             }
           : ts
       ),
-      ribbonConfig,
-      watermarkConfig,
+      ribbonConfig: isVideo ? { ...ribbonConfig, enabled: false } : ribbonConfig,
+      watermarkConfig: isVideo ? { ...watermarkConfig, enabled: false } : watermarkConfig,
       fullStoryCalloutConfig: isVideo
         ? {
             ...fullStoryCalloutConfig,
@@ -3204,7 +3204,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             headlineLineCount: headlineLineCount,
             headlineRect: videoHeadlineRect || textSlots[0]?.rect || { x: 7, y: 63, width: 86, height: 27 },
             headlineBlocks: headlineMode === 'multiple' ? headlineBlocks : [],
-            ribbonLayers: videoRibbonLayers,
+            ribbonLayers: [],
             overlayAssets: videoOverlayAssets,
             locationBadgeUrl: videoLocationBadgeUrl || headerConfig.manualLocationAsset,
             locationBadgeId: headerConfig.locationBadgeAssetId,
@@ -3213,18 +3213,19 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             locationBadgeRect: videoLocationRect,
             logoRect: videoLogoRect,
             logoUrl: videoLogoUrl || currentUser?.channelLogo || currentUser?.profileLogo,
-            logoType: videoLogoType,
+            logoType: derivedLogoType,
             logoScalePct: videoLogoScalePct,
             logoOpacity: videoLogoOpacity,
             logoRotation: videoLogoRotation,
+            allowLogoPositionSwitch,
             dateRect: videoDateRect,
-            dateVisible: videoDateVisible,
+            dateVisible: false,
             dateRotation: videoDateRotation,
-            watermarkTextEnabled: videoWatermarkTextEnabled,
+            watermarkTextEnabled: false,
             watermarkText: videoWatermarkText,
-            watermarkLogoEnabled: videoWatermarkLogoEnabled,
+            watermarkLogoEnabled: false,
             watermarkLogoUrl: videoWatermarkLogoUrl,
-            watermarkUserAllowed: videoWatermarkUserAllowed,
+            watermarkUserAllowed: true,
             watermarkRect: videoWatermarkRect || { x: 35, y: 48, width: 30, height: 6 },
             cropFocalPoint: videoFocalPreset,
           }
@@ -3360,7 +3361,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-black text-sm text-white">
-                  {generatorMode === 'photo' ? 'A. AI फोटो फ्रेम जनरेटर (Photo Frame Pro)' : 'B. AI वीडियो फ्रेम जनरेटर (Video Frame)'}
+                  {generatorMode === 'photo' ? 'A. AI फोटो फ्रेम जनरेटर (Photo Frame Pro)' : 'B. AI वीडियो फ्रेम जनरेटर'}
                 </h3>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 font-bold border border-red-500/30">
                   Master Admin Only
@@ -3369,7 +3370,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
               <p className="text-[11px] text-slate-400">
                 {generatorMode === 'photo'
                   ? '4:5 व 9:16 फोटो फ्रेम्स • डुअल अपलोड • डायनामिक फोटो लेआउट्स • ड्यूल प्रीव्यू'
-                  : '9:16, 1:1, 4:5, 4:3 वीडियो फ्रेम्स • वीडियो टेम्पलेट एक्सटेंशन पॉइंट (विशिष्टताएं लंबित)'}
+                  : '9:16, 1:1, 4:5, 4:3 वीडियो फ्रेम्स • स्मार्ट लोकेशन बैज • लोगो ⇄ लोकेशन स्विच • लाइव प्रीव्यू'}
               </p>
             </div>
           </div>
@@ -3871,7 +3872,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-white flex items-center gap-1.5">
                     <ImageIcon className="w-4 h-4 text-amber-400" />
-                    चैनल लोगो {generatorMode === 'video' ? '(पारदर्शी PNG व एनिमेटेड GIF समर्थित)' : '(Channel Logo)'}
+                    चैनल लोगो {generatorMode === 'video' ? '(डिफ़ॉल्ट: GIF अपलोड होने पर GIF, अन्यथा PNG)' : '(Channel Logo)'}
                   </span>
                   <input
                     type="checkbox"
@@ -3883,55 +3884,28 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 {headerConfig.showLogo && (
                   <div className="space-y-3 pt-1">
                     {generatorMode === 'video' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 bg-slate-900 rounded-xl border border-amber-500/30">
                         <div>
-                          <label className="text-[10px] text-slate-300 font-bold block mb-1">लोगो प्रकार (Logo Format):</label>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setVideoLogoType('png')}
-                              className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition ${
-                                videoLogoType === 'png'
-                                  ? 'bg-amber-400 text-slate-950 font-black shadow'
-                                  : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              PNG लोगो (पारदर्शी)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setVideoLogoType('gif')}
-                              className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition ${
-                                videoLogoType === 'gif'
-                                  ? 'bg-amber-400 text-slate-950 font-black shadow'
-                                  : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              GIF लोगो (एनिमेटेड)
-                            </button>
-                          </div>
+                          <span className="text-[11px] font-bold text-amber-300 block">
+                            🔄 लोगो लेफ्ट-राइट स्विच अनुमति (Logo ⇄ Location Swap)
+                          </span>
+                          <span className="text-[10px] text-slate-400 block">
+                            चालू करने पर यूज़र इसी फ्रेम में लोगो और लोकेशन की जगह आपस में बदल (स्विच कर) सकेगा।
+                          </span>
                         </div>
-
-                        <div>
-                          <label className="text-[10px] text-slate-300 font-bold block mb-1">कस्टम वीडियो लोगो अपलोड:</label>
+                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
                           <input
-                            type="file"
-                            accept={videoLogoType === 'gif' ? 'image/gif' : 'image/png,image/*'}
+                            type="checkbox"
+                            checked={allowLogoPositionSwitch}
                             onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                const reader = new FileReader();
-                                reader.onload = (ev) => {
-                                  if (ev.target?.result) {
-                                    setVideoLogoUrl(ev.target.result as string);
-                                  }
-                                };
-                                reader.readAsDataURL(file);
-                              }
+                              const checked = e.target.checked;
+                              setAllowLogoPositionSwitch(checked);
+                              setHeaderConfig((prev) => ({ ...prev, allowLogoPositionSwitch: checked }));
                             }}
-                            className="text-[10px] text-slate-400 block w-full file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[10px] file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 cursor-pointer"
+                            className="sr-only peer"
                           />
-                        </div>
+                          <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                        </label>
                       </div>
                     )}
 
@@ -4000,7 +3974,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 )}
               </div>
 
-              {/* Date Stamp & AI Watermark */}
+              {/* Date Stamp & AI Watermark (Photo Mode ONLY — Video Mode uses automatic category-wise watermark and no date) */}
+              {generatorMode !== 'video' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Date Stamp */}
                 <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3 text-xs">
@@ -4164,8 +4139,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   )}
                 </div>
               </div>
+              )}
 
-              {/* Breaking News Ribbon (Placed ABOVE Callout sections per Part 3) */}
+              {/* Breaking News Ribbon (Photo Mode ONLY — Removed from Video Frame Generator) */}
+              {generatorMode !== 'video' && (
               <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-white flex items-center gap-1.5">
@@ -4242,6 +4219,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   </div>
                 )}
               </div>
+              )}
 
               {/* Callouts Section: Photo Mode = Side-by-Side (Story Callout + Location Badge), Video Mode = Location Badge ONLY */}
               <div className={generatorMode === 'photo' ? 'grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch' : 'space-y-4'}>
@@ -4422,7 +4400,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                           key={item.id}
                                           type="button"
                                           onClick={() => {
-                                            const chosenColor = item.typographyConfig?.textColor || item.typographyConfig?.color || '#000000';
+                                            const chosenColor = item.typographyConfig?.textColor || item.typographyConfig?.color || '#FFFFFF';
+                                            if (generatorMode === 'video') {
+                                              setVideoLocationBadgeUrl(assetUrl);
+                                            }
                                             setHeaderConfig({
                                               ...headerConfig,
                                               showLocation: true,
@@ -4430,7 +4411,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                               manualLocationAsset: assetUrl,
                                               textRegion: item.textRegion,
                                               typographyConfig: item.typographyConfig,
-                                              sliceConfig: item.sliceConfig || { leftWidthPct: 0.28, rightWidthPct: 0.15, centerMinPct: 0.57 },
+                                              sliceConfig: item.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09, centerMinPct: 0.7 },
                                               locationBadgeMode: 'static_image',
                                               locationTextColor: chosenColor,
                                             });
@@ -4569,23 +4550,49 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                               </div>
                             )}
 
-                            {/* Badge Preview */}
-                            {badgeAsset && (
-                              <div className="p-2 bg-slate-900/60 rounded-lg border border-slate-800 flex items-center justify-between mt-2">
-                                <span className="text-[10px] text-slate-400">बैज प्रीव्यू:</span>
-                                <div className="relative h-6 flex items-center justify-center">
-                                  <img src={badgeAsset} alt="Selected Badge" className="h-full w-auto object-contain" />
-                                  <div className="absolute right-1.5 left-[28%] flex items-center justify-center overflow-hidden h-full">
-                                    <span
-                                      className="text-[9px] font-black truncate"
-                                      style={{ color: headerConfig.locationTextColor || '#FFFFFF' }}
-                                    >
-                                      {dummyLocation || 'भोपाल'}
-                                    </span>
+                            {/* Badge Preview (3-Slice Dynamic Sizing) */}
+                            {badgeAsset && (() => {
+                              const leftPct = Math.round((headerConfig.sliceConfig?.leftWidthPct ?? 0.21) * 100);
+                              const rightPct = Math.round((headerConfig.sliceConfig?.rightWidthPct ?? 0.09) * 100);
+                              const sampleCity = formatCleanLocationText(dummyLocation || 'भोपाल') || 'भोपाल';
+                              return (
+                                <div className="p-2 bg-slate-900/60 rounded-lg border border-slate-800 flex items-center justify-between mt-2">
+                                  <span className="text-[10px] text-slate-400">बैज प्रीव्यू:</span>
+                                  <div className="relative h-7 inline-flex items-stretch overflow-hidden rounded shadow" style={{ minWidth: '108px' }}>
+                                    <div className="h-full shrink-0 overflow-hidden" style={{ width: '28px' }}>
+                                      <img
+                                        src={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
+                                        alt=""
+                                        className="h-full max-w-none object-cover object-left"
+                                        style={{ width: `${Math.round((28 * 100) / Math.max(12, leftPct))}px` }}
+                                      />
+                                    </div>
+                                    <div className="relative flex-1 flex items-center justify-center px-2.5 overflow-hidden">
+                                      <img
+                                        src={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
+                                        alt=""
+                                        className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                                        style={{ transform: 'scaleX(2.6)', transformOrigin: 'center center' }}
+                                      />
+                                      <span
+                                        className="relative z-10 text-[10px] font-black whitespace-nowrap leading-none"
+                                        style={{ color: headerConfig.locationTextColor || '#FFFFFF' }}
+                                      >
+                                        {sampleCity}
+                                      </span>
+                                    </div>
+                                    <div className="h-full shrink-0 overflow-hidden" style={{ width: '10px' }}>
+                                      <img
+                                        src={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
+                                        alt=""
+                                        className="h-full max-w-none object-cover object-right"
+                                        style={{ width: `${Math.round((10 * 100) / Math.max(5, rightPct))}px` }}
+                                      />
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                            )}
+                              );
+                            })()}
 
                             {/* Bug Group C3: Location Word Limit Configuration */}
                             <div className="mt-2.5 flex items-center justify-between bg-slate-900/80 p-2 rounded-lg border border-slate-800">
@@ -4633,7 +4640,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 </div>
               </div>
 
-              {/* Optional POWERED BY Element */}
+              {/* Optional POWERED BY Element (Photo Mode ONLY) */}
+              {generatorMode !== 'video' && (
               <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
@@ -4681,6 +4689,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   </div>
                 )}
               </div>
+              )}
 
               {/* Permanent Protected Footer */}
               <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-4">
@@ -5032,73 +5041,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   </div>
                 )}
 
-                {/* Video Watermark Controls (Part 7, Req 17) */}
-                {generatorMode === 'video' && (
-                  <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-xl space-y-2.5 mt-2">
-                    <h5 className="font-bold text-[11px] text-amber-400">
-                      वीडियो वाटरमार्क सेटिंग्स (Centered Video Watermarks)
-                    </h5>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] text-slate-300 font-bold">टेक्स्ट वाटरमार्क</span>
-                          <input
-                            type="checkbox"
-                            checked={videoWatermarkTextEnabled}
-                            onChange={(e) => setVideoWatermarkTextEnabled(e.target.checked)}
-                            className="w-3.5 h-3.5 accent-amber-500 rounded"
-                          />
-                        </div>
-                        {videoWatermarkTextEnabled && (
-                          <input
-                            type="text"
-                            value={videoWatermarkText}
-                            onChange={(e) => setVideoWatermarkText(e.target.value)}
-                            placeholder="उदा. AI NEWS MAKER"
-                            className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-[11px]"
-                          />
-                        )}
-                      </div>
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] text-slate-300 font-bold">लोगो वाटरमार्क</span>
-                          <input
-                            type="checkbox"
-                            checked={videoWatermarkLogoEnabled}
-                            onChange={(e) => setVideoWatermarkLogoEnabled(e.target.checked)}
-                            className="w-3.5 h-3.5 accent-amber-500 rounded"
-                          />
-                        </div>
-                        {videoWatermarkLogoEnabled && (
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                const reader = new FileReader();
-                                reader.onload = (ev) => {
-                                  if (ev.target?.result) setVideoWatermarkLogoUrl(ev.target.result as string);
-                                };
-                                reader.readAsDataURL(file);
-                              }
-                            }}
-                            className="text-[10px] text-slate-400"
-                          />
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 pt-1 border-t border-slate-800 text-[10px] text-slate-400">
-                      <input
-                        type="checkbox"
-                        checked={videoWatermarkUserAllowed}
-                        onChange={(e) => setVideoWatermarkUserAllowed(e.target.checked)}
-                        className="w-3.5 h-3.5 accent-amber-500 rounded"
-                      />
-                      <span>एंड-यूजर को वाटरमार्क टॉगल करने की अनुमति दें</span>
-                    </div>
-                  </div>
-                )}
+                {/* Video Watermark Controls removed from Video Frame Generator (handled automatically by category/channel settings in Video Studio) */}
               </div>
             </div>
           )}
@@ -5872,35 +5815,33 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
                       <div className="bg-slate-900 border border-slate-800 rounded-lg p-2">
                         <label className="text-[10px] text-slate-400 font-bold block mb-1">
-                          {activeLayer.type === 'logo' ? 'W (%) [फिक्स: 22%]' : 'W (%)'}
+                          W (%)
                         </label>
                         <input
                           type="number"
                           step="0.5"
                           min="2"
                           max="100"
-                          disabled={activeLayer.locked || activeLayer.type === 'logo'}
-                          value={activeLayer.type === 'logo' ? 22 : Math.round(activeLayer.rect.width * 10) / 10}
+                          disabled={activeLayer.locked}
+                          value={Math.round(activeLayer.rect.width * 10) / 10}
                           onChange={(e) => updateSelectedLayerRect({ width: parseFloat(e.target.value) || 2 })}
-                          className={`w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white font-mono font-bold focus:border-amber-400 ${activeLayer.type === 'logo' ? 'opacity-60 cursor-not-allowed' : ''}`}
-                          title={activeLayer.type === 'logo' ? 'चैनल लोगो की चौड़ाई 22% पर फिक्स है' : undefined}
+                          className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white font-mono font-bold focus:border-amber-400"
                         />
                       </div>
 
                       <div className="bg-slate-900 border border-slate-800 rounded-lg p-2">
                         <label className="text-[10px] text-slate-400 font-bold block mb-1">
-                          {activeLayer.type === 'logo' ? 'H (%) [फिक्स: 9%]' : 'H (%)'}
+                          H (%)
                         </label>
                         <input
                           type="number"
                           step="0.5"
                           min="1"
                           max="100"
-                          disabled={activeLayer.locked || activeLayer.type === 'logo'}
-                          value={activeLayer.type === 'logo' ? 9 : Math.round(activeLayer.rect.height * 10) / 10}
+                          disabled={activeLayer.locked}
+                          value={Math.round(activeLayer.rect.height * 10) / 10}
                           onChange={(e) => updateSelectedLayerRect({ height: parseFloat(e.target.value) || 1 })}
-                          className={`w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white font-mono font-bold focus:border-amber-400 ${activeLayer.type === 'logo' ? 'opacity-60 cursor-not-allowed' : ''}`}
-                          title={activeLayer.type === 'logo' ? 'चैनल लोगो की ऊंचाई 9% पर फिक्स है' : undefined}
+                          className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white font-mono font-bold focus:border-amber-400"
                         />
                       </div>
                     </div>
@@ -7202,6 +7143,22 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </button>
                     </div>
 
+                    {generatorMode === 'video' && allowLogoPositionSwitch && (
+                      <button
+                        type="button"
+                        onClick={() => setIsStep7LogoSwapped((s) => !s)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black border transition cursor-pointer flex items-center gap-1.5 ${
+                          isStep7LogoSwapped
+                            ? 'bg-cyan-500 text-slate-950 border-cyan-300 shadow'
+                            : 'bg-slate-900 text-cyan-300 border-cyan-500/40 hover:bg-slate-800'
+                        }`}
+                        title="फ्रेम में लोगो और लोकेशन को बाएँ ↔ दाएँ स्विच करके प्रीव्यू देखें"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>{isStep7LogoSwapped ? 'लोगो ⇄ लोकेशन: बदला हुआ' : '🔄 लोगो ⇄ लोकेशन स्विच टेस्ट'}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setIsHeadlineCustomizerOpen(true)}
@@ -7509,8 +7466,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     {/* LAYER 1: Photo Slots (Drawn at the bottom z-5) */}
                     {generatorMode === 'video' ? (
                       <div
-                        className="absolute overflow-hidden bg-black flex items-center justify-center z-5"
+                        className="absolute overflow-hidden bg-black flex items-center justify-center"
                         style={{
+                          zIndex: 5,
                           left: `${videoRect.x}%`,
                           top: `${videoRect.y}%`,
                           width: `${videoRect.width}%`,
@@ -7532,8 +7490,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         return (
                           <div
                             key={slot.id}
-                            className="absolute overflow-hidden z-5"
+                            className="absolute overflow-hidden"
                             style={{
+                              zIndex: 5,
                               left: `${slot.rect.x}%`,
                               top: `${slot.rect.y}%`,
                               width: `${slot.rect.width}%`,
@@ -7555,24 +7514,26 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       })
                     )}
 
-                    {/* LAYER 2: Panel B Original PNG Artwork (z-12 - Preserving transparency & curves) */}
+                    {/* LAYER 2: Panel B Original PNG Artwork (zIndex: 12 - Preserving transparency & curves) */}
                     {primaryBackgroundAsset && (
                       <img
                         src={primaryBackgroundAsset}
                         alt="Frame Overlay"
-                        className="absolute inset-0 w-full h-full object-contain pointer-events-none z-12"
+                        className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                        style={{ zIndex: 12 }}
                       />
                     )}
 
-                    {/* LAYER 3: Headlines (Single 2/3 Lines or Multi-Headline Blocks) */}
-                    {generatorMode === 'video' && headlineMode === 'multiple' ? (
+                    {/* LAYER 3: Headlines (Always renders ABOVE PNG artwork at zIndex: 25) */}
+                    {generatorMode === 'video' && headlineMode === 'multiple' && headlineBlocks.length > 0 ? (
                       headlineBlocks.filter((b) => b.visible !== false).map((hb, bIdx) => (
                         <div
                           key={hb.id}
-                          className={`absolute z-15 flex flex-col justify-center px-1 pointer-events-none select-none ${
+                          className={`absolute flex flex-col justify-center px-1 pointer-events-none select-none ${
                             hb.alignment === 'left' ? 'items-start text-left' : hb.alignment === 'right' ? 'items-end text-right' : 'items-center text-center'
                           }`}
                           style={{
+                            zIndex: 25,
                             left: `${hb.rect.x}%`,
                             top: `${hb.rect.y}%`,
                             width: `${hb.rect.width}%`,
@@ -7581,14 +7542,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           }}
                         >
                           <span
-                            className="w-full truncate font-bold text-center leading-tight"
+                            className="w-full font-bold leading-tight break-words"
                             style={{
                               fontFamily: hb.fontFamily || typographyFontFamily || 'Noto Sans Devanagari',
                               fontSize: `${Math.max(9, Math.round((hb.fontSize || 32) * 0.28))}px`,
                               color: hb.textColor || '#FFFFFF',
+                              textShadow: '0 1px 4px rgba(0,0,0,0.9)',
                             }}
                           >
-                            {hb.text || (bIdx === 0 ? '🔴 बड़ी खबर' : bIdx === 1 ? 'मुख्य हेडलाइन' : 'उप-शीर्षक')}
+                            {bIdx === 0 && testHeadline.trim() ? testHeadline.trim() : (hb.text || (bIdx === 0 ? '🔴 बड़ी खबर' : bIdx === 1 ? 'मुख्य हेडलाइन' : 'उप-शीर्षक'))}
                           </span>
                         </div>
                       ))
@@ -7601,40 +7563,46 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         fontSize: typographyFontSize,
                         textColor: '#FFFFFF',
                         alignment: 'center',
-                        maxLines: headlineLineCount || 2,
+                        maxLines: headlineLineCount || 3,
                       };
                       const activeRect = generatorMode === 'video' ? (videoHeadlineRect || hSlot.rect) : hSlot.rect;
                       const rawText = normalizeHeadlineText(
                         testHeadline ||
                         [dummyLine1, dummyLine2, dummyLine3].filter(Boolean).join(' ') ||
-                        'कृपया स्टेप 3 (हेडलाइन) में जाकर अपनी मुख्य खबर का शीर्षक दर्ज करें...'
+                        'मध्य प्रदेश में भारी बारिश का अलर्ट जारी, सभी स्कूलों में छुट्टी घोषित'
                       );
                       const hRot = hSlot.rotation ?? 0;
-                      const previewW = selectedRatio === '4:5' ? 280 : 230;
-                      const scale = previewW / 1080;
+                      const previewW = selectedRatio === '4:5' ? 280 : selectedRatio === '1:1' ? 280 : selectedRatio === '4:3' ? 320 : 230;
+                      const canvasW = selectedRatio === '4:3' ? 1440 : 1080;
+                      const canvasH = selectedRatio === '4:5' ? 1350 : selectedRatio === '9:16' ? 1920 : 1080;
+                      const scale = previewW / canvasW;
 
-                      const baseHw = (activeRect.width / 100) * 1080;
-                      const baseHh = (activeRect.height / 100) * (selectedRatio === '4:5' ? 1350 : selectedRatio === '9:16' ? 1920 : 1080);
-                      const targetFontSize = hSlot.fontSize || typographyFontSize || 70;
+                      const baseHw = Math.max(120, (activeRect.width / 100) * canvasW);
+                      const baseHh = Math.max(60, (activeRect.height / 100) * canvasH);
+                      const targetFontSize = hSlot.fontSize || typographyFontSize || 64;
 
                       const layout = computeCanonicalHeadlineLayout({
                         headline: rawText,
                         fontFamily: hSlot.fontFamily || typographyFontFamily || 'Noto Sans Devanagari',
                         aspectRatio: selectedRatio,
                         isBreakingStyle: false,
-                        customBounds: { x: (activeRect.x / 100) * 1080, y: (activeRect.y / 100) * 1350, width: baseHw - 30, height: baseHh },
+                        customBounds: { x: (activeRect.x / 100) * canvasW, y: (activeRect.y / 100) * canvasH, width: Math.max(100, baseHw - 24), height: baseHh },
                         userFontSize: targetFontSize,
                         customMaxLines: (generatorMode === 'video' ? headlineLineCount : hSlot.maxLines) || 3,
                         alignment: (hSlot.alignment || 'center') as any,
                       });
 
-                      const previewFontSize = Math.max(8, Math.round(layout.fontSize * scale));
-                      const previewLineH = Math.max(10, Math.round(layout.lineHeight * scale));
+                      const previewFontSize = Math.max(9, Math.round((layout.fontSize || targetFontSize) * scale));
+                      const previewLineH = Math.max(12, Math.round((layout.lineHeight || targetFontSize * 1.3) * scale));
+                      const renderedLines = (layout.lines && layout.lines.length > 0)
+                        ? layout.lines.map((line: any) => Array.isArray(line) ? line.map((tok: any) => tok.text || tok).join(' ') : String(line || ''))
+                        : [rawText];
 
                       return (
                         <div
-                          className={`absolute z-15 flex flex-col justify-center px-1 pointer-events-none select-none ${hSlot.alignment === 'left' ? 'items-start text-left' : hSlot.alignment === 'right' ? 'items-end text-right' : 'items-center text-center'}`}
+                          className={`absolute flex flex-col justify-center px-1.5 pointer-events-none select-none overflow-hidden ${hSlot.alignment === 'left' ? 'items-start text-left' : hSlot.alignment === 'right' ? 'items-end text-right' : 'items-center text-center'}`}
                           style={{
+                            zIndex: 25,
                             left: `${activeRect.x}%`,
                             top: `${activeRect.y}%`,
                             width: `${activeRect.width}%`,
@@ -7654,114 +7622,165 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                               textShadow: hSlot.textColor?.toLowerCase() === '#000000' ? 'none' : '0 1px 4px rgba(0,0,0,0.9)',
                             }}
                           >
-                            {(layout.lines || []).map((line: any, lIdx: number) => {
-                              const lineText = Array.isArray(line) ? line.map((tok: any) => tok.text || tok).join(' ') : String(line || '');
-                              return (
-                                <div
-                                  key={lIdx}
-                                  className="w-full truncate font-bold leading-none"
-                                  style={{ height: `${previewLineH}px`, lineHeight: `${previewLineH}px` }}
-                                >
-                                  {lineText}
-                                </div>
-                              );
-                            })}
+                            {renderedLines.map((lineText: string, lIdx: number) => (
+                              <div
+                                key={lIdx}
+                                className="w-full font-bold leading-tight break-words"
+                                style={{ minHeight: `${previewLineH}px`, lineHeight: `${previewLineH}px` }}
+                              >
+                                {lineText}
+                              </div>
+                            ))}
                           </div>
                         </div>
                       );
                     })()}
 
-                    {/* LAYER 4: Channel Logo (z-16) */}
-                    {(generatorMode === 'video' || headerConfig.showLogo) && (() => {
-                      const logoR = generatorMode === 'video' ? (videoLogoRect || { x: 5, y: 3.5, width: 22, height: 9 }) : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 });
+                    {/* LAYER 4 & 5: Channel Logo (zIndex: 30) & Location Badge (zIndex: 31) with optional Left-Right Swap */}
+                    {(() => {
+                      const baseLogoR = generatorMode === 'video' ? (videoLogoRect || { x: 5, y: 3.5, width: 16, height: 6 }) : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 });
+                      const baseLocR = generatorMode === 'video' ? (videoLocationRect || { x: 5, y: 12, width: 26, height: 4.2 }) : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 });
+                      const { logoRect: effLogoR, locationRect: effLocR } = resolveVideoLogoAndLocationRects(
+                        baseLogoR,
+                        baseLocR,
+                        generatorMode === 'video' && allowLogoPositionSwitch && isStep7LogoSwapped
+                      );
                       const logoRot = generatorMode === 'video' ? (videoLogoRotation || 0) : (headerConfig.logoRotation || 0);
                       const logoSrc = generatorMode === 'video' && videoLogoUrl ? videoLogoUrl : (currentUser?.channelLogo || currentUser?.profileLogo || "/assets/breaking_news_wala_logo.png");
-                      return (
-                        <div
-                          className="absolute z-16 flex items-center justify-center p-0.5 rounded bg-slate-900/80 border border-white/20 shadow pointer-events-none"
-                          style={{
-                            left: `${logoR.x}%`,
-                            top: `${logoR.y}%`,
-                            maxWidth: `${logoR.width}%`,
-                            maxHeight: `${logoR.height}%`,
-                            transform: logoRot !== 0 ? `rotate(${logoRot}deg)` : undefined,
-                            transformOrigin: 'center center',
-                          }}
-                        >
-                          <img
-                            src={logoSrc}
-                            alt="Admin Logo"
-                            className="max-h-5 max-w-full object-contain"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).src = '/assets/breaking_news_wala_logo.png';
-                            }}
-                          />
-                        </div>
-                      );
-                    })()}
-
-                    {/* LAYER 5: Location Badge (z-16) */}
-                    {(generatorMode === 'video' || headerConfig.showLocation) && (() => {
-                      const locR = generatorMode === 'video' ? (videoLocationRect || { x: 5, y: 13.5, width: 28, height: 4.5 }) : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 });
+                      const logoHAlign = effLogoR.x > 50 ? 'justify-end' : effLogoR.x > 25 ? 'justify-center' : 'justify-start';
                       const locRot = generatorMode === 'video' ? 0 : (headerConfig.locationRotation ?? 0);
+                      const selectedLocItem = locationBadgeLibrary.find((b) => b.id === headerConfig.locationBadgeAssetId);
                       const badgeAsset = generatorMode === 'video'
-                        ? (videoLocationBadgeUrl || headerConfig.manualLocationAsset || locationBadgeLibrary[0]?.url)
-                        : (headerConfig.manualLocationAsset || locationBadgeLibrary.find(b => b.id === headerConfig.locationBadgeAssetId)?.url || locationBadgeLibrary[0]?.url);
+                        ? (videoLocationBadgeUrl || headerConfig.manualLocationAsset || selectedLocItem?.url || locationBadgeLibrary[0]?.url)
+                        : (headerConfig.manualLocationAsset || selectedLocItem?.url || locationBadgeLibrary[0]?.url);
+                      const locSliceCfg = headerConfig.sliceConfig || selectedLocItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
+                      const canvasW = selectedRatio === '4:3' ? 1440 : 1080;
+                      const canvasH = selectedRatio === '4:5' ? 1350 : selectedRatio === '9:16' ? 1920 : 1080;
+                      const previewW = selectedRatio === '4:5' ? 280 : selectedRatio === '1:1' ? 280 : selectedRatio === '4:3' ? 320 : 230;
+                      const locMetrics = calculateDynamicLocationMetrics({
+                        locationText: dummyLocation || 'भोपाल',
+                        locationRect: effLocR,
+                        sliceConfig: locSliceCfg,
+                        locationFontSize: headerConfig.locationFontSize || 22,
+                        hasBadgeAsset: Boolean(badgeAsset),
+                        canvasWidth: canvasW,
+                        canvasHeight: canvasH,
+                      });
+                      const scaleRatio = previewW / canvasW;
+                      const leftPx = Math.max(14, Math.round(locMetrics.leftDestW * scaleRatio));
+                      const rightPx = Math.max(5, Math.round(locMetrics.rightDestW * scaleRatio));
+                      const leftSlicePct = locSliceCfg.leftWidthPct ?? 0.21;
+                      const rightSlicePct = locSliceCfg.rightWidthPct ?? 0.09;
+                      const badgePxW = Math.max(54, Math.round(locMetrics.dynamicBw * scaleRatio));
+                      const isRightLoc = effLocR.x > 45;
+
                       return (
-                        <div
-                          className="absolute z-16 flex items-center justify-center pointer-events-none"
-                          style={{
-                            left: `${locR.x}%`,
-                            top: `${locR.y}%`,
-                            width: `${locR.width}%`,
-                            height: `${locR.height}%`,
-                            transform: locRot !== 0 ? `rotate(${locRot}deg)` : undefined,
-                            transformOrigin: 'center center',
-                          }}
-                        >
-                          {badgeAsset ? (
-                            <div className="relative flex items-center justify-center h-6 w-full">
+                        <>
+                          {(generatorMode === 'video' || headerConfig.showLogo) && (
+                            <div
+                              className={`absolute flex items-center ${logoHAlign} p-0.5 pointer-events-none`}
+                              style={{
+                                zIndex: 30,
+                                left: `${effLogoR.x}%`,
+                                top: `${effLogoR.y}%`,
+                                width: `${effLogoR.width}%`,
+                                height: `${effLogoR.height}%`,
+                                opacity: generatorMode === 'video' ? (videoLogoOpacity ?? 1) : (headerConfig.logoOpacity ?? 1),
+                                transform: logoRot !== 0 ? `rotate(${logoRot}deg)` : undefined,
+                                transformOrigin: 'center center',
+                              }}
+                            >
                               <img
-                                src={badgeAsset}
-                                alt="Location Badge"
-                                className="h-full w-auto object-contain"
+                                src={logoSrc}
+                                alt="Admin Logo"
+                                className="max-h-full max-w-full object-contain drop-shadow"
+                                style={{
+                                  transform: `scale(${((generatorMode === 'video' ? videoLogoScalePct : headerConfig.logoScalePct) || 100) / 100})`,
+                                }}
+                                onError={(e) => {
+                                  (e.target as HTMLImageElement).src = '/assets/breaking_news_wala_logo.png';
+                                }}
                               />
-                              <div
-                                className="absolute right-1.5 left-[28%] flex items-center justify-center overflow-hidden"
-                                style={{ height: '100%' }}
-                              >
-                                <span
-                                  className="text-[8px] font-black truncate shadow-xs"
+                            </div>
+                          )}
+
+                          {(generatorMode === 'video' || headerConfig.showLocation) && (
+                            <div
+                              className={`absolute flex items-center pointer-events-none ${isRightLoc ? 'justify-end' : 'justify-start'}`}
+                              style={{
+                                zIndex: 31,
+                                left: isRightLoc ? undefined : `${effLocR.x}%`,
+                                right: isRightLoc ? `${Math.max(1, 100 - (effLocR.x + effLocR.width))}%` : undefined,
+                                top: `${effLocR.y}%`,
+                                minWidth: `${effLocR.width}%`,
+                                height: `${Math.max(4, effLocR.height)}%`,
+                                transform: locRot !== 0 ? `rotate(${locRot}deg)` : undefined,
+                                transformOrigin: 'center center',
+                              }}
+                            >
+                              {badgeAsset ? (
+                                <div
+                                  className="relative h-full inline-flex items-stretch overflow-hidden rounded shadow"
+                                  style={{ width: `${badgePxW}px`, maxWidth: '165px' }}
+                                >
+                                  <div className="h-full shrink-0 overflow-hidden" style={{ width: `${leftPx}px` }}>
+                                    <img
+                                      src={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
+                                      alt=""
+                                      className="h-full max-w-none object-cover object-left"
+                                      style={{ width: `${Math.round(leftPx / leftSlicePct)}px` }}
+                                    />
+                                  </div>
+                                  <div className="relative flex-1 flex items-center justify-center px-1.5 overflow-hidden">
+                                    <img
+                                      src={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
+                                      alt=""
+                                      className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                                      style={{ transform: 'scaleX(2.6)', transformOrigin: 'center center' }}
+                                    />
+                                    <span
+                                      className="relative z-10 text-[8.5px] font-black whitespace-nowrap leading-none"
+                                      style={{ color: headerConfig.locationTextColor || '#FFFFFF' }}
+                                    >
+                                      {locMetrics.cleanLocText || 'भोपाल'}
+                                    </span>
+                                  </div>
+                                  <div className="h-full shrink-0 overflow-hidden" style={{ width: `${rightPx}px` }}>
+                                    <img
+                                      src={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
+                                      alt=""
+                                      className="h-full max-w-none object-cover object-right"
+                                      style={{ width: `${Math.round(rightPx / rightSlicePct)}px` }}
+                                    />
+                                  </div>
+                                </div>
+                              ) : (
+                                <div
+                                  className="rounded-full px-2 py-0.5 text-[8.5px] font-black text-white shadow inline-flex items-center gap-1 whitespace-nowrap"
                                   style={{
+                                    backgroundColor: headerConfig.locationBgColor || '#DC2626',
                                     color: headerConfig.locationTextColor || '#FFFFFF',
                                   }}
                                 >
-                                  {dummyLocation || 'भोपाल'}
-                                </span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div
-                              className="rounded-full px-2 py-0.5 text-[8px] font-bold text-white shadow flex items-center gap-1"
-                              style={{
-                                backgroundColor: headerConfig.locationBgColor || '#DC2626',
-                              }}
-                            >
-                              <span>📍 {dummyLocation || 'भोपाल'}</span>
+                                  <MapPin className="w-2.5 h-2.5 shrink-0" />
+                                  <span>{locMetrics.cleanLocText || 'भोपाल'}</span>
+                                </div>
+                              )}
                             </div>
                           )}
-                        </div>
+                        </>
                       );
                     })()}
 
-                    {/* LAYER 6: Date Stamp (z-16) */}
-                    {((generatorMode === 'video' && videoDateVisible) || (generatorMode === 'photo' && headerConfig.showDate)) && (() => {
-                      const dRect = generatorMode === 'video' ? (videoDateRect || { x: 2, y: 35, width: 4, height: 26 }) : (headerConfig.dateRect || { x: 5, y: 18.5, width: 34, height: 3.5 });
-                      const dateRot = generatorMode === 'video' ? (videoDateRotation ?? 270) : (headerConfig.dateRotation ?? 270);
+                    {/* LAYER 6: Date Stamp (Photo Mode ONLY — Removed from Video Frame Generator) */}
+                    {generatorMode !== 'video' && headerConfig.showDate && (() => {
+                      const dRect = headerConfig.dateRect || { x: 5, y: 18.5, width: 34, height: 3.5 };
+                      const dateRot = headerConfig.dateRotation ?? 270;
                       return (
                         <div
-                          className="absolute text-[8px] font-bold text-slate-300 z-16 pointer-events-none flex items-center justify-center whitespace-nowrap"
+                          className="absolute text-[8px] font-bold text-slate-300 pointer-events-none flex items-center justify-center whitespace-nowrap"
                           style={{
+                            zIndex: 32,
                             left: `${dRect.x}%`,
                             top: `${dRect.y}%`,
                             width: `${dRect.width}%`,
@@ -7775,30 +7794,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       );
                     })()}
 
-                    {/* LAYER 7: AI Watermark (z-18) */}
-                    {((generatorMode === 'video' && (videoWatermarkTextEnabled || videoWatermarkLogoEnabled)) || (generatorMode === 'photo' && watermarkConfig.enabled)) && (() => {
-                      if (generatorMode === 'video') {
-                        const wmRect = videoWatermarkRect || { x: 35, y: 48, width: 30, height: 6 };
-                        return (
-                          <div
-                            className="absolute z-18 pointer-events-none flex items-center justify-center font-bold select-none text-[8px] text-white/90 drop-shadow"
-                            style={{
-                              left: `${wmRect.x}%`,
-                              top: `${wmRect.y}%`,
-                              width: `${wmRect.width}%`,
-                              height: `${wmRect.height}%`,
-                            }}
-                          >
-                            {videoWatermarkLogoEnabled && videoWatermarkLogoUrl ? (
-                              <img src={videoWatermarkLogoUrl} alt="Watermark Logo" className="max-h-full max-w-full object-contain" />
-                            ) : (
-                              <span className="bg-black/50 px-2 py-0.5 rounded border border-white/20">
-                                {videoWatermarkText || 'AI NEWS MAKER'}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      }
+                    {/* LAYER 7: AI Watermark (Photo Mode ONLY — Video Mode uses automatic category-wise watermark in Studio) */}
+                    {generatorMode !== 'video' && watermarkConfig.enabled && (() => {
                       const rot = watermarkConfig.rotation ?? (watermarkConfig.position === 'right_edge' ? 270 : 0);
                       const pos = watermarkConfig.position || 'right_edge';
                       let posStyle: React.CSSProperties = { right: '8px', top: '35%' };
@@ -7909,8 +7906,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </div>
                     ))}
 
-                    {/* LAYER 8: Full Story Callout (z-18) */}
-                    {fullStoryCalloutConfig.enabled && (() => {
+                    {/* LAYER 8: Full Story Callout (Photo Mode ONLY) */}
+                    {generatorMode !== 'video' && fullStoryCalloutConfig.enabled && (() => {
                       const calloutAsset =
                         fullStoryCalloutConfig.manualCalloutAsset ||
                         manualCalloutAssetUrl ||
@@ -7952,8 +7949,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       );
                     })()}
 
-                    {/* Optional POWERED BY Element */}
-                    {poweredByConfig.enabled && (
+                    {/* Optional POWERED BY Element (Photo Mode ONLY) */}
+                    {generatorMode !== 'video' && poweredByConfig.enabled && (
                       <div
                         className="absolute text-[7px] font-bold px-1.5 py-0.5 rounded shadow-sm z-25 truncate max-w-[90%] pointer-events-none"
                         style={{
@@ -7998,8 +7995,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       const fH = isVid ? `${footerRect.height}%` : `${fHeightPct}%`;
                       return (
                         <div
-                          className="absolute flex items-center justify-between px-2 text-[7px] font-bold z-20 pointer-events-none select-none border-t border-white/20"
+                          className="absolute flex items-center justify-between px-2 text-[7px] font-bold pointer-events-none select-none border-t border-white/20"
                           style={{
+                            zIndex: 50,
                             top: fTop,
                             left: fLeft,
                             width: fW,

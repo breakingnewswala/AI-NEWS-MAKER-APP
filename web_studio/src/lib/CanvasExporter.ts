@@ -2104,14 +2104,19 @@ async function drawAuthoritativeDynamicFrameCanvas(
       } else {
         drawW = drawH * lAspect;
       }
-      ctx.drawImage(logoToDraw, lx, ly + (lh - drawH) / 2, drawW, drawH);
+      const drawX = lRect.x > 50
+        ? lx + Math.max(0, lw - drawW)
+        : lRect.x > 25
+        ? lx + (lw - drawW) / 2
+        : lx;
+      ctx.drawImage(logoToDraw, drawX, ly + (lh - drawH) / 2, drawW, drawH);
       ctx.restore();
     }
   }
 
   // 4. LOCATION BADGE (Respects Photo News Studio card.showLocation toggle & selected location badge style)
   if (card.showLocation !== false && (df.headerConfig?.showLocation !== false)) {
-    const targetHeightPct = df.headerConfig.locationRect?.height ? Math.min(df.headerConfig.locationRect.height, 3.8) : 3.8;
+    const targetHeightPct = df.headerConfig.locationRect?.height ? Math.min(Math.max(df.headerConfig.locationRect.height, 4.1), 4.5) : 4.2;
     const locRect = df.headerConfig.locationRect
       ? { ...df.headerConfig.locationRect, height: targetHeightPct }
       : { x: 5, y: 13.5, width: 28, height: targetHeightPct };
@@ -2121,12 +2126,10 @@ async function drawAuthoritativeDynamicFrameCanvas(
 
     const badgeId = card.selectedLocationBadgeId || df.headerConfig?.locationBadgeAssetId || df.locationBadgeAssetId;
     const userSelectedBadge = card.selectedLocationBadgeId ? getAssetLibraryItemById(card.selectedLocationBadgeId) : undefined;
+    const badgeItem = userSelectedBadge || (badgeId ? getAssetLibraryItemById(badgeId) : undefined);
     let locAsset = card.customLocationBadgeUrl || userSelectedBadge?.url || df.headerConfig?.manualLocationAsset || (df.headerConfig as any)?.locationBadgeAssetUrl;
-    if (!locAsset && badgeId) {
-      const item = getAssetLibraryItemById(badgeId);
-      if (item && item.url) {
-        locAsset = item.url;
-      }
+    if (!locAsset && badgeItem?.url) {
+      locAsset = badgeItem.url;
     }
 
     let badgeDrawn = false;
@@ -2138,9 +2141,9 @@ async function drawAuthoritativeDynamicFrameCanvas(
           const nw = badgeImg.naturalWidth || badgeImg.width || 360;
           const nh = badgeImg.naturalHeight || badgeImg.height || 72;
 
-          // Smart 3-Slice horizontal stretching: Left pin/divider fixed, center stretches, right cap fixed
-          const leftSlicePct = df.sliceConfig?.leftWidthPct ?? df.headerConfig?.sliceConfig?.leftWidthPct ?? 0.28;
-          const rightSlicePct = df.sliceConfig?.rightWidthPct ?? df.headerConfig?.sliceConfig?.rightWidthPct ?? 0.15;
+          // Smart 3-Slice horizontal stretching matched to the badge SVG geometry
+          const leftSlicePct = badgeItem?.sliceConfig?.leftWidthPct ?? df.sliceConfig?.leftWidthPct ?? df.headerConfig?.sliceConfig?.leftWidthPct ?? 0.21;
+          const rightSlicePct = badgeItem?.sliceConfig?.rightWidthPct ?? df.sliceConfig?.rightWidthPct ?? df.headerConfig?.sliceConfig?.rightWidthPct ?? 0.09;
           const pinW = Math.round(nw * leftSlicePct);
           const capW = Math.round(nw * rightSlicePct);
           const midW = Math.max(1, nw - pinW - capW);
@@ -2155,25 +2158,30 @@ async function drawAuthoritativeDynamicFrameCanvas(
           const cleanLocText = formatCleanLocationText(card.location || '');
           const locFontName = card.locationFont || typo?.fontFamily || 'Baloo 2';
           ctx.font = `${typo?.weight || 800} ${fontSize}px "${locFontName}", "Noto Sans Devanagari", sans-serif`;
-          const measuredTextW = ctx.measureText(cleanLocText).width;
+          const measuredTextW = ctx.measureText(cleanLocText).width * 1.15;
 
-          // Dynamic horizontal expansion: adapt width to actual text length (expanded padding for Hindi matras)
+          // Dynamic horizontal expansion: adapt width to actual text length (generous padding for Hindi matras)
           const isRightAnchored = (locRect.x > 45);
           const maxBw = isRightAnchored
-            ? Math.round(width * 0.65)
-            : Math.min(Math.round(width * 0.65), width - bx - 20);
-          const minCenterW = 10;
-          const neededCenterW = Math.max(minCenterW, measuredTextW + 48);
-          const dynamicBw = Math.min(maxBw, Math.max(120, leftDestW + neededCenterW + rightDestW));
-          const finalCenterW = Math.max(10, dynamicBw - leftDestW - rightDestW);
+            ? Math.round(width * 0.72)
+            : Math.min(Math.round(width * 0.72), width - bx - 20);
+          const minCenterW = 24;
+          const neededCenterW = Math.max(minCenterW, measuredTextW + 76);
+          const dynamicBw = Math.min(maxBw, Math.max(150, leftDestW + neededCenterW + rightDestW));
+          const finalCenterW = Math.max(24, dynamicBw - leftDestW - rightDestW);
+
+          // Auto-fit font size cleanly if string is extra long so text never touches divider or border
+          while (ctx.measureText(cleanLocText).width > finalCenterW - 24 && fontSize > 14) {
+            fontSize -= 1;
+            ctx.font = `${typo?.weight || 800} ${fontSize}px "${locFontName}", "Noto Sans Devanagari", sans-serif`;
+          }
 
           // If anchored on right, expanding to left keeps right margin intact
           const rightEdge = ((locRect.x + locRect.width) / 100) * width;
           const actualBx = isRightAnchored
-            ? Math.max(Math.round(width * 0.30), Math.round(rightEdge - dynamicBw))
+            ? Math.max(Math.round(width * 0.28), Math.round(rightEdge - dynamicBw))
             : Math.round(bx);
 
-          // Do not draw red or solid background behind SVG badge asset: SVG badge contains its own background and curves
           ctx.drawImage(badgeImg, 0, 0, pinW, nh, actualBx, by, leftDestW, bh);
           ctx.drawImage(badgeImg, pinW, 0, midW, nh, actualBx + leftDestW, by, finalCenterW, bh);
           ctx.drawImage(badgeImg, nw - capW, 0, capW, nh, actualBx + leftDestW + finalCenterW, by, rightDestW, bh);
@@ -2199,17 +2207,17 @@ async function drawAuthoritativeDynamicFrameCanvas(
     if (!badgeDrawn) {
       ctx.save();
       const cleanLocText = formatCleanLocationText(card.location || '');
-      const fontSize = Math.max(14, Math.min(30, Math.round(bh * 0.55)));
+      let fontSize = Math.max(15, Math.min(28, Math.round(bh * 0.50)));
       const fallbackLocFont = card.locationFont || 'Baloo 2';
       ctx.font = `800 ${fontSize}px "${fallbackLocFont}", "Noto Sans Devanagari", sans-serif`;
-      const measuredTextW = ctx.measureText(cleanLocText).width;
+      const measuredTextW = ctx.measureText(cleanLocText).width * 1.15;
 
       const isRightAnchored = (locRect.x > 45);
-      const maxBw = isRightAnchored ? Math.round(width * 0.65) : Math.min(Math.round(width * 0.65), width - bx - 20);
-      const dynamicBw = Math.min(maxBw, Math.max(110, Math.round(measuredTextW + 56)));
+      const maxBw = isRightAnchored ? Math.round(width * 0.72) : Math.min(Math.round(width * 0.72), width - bx - 20);
+      const dynamicBw = Math.min(maxBw, Math.max(150, Math.round(measuredTextW + 96)));
       const rightEdge = ((locRect.x + locRect.width) / 100) * width;
       const actualBx = isRightAnchored
-        ? Math.max(Math.round(width * 0.30), Math.round(rightEdge - dynamicBw))
+        ? Math.max(Math.round(width * 0.28), Math.round(rightEdge - dynamicBw))
         : Math.round(bx);
 
       const isDarkBadge = df.headerConfig?.locationBadgeAssetId === 'loc_style_compact_chip' || df.locationBadgeAssetId === 'loc_style_compact_chip' || df.headerConfig?.locationStyle === 'box' || df.headerConfig?.locationStyle === 'compact_chip';
@@ -2219,20 +2227,48 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.fill();
 
       // Stroke
-      ctx.strokeStyle = isDarkBadge ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)';
+      ctx.strokeStyle = isDarkBadge ? '#FFFFFF' : 'rgba(255, 255, 255, 0.45)';
       ctx.lineWidth = isDarkBadge ? 2 : 1.5;
       ctx.stroke();
 
       const locColor = card.locationTextColor || df.headerConfig.locationTextColor || '#FFFFFF';
-      ctx.fillStyle = locColor;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      if (df.headerConfig.locationShowIcon !== false) {
-        ctx.fillText(`📍 ${cleanLocText}`, actualBx + dynamicBw / 2, by + bh / 2 + 1);
-      } else {
-        ctx.fillText(cleanLocText, actualBx + dynamicBw / 2, by + bh / 2 + 1);
+      const showPin = df.headerConfig.locationShowIcon !== false;
+      const pinR = Math.round(bh * 0.34);
+      const gap = showPin ? 10 : 0;
+      const maxTextW = dynamicBw - (showPin ? pinR * 2 + gap : 0) - 28;
+      while (ctx.measureText(cleanLocText).width > maxTextW && fontSize > 14) {
+        fontSize -= 1;
+        ctx.font = `800 ${fontSize}px "${fallbackLocFont}", "Noto Sans Devanagari", sans-serif`;
       }
+      const actualTextW = ctx.measureText(cleanLocText).width;
+      const contentW = (showPin ? pinR * 2 + gap : 0) + actualTextW;
+      const contentStartX = actualBx + Math.round((dynamicBw - contentW) / 2);
+      const pinCenterY = by + bh / 2;
+
+      if (showPin) {
+        const pinCenterX = contentStartX + pinR;
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(pinCenterX, pinCenterY, pinR, 0, Math.PI * 2);
+        ctx.fill();
+        const pinHeadR = pinR * 0.48;
+        const pinHeadY = pinCenterY - pinR * 0.16;
+        ctx.fillStyle = '#DC2626';
+        ctx.beginPath();
+        ctx.arc(pinCenterX, pinHeadY, pinHeadR, Math.PI * 0.85, Math.PI * 0.15, false);
+        ctx.lineTo(pinCenterX, pinCenterY + pinR * 0.62);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(pinCenterX, pinHeadY, pinHeadR * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = locColor;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cleanLocText, contentStartX + (showPin ? pinR * 2 + gap : 0), pinCenterY + 1);
       ctx.restore();
     }
   }
@@ -2996,14 +3032,14 @@ async function drawGraphic001Canvas(
           const nw = badgeImg.naturalWidth || badgeImg.width || 360;
           const nh = badgeImg.naturalHeight || badgeImg.height || 72;
 
-          // 3-slice horizontal stretching: Left pin/divider fixed, center stretches, right cap fixed
-          const leftSlicePct = 0.28;
-          const rightSlicePct = 0.15;
+          // 3-slice horizontal stretching matched to badge SVG geometry
+          const leftSlicePct = userSelectedBadge?.sliceConfig?.leftWidthPct ?? 0.21;
+          const rightSlicePct = userSelectedBadge?.sliceConfig?.rightWidthPct ?? 0.09;
           const pinW = Math.round(nw * leftSlicePct);
           const capW = Math.round(nw * rightSlicePct);
           const midW = Math.max(1, nw - pinW - capW);
 
-          const locHeightPct = 3.8;
+          const locHeightPct = 4.2;
           const bh = Math.round((locHeightPct / 100) * height);
           const by = Math.round(height * 0.066);
 
@@ -3014,20 +3050,24 @@ async function drawGraphic001Canvas(
           const locFontName = card.locationFont || 'Baloo 2';
           let fontSize = Math.round(22 * (width / 1080));
           ctx.font = `800 ${fontSize}px "${locFontName}", "Noto Sans Devanagari", sans-serif`;
-          const measuredTextW = ctx.measureText(cleanLoc).width;
+          const measuredTextW = ctx.measureText(cleanLoc).width * 1.15;
 
           // Dynamic horizontal expansion: adapt width to actual text length expanding leftwards
-          const maxBw = Math.round(width * 0.65);
-          const minCenterW = 10;
-          const neededCenterW = Math.max(minCenterW, measuredTextW + 48);
-          const dynamicBw = Math.min(maxBw, Math.max(120, leftDestW + neededCenterW + rightDestW));
-          const finalCenterW = Math.max(10, dynamicBw - leftDestW - rightDestW);
+          const maxBw = Math.round(width * 0.72);
+          const minCenterW = 24;
+          const neededCenterW = Math.max(minCenterW, measuredTextW + 76);
+          const dynamicBw = Math.min(maxBw, Math.max(150, leftDestW + neededCenterW + rightDestW));
+          const finalCenterW = Math.max(24, dynamicBw - leftDestW - rightDestW);
+
+          while (ctx.measureText(cleanLoc).width > finalCenterW - 24 && fontSize > 14) {
+            fontSize -= 1;
+            ctx.font = `800 ${fontSize}px "${locFontName}", "Noto Sans Devanagari", sans-serif`;
+          }
 
           // Right edge at 95% width (safe right)
           const rightEdge = Math.round(width * 0.95);
-          const actualBx = Math.max(Math.round(width * 0.30), Math.round(rightEdge - dynamicBw));
+          const actualBx = Math.max(Math.round(width * 0.28), Math.round(rightEdge - dynamicBw));
 
-          // Do not draw red or solid background behind SVG badge asset
           ctx.drawImage(badgeImg, 0, 0, pinW, nh, actualBx, by, leftDestW, bh);
           ctx.drawImage(badgeImg, pinW, 0, midW, nh, actualBx + leftDestW, by, finalCenterW, bh);
           ctx.drawImage(badgeImg, nw - capW, 0, capW, nh, actualBx + leftDestW + finalCenterW, by, rightDestW, bh);
@@ -3053,12 +3093,12 @@ async function drawGraphic001Canvas(
     if (!badgeDrawn) {
       ctx.save();
       const locPillFont = card.locationFont || 'Noto Sans Devanagari';
-      let locFontSize = 24;
+      let locFontSize = 23;
       ctx.font = `800 ${locFontSize}px "${locPillFont}", sans-serif`;
-      const locTextW = ctx.measureText(cleanLoc).width;
-      const maxPillW = Math.round(width * 0.65);
-      const locH = Math.round(height * 0.038); // Sleek 3.8% height matching custom frames & preview
-      const locW = Math.min(maxPillW, Math.max(110, locTextW + 80));
+      const locTextW = ctx.measureText(cleanLoc).width * 1.1;
+      const maxPillW = Math.round(width * 0.72);
+      const locH = Math.round(height * 0.042);
+      const locW = Math.min(maxPillW, Math.max(150, locTextW + 96));
       // Position inside Action Safe (5% inset from right edge = width * 0.95 = 1026px)
       const locX = Math.round(width * 0.95) - locW;
       const locY = Math.round(height * 0.066);

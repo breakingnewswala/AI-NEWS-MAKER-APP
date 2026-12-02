@@ -772,7 +772,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "ribbon",
     "styleKey": "classic_ribbon",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='crpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='70%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23crpGrad)' stroke='%23FACC15' stroke-width='2.5'/><circle cx='38' cy='36' r='18' fill='%23FACC15'/><path d='M38 23 C32 23 27 28 27 34 C27 41 38 50 38 50 C38 50 49 41 49 34 C49 28 44 23 38 23 Z' fill='%23DC2626'/><circle cx='38' cy='33' r='4' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FACC15' stroke-width='2'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='crpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='70%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23crpGrad)' stroke='%23FACC15' stroke-width='2.5'/><circle cx='37' cy='36' r='19' fill='%23FACC15'/><path d='M37 21 C30.5 21 25.5 26 25.5 32 C25.5 40.5 37 51.5 37 51.5 C37 51.5 48.5 40.5 48.5 32 C48.5 26 43.5 21 37 21 Z' fill='%23DC2626'/><circle cx='37' cy='31.5' r='4.5' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FACC15' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -788,9 +788,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
+      "leftWidthPct": 0.21,
       "rightWidthPct": 0.08,
-      "centerMinPct": 0.7
+      "centerMinPct": 0.71
     }
   },
   {
@@ -799,7 +799,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "modern",
     "styleKey": "glass_pill",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%230F172AE6' stroke='%2306B6D4' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%2306B6D4'/><path d='M38 25 C33 25 29 29 29 34 C29 40 38 47 38 47 C38 47 47 40 47 34 C47 29 43 25 38 25 Z' fill='%230F172A'/><circle cx='38' cy='33' r='3.5' fill='%23FFFFFF'/><line x1='64' y1='16' x2='64' y2='56' stroke='%2306B6D4' stroke-width='1.5' stroke-dasharray='3 3'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%230F172A' fill-opacity='0.94' stroke='%2306B6D4' stroke-width='2.5'/><circle cx='37' cy='36' r='18' fill='%2306B6D4'/><path d='M37 22 C31 22 26.5 26.5 26.5 32.5 C26.5 40.5 37 50.5 37 50.5 C37 50.5 47.5 40.5 47.5 32.5 C47.5 26.5 43 22 37 22 Z' fill='%230F172A'/><circle cx='37' cy='32' r='4.2' fill='%23FFFFFF'/><line x1='65' y1='16' x2='65' y2='56' stroke='%2306B6D4' stroke-width='1.5' stroke-dasharray='3 3'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -815,9 +815,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
-      "rightWidthPct": 0.1,
-      "centerMinPct": 0.68
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.09,
+      "centerMinPct": 0.7
     }
   },
   {
@@ -826,7 +826,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "3d",
     "styleKey": "3d_bevel",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='bevelGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23334155'/><stop offset='50%' stop-color='%231E293B'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23bevelGrad)' stroke='%2364748B' stroke-width='3'/><polygon points='16,36 34,18 52,36 34,54' fill='%23E2E8F0'/><circle cx='34' cy='36' r='6' fill='%23DC2626'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23F59E0B' stroke-width='2.5'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='bevelGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23334155'/><stop offset='50%' stop-color='%231E293B'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23bevelGrad)' stroke='%2364748B' stroke-width='3'/><circle cx='37' cy='36' r='18' fill='%23E2E8F0'/><path d='M37 21.5 C31 21.5 26 26.5 26 32.5 C26 40.5 37 51 37 51 C37 51 48 40.5 48 32.5 C48 26.5 43 21.5 37 21.5 Z' fill='%23DC2626'/><circle cx='37' cy='32' r='4.2' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23F59E0B' stroke-width='2.5'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -842,9 +842,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
+      "leftWidthPct": 0.21,
       "rightWidthPct": 0.08,
-      "centerMinPct": 0.7
+      "centerMinPct": 0.71
     }
   },
   {
@@ -853,7 +853,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "minimal",
     "styleKey": "minimal_tag",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='8' fill='%23000000' stroke='%23E2E8F0' stroke-width='1.5'/><circle cx='36' cy='36' r='14' fill='%23EF4444'/><circle cx='36' cy='36' r='5' fill='%23FFFFFF'/><line x1='60' y1='18' x2='60' y2='54' stroke='%23475569' stroke-width='1.5'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='5' width='354' height='62' rx='8' fill='%230B0F19' fill-opacity='0.96' stroke='%23E2E8F0' stroke-width='2'/><circle cx='36' cy='36' r='17' fill='%23EF4444'/><path d='M36 22.5 C30.5 22.5 26 27 26 32.5 C26 40 36 49.5 36 49.5 C36 49.5 46 40 46 32.5 C46 27 41.5 22.5 36 22.5 Z' fill='%23FFFFFF'/><circle cx='36' cy='32' r='4' fill='%23EF4444'/><line x1='62' y1='16' x2='62' y2='56' stroke='%23475569' stroke-width='1.5'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 20,
@@ -880,7 +880,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "vibrant",
     "styleKey": "gradient_flare",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='flareGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23EA580C'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='16' fill='url(%23flareGrad)' stroke='%23FED7AA' stroke-width='2'/><circle cx='38' cy='36' r='17' fill='%23FFF7ED'/><path d='M38 24 C33 24 28 29 28 35 C28 42 38 49 38 49 C38 49 48 42 48 35 C48 29 43 24 38 24 Z' fill='%23EA580C'/><circle cx='38' cy='34' r='3.5' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FED7AA' stroke-width='2'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='flareGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23EA580C'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='16' fill='url(%23flareGrad)' stroke='%23FED7AA' stroke-width='2'/><circle cx='37' cy='36' r='18' fill='%23FFF7ED'/><path d='M37 22 C31 22 26.5 26.5 26.5 32.5 C26.5 40.5 37 50.5 37 50.5 C37 50.5 47.5 40.5 47.5 32.5 C47.5 26.5 43 22 37 22 Z' fill='%23EA580C'/><circle cx='37' cy='32' r='4' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FED7AA' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -896,9 +896,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
+      "leftWidthPct": 0.21,
       "rightWidthPct": 0.08,
-      "centerMinPct": 0.7
+      "centerMinPct": 0.71
     }
   },
   {
@@ -907,7 +907,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "neon",
     "styleKey": "dark_neon",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='14' fill='%23050811' stroke='%2322D3EE' stroke-width='3'/><rect x='16' y='18' width='36' height='36' rx='8' fill='%2322D3EE22' stroke='%2322D3EE' stroke-width='2'/><circle cx='34' cy='36' r='7' fill='%2322D3EE'/><line x1='64' y1='14' x2='64' y2='58' stroke='%2322D3EE' stroke-width='2'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='14' fill='%23050811' fill-opacity='0.96' stroke='%2322D3EE' stroke-width='3'/><circle cx='36' cy='36' r='17' fill='%230E7490' stroke='%2322D3EE' stroke-width='2'/><path d='M36 22 C30.5 22 26 26.5 26 32.5 C26 40 36 50 36 50 C36 50 46 40 46 32.5 C46 26.5 41.5 22 36 22 Z' fill='%2322D3EE'/><circle cx='36' cy='32' r='4' fill='%23050811'/><line x1='64' y1='14' x2='64' y2='58' stroke='%2322D3EE' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -923,9 +923,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
+      "leftWidthPct": 0.21,
       "rightWidthPct": 0.08,
-      "centerMinPct": 0.7
+      "centerMinPct": 0.71
     }
   },
   {
@@ -934,7 +934,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "dualtone",
     "styleKey": "dual_tone",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='12' fill='%231E3A8A' stroke='%23FACC15' stroke-width='2'/><path d='M3 16 C3 9.4 8.4 4 15 4 L72 4 L56 68 L15 68 C8.4 68 3 62.6 3 56 Z' fill='%23DC2626'/><circle cx='32' cy='36' r='14' fill='%23FACC15'/><circle cx='32' cy='36' r='6' fill='%23DC2626'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='12' fill='%231E3A8A' stroke='%23FACC15' stroke-width='2'/><path d='M3 16 C3 9.4 8.4 4 15 4 L70 4 L56 68 L15 68 C8.4 68 3 62.6 3 56 Z' fill='%23DC2626'/><circle cx='33' cy='36' r='17' fill='%23FACC15'/><path d='M33 22 C27.5 22 23 26.5 23 32.5 C23 40 33 50 33 50 C33 50 43 40 43 32.5 C43 26.5 38.5 22 33 22 Z' fill='%23DC2626'/><circle cx='33' cy='32' r='4' fill='%23FFFFFF'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -950,9 +950,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
+      "leftWidthPct": 0.21,
       "rightWidthPct": 0.08,
-      "centerMinPct": 0.7
+      "centerMinPct": 0.71
     }
   },
   {
@@ -961,7 +961,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "vintage",
     "styleKey": "vintage_stamp",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='6' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2' stroke-dasharray='6 3'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FBBF24' stroke-width='1'/><circle cx='38' cy='36' r='16' fill='%23FBBF24'/><circle cx='38' cy='36' r='12' fill='none' stroke='%23450A0A' stroke-width='2'/><circle cx='38' cy='36' r='4' fill='%23450A0A'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FBBF24' stroke-width='1.5'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='6' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2' stroke-dasharray='6 3'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FBBF24' stroke-width='1'/><circle cx='37' cy='36' r='17' fill='%23FBBF24'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23450A0A'/><circle cx='37' cy='32' r='4' fill='%23FDE68A'/><line x1='66' y1='14' x2='66' y2='58' stroke='%23FBBF24' stroke-width='1.5'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -977,9 +977,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
+      "leftWidthPct": 0.21,
       "rightWidthPct": 0.08,
-      "centerMinPct": 0.7
+      "centerMinPct": 0.71
     }
   },
   {
@@ -988,7 +988,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "modern",
     "styleKey": "floating_capsule",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23111827' stroke='%2310B981' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%2310B981'/><circle cx='38' cy='36' r='6' fill='%23111827'/><line x1='64' y1='16' x2='64' y2='56' stroke='%2310B981' stroke-width='2'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23111827' stroke='%2310B981' stroke-width='2.5'/><circle cx='37' cy='36' r='18' fill='%2310B981'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23111827'/><circle cx='37' cy='32' r='4' fill='%23FFFFFF'/><line x1='65' y1='16' x2='65' y2='56' stroke='%2310B981' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -1004,9 +1004,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
-      "rightWidthPct": 0.1,
-      "centerMinPct": 0.68
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.09,
+      "centerMinPct": 0.7
     }
   },
   {
@@ -1015,7 +1015,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "metallic",
     "styleKey": "metallic_badge",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='%230F172A'/><circle cx='38' cy='36' r='7' fill='%23EF4444'/><line x1='66' y1='14' x2='66' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><circle cx='37' cy='36' r='18' fill='%230F172A'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23EF4444'/><circle cx='37' cy='32' r='4' fill='%23FFFFFF'/><line x1='66' y1='14' x2='66' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -1031,9 +1031,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
+      "leftWidthPct": 0.21,
       "rightWidthPct": 0.08,
-      "centerMinPct": 0.7
+      "centerMinPct": 0.71
     }
   },
   {
@@ -1042,7 +1042,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "compact",
     "styleKey": "compact_chip",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='6' fill='%2318181B' stroke='%23FFFFFF' stroke-width='2.5'/><circle cx='36' cy='36' r='16' fill='%23DC2626'/><path d='M36 26 C32 26 29 29 29 33 C29 38 36 44 36 44 C36 44 43 38 43 33 C43 29 40 26 36 26 Z' fill='%23FFFFFF'/><circle cx='36' cy='33' r='2.5' fill='%23DC2626'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FFFFFF' stroke-width='1.5' stroke-opacity='0.6'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='6' fill='%2318181B' stroke='%23FFFFFF' stroke-width='2.5'/><circle cx='36' cy='36' r='17' fill='%23DC2626'/><path d='M36 22.5 C30.5 22.5 26 27 26 32.5 C26 40 36 49.5 36 49.5 C36 49.5 46 40 46 32.5 C46 27 41.5 22.5 36 22.5 Z' fill='%23FFFFFF'/><circle cx='36' cy='32' r='4' fill='%23DC2626'/><line x1='62' y1='14' x2='62' y2='58' stroke='%23FFFFFF' stroke-width='1.5' stroke-opacity='0.65'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 20,
@@ -1069,7 +1069,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "elegant",
     "styleKey": "elegant_pill",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23172554' stroke='%23EAB308' stroke-width='2.5'/><circle cx='38' cy='36' r='16' fill='none' stroke='%23EAB308' stroke-width='2.5'/><circle cx='38' cy='36' r='6' fill='%23EAB308'/><line x1='64' y1='16' x2='64' y2='56' stroke='%23EAB308' stroke-width='2'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23172554' stroke='%23EAB308' stroke-width='2.5'/><circle cx='37' cy='36' r='17' fill='%23EAB308'/><path d='M37 22 C31.5 22 27 26.5 27 32.5 C27 40 37 50 37 50 C37 50 47 40 47 32.5 C47 26.5 42.5 22 37 22 Z' fill='%23172554'/><circle cx='37' cy='32' r='4' fill='%23FEF08A'/><line x1='65' y1='16' x2='65' y2='56' stroke='%23EAB308' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -1085,9 +1085,9 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "textAlign": "center"
     },
     "sliceConfig": {
-      "leftWidthPct": 0.22,
-      "rightWidthPct": 0.1,
-      "centerMinPct": 0.68
+      "leftWidthPct": 0.21,
+      "rightWidthPct": 0.09,
+      "centerMinPct": 0.7
     }
   },
   {

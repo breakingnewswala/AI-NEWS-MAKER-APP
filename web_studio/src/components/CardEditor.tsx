@@ -155,7 +155,8 @@ function buildUnifiedFrameOptions(dynamicFrames: DynamicFrameTemplate[], isAdmin
         if (!(df.frameMode !== 'video' && df.frameType !== 'video')) return false;
         if (FORBIDDEN_DYNAMIC_FRAME_IDS.has(df.id)) return false;
         if (df.designCategory === 'Story Frames') return false;
-        const isApprovedNonTest = (df as any).approvalStatus === 'APPROVED' && df.designCategory !== 'TEST_FRAMES' && !(df as any).isTestFrame;
+        const isTestName = /^test\b/i.test((df.name || '').trim()) || df.name === '11111' || df.name === '2222';
+        const isApprovedNonTest = (df as any).approvalStatus === 'APPROVED' && df.designCategory !== 'TEST_FRAMES' && !(df as any).isTestFrame && !isTestName;
         const isTest =
           !isApprovedNonTest && (
             df.designCategory === 'TEST_FRAMES' ||
@@ -163,8 +164,7 @@ function buildUnifiedFrameOptions(dynamicFrames: DynamicFrameTemplate[], isAdmin
             (df as any).approvalStatus === 'PENDING_TEST' ||
             Boolean((df as any).isSampleTestTemplate) ||
             Boolean((df as any).isSample) ||
-            df.name === '11111' ||
-            df.name === '2222' ||
+            isTestName ||
             df.id === 'df_test_11111' ||
             df.id === 'df_test_2222' ||
             df.id === 'df_sample_11111' ||
@@ -653,6 +653,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         const data = await res.json();
         if (Array.isArray(data.unlockedFrameIds)) {
           setUnlockedFrameIds(data.unlockedFrameIds);
+          window.dispatchEvent(new CustomEvent('ai_news_frame_unlocks_updated', { detail: data.unlockedFrameIds }));
         }
       }
     } catch (err) {
@@ -687,7 +688,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             alert(data.error || 'सिक्का अनलॉक विफल रहा। कृपया पर्याप्त सिक्के जांचें।');
             return;
           }
-          setUnlockedFrameIds((prev) => [...prev, frameId]);
+          setUnlockedFrameIds((prev) => {
+            const next = [...prev, frameId];
+            window.dispatchEvent(new CustomEvent('ai_news_frame_unlocks_updated', { detail: next }));
+            return next;
+          });
           onChange({ frameDesign: frameId as any });
           alert('फ्रेम सफलतापूर्वक आज के लिए अनलॉक हो गई है!');
         } catch (err: any) {
@@ -803,7 +808,21 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     }
   }, [currentUser?.email, canUseCustomHF]);
 
+  const activeFrameDesignId = card.frameDesign || 'graphic_001';
+  const isCurrentFrameEligible =
+    effectiveAdmin ||
+    isTemplateAvailableForUserPlan(activeFrameDesignId, effectiveTier, effectiveAdmin) ||
+    unlockedFrameIds.includes(activeFrameDesignId);
+
   const handleGoToStep = (newStep: number, targetId?: string) => {
+    if (newStep > 2 && !isCurrentFrameEligible) {
+      if ((window as any).showAppToast) {
+        (window as any).showAppToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! आगे बढ़ने के लिए अपने पैकेज का फ्रेम चुनें या इसे अनलॉक करें।');
+      }
+      setActiveStep(2);
+      scrollToStepById('step-frame');
+      return;
+    }
     setActiveStep(newStep);
     const stepMap: Record<number, string> = {
       1: 'step-ai',
@@ -1047,10 +1066,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         {stepNumber < 7 ? (
           <button
             type="button"
+            disabled={stepNumber === 2 && !isCurrentFrameEligible}
             onClick={() => handleGoToStep(stepNumber + 1)}
-            className="flex-1 py-2 px-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-neutral-950 font-black flex items-center justify-center gap-1 shadow-md transition-all cursor-pointer active:scale-95 text-[11px] sm:text-xs"
+            className="flex-1 py-2 px-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-neutral-950 font-black flex items-center justify-center gap-1 shadow-md transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] sm:text-xs"
           >
-            <span>अगला चरण</span>
+            <span>{stepNumber === 2 && !isCurrentFrameEligible ? '🔒 पैकेज फ्रेम चुनें' : 'अगला चरण'}</span>
             <ChevronRight className="w-3.5 h-3.5 text-neutral-950" />
           </button>
         ) : (
@@ -1959,26 +1979,38 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-2.5">
-            {selectedFrameCategory !== 'Custom Frame' &&
-              currentFrameOptions
-                .filter((f) => {
-                  if (selectedFrameCategory === 'TEST_FRAMES') {
-                    return (f.categoryLabel === 'TEST_FRAMES' || (f as any).isTestFrame) && (isMaster || isAdmin);
-                  }
-                  const cfg = getTemplateConfig(f.id);
-                  if (!cfg.isActive) return false;
-                  const isTestOrSample = (f as any).isSampleTestTemplate || (f as any).isSample || f.name === '11111' || f.name === '2222' || f.id === 'df_test_11111' || f.id === 'df_test_2222' || f.id === 'df_sample_11111' || f.id === 'df_sample_2222' || f.categoryLabel === 'TEST_FRAMES';
-                  if (isTestOrSample) return false;
-                  const cat = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || 'Regular Frame');
-                  const selectedNorm = normalizeToCanonicalCategory(selectedFrameCategory);
-                  return cat === selectedNorm;
-                })
-                .map((f) => {
+            {selectedFrameCategory !== 'Custom Frame' && (() => {
+              const filteredCategoryFrames = currentFrameOptions.filter((f) => {
+                if (selectedFrameCategory === 'TEST_FRAMES') {
+                  return (f.categoryLabel === 'TEST_FRAMES' || (f as any).isTestFrame) && (isMaster || isAdmin);
+                }
+                const cfg = getTemplateConfig(f.id);
+                if (!cfg.isActive) return false;
+                const isTestName = /^test\b/i.test((f.name || '').trim()) || f.name === '11111' || f.name === '2222';
+                const isTestOrSample = (f as any).isSampleTestTemplate || (f as any).isSample || (isTestName && (f as any).rawDynamicFrame?.approvalStatus !== 'APPROVED') || f.id === 'df_test_11111' || f.id === 'df_test_2222' || f.id === 'df_sample_11111' || f.id === 'df_sample_2222' || f.categoryLabel === 'TEST_FRAMES';
+                if (isTestOrSample) return false;
+                const cat = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || 'Regular Frame');
+                const selectedNorm = normalizeToCanonicalCategory(selectedFrameCategory);
+                return cat === selectedNorm;
+              });
+
+              const checkEligible = (frameId: string) =>
+                effectiveAdmin ||
+                isTemplateAvailableForUserPlan(frameId, effectiveTier, effectiveAdmin) ||
+                unlockedFrameIds.includes(frameId);
+
+              // Eligible/assigned frames FIRST, non-eligible preview-only frames at BOTTOM
+              const eligibleFrames = filteredCategoryFrames.filter((f) => checkEligible(f.id));
+              const lockedFrames = filteredCategoryFrames.filter((f) => !checkEligible(f.id));
+              const orderedFrames = [...eligibleFrames, ...lockedFrames];
+
+              return orderedFrames.map((f, idx) => {
                   const isSelected = (card.frameDesign || 'graphic_001') === f.id;
                   const isPlanAllowed = isTemplateAvailableForUserPlan(f.id, effectiveTier, effectiveAdmin);
                   const isUnlocked = effectiveAdmin || isPlanAllowed || unlockedFrameIds.includes(f.id);
+                  const showLockedDivider = idx === eligibleFrames.length && lockedFrames.length > 0;
                   const cfg = getTemplateConfig(f.id);
-                  const planDisplay = cfg.allowedPlans.includes('BASIC') 
+                  const planDisplay = cfg.allowedPlans.includes('BASIC')
                     ? { name: 'BASIC', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' }
                     : cfg.allowedPlans.includes('ADVANCED')
                     ? { name: 'ADVANCE', color: 'bg-blue-500/20 text-blue-400 border-blue-500/40' }
@@ -1987,8 +2019,16 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     : { name: 'VIP', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
 
                   return (
+                    <React.Fragment key={f.id}>
+                    {showLockedDivider && (
+                      <div className="col-span-full mt-2 pt-2.5 border-t border-neutral-800 flex items-center justify-between gap-2 text-[11px] text-amber-300/90 font-bold">
+                        <span className="flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span>अन्य पैकेज फ्रेम्स — केवल लाइव प्रीव्यू (आगे बढ़ने हेतु अपग्रेड/अनलॉक आवश्यक)</span>
+                        </span>
+                      </div>
+                    )}
                     <div
-                      key={f.id}
                       onClick={() => {
                         const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
@@ -1997,6 +2037,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           customDynamicFrame: match ? match : null,
                           aspectRatio: (match?.aspectRatio as any) || f.aspectRatio || card.aspectRatio || '4:5',
                           customFrameOverlayPng: undefined,
+                          logoX: undefined,
+                          logoY: undefined,
                           isTestMode: false,
                         };
                         // Bug D: Synchronize Master Admin's authoritative typography settings
@@ -2167,7 +2209,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         ) : (
                           <span className="text-amber-400 font-bold flex items-center gap-1">
                             <Lock className="w-3 h-3" />
-                            <span>{planDisplay.name} अपग्रेड आवश्यक</span>
+                            <span>केवल प्रीव्यू ({planDisplay.name})</span>
                           </span>
                         )}
                         <span className="text-[9px] text-neutral-500 font-mono shrink-0 ml-1">
@@ -2175,8 +2217,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         </span>
                       </div>
                     </div>
+                    </React.Fragment>
                   );
-                })}
+                });
+              })()}
 
             {/* Custom Frame Action Button — visible on Custom Frame category (Redirects eligible Pro/VIP users to Template Manager) */}
             {selectedFrameCategory === 'Custom Frame' && (
@@ -2268,10 +2312,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 });
               })()}
 
-            {/* List of Favorited Templates from any category */}
+            {/* List of Favorited Templates from any category (Eligible first, Locked last) */}
             {selectedFrameCategory === 'Custom Frame' &&
-              currentFrameOptions
-                .filter((f) => favoriteFrameIds.includes(f.id))
+              [...currentFrameOptions.filter((f) => favoriteFrameIds.includes(f.id))]
+                .sort((a, b) => {
+                  const aElig = (effectiveAdmin || isTemplateAvailableForUserPlan(a.id, effectiveTier, effectiveAdmin) || unlockedFrameIds.includes(a.id)) ? 0 : 1;
+                  const bElig = (effectiveAdmin || isTemplateAvailableForUserPlan(b.id, effectiveTier, effectiveAdmin) || unlockedFrameIds.includes(b.id)) ? 0 : 1;
+                  return aElig - bElig;
+                })
                 .map((f) => {
                   const isSelected = (card.frameDesign || 'graphic_001') === f.id;
                   const isPlanAllowed = isTemplateAvailableForUserPlan(f.id, effectiveTier, effectiveAdmin);
@@ -2296,6 +2344,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           customDynamicFrame: match ? match : null,
                           aspectRatio: (match?.aspectRatio as any) || f.aspectRatio || card.aspectRatio || '4:5',
                           customFrameOverlayPng: undefined,
+                          logoX: undefined,
+                          logoY: undefined,
                           isTestMode: false,
                         };
                         if (match?.typographyConfig?.primaryFontFamily) {
@@ -2437,20 +2487,43 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               ? 'Pro'
               : 'VIP Desk';
             return (
-              <div className="mt-3 p-3 bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-red-500/10 border-2 border-amber-500/50 rounded-xl flex items-center justify-between gap-3 text-amber-200 shadow-md animate-in fade-in">
+              <div className="mt-3 p-3 bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-red-500/10 border-2 border-amber-500/50 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-200 shadow-md animate-in fade-in">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 bg-amber-500/20 text-amber-400 rounded-lg shrink-0">
                     <Lock className="w-5 h-5" />
                   </div>
                   <div>
                     <h5 className="text-xs font-black text-amber-300">
-                      यह फ्रेम {planName} प्लान के लिए उपलब्ध है।
+                      यह फ्रेम ({planName} प्लान) केवल प्रीव्यू के लिए है — आगे बढ़ना ("अगला चरण") लॉक है।
                     </h5>
                     <p className="text-[11px] text-amber-200/90 mt-0.5">
-                      इस डिजाइन का उपयोग करने के लिए अपना प्लान अपग्रेड करें।
+                      अगले चरण पर जाने या ग्राफिक डाउनलोड करने के लिए अपने पैकेज का फ्रेम चुनें, इसे कॉइन्स से अनलॉक करें, या पैकेज अपग्रेड करें।
                     </p>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const basicTheme = getBasicNewsTheme('graphic_001');
+                    onChange({
+                      frameDesign: 'graphic_001',
+                      customDynamicFrame: null as any,
+                      customFrameOverlayPng: undefined,
+                      logoX: undefined,
+                      logoY: undefined,
+                      headlineTextColor: basicTheme?.headlineTextColor || '#FFFFFF',
+                      highlightColor: basicTheme?.headlineHighlightColor || '#FFE600',
+                      footerBgColor: basicTheme?.footerBgColor || '#FFFFFF',
+                      footerTextColor: basicTheme?.footerTextColor || '#0B132B',
+                      selectedLocationBadgeId: undefined,
+                      customLocationBadgeUrl: undefined,
+                      isTestMode: false,
+                    });
+                  }}
+                  className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white font-black text-[11px] rounded-lg shrink-0 cursor-pointer transition active:scale-95"
+                >
+                  🔴 डिफ़ॉल्ट रेड थीम चुनें
+                </button>
               </div>
             );
           }

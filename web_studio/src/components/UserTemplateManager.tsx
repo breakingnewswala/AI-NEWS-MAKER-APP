@@ -945,7 +945,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               className="px-4 py-2.5 bg-gradient-to-r from-purple-700 via-indigo-700 to-blue-700 hover:from-purple-600 hover:to-blue-600 text-white font-black text-xs rounded-xl shadow-lg shadow-indigo-700/25 flex items-center justify-center gap-2 cursor-pointer transition transform active:scale-95"
             >
               <Film className="w-4 h-4 text-indigo-300" />
-              <span>B. वीडियो फ्रेम जनरेटर (Video Frame)</span>
+              <span>B. वीडियो फ्रेम जनरेटर</span>
             </button>
           </div>
         </div>

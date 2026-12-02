@@ -21219,6 +21219,7 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
         height: Number(videoData.sourceDimensions.height) || 0
       } : void 0,
       location: (videoData.location || "").trim() || void 0,
+      showLocation: videoData.showLocation !== void 0 ? Boolean(videoData.showLocation && (videoData.location || "").trim()) : Boolean((videoData.location || "").trim()),
       audioMix: videoData.audioMix && typeof videoData.audioMix === "object" ? {
         hasCustomAudio: Boolean(videoData.audioMix.hasCustomAudio),
         musicTrackId: String(videoData.audioMix.musicTrackId || ""),
@@ -21243,15 +21244,27 @@ app.put("/api/admin/videos/:id", (req, res) => {
       return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0905\u0927\u093F\u0915\u0943\u0924 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 \u0939\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u094D\u0930\u092C\u0902\u0927\u093F\u0924 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
     }
     const videoId = req.params.id;
-    const updates = req.body;
+    const updates = req.body || {};
     const currentVideos = loadVideosDatabase();
     const idx = currentVideos.findIndex((v) => v.id === videoId);
     if (idx === -1) {
       return res.status(404).json({ error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0928\u0939\u0940\u0902 \u092E\u093F\u0932\u093E\u0964" });
     }
+    const sanitizedUpdates = { ...updates };
+    if (updates.location !== void 0) {
+      const trimmedLoc = String(updates.location || "").trim();
+      sanitizedUpdates.location = trimmedLoc;
+      sanitizedUpdates.showLocation = Boolean(trimmedLoc && updates.showLocation !== false);
+    } else if (updates.showLocation !== void 0) {
+      const existingLoc = String(currentVideos[idx].location || "").trim();
+      sanitizedUpdates.showLocation = Boolean(existingLoc && updates.showLocation);
+    }
+    if (Array.isArray(updates.headlineVariants)) {
+      sanitizedUpdates.headlineVariants = updates.headlineVariants.map((h) => String(h || "").trim().slice(0, 100)).filter(Boolean).slice(0, 4);
+    }
     currentVideos[idx] = {
       ...currentVideos[idx],
-      ...updates,
+      ...sanitizedUpdates,
       id: videoId
       // never overwrite id
     };
@@ -21791,28 +21804,61 @@ app.post(["/api/users/sync", "/api/admin/register-user"], async (req, res) => {
     release();
   }
 });
-app.get("/api/user-subscription", (req, res) => {
+app.get("/api/user-subscription", async (req, res) => {
   try {
     const email = (req.query.email || "").toString().toLowerCase().trim();
     const userId = (req.query.userId || "").toString().toLowerCase().trim();
     const now = Date.now();
     const users = loadUsersMasterDatabase();
-    const match = users.find(
+    let match = users.find(
       (u) => email && u.email && u.email.toLowerCase().trim() === email || email && u.email && u.email.toLowerCase().replace(/\s+/g, "") === email.replace(/\s+/g, "") || userId && u.userId && u.userId.toLowerCase().trim() === userId
     );
+    if (!match && centralDb && centralDb.useFirestore && email) {
+      try {
+        const remoteDoc = await centralDb.readDoc("users", email);
+        if (remoteDoc?.success && remoteDoc.data) {
+          match = remoteDoc.data;
+        } else {
+          const remoteProf = await centralDb.readDoc("user_profiles", email);
+          if (remoteProf?.success && remoteProf.data) {
+            match = remoteProf.data;
+          }
+        }
+      } catch {
+      }
+    }
+    if (!match && email) {
+      try {
+        const profiles = loadProfilesDatabase();
+        const profMatch = profiles[email] || Object.values(profiles).find(
+          (p) => p.email && p.email.toLowerCase().trim() === email || userId && p.userId && p.userId.toLowerCase().trim() === userId
+        );
+        if (profMatch) {
+          match = profMatch;
+        }
+      } catch {
+      }
+    }
     if (!match) {
+      const clientTrialEnds = Number(req.query.trialEndsAt || 0);
+      const clientCreatedAt = Number(req.query.createdAt || 0);
+      const fallbackStart = clientCreatedAt > 0 ? clientCreatedAt : now;
+      const fallbackEnds = clientTrialEnds > 0 ? clientTrialEnds : fallbackStart + SEVEN_DAYS_MS;
+      const fallbackRemainingMs = fallbackEnds - now;
+      const fallbackExpired = fallbackRemainingMs <= 0;
       return res.json({
         success: true,
+        isAuthoritativeMatch: false,
         subscription: {
           tier: "basic",
           planName: "BASIC",
-          trialStartedAt: now,
-          trialEndsAt: now + SEVEN_DAYS_MS,
-          isTrialActive: true,
-          isTrialExpired: false,
-          daysRemaining: 7,
-          hoursRemaining: 24,
-          minutesRemaining: 60,
+          trialStartedAt: fallbackStart,
+          trialEndsAt: fallbackEnds,
+          isTrialActive: !fallbackExpired,
+          isTrialExpired: fallbackExpired,
+          daysRemaining: fallbackExpired ? 0 : Math.ceil(fallbackRemainingMs / (24 * 3600 * 1e3)),
+          hoursRemaining: fallbackExpired ? 0 : Math.floor(Math.max(0, fallbackRemainingMs) % (24 * 3600 * 1e3) / (3600 * 1e3)),
+          minutesRemaining: fallbackExpired ? 0 : Math.floor(Math.max(0, fallbackRemainingMs) % (3600 * 1e3) / (60 * 1e3)),
           hasActivePaidPlan: false,
           isBlocked: false,
           isMobileLocked: false
@@ -21834,11 +21880,12 @@ app.get("/api/user-subscription", (req, res) => {
     const trialFields = computeTrialFields(match, now);
     return res.json({
       success: true,
+      isAuthoritativeMatch: true,
       subscription: {
         tier: match.tier || "basic",
         planName: match.tier === "advanced" || match.tier === "advance" ? "ADVANCE" : match.tier === "pro" || match.tier === "professional" ? "PRO" : match.tier === "ultra" || match.tier === "vip" ? "VIP DESK" : match.planName || "BASIC",
-        trialStartedAt: match.trialStartedAt,
-        trialEndsAt: match.trialEndsAt,
+        trialStartedAt: match.trialStartedAt || match.createdAt,
+        trialEndsAt: match.trialEndsAt || (match.trialStartedAt || match.createdAt ? (match.trialStartedAt || match.createdAt) + SEVEN_DAYS_MS : void 0),
         isTrialActive: trialFields.isTrialActive,
         isTrialExpired: trialFields.isTrialExpired,
         daysRemaining: trialFields.daysRemaining,
@@ -28361,15 +28408,16 @@ app.post("/api/dynamic-frames/ai-analyze", requireAdminMiddleware, async (req, r
     const rawRatio = req.body?.selectedRatio || req.body?.aspectRatio || "9:16";
     const rawBase64 = req.body?.sampleBase64 || req.body?.sampleImage || "";
     const rawPngFrame = req.body?.pngFrameBase64 || req.body?.framePng || req.body?.primaryBackgroundAsset || "";
-    const selectedRatio = rawRatio === "4:5" || rawRatio === "1:1" || rawRatio === "9:16" || rawRatio === "16:9" ? rawRatio : "9:16";
+    const selectedRatio = rawRatio === "4:5" || rawRatio === "1:1" || rawRatio === "9:16" || rawRatio === "16:9" || rawRatio === "4:3" ? rawRatio : "9:16";
     const sampleBase64 = typeof rawBase64 === "string" ? rawBase64 : "";
     const pngFrameBase64 = typeof rawPngFrame === "string" ? rawPngFrame : "";
     const isVideoMode = Boolean(req.body?.isVideoMode);
     const isStory = selectedRatio === "9:16";
     const isSquare = selectedRatio === "1:1";
-    const isLandscape = selectedRatio === "16:9";
-    const photoRect = isStory ? { x: 0, y: 0, width: 100, height: 64 } : isSquare ? { x: 0, y: 0, width: 100, height: 60 } : isLandscape ? { x: 0, y: 0, width: 100, height: 63 } : { x: 0, y: 0, width: 100, height: 61.33 };
-    const recommendedPhotoSlots = [
+    const isLandscape = selectedRatio === "16:9" || selectedRatio === "4:3";
+    const ratioDimensionsLabel = isStory ? "1080x1920 Vertical Reel/Story" : isSquare ? "1080x1080 Square" : selectedRatio === "4:3" ? "1440x1080 Landscape" : isLandscape ? "1920x1080 Widescreen" : "1080x1350 Portrait";
+    const photoRect = isStory ? isVideoMode ? { x: 0, y: 34, width: 100, height: 58 } : { x: 0, y: 0, width: 100, height: 64 } : isSquare ? { x: 0, y: 0, width: 100, height: 60 } : isLandscape ? { x: 0, y: 0, width: 100, height: 63 } : { x: 0, y: 0, width: 100, height: 61.33 };
+    const recommendedPhotoSlots = isVideoMode ? [] : [
       {
         name: "\u092E\u0941\u0916\u094D\u092F \u0938\u092E\u093E\u091A\u093E\u0930 \u092B\u094B\u091F\u094B",
         slotType: "normal",
@@ -28380,10 +28428,10 @@ app.post("/api/dynamic-frames/ai-analyze", requireAdminMiddleware, async (req, r
       detectedRatio: selectedRatio,
       canvasRatio: selectedRatio,
       headlineMaxLines: 3,
-      headerRect: isStory ? { x: 6, y: 3, width: 88, height: 12 } : isSquare ? { x: 5, y: 3, width: 90, height: 14 } : { x: 5, y: 3.5, width: 90, height: 15 },
-      logoRect: isStory ? { x: 6, y: 3, width: 24, height: 6.5 } : isSquare ? { x: 5, y: 3, width: 22, height: 8 } : { x: 5, y: 3.5, width: 22, height: 9 },
-      locationRect: isStory ? { x: 6, y: 10.5, width: 30, height: 3.2 } : isSquare ? { x: 5, y: 12, width: 28, height: 4.2 } : { x: 5, y: 13.5, width: 28, height: 4.5 },
-      headlineRect: isStory ? { x: 6, y: 66, width: 88, height: 25 } : isSquare ? { x: 6, y: 62, width: 88, height: 28 } : { x: 7, y: 63, width: 86, height: 27 },
+      headerRect: isStory ? { x: 4, y: 3, width: 92, height: 12 } : isSquare ? { x: 5, y: 3, width: 90, height: 14 } : { x: 5, y: 3.5, width: 90, height: 15 },
+      logoRect: isVideoMode ? isStory ? { x: 6, y: 3, width: 16, height: 5.5 } : { x: 5, y: 3.5, width: 16, height: 6.5 } : isStory ? { x: 6, y: 3, width: 24, height: 6.5 } : isSquare ? { x: 5, y: 3, width: 22, height: 8 } : { x: 5, y: 3.5, width: 22, height: 9 },
+      locationRect: isVideoMode ? isStory ? { x: 6, y: 10.5, width: 26, height: 3.8 } : { x: 5, y: 12, width: 26, height: 4.2 } : isStory ? { x: 6, y: 10.5, width: 30, height: 3.2 } : isSquare ? { x: 5, y: 12, width: 28, height: 4.2 } : { x: 5, y: 13.5, width: 28, height: 4.5 },
+      headlineRect: isVideoMode ? isStory ? { x: 5, y: 12, width: 90, height: 20 } : isSquare ? { x: 6, y: 62, width: 88, height: 28 } : { x: 6, y: 63, width: 88, height: 27 } : isStory ? { x: 6, y: 66, width: 88, height: 25 } : isSquare ? { x: 6, y: 62, width: 88, height: 28 } : { x: 7, y: 63, width: 86, height: 27 },
       photoRect,
       videoRect: photoRect,
       recommendedPhotoSlots,
@@ -28393,10 +28441,13 @@ app.post("/api/dynamic-frames/ai-analyze", requireAdminMiddleware, async (req, r
       speakerNameRect: isStory ? { x: 8, y: 76, width: 44, height: 7 } : isSquare ? { x: 8, y: 70, width: 42, height: 7 } : { x: 8, y: 72, width: 42, height: 7 },
       speakerDesigRect: isStory ? { x: 8, y: 84, width: 44, height: 6 } : isSquare ? { x: 8, y: 78, width: 42, height: 6 } : { x: 8, y: 79.5, width: 42, height: 6 },
       ribbonDetected: false,
-      ribbonRect: isStory ? { x: 12, y: 60, width: 76, height: 6.8 } : isSquare ? { x: 14, y: 58, width: 72, height: 8 } : { x: 15, y: 64, width: 70, height: 9 },
-      footerRect: isStory ? { x: 0, y: 93.5, width: 100, height: 6.5 } : isSquare ? { x: 0, y: 92, width: 100, height: 8 } : { x: 0, y: 92, width: 100, height: 8 },
-      dateRect: isStory ? { x: 6, y: 14.5, width: 34, height: 2.5 } : isSquare ? { x: 5, y: 17, width: 34, height: 3 } : { x: 5, y: 18.5, width: 34, height: 3.2 },
-      watermarkRect: isStory ? { x: 70, y: 3, width: 25, height: 2.8 } : isSquare ? { x: 74, y: 3, width: 21, height: 3.2 } : { x: 74, y: 3.5, width: 21, height: 3.5 }
+      footerPosition: "bottom",
+      footerRect: isStory ? { x: 0, y: 93.5, width: 100, height: 6.5 } : { x: 0, y: 92, width: 100, height: 8 },
+      ...isVideoMode ? {} : {
+        ribbonRect: isStory ? { x: 12, y: 60, width: 76, height: 6.8 } : isSquare ? { x: 14, y: 58, width: 72, height: 8 } : { x: 15, y: 64, width: 70, height: 9 },
+        dateRect: isStory ? { x: 6, y: 14.5, width: 34, height: 2.5 } : isSquare ? { x: 5, y: 17, width: 34, height: 3 } : { x: 5, y: 18.5, width: 34, height: 3.2 },
+        watermarkRect: isStory ? { x: 70, y: 3, width: 25, height: 2.8 } : isSquare ? { x: 74, y: 3, width: 21, height: 3.2 } : { x: 74, y: 3.5, width: 21, height: 3.5 }
+      }
     };
     if (!sampleBase64 || typeof sampleBase64 !== "string") {
       return res.json({
@@ -28435,17 +28486,39 @@ app.post("/api/dynamic-frames/ai-analyze", requireAdminMiddleware, async (req, r
       });
     }
     try {
-      const promptParts = [
-        {
-          text: `Analyze this news graphic / jacket template design for creating an automated news frame template in AI News Maker.
-The target aspect ratio is ${selectedRatio} (${isStory ? "1080x1920 Story" : "1080x1350 Portrait"}).
+      const analysisPrompt = isVideoMode ? `Analyze this VIDEO NEWS JACKET template design for creating an automated video news frame in AI News Maker.
+The target canvas ratio is ${selectedRatio} (${ratioDimensionsLabel}).
+You are provided:
+1. Primary Sample Video Frame: Full reference showing headline band, main video window, channel logo placement, location pill/badge, and footer contact bar.
+${pngFrameBase64 ? "2. Clean PNG Frame Overlay: Transparent video cutout + opaque header/headline/footer bands." : ""}
+
+IMPORTANT VIDEO JACKET RULES:
+- Identify "videoRect": exact playable video region (below the top headline band or above the bottom headline band). Do NOT include opaque headline or footer bands inside videoRect.
+- Identify "headlineRect" and "headlineMaxLines" (2 or 3): exact tight box covering ONLY the headline text area inside the headline band.
+- Identify "logoRect": tight bounding box around ONLY the channel logo itself (typical width 8-18%, height 3.5-7%). Do NOT make logoRect overly wide or tall.
+- Identify "locationRect": tight compact box for ONLY the location tag/pill (typical width 18-32%, height 3.2-4.8%). Keep it separate from logoRect.
+- Identify "footerRect" and "footerPosition" ("bottom" if website/social/phone bar is at the bottom 88-100%, or "top" ONLY if footer contact bar is at the very top 0-10%). Notice top social promo strips like "LIKE FOLLOW SHARE SUBSCRIBE" above headlines are header strips, NOT the bottom contact footer.
+- Do NOT return dateRect, watermarkRect, or ribbonRect (video watermarks and category tags are handled automatically outside frame layout).
+
+Return ONLY a valid JSON object without markdown formatting or code blocks:
+{
+  "detectedRatio": "${selectedRatio}",
+  "videoRect": { "x": 0, "y": 34, "width": 100, "height": 58 },
+  "headlineRect": { "x": 5, "y": 10, "width": 90, "height": 22 },
+  "headlineMaxLines": 3,
+  "logoRect": { "x": 76, "y": 36, "width": 16, "height": 5.5 },
+  "locationRect": { "x": 5, "y": 37, "width": 25, "height": 3.8 },
+  "footerPosition": "bottom",
+  "footerRect": { "x": 0, "y": 93.5, "width": 100, "height": 6.5 }
+}` : `Analyze this news graphic / jacket template design for creating an automated news frame template in AI News Maker.
+The target aspect ratio is ${selectedRatio} (${ratioDimensionsLabel}).
 You are provided:
 1. Primary Sample Graphic: Reference news graphic showing full layout, headline placement, sample photo boundaries, location tag, and branding.
 ${pngFrameBase64 ? "2. Clean PNG Frame Asset: Overlay asset showing transparent cutouts, frame borders, header/footer container bounds." : ""}
 
 Detect bounding boxes for layout elements as percentages (0-100) of the canvas:
-- Logo placement
-- Location tag placement
+- Logo placement (tight box around channel logo, width 8-22%, height 4-9%)
+- Location tag placement (compact badge box, width 18-32%, height 3.2-4.8%)
 - Photo slot boundaries (normal photo, cutout/speaker photo, collages)
 - Headline text area
 - Statement / Quote text area (if a statement/bayaan design)
@@ -28456,7 +28529,7 @@ Return ONLY a valid JSON object matching this schema without any markdown format
 {
   "detectedRatio": "${selectedRatio}",
   "headerRect": { "x": 5, "y": 3, "width": 90, "height": 14 },
-  "logoRect": { "x": 5, "y": 3, "width": 22, "height": 8 },
+  "logoRect": { "x": 5, "y": 3, "width": 18, "height": 7 },
   "locationRect": { "x": 5, "y": 12, "width": 26, "height": 4 },
   "headlineRect": { "x": 6, "y": 64, "width": 88, "height": 26 },
   "headlineMaxLines": 3,
@@ -28470,7 +28543,10 @@ Return ONLY a valid JSON object matching this schema without any markdown format
   "ribbonDetected": false,
   "ribbonRect": { "x": 12, "y": 62, "width": 76, "height": 8 },
   "footerRect": { "x": 0, "y": 92, "width": 100, "height": 8 }
-}`
+}`;
+      const promptParts = [
+        {
+          text: analysisPrompt
         },
         {
           inlineData: {
@@ -28512,25 +28588,66 @@ Return ONLY a valid JSON object matching this schema without any markdown format
         return JSON.parse(jsonMatch[0]);
       });
       if (parsed) {
-        if (parsed.footerRect) {
-          parsed.footerRect.y = isStory ? 93.5 : 92;
-          parsed.footerRect.height = isStory ? 6.5 : 8;
-        }
-        const detectedPhotoRect = parsed.photoRect || parsed.recommendedPhotoSlots?.[0]?.rect || fallbackLayout.photoRect;
-        const normalizedPhotoRect = {
-          x: Math.max(0, Math.min(100, Number(detectedPhotoRect.x) || 0)),
-          y: Math.max(0, Math.min(100, Number(detectedPhotoRect.y) || 0)),
-          width: Math.max(5, Math.min(100, Number(detectedPhotoRect.width) || 100)),
-          height: Math.max(5, Math.min(100, Number(detectedPhotoRect.height) || 64))
+        const clampPct = (val, min, max, fb) => {
+          const n = Number(val);
+          return Number.isFinite(n) ? Math.round(Math.max(min, Math.min(max, n)) * 10) / 10 : fb;
         };
+        const clampRect = (r, fb, bounds) => {
+          const w = clampPct(r?.width, bounds?.minW ?? 5, bounds?.maxW ?? 100, fb.width);
+          const h = clampPct(r?.height, bounds?.minH ?? 2, bounds?.maxH ?? 100, fb.height);
+          const x = clampPct(r?.x, 0, Math.max(0, 100 - w), fb.x);
+          const y = clampPct(r?.y, 0, Math.max(0, 100 - h), fb.y);
+          return { x, y, width: w, height: h };
+        };
+        if (isVideoMode) {
+          const fPos = String(parsed.footerPosition || "").toLowerCase();
+          if (fPos === "top" && Number(parsed.footerRect?.y) <= 10) {
+            parsed.footerRect = {
+              x: 0,
+              y: 0,
+              width: 100,
+              height: clampPct(parsed.footerRect?.height, 5, 10, isStory ? 6.5 : 8)
+            };
+            parsed.footerPosition = "top";
+          } else {
+            const fH = clampPct(parsed.footerRect?.height, 5, 11, isStory ? 6.5 : 8);
+            parsed.footerRect = { x: 0, y: Math.round((100 - fH) * 10) / 10, width: 100, height: fH };
+            parsed.footerPosition = "bottom";
+          }
+          parsed.logoRect = clampRect(parsed.logoRect, fallbackLayout.logoRect, { minW: 6, maxW: 19, minH: 3, maxH: 7.5 });
+          parsed.locationRect = clampRect(parsed.locationRect, fallbackLayout.locationRect, { minW: 16, maxW: 34, minH: 3, maxH: 5.2 });
+          parsed.headlineRect = clampRect(parsed.headlineRect, fallbackLayout.headlineRect, { minW: 40, maxW: 98, minH: 8, maxH: 45 });
+          delete parsed.dateRect;
+          delete parsed.watermarkRect;
+          delete parsed.ribbonRect;
+          parsed.ribbonDetected = false;
+        } else {
+          if (parsed.footerRect) {
+            parsed.footerRect.y = isStory ? 93.5 : 92;
+            parsed.footerRect.height = isStory ? 6.5 : 8;
+          }
+          if (parsed.logoRect) {
+            parsed.logoRect = clampRect(parsed.logoRect, fallbackLayout.logoRect, { minW: 6, maxW: 24, minH: 3, maxH: 10 });
+          }
+          if (parsed.locationRect) {
+            parsed.locationRect = clampRect(parsed.locationRect, fallbackLayout.locationRect, { minW: 16, maxW: 36, minH: 2.8, maxH: 5.5 });
+          }
+        }
+        const detectedPhotoRect = isVideoMode ? parsed.videoRect || parsed.photoRect || parsed.recommendedPhotoSlots?.[0]?.rect || fallbackLayout.videoRect : parsed.photoRect || parsed.recommendedPhotoSlots?.[0]?.rect || fallbackLayout.photoRect;
+        const normalizedPhotoRect = clampRect(detectedPhotoRect, fallbackLayout.videoRect, { minW: 20, maxW: 100, minH: 15, maxH: 100 });
         const mergedResult = {
           ...fallbackLayout,
           ...parsed,
           photoRect: normalizedPhotoRect,
-          videoRect: parsed.videoRect || normalizedPhotoRect,
+          videoRect: normalizedPhotoRect,
           canvasRatio: parsed.canvasRatio || parsed.detectedRatio || selectedRatio,
-          headlineMaxLines: typeof parsed.headlineMaxLines === "number" ? parsed.headlineMaxLines : fallbackLayout.headlineMaxLines
+          headlineMaxLines: typeof parsed.headlineMaxLines === "number" ? Math.min(3, Math.max(2, parsed.headlineMaxLines)) : fallbackLayout.headlineMaxLines
         };
+        if (isVideoMode) {
+          delete mergedResult.dateRect;
+          delete mergedResult.watermarkRect;
+          delete mergedResult.ribbonRect;
+        }
         return res.json({ success: true, result: mergedResult, fallbackLayout, isFallback: false, canRetry: true });
       }
     } catch (aiErr) {
@@ -34864,7 +34981,7 @@ function generate5BalancedHeadlineOptions(primaryTitle, factSentences = [], loca
     }
   };
   addOptionIfDistinct(cleanBase);
-  const validFacts = (factSentences || []).map((s) => sanitizeHeadlineClean(s)).filter((s) => s.length >= 20 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s));
+  const validFacts = (factSentences || []).map((s) => sanitizeHeadlineClean(s)).filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s));
   for (const fact of validFacts) {
     if (uniqueOptions.length >= 5) break;
     addOptionIfDistinct(fact);
@@ -35124,7 +35241,7 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
   if (safeHeadlines.length > 0) rawSources.push(...safeHeadlines);
   const rawBaseText = typeof baseOrContext === "string" && baseOrContext.trim() ? baseOrContext.trim() : typeof contextOrBase === "string" && contextOrBase.trim() ? contextOrBase.trim() : safeHeadlines[0] || "";
   const baseText = sanitizeHeadlineClean(rawBaseText) || safeHeadlines[0] || "";
-  const factsList = rawSources.flatMap((f) => f.split(/[।\n\.\r]+/)).map((s) => cleanCandidateClause(s)).filter((s) => s.length >= 12 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
+  const factsList = rawSources.flatMap((f) => f.split(/[।\n\.\r]+/)).map((s) => cleanCandidateClause(s)).filter((s) => s.length >= 45 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
   const workingHeadlines = [...safeHeadlines];
   if (workingHeadlines.length < 5 && baseText) {
     const supp = generate5BalancedHeadlineOptions(baseText, factsList, location);
@@ -35139,7 +35256,17 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
       }
     }
   }
-  workingHeadlines.sort((a, b) => countCharacters(a) - countCharacters(b));
+  const primaryAiOption1 = safeHeadlines[0] || "";
+  workingHeadlines.sort((a, b) => {
+    const lenA = countCharacters(a);
+    const lenB = countCharacters(b);
+    const shortA = lenA < 55 ? 1 : 0;
+    const shortB = lenB < 55 ? 1 : 0;
+    if (shortA !== shortB) return shortA - shortB;
+    if (a === primaryAiOption1 && lenA >= 55 && lenA <= 115) return -1;
+    if (b === primaryAiOption1 && lenB >= 55 && lenB <= 115) return 1;
+    return lenA - lenB;
+  });
   const result = [];
   for (let i = 0; i < 5; i++) {
     const tier = HEADLINE_TARGETS[i] || { min: 80, max: 200 };
@@ -36155,47 +36282,11 @@ ${factSentences.slice(0, 5).join("\n")}
       parsedData.headline_line_count = targetMaxLines;
     }
     if (!parsedData) {
-      const fallbackTitle = cleanHeadlineText(effectiveArticleTitle || rawInputText.split(/[।\n.]/)[0] || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930");
-      const fallbackFacts = (rawInputText || effectiveArticleDesc || fetchedArticleSnippet || fallbackTitle).trim();
-      const detectedLoc = cleanLocationField(String(req.body?.categoryLocation || req.body?.location || ""));
-      const factSentences = fallbackFacts.split(/[।\n]+|\.\s+/).map((s) => cleanHeadlineText(s).replace(/[।\.\,\!\?\:\-]+$/g, "").trim()).filter((s) => s.length > 15 && /[\u0900-\u097F]/.test(s));
-      const generatedOptions = fitHeadlinesTo5TierRanges([], factSentences, fallbackTitle, detectedLoc).slice(0, 5);
-      const topH = generatedOptions[0] || fallbackTitle;
-      const variants = formatCaptionVariants(topH, detectedLoc, fallbackFacts, channelUsername);
-      const words = topH.split(/\s+/).filter(Boolean);
-      const hlWords = [];
-      for (const w of words) {
-        const cleanW = w.replace(/[.,:;!?'"()]/g, "");
-        if (/\d+/.test(cleanW) || cleanW.length >= 4 && !/के|की|का|में|पर|से|को|ने|है|और|था|थे|थी/.test(cleanW)) {
-          if (!hlWords.includes(cleanW) && hlWords.length < 3) {
-            hlWords.push(cleanW);
-          }
-        }
-      }
-      parsedData = {
-        headline: topH,
-        headlineOptions: generatedOptions.length >= 4 ? generatedOptions : [topH, ...generatedOptions],
-        summary: cleanCaptionParagraphs(variants.captionDetailed, "detailed", channelUsername, detectedLoc, topH),
-        captionDetailed: cleanCaptionParagraphs(variants.captionDetailed, "detailed", channelUsername, detectedLoc, topH),
-        captionBullets: cleanCaptionParagraphs(variants.captionBullets, "bullet", channelUsername, detectedLoc, topH),
-        captionShort: cleanCaptionParagraphs(variants.captionShort, "short", channelUsername, detectedLoc, topH),
-        location: detectedLoc,
-        category: cleanCategoryField(String(req.body?.categoryHint || req.body?.category || "\u0905\u0928\u094D\u092F")),
-        highlightWords: hlWords.slice(0, 3),
-        formattedHeadline: hlWords.length > 0 && topH.includes(hlWords[0]) ? topH.replace(new RegExp(`(${hlWords[0]})`, "g"), "[yellow]$1[/yellow]") : topH,
-        template_id: tplConfig.template_id,
-        headline_max_lines: targetMaxLines,
-        headline_area: targetArea,
-        headline_line_count: targetMaxLines
-      };
-      actualProvider = "local-fallback";
-    }
-    if (!parsedData) {
       return res.status(503).json({
         success: false,
         code: "ALL_API_KEYS_UNAVAILABLE",
         errorCode: "ALL_API_KEYS_UNAVAILABLE",
-        error: "AI \u0938\u0947\u0935\u093E \u092B\u093F\u0932\u0939\u093E\u0932 \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 API Pool \u0915\u0940 \u0938\u092D\u0940 \u0909\u092A\u0932\u092C\u094D\u0927 Keys \u0915\u0940 \u0938\u0940\u092E\u093E \u092A\u0942\u0930\u0940 \u0939\u094B \u091A\u0941\u0915\u0940 \u0939\u0948 \u092F\u093E \u0935\u0947 \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0902\u0964"
+        error: "AI \u0938\u0947\u0935\u093E \u092B\u093F\u0932\u0939\u093E\u0932 \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 API Pool \u0915\u0940 \u0938\u092D\u0940 \u0909\u092A\u0932\u092C\u094D\u0927 Keys \u0915\u0940 \u0938\u0940\u092E\u093E \u092A\u0942\u0930\u0940 \u0939\u094B \u091A\u0941\u0915\u0940 \u0939\u0948 \u092F\u093E \u0935\u0947 \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0902\u0964 \u0915\u0943\u092A\u092F\u093E \u0915\u0941\u091B \u0938\u092E\u092F \u092C\u093E\u0926 \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964"
       });
     }
     if (parsedData) {
@@ -36672,25 +36763,23 @@ JSON Output Schema:
         aiGeneratedOptions = await tryGemini();
         actualProvider = "gemini";
       } catch (geminiErr) {
-        console.warn("[/api/regenerate-headlines] Gemini pool error, checking verified fact-sheet synthesis fallback:", geminiErr?.message || geminiErr);
-        if (!sourceTitle && articleSentences.length === 0) {
-          if (draftId && lockId && centralDb) {
-            try {
-              await centralDb.releaseDraftRegenerationLock(draftId, lockId);
-            } catch {
-            }
+        console.warn("[/api/regenerate-headlines] Gemini pool error (returning explicit error per Core Rule):", geminiErr?.message || geminiErr);
+        if (draftId && lockId && centralDb) {
+          try {
+            await centralDb.releaseDraftRegenerationLock(draftId, lockId);
+          } catch {
           }
-          if (draftId && rejectInFlight) {
-            rejectInFlight(geminiErr);
-          }
-          const mapped = mapAiPoolErrorToUserResponse(geminiErr);
-          return res.status(mapped.status).json({
-            success: false,
-            code: mapped.errorCode,
-            errorCode: mapped.errorCode,
-            error: mapped.error
-          });
         }
+        if (draftId && rejectInFlight) {
+          rejectInFlight(geminiErr);
+        }
+        const mapped = mapAiPoolErrorToUserResponse(geminiErr);
+        return res.status(mapped.status).json({
+          success: false,
+          code: mapped.errorCode,
+          errorCode: mapped.errorCode,
+          error: mapped.error
+        });
       }
     }
     if (Array.isArray(aiGeneratedOptions)) {
@@ -37629,7 +37718,7 @@ async function generateVideoHeadlinesInternal(caption, title, ratio = "9:16", is
   const fallbackHeadlines = createVideoHeadlineVariantsFallback(caption, title);
   try {
     const parsed = await executeGeminiWithKeyPool(async (ai) => {
-      const prompt = `\u0935\u0940\u0921\u093F\u092F\u094B \u0938\u0902\u0926\u0930\u094D\u092D (Caption) \u0914\u0930 \u0936\u0940\u0930\u094D\u0937\u0915 \u0915\u0947 \u0906\u0927\u093E\u0930 \u092A\u0930 4 \u0939\u093F\u0902\u0926\u0940 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930\u0947\u0902:
+      const prompt = `\u0935\u0940\u0921\u093F\u092F\u094B \u0938\u0902\u0926\u0930\u094D\u092D (Caption) \u0914\u0930 \u0936\u0940\u0930\u094D\u0937\u0915 \u0915\u0947 \u0906\u0927\u093E\u0930 \u092A\u0930 4 \u0939\u093F\u0902\u0926\u0940 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930\u0947\u0902 (\u092A\u094D\u0930\u0924\u094D\u092F\u0947\u0915 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0905\u0927\u093F\u0915\u0924\u092E 100 \u0905\u0915\u094D\u0937\u0930\u094B\u0902 \u0915\u0947 \u092D\u0940\u0924\u0930 \u0939\u094B):
 
 \u0935\u0940\u0921\u093F\u092F\u094B \u0936\u0940\u0930\u094D\u0937\u0915: "${title}"
 \u0935\u0940\u0921\u093F\u092F\u094B \u0938\u0902\u0926\u0930\u094D\u092D/\u0915\u0948\u092A\u094D\u0936\u0928: "${caption}"
@@ -39929,20 +40018,72 @@ function getDailyGraphicLimitForTier(tier = "basic") {
   if (clean.includes("advance") || clean.includes("advanced")) return 25;
   return 10;
 }
+async function resolveUserAndTrialStatus(cleanEmail, cleanUserId = "", fallbackHints) {
+  const masterUsers = loadUsersMasterDatabase();
+  let targetUser = masterUsers.find(
+    (u) => cleanEmail && u.email && u.email.toLowerCase().trim() === cleanEmail || cleanUserId && u.userId && u.userId.toLowerCase().trim() === cleanUserId || cleanEmail && u.userId && u.userId.toLowerCase().trim() === cleanEmail
+  );
+  if (!targetUser && centralDb && centralDb.useFirestore && cleanEmail) {
+    try {
+      const rDoc = await centralDb.readDoc("users", cleanEmail);
+      if (rDoc?.success && rDoc.data) {
+        targetUser = rDoc.data;
+      } else {
+        const rProf = await centralDb.readDoc("user_profiles", cleanEmail);
+        if (rProf?.success && rProf.data) targetUser = rProf.data;
+      }
+    } catch {
+    }
+  }
+  if (!targetUser && cleanEmail) {
+    try {
+      const profiles = loadProfilesDatabase();
+      const prof = profiles[cleanEmail] || Object.values(profiles).find((p) => p.email && p.email.toLowerCase().trim() === cleanEmail);
+      if (prof) targetUser = prof;
+    } catch {
+    }
+  }
+  const userRole = (targetUser?.role || "").toLowerCase();
+  const now = Date.now();
+  let trialFields = null;
+  if (targetUser) {
+    trialFields = computeTrialFields(targetUser, now);
+  } else if (fallbackHints && (Number(fallbackHints.trialEndsAt || 0) > 0 || Number(fallbackHints.createdAt || 0) > 0)) {
+    const ends = Number(fallbackHints.trialEndsAt || 0) || Number(fallbackHints.createdAt || 0) + SEVEN_DAYS_MS;
+    const msRem = ends - now;
+    const isExp = msRem <= 0;
+    trialFields = {
+      daysRemaining: isExp ? 0 : Math.ceil(msRem / (24 * 3600 * 1e3)),
+      hoursRemaining: isExp ? 0 : Math.floor(Math.max(0, msRem) % (24 * 3600 * 1e3) / (3600 * 1e3)),
+      minutesRemaining: isExp ? 0 : Math.floor(Math.max(0, msRem) % (3600 * 1e3) / (60 * 1e3)),
+      isTrialActive: !isExp,
+      isTrialExpired: isExp,
+      hasActivePaidPlan: false
+    };
+  }
+  return { targetUser, userRole, trialFields };
+}
+async function readRemoteQuotaCount(collection, docKey) {
+  if (!centralDb || !centralDb.useFirestore || !docKey) return { count: 0 };
+  try {
+    const res = await centralDb.readDoc(collection, docKey);
+    if (res?.success && res.data && typeof res.data.count === "number") {
+      return res.data;
+    }
+  } catch {
+  }
+  return { count: 0 };
+}
 app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
   try {
-    const { email, userEmail, userId, requestId, postId, newsId, id } = req.body || {};
+    const { email, userEmail, userId, requestId, postId, newsId, id, createdAt, trialEndsAt } = req.body || {};
     const cleanEmail = (email || userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (userId || "").toString().trim();
     const userKey = cleanEmail || cleanUserId;
     if (!userKey) {
       return res.status(400).json({ error: "User identity required" });
     }
-    const masterUsers = loadUsersMasterDatabase();
-    const targetUser = masterUsers.find(
-      (u) => u.email && u.email.toLowerCase().trim() === cleanEmail || u.userId && u.userId.toLowerCase().trim() === cleanUserId
-    );
-    const userRole = (targetUser?.role || "").toLowerCase();
+    const { targetUser, userRole, trialFields } = await resolveUserAndTrialStatus(cleanEmail, cleanUserId, { createdAt, trialEndsAt });
     const isMaster = isAuthorizedMasterAdmin(req) || isProtectedAdminAccount(cleanEmail) || userRole === "admin" || userRole === "superadmin";
     if (isMaster) {
       return res.json({
@@ -39954,15 +40095,32 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
         message: "\u090F\u0921\u092E\u093F\u0928/\u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928: \u0905\u0938\u0940\u092E\u093F\u0924 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0928\u093F\u0930\u094D\u092E\u093E\u0923"
       });
     }
+    if (targetUser?.isBlocked) {
+      return res.status(403).json({
+        success: false,
+        blocked: true,
+        error: "\u0906\u092A\u0915\u093E \u0916\u093E\u0924\u093E \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 (Admin) \u0926\u094D\u0935\u093E\u0930\u093E \u092C\u094D\u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964"
+      });
+    }
+    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      return res.status(403).json({
+        success: false,
+        exhausted: true,
+        trialExpired: true,
+        requiresUpgrade: true,
+        limit: 0,
+        usedToday: 0,
+        remainingToday: 0,
+        error: "\u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u091A\u0941\u0928\u0947\u0902 \u0935 \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+      });
+    }
     let tier = targetUser?.tier || "basic";
-    if (targetUser) {
-      const trialFields = computeTrialFields(targetUser);
-      if (trialFields && trialFields.isTrialActive && tier === "basic") {
-        tier = "professional";
-      }
+    if (trialFields && trialFields.isTrialActive && tier === "basic") {
+      tier = "professional";
     }
     const dailyLimit = getDailyGraphicLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
+    const recordKey = `${userKey}_${dateStr}`;
     const db = loadDailyGraphicCreationsDatabase();
     if (!db[dateStr]) db[dateStr] = {};
     if (!db[dateStr][userKey]) {
@@ -39971,6 +40129,18 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
     const userEntry = db[dateStr][userKey];
     if (!userEntry.processedRequestIds) userEntry.processedRequestIds = [];
     if (!userEntry.processedPostIds) userEntry.processedPostIds = [];
+    const [remoteCreations, remoteDownloads] = await Promise.all([
+      readRemoteQuotaCount("daily_graphic_creations", recordKey),
+      readRemoteQuotaCount("daily_graphic_downloads", recordKey)
+    ]);
+    const localTrackerCount = dailyDownloadsTracker.get(userKey)?.date === dateStr ? dailyDownloadsTracker.get(userKey).count : 0;
+    userEntry.count = Math.max(userEntry.count || 0, remoteCreations.count || 0, remoteDownloads.count || 0, localTrackerCount);
+    if (Array.isArray(remoteCreations.processedRequestIds)) {
+      userEntry.processedRequestIds = Array.from(/* @__PURE__ */ new Set([...userEntry.processedRequestIds, ...remoteCreations.processedRequestIds]));
+    }
+    if (Array.isArray(remoteCreations.processedPostIds)) {
+      userEntry.processedPostIds = Array.from(/* @__PURE__ */ new Set([...userEntry.processedPostIds, ...remoteCreations.processedPostIds]));
+    }
     const cleanReqId = (requestId || "").trim();
     const cleanPostId = (postId || newsId || id || "").toString().trim();
     if (cleanReqId && userEntry.processedRequestIds.includes(cleanReqId)) {
@@ -39999,19 +40169,49 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
     userEntry.updatedAt = Date.now();
     saveDailyGraphicCreationsDatabase(db);
     const currentRec = dailyDownloadsTracker.get(userKey) || { date: dateStr, count: 0 };
-    dailyDownloadsTracker.set(userKey, { date: dateStr, count: Math.max(currentRec.count, userEntry.count) });
+    const syncedCount = Math.max(currentRec.date === dateStr ? currentRec.count : 0, userEntry.count);
+    dailyDownloadsTracker.set(userKey, { date: dateStr, count: syncedCount });
+    try {
+      const persistedDl = loadDailyDownloadsDatabase();
+      persistedDl[recordKey] = {
+        date: dateStr,
+        count: syncedCount,
+        processedRequestIds: Array.from(/* @__PURE__ */ new Set([...persistedDl[recordKey]?.processedRequestIds || [], ...cleanReqId ? [cleanReqId] : []])),
+        updatedAt: Date.now()
+      };
+      saveDailyDownloadsDatabase(persistedDl);
+    } catch {
+    }
+    if (centralDb && centralDb.useFirestore) {
+      centralDb.writeDoc("daily_graphic_creations", recordKey, {
+        date: dateStr,
+        userKey,
+        count: syncedCount,
+        processedRequestIds: userEntry.processedRequestIds.slice(-100),
+        processedPostIds: userEntry.processedPostIds.slice(-100),
+        updatedAt: Date.now()
+      }).catch(() => {
+      });
+      centralDb.writeDoc("daily_graphic_downloads", recordKey, {
+        date: dateStr,
+        count: syncedCount,
+        processedRequestIds: userEntry.processedRequestIds.slice(-100),
+        updatedAt: Date.now()
+      }).catch(() => {
+      });
+    }
     return res.json({
       success: true,
       unlimited: false,
       limit: dailyLimit,
-      usedToday: userEntry.count,
-      remainingToday: Math.max(0, dailyLimit - userEntry.count)
+      usedToday: syncedCount,
+      remainingToday: Math.max(0, dailyLimit - syncedCount)
     });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.get("/api/user/graphic-creation-quota", (req, res) => {
+app.get("/api/user/graphic-creation-quota", async (req, res) => {
   try {
     const cleanEmail = (req.query.email || req.query.userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (req.query.userId || "").toString().trim();
@@ -40019,11 +40219,7 @@ app.get("/api/user/graphic-creation-quota", (req, res) => {
     if (!userKey) {
       return res.status(400).json({ error: "User identity required" });
     }
-    const masterUsers = loadUsersMasterDatabase();
-    const targetUser = masterUsers.find(
-      (u) => u.email && u.email.toLowerCase().trim() === cleanEmail || u.userId && u.userId.toLowerCase().trim() === cleanUserId
-    );
-    const userRole = (targetUser?.role || "").toLowerCase();
+    const { targetUser, userRole, trialFields } = await resolveUserAndTrialStatus(cleanEmail, cleanUserId);
     const isMaster = isAuthorizedMasterAdmin(req) || isProtectedAdminAccount(cleanEmail) || userRole === "admin" || userRole === "superadmin";
     if (isMaster) {
       return res.json({
@@ -40034,19 +40230,30 @@ app.get("/api/user/graphic-creation-quota", (req, res) => {
         remainingToday: 999999
       });
     }
-    const tier = targetUser?.tier || "basic";
+    let tier = targetUser?.tier || "basic";
+    if (trialFields && trialFields.isTrialActive && tier === "basic") {
+      tier = "professional";
+    }
+    const isTrialExpired = Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const dailyLimit = getDailyGraphicLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
+    const recordKey = `${userKey}_${dateStr}`;
     const db = loadDailyGraphicCreationsDatabase();
-    const userEntry = db[dateStr]?.[userKey] || { count: 0 };
-    const usedToday = userEntry.count || 0;
+    const localCount = db[dateStr]?.[userKey]?.count || 0;
+    const trackerCount = dailyDownloadsTracker.get(userKey)?.date === dateStr ? dailyDownloadsTracker.get(userKey).count : 0;
+    const [remoteCreations, remoteDownloads] = await Promise.all([
+      readRemoteQuotaCount("daily_graphic_creations", recordKey),
+      readRemoteQuotaCount("daily_graphic_downloads", recordKey)
+    ]);
+    const usedToday = Math.max(localCount, trackerCount, remoteCreations.count || 0, remoteDownloads.count || 0);
     return res.json({
       success: true,
       unlimited: false,
+      isTrialExpired,
       limit: dailyLimit,
       usedToday,
-      remainingToday: Math.max(0, dailyLimit - usedToday),
-      isExhausted: usedToday >= dailyLimit
+      remainingToday: isTrialExpired ? 0 : Math.max(0, dailyLimit - usedToday),
+      isExhausted: isTrialExpired || usedToday >= dailyLimit
     });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -40085,28 +40292,41 @@ function getDailyVideoLimitForTier(tier = "basic") {
 }
 app.post("/api/user/consume-video-creation-quota", async (req, res) => {
   try {
-    const { email, userEmail, userId, requestId, videoId, newsId, id } = req.body || {};
+    const { email, userEmail, userId, requestId, videoId, newsId, id, createdAt, trialEndsAt } = req.body || {};
     const cleanEmail = (email || userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (userId || "").toString().trim();
     const userKey = cleanEmail || cleanUserId;
     if (!userKey) {
       return res.status(400).json({ error: "User identity required" });
     }
-    const masterUsers = loadUsersMasterDatabase();
-    const targetUser = masterUsers.find(
-      (u) => u.email && u.email.toLowerCase().trim() === cleanEmail || u.userId && u.userId.toLowerCase().trim() === cleanUserId
-    );
-    const userRole = (targetUser?.role || "").toLowerCase();
+    const { targetUser, userRole, trialFields } = await resolveUserAndTrialStatus(cleanEmail, cleanUserId, { createdAt, trialEndsAt });
     const isMaster = isAuthorizedMasterAdmin(req) || isProtectedAdminAccount(cleanEmail) || userRole === "admin" || userRole === "superadmin";
+    if (!isMaster && targetUser?.isBlocked) {
+      return res.status(403).json({
+        success: false,
+        blocked: true,
+        error: "\u0906\u092A\u0915\u093E \u0916\u093E\u0924\u093E \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 (Admin) \u0926\u094D\u0935\u093E\u0930\u093E \u092C\u094D\u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964"
+      });
+    }
+    if (!isMaster && trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      return res.status(403).json({
+        success: false,
+        exhausted: true,
+        trialExpired: true,
+        requiresUpgrade: true,
+        limit: 0,
+        usedToday: 0,
+        remainingToday: 0,
+        error: "\u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0935\u0940\u0921\u093F\u092F\u094B \u092C\u0928\u093E\u0928\u0947 \u0935 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+      });
+    }
     let tier = targetUser?.tier || (isMaster ? "ultra" : "basic");
-    if (targetUser) {
-      const trialFields = computeTrialFields(targetUser);
-      if (trialFields && trialFields.isTrialActive && tier === "basic") {
-        tier = "professional";
-      }
+    if (trialFields && trialFields.isTrialActive && tier === "basic") {
+      tier = "professional";
     }
     const videoRule = getDailyVideoLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
+    const recordKey = `${userKey}_${dateStr}`;
     const db = loadDailyVideoCreationsDatabase();
     if (!db[dateStr]) db[dateStr] = {};
     if (!db[dateStr][userKey]) {
@@ -40115,6 +40335,14 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
     const userEntry = db[dateStr][userKey];
     if (!userEntry.processedRequestIds) userEntry.processedRequestIds = [];
     if (!userEntry.processedVideoIds) userEntry.processedVideoIds = [];
+    const remoteVideoData = await readRemoteQuotaCount("daily_video_creations", recordKey);
+    userEntry.count = Math.max(userEntry.count || 0, remoteVideoData.count || 0);
+    if (Array.isArray(remoteVideoData.processedRequestIds)) {
+      userEntry.processedRequestIds = Array.from(/* @__PURE__ */ new Set([...userEntry.processedRequestIds, ...remoteVideoData.processedRequestIds]));
+    }
+    if (Array.isArray(remoteVideoData.processedVideoIds)) {
+      userEntry.processedVideoIds = Array.from(/* @__PURE__ */ new Set([...userEntry.processedVideoIds, ...remoteVideoData.processedVideoIds]));
+    }
     const cleanReqId = (requestId || "").trim();
     const cleanVideoId = (videoId || newsId || id || "").toString().trim();
     if (cleanVideoId && userEntry.processedVideoIds.includes(cleanVideoId)) {
@@ -40159,6 +40387,17 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
     if (cleanVideoId) userEntry.processedVideoIds.push(cleanVideoId);
     userEntry.updatedAt = Date.now();
     saveDailyVideoCreationsDatabase(db);
+    if (centralDb && centralDb.useFirestore) {
+      centralDb.writeDoc("daily_video_creations", recordKey, {
+        date: dateStr,
+        userKey,
+        count: userEntry.count,
+        processedRequestIds: userEntry.processedRequestIds.slice(-100),
+        processedVideoIds: userEntry.processedVideoIds.slice(-100),
+        updatedAt: Date.now()
+      }).catch(() => {
+      });
+    }
     return res.json({
       success: true,
       unlimited: videoRule.isUnlimitedDisplay,
@@ -40172,7 +40411,7 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.get("/api/user/video-creation-quota", (req, res) => {
+app.get("/api/user/video-creation-quota", async (req, res) => {
   try {
     const cleanEmail = (req.query.email || req.query.userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (req.query.userId || "").toString().trim();
@@ -40180,33 +40419,30 @@ app.get("/api/user/video-creation-quota", (req, res) => {
     if (!userKey) {
       return res.status(400).json({ error: "User identity required" });
     }
-    const masterUsers = loadUsersMasterDatabase();
-    const targetUser = masterUsers.find(
-      (u) => u.email && u.email.toLowerCase().trim() === cleanEmail || u.userId && u.userId.toLowerCase().trim() === cleanUserId
-    );
-    const userRole = (targetUser?.role || "").toLowerCase();
+    const { targetUser, userRole, trialFields } = await resolveUserAndTrialStatus(cleanEmail, cleanUserId);
     const isMaster = isAuthorizedMasterAdmin(req) || isProtectedAdminAccount(cleanEmail) || userRole === "admin" || userRole === "superadmin";
     let tier = targetUser?.tier || (isMaster ? "ultra" : "basic");
-    if (targetUser) {
-      const trialFields = computeTrialFields(targetUser);
-      if (trialFields && trialFields.isTrialActive && tier === "basic") {
-        tier = "professional";
-      }
+    if (trialFields && trialFields.isTrialActive && tier === "basic") {
+      tier = "professional";
     }
+    const isTrialExpired = !isMaster && Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const videoRule = getDailyVideoLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
+    const recordKey = `${userKey}_${dateStr}`;
     const db = loadDailyVideoCreationsDatabase();
-    const userEntry = db[dateStr]?.[userKey] || { count: 0 };
-    const usedToday = userEntry.count || 0;
+    const localCount = db[dateStr]?.[userKey]?.count || 0;
+    const remoteVideoData = await readRemoteQuotaCount("daily_video_creations", recordKey);
+    const usedToday = Math.max(localCount, remoteVideoData.count || 0);
     return res.json({
       success: true,
       unlimited: videoRule.isUnlimitedDisplay,
+      isTrialExpired,
       limit: videoRule.limit,
       displayLimit: videoRule.displayLimit,
       isUnlimitedDisplay: videoRule.isUnlimitedDisplay,
       usedToday,
-      remainingToday: Math.max(0, videoRule.limit - usedToday),
-      isExhausted: usedToday >= videoRule.limit
+      remainingToday: isTrialExpired ? 0 : Math.max(0, videoRule.limit - usedToday),
+      isExhausted: isTrialExpired || usedToday >= videoRule.limit
     });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -40328,7 +40564,7 @@ function generateDownloadToken(userKey, dateStr, downloadRequestId, cardId = "")
   }
   return token;
 }
-app.get("/api/user-download-status", (req, res) => {
+app.get("/api/user-download-status", async (req, res) => {
   try {
     const email = (req.query.email || "").toString().toLowerCase().trim();
     if (!email) {
@@ -40337,30 +40573,25 @@ app.get("/api/user-download-status", (req, res) => {
     if (isProtectedAdminAccount(email)) {
       return res.json({ allowed: true, plan: "admin", planName: "MASTER ADMIN", role: "admin", maxAllowed: 99999, dailyQuota: 99999, downloadsToday: 0, remainingToday: 99999, remainingDownloads: 99999, unlimited: true });
     }
-    const users = loadUsersMasterDatabase();
-    const matchedUser = users.find(
-      (u) => u.email && u.email.toLowerCase().trim() === email || email && u.userId && u.userId.toLowerCase().trim() === email
-    );
+    const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(email);
     let tier = (matchedUser?.tier || "basic").toLowerCase();
-    if (matchedUser) {
-      const trialFields = computeTrialFields(matchedUser);
-      if (trialFields && trialFields.isTrialActive && tier === "basic") {
-        tier = "professional";
-      }
+    if (trialFields && trialFields.isTrialActive && tier === "basic") {
+      tier = "professional";
     }
+    const isTrialExpired = Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find((p) => p.id === tier);
     const isVipTier = tier === "ultra" || tier === "vip" || tier === "vip_desk";
     const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 75 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = email;
+    const recordKey = `${userKey}_${dateStr}`;
     const currentRecord = dailyDownloadsTracker.get(userKey);
     let downloadsToday = 0;
     if (currentRecord && currentRecord.date === dateStr) {
       downloadsToday = currentRecord.count;
     } else {
       const persisted = loadDailyDownloadsDatabase();
-      const recordKey = `${userKey}_${dateStr}`;
       if (persisted[recordKey] && persisted[recordKey].date === dateStr) {
         downloadsToday = persisted[recordKey].count;
         dailyDownloadsTracker.set(userKey, { date: dateStr, count: downloadsToday });
@@ -40378,9 +40609,17 @@ app.get("/api/user-download-status", (req, res) => {
     const nearestPackExpiry = userPacks.length > 0 ? Math.min(...userPacks.map((p) => p.expiresAt)) : null;
     const creationsDb = loadDailyGraphicCreationsDatabase();
     const userCreations = creationsDb[dateStr]?.[userKey]?.count || creationsDb[dateStr]?.[matchedUser?.userId || ""]?.count || 0;
-    const effectiveUsed = Math.max(downloadsToday, userCreations);
-    const isExhausted = effectiveUsed >= maxAllowed && totalPackRemaining === 0;
-    const remainingCount = Math.max(0, maxAllowed - effectiveUsed) + totalPackRemaining;
+    const [remoteDownloads, remoteCreations] = await Promise.all([
+      readRemoteQuotaCount("daily_graphic_downloads", recordKey),
+      readRemoteQuotaCount("daily_graphic_creations", recordKey)
+    ]);
+    const localUsed = Math.max(downloadsToday, userCreations);
+    const effectiveUsed = Math.max(localUsed, remoteDownloads.count || 0, remoteCreations.count || 0);
+    if (effectiveUsed > downloadsToday) {
+      dailyDownloadsTracker.set(userKey, { date: dateStr, count: effectiveUsed });
+    }
+    const isExhausted = isTrialExpired || effectiveUsed >= maxAllowed && totalPackRemaining === 0;
+    const remainingCount = isTrialExpired ? 0 : Math.max(0, maxAllowed - effectiveUsed) + totalPackRemaining;
     return res.json({
       success: true,
       plan: tier,
@@ -40390,6 +40629,7 @@ app.get("/api/user-download-status", (req, res) => {
       remainingToday: remainingCount,
       remainingDownloads: remainingCount,
       isExhausted,
+      isTrialExpired,
       unlimited: false,
       dateStr,
       graphicPacks: {
@@ -40405,7 +40645,7 @@ app.get("/api/user-download-status", (req, res) => {
 });
 app.post("/api/verify-download-entitlement", async (req, res) => {
   try {
-    const { email, frameId, checkOnly, isBonus, newsId, postId, headlineScheduleMode, hasScheduledHeadlines, card } = req.body || {};
+    const { email, frameId, checkOnly, isBonus, newsId, postId, headlineScheduleMode, hasScheduledHeadlines, card, createdAt, trialEndsAt } = req.body || {};
     const cleanEmail = (email || "").toString().toLowerCase().trim();
     if (card) {
       const templateValid = Boolean(card.frameDesign || card.templateId);
@@ -40418,6 +40658,34 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
           incompleteSteps: true
         });
       }
+    }
+    const verifiedAuthUser = await resolveAuthenticatedUser(req);
+    const verifiedIsAdmin = Boolean(verifiedAuthUser && isAuthorizedAdmin(req));
+    if (verifiedIsAdmin) {
+      return res.json({
+        allowed: true,
+        plan: "admin",
+        planName: "MASTER ADMIN",
+        role: "admin",
+        remainingToday: 99999,
+        unlimited: true
+      });
+    }
+    const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(cleanEmail, "", { createdAt, trialEndsAt });
+    if (matchedUser?.isBlocked) {
+      return res.status(403).json({
+        allowed: false,
+        error: "\u0906\u092A\u0915\u093E \u0916\u093E\u0924\u093E \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 (Admin) \u0926\u094D\u0935\u093E\u0930\u093E \u092C\u094D\u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964",
+        blocked: true
+      });
+    }
+    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      return res.status(403).json({
+        allowed: false,
+        trialExpired: true,
+        requiresUpgrade: true,
+        error: "\u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0938\u0947\u0935\u093E\u090F\u0902 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+      });
     }
     if (isBonus) {
       const candidateId = String(newsId || postId || "").trim();
@@ -40438,35 +40706,9 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
         });
       }
     }
-    const verifiedAuthUser = await resolveAuthenticatedUser(req);
-    const verifiedIsAdmin = Boolean(verifiedAuthUser && isAuthorizedAdmin(req));
-    if (verifiedIsAdmin) {
-      return res.json({
-        allowed: true,
-        plan: "admin",
-        planName: "MASTER ADMIN",
-        role: "admin",
-        remainingToday: 99999,
-        unlimited: true
-      });
-    }
-    const users = loadUsersMasterDatabase();
-    const matchedUser = users.find(
-      (u) => u.email && u.email.toLowerCase().trim() === cleanEmail || cleanEmail && u.userId && u.userId.toLowerCase().trim() === cleanEmail
-    );
-    if (matchedUser?.isBlocked) {
-      return res.status(403).json({
-        allowed: false,
-        error: "\u0906\u092A\u0915\u093E \u0916\u093E\u0924\u093E \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 (Admin) \u0926\u094D\u0935\u093E\u0930\u093E \u092C\u094D\u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964",
-        blocked: true
-      });
-    }
     let tier = (matchedUser?.tier || "basic").toLowerCase();
-    if (matchedUser) {
-      const trialFields = computeTrialFields(matchedUser);
-      if (trialFields && trialFields.isTrialActive && tier === "basic") {
-        tier = "professional";
-      }
+    if (trialFields && trialFields.isTrialActive && tier === "basic") {
+      tier = "professional";
     }
     const hasScheduled = Boolean(headlineScheduleMode === "scheduled" || hasScheduledHeadlines);
     if (hasScheduled) {
@@ -40723,15 +40965,15 @@ app.post("/api/complete-download-export", async (req, res) => {
         unlimited: true
       });
     }
-    const users = loadUsersMasterDatabase();
-    const matchedUser = users.find(
-      (u) => u.email && u.email.toLowerCase().trim() === cleanEmail || cleanEmail && u.userId && u.userId.toLowerCase().trim() === cleanEmail
-    );
-    const tier = (matchedUser?.tier || "basic").toLowerCase();
+    const { targetUser: matchedUser, trialFields: completeTrialFields } = await resolveUserAndTrialStatus(cleanEmail);
+    let tier = (matchedUser?.tier || "basic").toLowerCase();
+    if (completeTrialFields && completeTrialFields.isTrialActive && tier === "basic") {
+      tier = "professional";
+    }
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find((p) => p.id === tier);
     const isVipTier = tier === "ultra" || tier === "vip" || tier === "vip_desk";
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 75 : tier === "professional" ? 40 : tier === "advanced" ? 25 : 10;
+    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 75 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = cleanEmail || req.ip || "anon";
     const reqId = downloadRequestId || `req_${userKey}_${cardId || Date.now()}_${dateStr}`;

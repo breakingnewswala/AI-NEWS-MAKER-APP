@@ -133,7 +133,9 @@ import {
   setUserPlanTier,
   isUserActionAllowed,
   fetchUserDailyDownloadStatus,
+  getEffectiveUserTier,
 } from './lib/userPlanManager';
+import { isTemplateAvailableForUserPlan } from './lib/graphicTemplatesRegistry';
 import { markNewsGraphicCreated } from './lib/newsGraphicTracker';
 import {
   NewsFeedPost,
@@ -2508,15 +2510,31 @@ export default function App() {
   const [blockReviewSubmitted, setBlockReviewSubmitted] = useState(false);
   const [blockRequestId, setBlockRequestId] = useState('');
 
-  const [isExpiredModalDismissed, setIsExpiredModalDismissed] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('expired_plan_modal_dismissed') === 'true';
-    } catch {
-      return false;
-    }
-  });
-
   const [showPackagePurchaseModal, setShowPackagePurchaseModal] = useState<boolean>(false);
+  const [unlockedStudioFrameIds, setUnlockedStudioFrameIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    const syncUnlocks = (e: any) => {
+      if (Array.isArray(e?.detail)) setUnlockedStudioFrameIds(e.detail);
+    };
+    window.addEventListener('ai_news_frame_unlocks_updated', syncUnlocks);
+    if (currentUser?.email) {
+      fetch(getApiUrl(`/api/wallet/frame-unlocks?email=${encodeURIComponent(currentUser.email)}`))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && Array.isArray(d.unlockedFrameIds)) setUnlockedStudioFrameIds(d.unlockedFrameIds);
+        })
+        .catch(() => {});
+    }
+    return () => window.removeEventListener('ai_news_frame_unlocks_updated', syncUnlocks);
+  }, [currentUser?.email]);
+
+  const activeStudioFrameId = card.frameDesign || 'graphic_001';
+  const effectiveStudioPlanTier = getEffectiveUserTier(userSubscription, currentUser);
+  const isActiveFrameEligible =
+    isAdminUser ||
+    isTemplateAvailableForUserPlan(activeStudioFrameId, effectiveStudioPlanTier, isAdminUser) ||
+    unlockedStudioFrameIds.includes(activeStudioFrameId);
 
   // Global listener to open package purchase modal from anywhere in the app
   useEffect(() => {
@@ -3395,10 +3413,16 @@ export default function App() {
       showToast(`⚠️ JPG डाउनलोड के लिए कृपया सभी 7 स्टेप पूरे करें (वर्तमान: ${progress.percentage}% पूर्ण)।`);
       return;
     }
+    if (isActionLocked) {
+      showToast('⚠️ आपका ट्रायल समाप्त हो चुका है। कार्ड डाउनलोड करने के लिए कृपया पैकेज सब्सक्राइब करें।');
+      setShowPackagePurchaseModal(true);
+      return;
+    }
     const isBonusCard = Boolean(card?.isBonus);
-    if (isActionLocked && !isBonusCard) {
-      showToast('⚠️ आपका 7-दिन का फ्री ट्रायल समाप्त हो चुका है। कार्ड डाउनलोड करने के लिए कृपया मेंबरशिप प्लान चुनें।');
-      setCurrentTab('profile');
+    if (!isActiveFrameEligible) {
+      showToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! डाउनलोड करने के लिए कृपया अपने पैकेज का फ्रेम चुनें या इसे अनलॉक करें।');
+      setActiveStep(2);
+      setActiveMobileStep(2);
       return;
     }
 
@@ -3436,7 +3460,9 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: currentUser?.email,
-          isBonus: isBonusCard,
+          createdAt: userSubscription?.trialStartedAt || (currentUser as any)?.createdAt,
+          trialEndsAt: userSubscription?.trialEndsAt,
+          isBonus: Boolean(card?.isBonus),
           card,
           checkOnly: true,
           downloadRequestId,
@@ -3445,7 +3471,13 @@ export default function App() {
       if (verifyRes.status === 403 || verifyRes.status === 400) {
         const data = await verifyRes.json();
         showToast(`⚠️ ${data.error || 'ट्रायल समाप्त हो चुका है। कृपया प्लान चुनें।'}`);
-        if (verifyRes.status === 403) setCurrentTab('profile');
+        if (verifyRes.status === 403) {
+          if (data.trialExpired || data.requiresUpgrade) {
+            setShowPackagePurchaseModal(true);
+          } else {
+            setCurrentTab('profile');
+          }
+        }
         return;
       }
       const verifyData = await verifyRes.json();
@@ -3736,6 +3768,11 @@ export default function App() {
   }, []);
 
   const handleOpenStudioWithNews = async (post: NewsFeedPost) => {
+    if (!isAdminUser && (isExpiredUser || isActionLocked)) {
+      showToast('🔒 आपका ट्रायल समाप्त हो चुका है। सेवाएं जारी रखने के लिए कृपया पैकेज सब्सक्राइब करें।');
+      setShowPackagePurchaseModal(true);
+      return;
+    }
     isGraphicDownloadedRef.current = false;
     hasUnsavedGraphicRef.current = true;
     // Priority 4: Prevent accidental credit/quota consumption upon simple navigation. Quota is consumed on export.
@@ -4036,9 +4073,14 @@ export default function App() {
             sourceUrl: effectiveLink || post.sourceUrl || (post as any).url || (post as any).originalUrl || '',
             isBonus: Boolean(post.isBonus === true),
             originalHeadline: post.title,
-            frameDesign: prev.frameDesign || 'graphic_001',
-            customDynamicFrame: prev.customDynamicFrame,
+            frameDesign: 'graphic_001',
+            templateId: 'graphic_001',
+            customDynamicFrame: undefined,
             customFrameOverlayPng: undefined,
+            logoX: undefined,
+            logoY: undefined,
+            selectedLocationBadgeId: undefined,
+            customLocationBadgeUrl: undefined,
             isTestMode: false,
             layout: (post as any).layoutMode || prev.layout || 'single',
             showCirclePhoto: (post as any).layoutMode === 'inset-circle' || prev.showCirclePhoto || false,
@@ -4051,8 +4093,6 @@ export default function App() {
             showCallout: prev.showCallout !== undefined ? prev.showCallout : Boolean((prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.enabled),
             selectedCalloutId: prev.selectedCalloutId || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.calloutAssetId,
             customCalloutAssetUrl: prev.customCalloutAssetUrl || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.manualCalloutAsset,
-            selectedLocationBadgeId: prev.selectedLocationBadgeId || (prev.customDynamicFrame as any)?.headerConfig?.locationBadgeAssetId,
-            customLocationBadgeUrl: prev.customLocationBadgeUrl || (prev.customDynamicFrame as any)?.headerConfig?.manualLocationAsset,
             showDate: false,
             showWatermark: Boolean((post as any).showTextWatermark === true || (post as any).showWatermark === true),
             showLocation: true,
@@ -4149,9 +4189,14 @@ export default function App() {
           sourceUrl: effectiveLink || post.sourceUrl || (post as any).url || (post as any).originalUrl || '',
           isBonus: Boolean(post.isBonus === true),
           originalHeadline: post.title,
-          frameDesign: prev.frameDesign || 'graphic_001',
-          customDynamicFrame: prev.customDynamicFrame,
+          frameDesign: 'graphic_001',
+          templateId: 'graphic_001',
+          customDynamicFrame: undefined,
           customFrameOverlayPng: undefined,
+          logoX: undefined,
+          logoY: undefined,
+          selectedLocationBadgeId: undefined,
+          customLocationBadgeUrl: undefined,
           isTestMode: false,
           layout: (post as any).layoutMode || prev.layout || 'single',
           showCirclePhoto: (post as any).layoutMode === 'inset-circle' || prev.showCirclePhoto || false,
@@ -4164,8 +4209,6 @@ export default function App() {
           showCallout: prev.showCallout !== undefined ? prev.showCallout : Boolean((prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.enabled),
           selectedCalloutId: prev.selectedCalloutId || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.calloutAssetId,
           customCalloutAssetUrl: prev.customCalloutAssetUrl || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.manualCalloutAsset,
-          selectedLocationBadgeId: prev.selectedLocationBadgeId || (prev.customDynamicFrame as any)?.headerConfig?.locationBadgeAssetId,
-          customLocationBadgeUrl: prev.customLocationBadgeUrl || (prev.customDynamicFrame as any)?.headerConfig?.manualLocationAsset,
           showDate: false,
           showWatermark: Boolean((post as any).showTextWatermark === true || (post as any).showWatermark === true),
           showLocation: true,
@@ -4233,7 +4276,12 @@ export default function App() {
     } catch {}
   }, [posts]);
 
-  const handleOpenStudioWithVideo = async (vid: VideoFeedItem) => {
+  const handleOpenStudioWithVideo = async (vid: VideoFeedItem): Promise<boolean> => {
+    if (!isAdminUser && (isExpiredUser || isActionLocked)) {
+      showToast('🔒 आपका ट्रायल समाप्त हो चुका है। वीडियो बनाने के लिए कृपया पैकेज सब्सक्राइब करें।');
+      setShowPackagePurchaseModal(true);
+      return false;
+    }
     if (currentUser?.email) {
       try {
         const requestId = `req_vid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -4243,14 +4291,21 @@ export default function App() {
           body: JSON.stringify({
             email: currentUser.email,
             userId: currentUser.userId,
+            createdAt: userSubscription?.trialStartedAt || (currentUser as any)?.createdAt,
+            trialEndsAt: userSubscription?.trialEndsAt,
             requestId,
             videoId: vid.id,
           }),
         });
         const data = await res.json();
-        if (res.status === 403 || data.exhausted) {
-          alert(data.error || 'आज की वीडियो निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।');
-          return;
+        if (res.status === 403 || data.exhausted || data.trialExpired) {
+          if (data.trialExpired || data.requiresUpgrade) {
+            showToast(data.error || 'आपका ट्रायल समाप्त हो चुका है। कृपया पैकेज सब्सक्राइब करें।');
+            setShowPackagePurchaseModal(true);
+          } else {
+            alert(data.error || 'आज की वीडियो निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।');
+          }
+          return false;
         }
         if (data && data.success) {
           window.dispatchEvent(new CustomEvent('ai_news_video_quota_updated', { detail: data }));
@@ -4273,6 +4328,7 @@ export default function App() {
     navigateToTab('studio');
     setActiveStep(1);
     setToastMessage('वीडियो न्यूज़ स्टूडियो में लोड हो गया है!');
+    return true;
   };
 
   const handleOpenStudioWithEPaper = (edition?: any) => {
@@ -5144,11 +5200,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                navigateToTab('profile');
-                if (typeof window !== 'undefined') {
-                  window.dispatchEvent(new CustomEvent('open_plans_packages'));
-                  window.location.hash = '#membership';
-                }
+                setShowPackagePurchaseModal(true);
               }}
               className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-lg text-xs shrink-0 cursor-pointer shadow-md transition animate-pulse flex items-center gap-1"
             >
@@ -5159,24 +5211,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Expired Plan Users Modal Pop-up (Part 8.1) */}
-      {isExpiredUser && !isExpiredModalDismissed && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain animate-in fade-in">
-          <div className="w-full max-w-md bg-slate-900 border border-red-500/50 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 relative">
-            <button
-              type="button"
-              onClick={() => {
-                setIsExpiredModalDismissed(true);
-                try { sessionStorage.setItem('expired_plan_modal_dismissed', 'true'); } catch {}
-              }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer"
-              title="बंद करें"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
+      {/* Expired Plan Users Modal Pop-up (Strictly Mandatory Until Package Subscribed — No Dismiss / No Bonus Bypass) */}
+      {isExpiredUser && !showPackagePurchaseModal && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain animate-in fade-in">
+          <div className="w-full max-w-md bg-slate-900 border-2 border-red-500/60 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 relative">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-red-500/20 border border-red-500/40 flex items-center justify-center text-xl shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-red-500/20 border border-red-500/40 flex items-center justify-center text-xl shrink-0">
                 🔒
               </div>
               <div>
@@ -5184,37 +5224,19 @@ export default function App() {
                   {userSubscription?.tier === 'basic' ? '🔒 आपका ट्रायल समाप्त हो चुका है' : 'सदस्यता समाप्त'}
                 </h3>
                 <span className="text-xs text-amber-400 font-bold">
-                  {userSubscription?.tier === 'basic' ? 'सेवाएं जारी रखने के लिए पैकेज सब्सक्राइब करें' : 'आपका वर्तमान प्लान समाप्त हो गया है'}
+                  सेवाएं जारी रखने के लिए पैकेज सब्सक्राइब करना अनिवार्य है
                 </span>
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              {userSubscription?.tier === 'basic'
-                ? 'आपका फ्री ट्रायल समाप्त हो चुका है। AI News Maker के सभी स्मार्ट फीचर्स, अनलिमिटेड ग्राफिक निर्माण, एचडी वीडियो स्टूडियो और एक्सपोर्ट टूल्स का उपयोग करने के लिए कृपया अपनी पसंद का कोई पैकेज सब्सक्राइब करें।'
-                : 'आपका प्लान समाप्त हो गया है। अपनी सुविधाएँ जारी रखने के लिए प्लान सक्रिय करें। जब तक आप अपना प्लान सक्रिय नहीं करते, तब तक आप केवल उपलब्ध बोनस खबरों और बोनस वीडियो का उपयोग कर सकते हैं।'}
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              आपका ट्रायल समाप्त हो चुका है। अब आपको सब्सक्राइब करना पड़ेगा (पैकेज लेना पड़ेगा) — AI News Maker के सभी स्मार्ट फीचर्स, ग्राफिक निर्माण, एचडी वीडियो स्टूडियो और एक्सपोर्ट टूल्स का उपयोग जारी रखने के लिए कृपया अपनी पसंद का कोई पैकेज चुनें।
             </p>
 
-            {/* Rules Clarification Callout */}
-            <div className="p-3 bg-slate-800/80 border border-amber-500/30 rounded-xl space-y-1.5 text-xs text-slate-200">
-              <div className="font-bold text-amber-400 flex items-center gap-1.5">
-                <span>ℹ️</span>
-                <span>विशेष छूट एवं कॉइन उपयोग नियम:</span>
-              </div>
-              <ul className="space-y-1 text-[11px] text-slate-300 list-disc list-inside">
-                <li>आप उपलब्ध <strong className="text-white">बोनस खबरें (Bonus News)</strong> बनाना जारी रख सकते हैं।</li>
-                <li>वॉलेट में मौजूद <strong className="text-amber-300">पुराने कॉइन्स</strong> का उपयोग कर सकते हैं।</li>
-                <li><span className="text-red-400 font-bold">नया कॉइन पैक रिचार्ज</span> खरीदने के लिए पहले पैकेज रिन्यू करना अनिवार्य है।</li>
-              </ul>
-            </div>
-
-            {/* Primary Action Button Positioned Lower in Layout */}
-            <div className="pt-2 flex flex-col gap-2">
+            <div className="pt-2 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={() => {
-                  setIsExpiredModalDismissed(true);
-                  try { sessionStorage.setItem('expired_plan_modal_dismissed', 'true'); } catch {}
                   setShowPackagePurchaseModal(true);
                 }}
                 className="w-full py-3 px-4 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-95 cursor-pointer"
@@ -5223,31 +5245,15 @@ export default function App() {
                 <span>पैकेज चुनें व सब्सक्राइब करें</span>
               </button>
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsExpiredModalDismissed(true);
-                    try { sessionStorage.setItem('expired_plan_modal_dismissed', 'true'); } catch {}
-                    navigateToTab('home');
-                    showToast('🎁 बोनस खबरें सूची से बनाएं');
-                  }}
-                  className="flex-1 py-2 px-3 bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/40 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-                >
-                  <span>🎁</span>
-                  <span>बोनस खबरें बनाएँ</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsExpiredModalDismissed(true);
-                    try { sessionStorage.setItem('expired_plan_modal_dismissed', 'true'); } catch {}
-                  }}
-                  className="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-xl text-xs transition cursor-pointer text-center"
-                >
-                  बाद में देखें / ऐप एक्सप्लोर करें
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  handleLogout();
+                }}
+                className="w-full py-2 px-3 bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-700/70 rounded-xl text-xs transition cursor-pointer text-center"
+              >
+                अन्य खाते से लॉग-इन / लॉग-आउट करें
+              </button>
             </div>
           </div>
         </div>
@@ -5510,6 +5516,12 @@ export default function App() {
                               key={s.mobileStep}
                               type="button"
                               onClick={() => {
+                                if (s.internalStep > 2 && !isActiveFrameEligible) {
+                                  showToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! आगे बढ़ने के लिए अपने पैकेज का फ्रेम चुनें या अनलॉक करें।');
+                                  setActiveMobileStep(2);
+                                  setActiveStep(2);
+                                  return;
+                                }
                                 setIsMobileFocusedEditing(true);
                                 setActiveMobileStep(s.mobileStep);
                                 setActiveStep(s.internalStep);
@@ -5691,6 +5703,12 @@ export default function App() {
                     downloading={downloading}
                     activeStep={activeStep}
                     onStepChange={(newStep) => {
+                      if (newStep > 2 && !isActiveFrameEligible) {
+                        showToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! आगे बढ़ने के लिए अपने पैकेज का फ्रेम चुनें या अनलॉक करें।');
+                        setActiveMobileStep(2);
+                        setActiveStep(2);
+                        return;
+                      }
                       setIsMobileFocusedEditing(true);
                       const found = MOBILE_STUDIO_STEPS.find((s) => s.internalStep === newStep);
                       if (found) {
@@ -5744,11 +5762,15 @@ export default function App() {
                       <span>प्रीव्यू देखें</span>
                     </button>
 
-                    {/* 3. अगला चरण (Primary yellow/amber gradient button) */}
+                    {/* 3. अगला चरण (Primary yellow/amber gradient button; blocked if active frame is preview-only) */}
                     <button
                       type="button"
-                      disabled={activeMobileStep >= MOBILE_STUDIO_STEPS.length}
+                      disabled={activeMobileStep >= MOBILE_STUDIO_STEPS.length || (activeMobileStep >= 2 && !isActiveFrameEligible)}
                       onClick={() => {
+                        if (activeMobileStep >= 2 && !isActiveFrameEligible) {
+                          showToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! आगे बढ़ने के लिए अपने पैकेज का फ्रेम चुनें या अनलॉक करें।');
+                          return;
+                        }
                         if (activeMobileStep < MOBILE_STUDIO_STEPS.length) {
                           setIsMobileFocusedEditing(true);
                           const next = activeMobileStep + 1;
@@ -5760,7 +5782,7 @@ export default function App() {
                       }}
                       className="flex-1 py-2.5 px-2.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 active:scale-95 shadow-md"
                     >
-                      <span>अगला चरण</span>
+                      <span>{activeMobileStep === 2 && !isActiveFrameEligible ? '🔒 पैकेज फ्रेम चुनें' : 'अगला चरण'}</span>
                       <ChevronRight className="w-4 h-4 text-slate-950" />
                     </button>
                   </div>
@@ -6005,6 +6027,14 @@ export default function App() {
                             data-testid={`studio-step-${s.step}`}
                             type="button"
                             onClick={() => {
+                              if (s.step > 2 && !isActiveFrameEligible) {
+                                showToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! आगे बढ़ने के लिए अपने पैकेज का फ्रेम चुनें या अनलॉक करें।');
+                                setActiveStep(2);
+                                setActiveMobileStep(2);
+                                setMobileViewMode('steps');
+                                scrollToStepById('step-frame');
+                                return;
+                              }
                               setActiveStep(s.step);
                               setActiveMobileStep(s.step);
                               setMobileViewMode('steps');
@@ -6074,7 +6104,6 @@ export default function App() {
           currentUser={currentUser}
           onOpenStudioWithVideo={(video) => {
             handleOpenStudioWithVideo(video);
-            navigateToTab('studio');
           }}
           onAdminAddVideo={(newVid) => {
             setVideos((prev) => [newVid, ...prev.filter((v) => v.id !== newVid.id)]);

@@ -99,6 +99,7 @@ export interface VideoFrameConfig {
   logoScalePct?: number;
   logoOpacity?: number;
   logoRotation?: number;
+  allowLogoPositionSwitch?: boolean; // Per-frame option: users can swap logo <-> location left/right in Video Studio
   dateRect?: NormalizedRect;
   dateVisible?: boolean;
   dateRotation?: number;
@@ -384,6 +385,7 @@ export interface HeaderConfig {
   logoOpacity?: number;
   logoAlign?: 'left' | 'center' | 'right';
   logoRotation?: number; // 0, 90, 180, 270
+  allowLogoPositionSwitch?: boolean; // Per-frame option to let users swap Logo <-> Location Left/Right
 
   // Independent Location Badge Configuration
   showLocation: boolean;

@@ -126,8 +126,8 @@ const DynamicLocationBadgePreview: React.FC<{
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [imgLoaded, setImgLoaded] = React.useState(false);
   const [imgError, setImgError] = React.useState(false);
-  const leftSlicePct = sliceConfig?.leftWidthPct ?? 0.28;
-  const rightSlicePct = sliceConfig?.rightWidthPct ?? 0.15;
+  const leftSlicePct = sliceConfig?.leftWidthPct ?? 0.21;
+  const rightSlicePct = sliceConfig?.rightWidthPct ?? 0.09;
   const [offsets, setOffsets] = React.useState({
     leftPct: leftSlicePct * 100,
     rightPct: rightSlicePct * 100,
@@ -237,23 +237,23 @@ const DynamicLocationBadgePreview: React.FC<{
           />
           {!imgLoaded && (
             <div
-              className="absolute inset-0 w-full h-full bg-slate-800/30 animate-pulse pointer-events-none"
-              style={{ borderRadius }}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+              style={{ borderRadius, backgroundColor: fallbackBg }}
             />
           )}
           <div
-            className="absolute inset-y-0 flex items-center justify-center text-center overflow-hidden z-10"
+            className="absolute inset-y-0 flex items-center justify-center text-center overflow-hidden px-1.5 z-10"
             style={{
               left: `${offsets.leftPct}%`,
               right: `${offsets.rightPct}%`,
             }}
           >
             <span
-              className="truncate drop-shadow-sm font-black tracking-wide leading-none"
+              className="truncate drop-shadow-sm font-black leading-none"
               style={{
                 color: locColor,
                 fontFamily: `"${fontFamily}", "Noto Sans Devanagari", sans-serif`,
-                fontSize: `${Math.max(9, Math.round(fontSize * previewScale))}px`,
+                fontSize: `${Math.max(8.5, Math.round((cleanLoc.length > 15 ? fontSize * 0.86 : fontSize) * previewScale))}px`,
               }}
             >
               {cleanLoc}
@@ -1730,17 +1730,21 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           return (
             <div className="absolute inset-0 z-20 pointer-events-none select-none">
               {/* Dynamic Logo */}
-              {df.headerConfig?.showLogo && card.showMasterBranding !== false && (
+              {df.headerConfig?.showLogo && card.showMasterBranding !== false && (() => {
+                const lRectX = df.headerConfig.logoRect?.x ?? 5;
+                const justifyClass = lRectX > 50 ? 'justify-end' : lRectX > 25 ? 'justify-center' : 'justify-start';
+                const originStyle = lRectX > 50 ? 'top right' : lRectX > 25 ? 'top center' : 'top left';
+                return (
                 <div
-                  className="absolute pointer-events-auto flex items-center justify-start"
+                  className={`absolute pointer-events-auto flex items-center ${justifyClass}`}
                   style={{
-                    left: `${df.headerConfig.logoRect?.x ?? 5}%`,
+                    left: `${lRectX}%`,
                     top: `${df.headerConfig.logoRect?.y ?? 3.5}%`,
                     width: `${df.headerConfig.logoRect?.width ?? 22}%`,
                     height: `${df.headerConfig.logoRect?.height ?? 9}%`,
                     opacity: df.headerConfig.logoOpacity ?? 1,
                     transform: card.logoScale ? `scale(${(card.logoScale) / 1.25})` : undefined,
-                    transformOrigin: 'top left',
+                    transformOrigin: originStyle,
                   }}
                 >
                   <img
@@ -1768,30 +1772,32 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     className="max-w-full max-h-full object-contain"
                   />
                 </div>
-              )}
+                );
+              })()}
 
               {/* Dynamic Location Badge */}
               {df.headerConfig?.showLocation !== false && card.location && card.showLocation !== false && (() => {
                 const cleanLoc = formatCleanLocationText(card.location);
                 const badgeId = card.selectedLocationBadgeId || df.headerConfig?.locationBadgeAssetId || df.locationBadgeAssetId;
                 const userSelectedBadge = card.selectedLocationBadgeId ? getAssetLibraryItemById(card.selectedLocationBadgeId) : undefined;
+                const badgeItem = userSelectedBadge || (badgeId ? getAssetLibraryItemById(badgeId) : undefined);
                 let badgeAsset = card.customLocationBadgeUrl || userSelectedBadge?.url || df.headerConfig?.manualLocationAsset || (df.headerConfig as any)?.locationBadgeAssetUrl;
-                if (!badgeAsset && badgeId) {
-                  const item = getAssetLibraryItemById(badgeId);
-                  if (item && item.url) badgeAsset = item.url;
+                if (!badgeAsset && badgeItem?.url) {
+                  badgeAsset = badgeItem.url;
                 }
                 const fallbackBadgeItem = getAssetLibraryItemById('loc_style_classic_ribbon_pin') || getAssetLibraryItemById('loc_style_split_duotone');
                 const effectiveBadgeAsset = badgeAsset || fallbackBadgeItem?.url;
+                const effectiveSliceConfig = badgeItem?.sliceConfig || fallbackBadgeItem?.sliceConfig || df.sliceConfig || df.headerConfig?.sliceConfig;
                 const locColor = card.locationTextColor || df.headerConfig.locationTextColor || '#FFFFFF';
                 const styleMode = df.headerConfig?.locationBadgeAssetId || df.locationBadgeAssetId || df.headerConfig?.locationStyle;
                 const isDarkChip = styleMode === 'loc_style_compact_chip' || styleMode === 'compact_chip' || styleMode === 'box';
-                const locBgColor = card.locationBgColor || df.headerConfig.locationBgColor || (effectiveBadgeAsset ? 'transparent' : (isDarkChip ? '#18181B' : '#DC2626'));
+                const locBgColor = card.locationBgColor || df.headerConfig.locationBgColor || (isDarkChip ? '#18181B' : '#DC2626');
                 const locBorderRadius = df.headerConfig.locationStyle === 'box' ? '6px' : '9999px';
 
                 const dynamicLoc = calculateDynamicLocationMetrics({
                   locationText: cleanLoc,
                   locationRect: df.headerConfig.locationRect,
-                  sliceConfig: df.sliceConfig || df.headerConfig.sliceConfig,
+                  sliceConfig: effectiveSliceConfig,
                   typographyConfig: df.headerConfig.typographyConfig,
                   locationFontSize: df.headerConfig.locationFontSize,
                   hasBadgeAsset: Boolean(effectiveBadgeAsset),
@@ -1808,7 +1814,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   <DynamicLocationBadgePreview
                     cleanLoc={cleanLoc}
                     badgeAsset={safeBadgeUrl || effectiveBadgeAsset}
-                    sliceConfig={df.sliceConfig || df.headerConfig?.sliceConfig}
+                    sliceConfig={effectiveSliceConfig}
                     locColor={locColor}
                     locBgColor={locBgColor}
                     fontFamily={card.locationFont || df.headerConfig.typographyConfig?.fontFamily || 'Baloo 2'}
@@ -2227,17 +2233,20 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
             const badgeAsset = card.customLocationBadgeUrl || selectedBadge?.url;
 
             if (badgeAsset) {
+              const badgeItemObj = card.selectedLocationBadgeId ? getAssetLibraryItemById(card.selectedLocationBadgeId) : undefined;
               const dynamicLoc = calculateDynamicLocationMetrics({
                 locationText: cleanLoc,
-                locationRect: { x: 68, y: 6.6, width: 28, height: 3.8 },
+                locationRect: { x: 68, y: 6.6, width: 28, height: 4.2 },
+                sliceConfig: badgeItemObj?.sliceConfig,
                 hasBadgeAsset: true,
               });
               return (
                 <DynamicLocationBadgePreview
                   cleanLoc={cleanLoc}
                   badgeAsset={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
+                  sliceConfig={badgeItemObj?.sliceConfig}
                   locColor={card.locationTextColor || '#FFFFFF'}
-                  locBgColor={card.locationBgColor}
+                  locBgColor={card.locationBgColor || '#DC2626'}
                   fontFamily={card.locationFont || 'Baloo 2'}
                   fontSize={22}
                   showIcon={true}
@@ -2258,7 +2267,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
             // Authentic Default White Pill with Red Pin Icon
             const dynamicLoc = calculateDynamicLocationMetrics({
               locationText: cleanLoc,
-              locationRect: { x: 68, y: 6.6, width: 28, height: 3.8 },
+              locationRect: { x: 68, y: 6.6, width: 28, height: 4.2 },
               hasBadgeAsset: false,
             });
 

@@ -3998,14 +3998,14 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {subscription.hasActivePaidPlan || subscription.tier !== 'basic' ? (
-                        <span className="px-2 py-0.5 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-black rounded-full shadow-xs">
-                          सक्रिय
-                        </span>
-                      ) : subscription.isTrialExpired ? (
+                      {!isAdmin && !subscription.hasActivePaidPlan && subscription.isTrialExpired ? (
                         <span className="px-2 py-0.5 bg-red-950/90 border border-red-700 text-red-400 text-[10px] font-black rounded-full flex items-center gap-1 shadow-xs">
                           <Lock className="w-2.5 h-2.5" />
                           <span>समाप्त</span>
+                        </span>
+                      ) : subscription.hasActivePaidPlan || (subscription.tier !== 'basic' && !subscription.isTrialActive) ? (
+                        <span className="px-2 py-0.5 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-black rounded-full shadow-xs">
+                          सक्रिय
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 bg-emerald-950/90 border border-emerald-700 text-emerald-400 text-[10px] font-black rounded-full flex items-center gap-1 shadow-xs">
@@ -4029,17 +4029,17 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                     <span className="text-slate-500 dark:text-slate-400">बचा हुआ समय:</span>
                     <span
                       className={`font-mono font-black text-right ${
-                        subscription.hasActivePaidPlan || subscription.tier !== 'basic'
-                          ? 'text-amber-300'
-                          : subscription.isTrialExpired
+                        !isAdmin && !subscription.hasActivePaidPlan && subscription.isTrialExpired
                           ? 'text-red-400'
+                          : subscription.hasActivePaidPlan || (subscription.tier !== 'basic' && !subscription.isTrialActive)
+                          ? 'text-amber-300'
                           : 'text-emerald-400'
                       }`}
                     >
-                      {subscription.hasActivePaidPlan || subscription.tier !== 'basic'
-                        ? `${subscription.daysRemaining} दिन शेष`
-                        : subscription.isTrialExpired
+                      {!isAdmin && !subscription.hasActivePaidPlan && subscription.isTrialExpired
                         ? 'ट्रायल समाप्त (लॉक)'
+                        : subscription.hasActivePaidPlan || (subscription.tier !== 'basic' && !subscription.isTrialActive)
+                        ? `${subscription.daysRemaining} दिन शेष`
                         : `${subscription.daysRemaining} दिन ${subscription.hoursRemaining ?? 0} घंटे ${subscription.minutesRemaining ?? 0} मिनट`}
                     </span>
                   </div>
@@ -4058,9 +4058,11 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
 
                       <div className="text-xs flex items-center justify-between gap-2">
                         <span className="text-slate-400">आज के शेष ग्राफिक:</span>
-                        <span className="font-mono font-black text-emerald-400 text-right text-xs sm:text-sm">
+                        <span className={`font-mono font-black text-right text-xs sm:text-sm ${!subscription.hasActivePaidPlan && subscription.isTrialExpired ? 'text-red-400' : 'text-emerald-400'}`}>
                           {dailyQuotaStatus?.unlimited
                             ? 'असीमित डाउनलोड'
+                            : !subscription.hasActivePaidPlan && subscription.isTrialExpired
+                            ? '0 ग्राफिक (ट्रायल समाप्त)'
                             : `${dailyQuotaStatus?.remainingToday ?? (subscription.planKey === 'VIP DESK' ? 75 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक बाकी`}
                         </span>
                       </div>
@@ -4072,10 +4074,19 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                     </div>
                   )}
 
-                  {/* Warning if expired without paid plan */}
-                  {!subscription.hasActivePaidPlan && subscription.tier === 'basic' && subscription.isTrialExpired && (
-                    <div className="text-[10px] text-red-400/90 bg-red-950/40 border border-red-800/60 rounded-lg px-2 py-1 leading-tight">
-                      ⚠️ डाउनलोड व कैप्शन सुविधा लॉक है। जारी रखने के लिए प्लान अपग्रेड करें।
+                  {/* Strict Warning + Upgrade CTA if expired without paid plan */}
+                  {!isAdmin && !subscription.hasActivePaidPlan && subscription.isTrialExpired && (
+                    <div className="mt-2 p-2.5 text-[11px] text-red-200 bg-red-950/60 border border-red-600/70 rounded-xl space-y-2 leading-snug">
+                      <div>
+                        🔒 <strong>आपका ट्रायल समाप्त हो चुका है।</strong> सेवाएं व डाउनलोड जारी रखने के लिए कृपया पैकेज चुनें।
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => window.dispatchEvent(new CustomEvent('open_package_purchase_modal'))}
+                        className="w-full py-1.5 bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-xs rounded-lg shadow cursor-pointer"
+                      >
+                        ⚡ पैकेज चुनें व सब्सक्राइब करें
+                      </button>
                     </div>
                   )}
                 </div>

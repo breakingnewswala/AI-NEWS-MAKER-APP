@@ -32,10 +32,11 @@ import {
   Zap,
   Search,
   FolderPlus,
+  MapPin,
 } from 'lucide-react';
 import { VideoFeedItem, filterActiveVideos } from '../data/newsFeedData';
 import { ReporterUser } from './LoginModal';
-import { isEffectiveAdmin, isUserSuperAdmin, getUserSubscription, fetchUserDailyVideoStatus, getCachedUserDailyVideoStatus } from '../lib/userPlanManager';
+import { isEffectiveAdmin, isUserSuperAdmin, getUserSubscription, fetchUserDailyVideoStatus, getCachedUserDailyVideoStatus, isUserActionAllowed } from '../lib/userPlanManager';
 import { getApiBaseUrl, getApiUrl, getAuthHeaders } from '../lib/apiConfig';
 import { showAppConfirm } from '../lib/notificationService';
 import { FeaturePromotionCard, PromoLayoutRatio } from './FeaturePromotionCard';
@@ -74,6 +75,14 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [editRatio, setEditRatio] = useState<'9:16' | '16:9' | '1:1' | '4:5' | '4:3'>('9:16');
   const [editIsBonus, setEditIsBonus] = useState(false);
   const [editRewardCoins, setEditRewardCoins] = useState(50);
+  const [editLocation, setEditLocation] = useState('');
+  const [editShowLocation, setEditShowLocation] = useState(false);
+  const [editHeadlines, setEditHeadlines] = useState<string[]>(['', '', '', '']);
+  const [editThumbnailUrl, setEditThumbnailUrl] = useState('');
+  const [editCategory, setEditCategory] = useState('विशेष रिपोर्ट');
+  const [isUploadingEditThumb, setIsUploadingEditThumb] = useState(false);
+  const [isGeneratingEditHeadlines, setIsGeneratingEditHeadlines] = useState(false);
+  const [isCapturingEditFrame, setIsCapturingEditFrame] = useState(false);
 
   // Unlocked video items via coins
   const [unlockedVideoIds, setUnlockedVideoIds] = useState<Set<string>>(() => {
@@ -404,18 +413,114 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     setEditRatio((vid.aspectRatio as any) || '9:16');
     setEditIsBonus(Boolean(vid.isBonus));
     setEditRewardCoins(vid.rewardCoins || 50);
+    const existingLoc = (vid.location || '').trim();
+    setEditLocation(existingLoc);
+    setEditShowLocation(typeof vid.showLocation === 'boolean' ? vid.showLocation : Boolean(existingLoc));
+    const existingHeadlines = Array.isArray(vid.headlineVariants) ? [...vid.headlineVariants] : [];
+    while (existingHeadlines.length < 4) existingHeadlines.push('');
+    setEditHeadlines(existingHeadlines.slice(0, 4));
+    setEditThumbnailUrl(vid.thumbnailUrl || '');
+    setEditCategory(vid.category || 'विशेष रिपोर्ट');
+  };
+
+  const handleEditThumbnailFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('कृपया केवल मान्य इमेज फाइल चुनें।');
+      return;
+    }
+    setIsUploadingEditThumb(true);
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const base64 = event.target?.result as string;
+      if (!base64) {
+        setIsUploadingEditThumb(false);
+        return;
+      }
+      try {
+        const baseUrl = getApiBaseUrl();
+        const res = await fetch(`${baseUrl}/api/admin/videos/upload-thumbnail`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-key': 'master-admin',
+            'x-user-role': 'admin',
+            'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
+            'x-user-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
+          },
+          body: JSON.stringify({
+            imageData: base64,
+            filename: file.name,
+            adminEmail: currentUser?.email || 'breakingnewswala.com@gmail.com',
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.thumbnailUrl) {
+            setEditThumbnailUrl(data.thumbnailUrl);
+            setIsUploadingEditThumb(false);
+            return;
+          }
+        }
+      } catch {}
+      setEditThumbnailUrl(base64);
+      setIsUploadingEditThumb(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleGenerateEditHeadlines = async () => {
+    if (!editCaption.trim() && !editTitle.trim()) {
+      alert('कृपया पहले वीडियो कैप्शन या शीर्षक लिखें।');
+      return;
+    }
+    setIsGeneratingEditHeadlines(true);
+    try {
+      const baseUrl = getApiBaseUrl();
+      const res = await fetch(`${baseUrl}/api/generate-video-headlines`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          caption: editCaption.trim(),
+          title: editTitle.trim(),
+          ratio: editRatio,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.headlines)) {
+          const filled = [...data.headlines];
+          while (filled.length < 4) filled.push('');
+          setEditHeadlines(filled.slice(0, 4));
+        }
+      } else {
+        alert('हेडलाइन जनरेट करने में समस्या आई, कृपया मैन्युअली दर्ज करें।');
+      }
+    } catch {
+      alert('AI हेडलाइन बनाने में त्रुटि।');
+    } finally {
+      setIsGeneratingEditHeadlines(false);
+    }
   };
 
   const handleSaveVideoEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingVideo) return;
+    const trimmedLoc = editLocation.trim();
+    const cleanHeadlines = editHeadlines.map((h) => h.trim()).filter(Boolean);
     const updated: VideoFeedItem = {
       ...editingVideo,
       title: editTitle.trim() || editingVideo.title,
       caption: editCaption.trim(),
       aspectRatio: editRatio as any,
+      category: editCategory || editingVideo.category,
+      location: trimmedLoc,
+      showLocation: trimmedLoc ? Boolean(editShowLocation) : false,
+      headlineVariants: cleanHeadlines.length > 0 ? cleanHeadlines : editingVideo.headlineVariants,
+      thumbnailUrl: editThumbnailUrl.trim() || editingVideo.thumbnailUrl,
       isBonus: editIsBonus,
-      rewardCoins: editIsBonus ? editRewardCoins : undefined,
+      rewardCoins: editIsBonus ? Math.max(10, Number(editRewardCoins) || 50) : undefined,
     };
     if (onAdminUpdateVideo) {
       onAdminUpdateVideo(updated);
@@ -571,6 +676,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [adminRatio, setAdminRatio] = useState<'9:16' | '1:1' | '4:5' | '4:3'>('9:16');
   const [adminTitle, setAdminTitle] = useState('');
   const [adminCaption, setAdminCaption] = useState('');
+  const [adminLocation, setAdminLocation] = useState('');
+  const [adminShowLocation, setAdminShowLocation] = useState(false);
   const [adminThumbnailUrl, setAdminThumbnailUrl] = useState('');
   const [isUploadingThumb, setIsUploadingThumb] = useState(false);
 
@@ -845,10 +952,13 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
           : ['frame-custom-3line-4-5', 'frame-custom-full-9-16']
         : ['frame-custom-3line-4-5', 'frame-classic-lower-third'];
 
+    const trimmedAdminLocation = adminLocation.trim();
     const newVideo: VideoFeedItem = {
       id: `vid-admin-${Date.now()}`,
       title: adminTitle.trim(),
       caption: adminCaption.trim(),
+      location: trimmedAdminLocation,
+      showLocation: trimmedAdminLocation ? Boolean(adminShowLocation) : false,
       aspectRatio: adminRatio,
       createdAt: Date.now(),
       duration: adminDuration ? formatExactDuration(adminDuration) : '--:--',
@@ -918,6 +1028,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     setTimeout(() => {
       setAdminTitle('');
       setAdminCaption('');
+      setAdminLocation('');
+      setAdminShowLocation(false);
       setAdminHeadlines(['', '', '', '']);
       setAdminVideoUrl('');
       setAdminThumbnailUrl('');
@@ -1339,7 +1451,13 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
           ) : (
             <button
               type="button"
-              onClick={() => onOpenStudioWithVideo(vid)}
+              onClick={() => {
+                if (!isEffectiveAdmin(currentUser) && !isUserActionAllowed(currentUser, userSub).allowed) {
+                  window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                  return;
+                }
+                onOpenStudioWithVideo(vid);
+              }}
               className="flex-1 py-2.5 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer active:scale-95"
             >
               <Sparkles className="w-3.5 h-3.5 text-slate-950" />
@@ -2034,17 +2152,17 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 />
               </div>
 
-              {/* Step 4: Video Caption */}
-              <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
-                <label className="text-xs font-black text-amber-400 flex items-center justify-between">
+              {/* Step 4: Video Caption & Hashtags + Location ON/OFF */}
+              <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
+                <label className="text-xs font-black text-amber-400 flex items-center justify-between gap-2 flex-wrap">
                   <span className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[11px] font-black">
                       4
                     </span>
-                    <span>वीडियो कैप्शन एवं संदर्भ:</span>
+                    <span>वीडियो कैप्शन एवं हैशटैग्स:</span>
                   </span>
                   <span className="text-[10px] text-slate-400 font-normal">
-                    AI हेडलाइन व स्क्रिप्ट तैयार करने हेतु
+                    हैशटैग्स भी जोड़ें (प्रथम #यूज़रनेम व अंतिम #AINewsMaker स्वतः लगेगा)
                   </span>
                 </label>
                 <textarea
@@ -2052,9 +2170,53 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   required
                   value={adminCaption}
                   onChange={(e) => setAdminCaption(e.target.value)}
-                  placeholder="इस वीडियो की पूरी पृष्ठभूमि, स्थान, और महत्वपूर्ण तथ्य लिखें। यह Video Studio में स्वतः पहुंचेगा और AI इसी आधार पर हेडलाइन व स्क्रिप्ट बनाएगा..."
+                  placeholder="इस वीडियो की पूरी पृष्ठभूमि, मुख्य तथ्य व संबंधित #हैशटैग्स लिखें (उदा. #UPPSC #BreakingNews) — कोर रूल के अनुसार प्रथम हैशटैग यूज़र का @यूज़रनेम और अंतिम हैशटैग #AINewsMaker स्वतः जुड़ेगा..."
                   className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-hidden resize-none"
                 />
+
+                {/* Admin Video Location + Quick Video Mode ON/OFF Toggle */}
+                <div className="pt-2 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                  <div className="sm:col-span-7 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                      <span>लोकेशन (वैकल्पिक — भरने पर ही Quick Video में दिखेगी):</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={adminLocation}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAdminLocation(val);
+                        setAdminShowLocation(Boolean(val.trim()));
+                      }}
+                      placeholder="उदा. प्रयागराज, भोपाल, नई दिल्ली... (खाली छोड़ने पर लोकेशन बंद रहेगी)"
+                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-hidden"
+                    />
+                  </div>
+                  <div className="sm:col-span-5 flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 sm:mt-4">
+                    <div className="text-[11px]">
+                      <div className="font-bold text-amber-300">लोकेशन बॉक्स</div>
+                      <div className="text-[10px] text-slate-400">
+                        {adminLocation.trim() && adminShowLocation ? 'Quick Video में ON रहेगा' : 'Quick Video में OFF रहेगा'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!adminLocation.trim()) return;
+                        setAdminShowLocation((prev) => !prev);
+                      }}
+                      disabled={!adminLocation.trim()}
+                      className={`px-3 py-1 rounded-full text-[11px] font-black transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        adminLocation.trim() && adminShowLocation
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'bg-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {adminLocation.trim() && adminShowLocation ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Step 5 (NEW): Video Headlines Section (4 Variants + AI Generator) */}
@@ -2105,11 +2267,11 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                     <div key={hItem.idx} className="space-y-1 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                       <div className="flex items-center justify-between text-[10px] text-slate-300 font-bold">
                         <span className="text-amber-300">{hItem.label}</span>
-                        <span className="text-slate-500">{(adminHeadlines[hItem.idx] || '').length}/70 अक्षर</span>
+                        <span className="text-slate-500">{(adminHeadlines[hItem.idx] || '').length}/100 अक्षर</span>
                       </div>
                       <input
                         type="text"
-                        maxLength={75}
+                        maxLength={100}
                         value={adminHeadlines[hItem.idx] || ''}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -2550,7 +2712,13 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               {/* CTA Button: 'इस वीडियो को बनाएँ' */}
               <button
                 type="button"
-                onClick={() => onOpenStudioWithVideo(activeVideo)}
+                onClick={() => {
+                  if (!isEffectiveAdmin(currentUser) && !isUserActionAllowed(currentUser, userSub).allowed) {
+                    window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                    return;
+                  }
+                  onOpenStudioWithVideo(activeVideo);
+                }}
                 className="px-5 py-3 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-sm rounded-xl shadow-xl flex items-center justify-center gap-2 shrink-0 transition-transform active:scale-95 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-slate-950" />
@@ -2629,29 +2797,88 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         )}
       </div>
 
-      {/* Admin Edit Video Modal */}
+      {/* Admin Edit Video Modal (Elaborate Web + Mobile Responsive) */}
       {editingVideo && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-amber-500/60 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2 text-amber-400 font-black text-sm">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-slate-900 border-2 border-amber-500/60 rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl animate-in fade-in duration-200 my-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 px-4 sm:px-6 py-3.5 shrink-0">
+              <div className="flex items-center gap-2 text-amber-400 font-black text-sm sm:text-base">
                 <Edit3 className="w-4 h-4" />
-                <span>वीडियो विवरण व रेशियो एडिट करें</span>
+                <span>वीडियो विवरण, हेडलाइन व थंबनेल एडिट करें</span>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingVideo(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleSaveVideoEdit} className="space-y-4">
+            <form onSubmit={handleSaveVideoEdit} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
+              {/* Thumbnail Preview + Change */}
+              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>वीडियो थंबनेल (Thumbnail):</span>
+                  </span>
+                  {isUploadingEditThumb && <span className="text-[10px] text-amber-400">अपलोड हो रहा है...</span>}
+                </div>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <div className="w-full sm:w-28 h-28 sm:h-20 rounded-xl overflow-hidden border border-slate-700 bg-black shrink-0 flex items-center justify-center">
+                    {editThumbnailUrl ? (
+                      <img src={editThumbnailUrl} alt="Thumbnail preview" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-[10px] text-slate-500">कोई थंबनेल नहीं</span>
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <input
+                      type="text"
+                      value={editThumbnailUrl}
+                      onChange={(e) => setEditThumbnailUrl(e.target.value)}
+                      placeholder="थंबनेल इमेज URL पेस्ट करें..."
+                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-hidden"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1.5">
+                        <Upload className="w-3.5 h-3.5 text-amber-400" />
+                        <span>नई इमेज अपलोड करें</span>
+                        <input type="file" accept="image/*" onChange={handleEditThumbnailFileSelect} className="hidden" />
+                      </label>
+                      {editingVideo.videoUrl && (
+                        <button
+                          type="button"
+                          disabled={isCapturingEditFrame}
+                          onClick={async () => {
+                            setIsCapturingEditFrame(true);
+                            try {
+                              const res = await generateVideoThumbnail(editingVideo.videoUrl);
+                              if (res.thumbnail) setEditThumbnailUrl(res.thumbnail);
+                            } finally {
+                              setIsCapturingEditFrame(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{isCapturingEditFrame ? 'कैप्चर...' : 'वीडियो से फ्रेम लें'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-300 block">वीडियो शीर्षक:</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-300">वीडियो शीर्षक:</label>
+                  <span className="text-[10px] text-slate-500">{editTitle.length}/120 अक्षर</span>
+                </div>
                 <input
                   type="text"
+                  maxLength={120}
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                   className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-amber-400"
@@ -2660,42 +2887,160 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-300 block">वीडियो कैप्शन:</label>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-bold text-slate-300">वीडियो कैप्शन एवं हैशटैग्स:</label>
+                  <span className="text-[10px] text-slate-400">प्रथम #यूज़रनेम व अंतिम #AINewsMaker स्वतः जुड़ेगा</span>
+                </div>
                 <textarea
                   value={editCaption}
                   onChange={(e) => setEditCaption(e.target.value)}
                   rows={3}
-                  className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-amber-400 resize-none"
-                  placeholder="कैप्शन या विवरण लिखें..."
+                  className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-amber-400 resize-y"
+                  placeholder="कैप्शन, संदर्भ और #हैशटैग्स लिखें..."
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-300 block">आस्पेक्ट रेशियो बदलें:</label>
-                <div className="grid grid-cols-4 gap-2">
-                  {(['9:16', '16:9', '1:1', '4:5'] as const).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setEditRatio(r)}
-                      className={`py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
-                        editRatio === r
-                          ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md font-black'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      {r}
-                    </button>
+              {/* Edit Location + ON/OFF */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-3 bg-slate-950 border border-slate-800 rounded-xl">
+                <div className="sm:col-span-7 space-y-1">
+                  <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                    <span>वीडियो लोकेशन (वैकल्पिक):</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editLocation}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setEditLocation(v);
+                      setEditShowLocation(Boolean(v.trim()));
+                    }}
+                    placeholder="उदा. प्रयागराज, लखनऊ... (खाली = लोकेशन OFF)"
+                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-hidden"
+                  />
+                </div>
+                <div className="sm:col-span-5 flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 sm:mt-4">
+                  <span className="text-[11px] font-bold text-amber-300">लोकेशन बॉक्स</span>
+                  <button
+                    type="button"
+                    disabled={!editLocation.trim()}
+                    onClick={() => {
+                      if (!editLocation.trim()) return;
+                      setEditShowLocation((prev) => !prev);
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-black cursor-pointer disabled:opacity-40 ${
+                      editLocation.trim() && editShowLocation
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {editLocation.trim() && editShowLocation ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 4 Headline Variants (100 chars each) */}
+              <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-amber-300">स्टूडियो हेडलाइन वेरिएंट्स (अधिकतम 100 अक्षर):</label>
+                  <button
+                    type="button"
+                    onClick={handleGenerateEditHeadlines}
+                    disabled={isGeneratingEditHeadlines || (!editCaption.trim() && !editTitle.trim())}
+                    className="px-3 py-1.5 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {isGeneratingEditHeadlines ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-yellow-300" />}
+                    <span>AI से 4 हेडलाइन्स बनाएँ</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div key={idx} className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold">
+                        <span className="text-amber-300">हेडलाइन {idx + 1}</span>
+                        <span>{(editHeadlines[idx] || '').length}/100 अक्षर</span>
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={editHeadlines[idx] || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditHeadlines((prev) => {
+                            const next = [...prev];
+                            while (next.length <= idx) next.push('');
+                            next[idx] = val;
+                            return next;
+                          });
+                        }}
+                        placeholder={`हेडलाइन वेरिएंट ${idx + 1}...`}
+                        className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-600 focus:border-amber-400 focus:outline-hidden"
+                      />
+                    </div>
                   ))}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-xl">
+              {/* Aspect Ratio & Category */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-300 block">आस्पेक्ट रेशियो बदलें:</label>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {(['9:16', '16:9', '1:1', '4:5', '4:3'] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setEditRatio(r)}
+                        className={`py-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                          editRatio === r
+                            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-300 block">श्रेणी (Category):</label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:border-amber-400 focus:outline-hidden"
+                  >
+                    {activeVideoCategories.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                    {!activeVideoCategories.some((c) => c.name === editCategory) && editCategory && (
+                      <option value={editCategory}>{editCategory}</option>
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-950 border border-slate-800 rounded-xl">
                 <label htmlFor="edit-is-bonus" className="text-xs font-bold text-amber-300 flex items-center gap-2 cursor-pointer">
                   <Sparkles className="w-4 h-4 text-amber-400" />
                   <span>बोनस वीडियो स्थिति:</span>
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
+                  {editIsBonus && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-slate-400">कॉइन्स:</span>
+                      <input
+                        type="number"
+                        min={10}
+                        max={500}
+                        value={editRewardCoins}
+                        onChange={(e) => setEditRewardCoins(Number(e.target.value) || 50)}
+                        className="w-20 p-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-amber-300 font-bold text-center"
+                      />
+                    </div>
+                  )}
                   <input
                     type="checkbox"
                     id="edit-is-bonus"
@@ -2707,7 +3052,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800 sticky bottom-0 bg-slate-900 pb-1">
                 <button
                   type="button"
                   onClick={() => setEditingVideo(null)}
