@@ -197,6 +197,33 @@ export function getDailyVideoLimitForPlan(plan: string): { limit: number; displa
   return { limit: 3, displayLabel: '3 वीडियो/दिन', isUnlimitedDisplay: false };
 }
 
+/**
+ * 2D. LOCATION BADGE LIBRARY ACCESS BY TIER (Video News Studio)
+ * - BASIC: 0 library choices unlocked (uses Master Admin's frame-configured default badge only)
+ * - ADVANCE: First 3 location badges unlocked
+ * - PRO: First 7 location badges unlocked
+ * - VIP DESK / Admin: All location badges unlocked
+ */
+export function getAllowedLocationBadgeLimit(userTier?: string | null, isAdmin: boolean = false): number {
+  if (isAdmin) return Number.POSITIVE_INFINITY;
+  const p = (userTier || '').toLowerCase().trim();
+  if (p.includes('vip') || p.includes('ultra') || p.includes('desk')) return Number.POSITIVE_INFINITY;
+  if (p.includes('pro')) return 7;
+  if (p.includes('advanc')) return 3;
+  return 0;
+}
+
+/**
+ * 2E. WATERMARK ELIGIBILITY BY TIER (Video News Studio)
+ * - BASIC & ADVANCE: Text Watermark only (Logo / Image watermark is shown locked/ineligible)
+ * - PRO, VIP DESK & Admin: Both Text Watermark & Logo / Image Watermark enabled
+ */
+export function canUseVideoLogoWatermark(userTier?: string | null, isAdmin: boolean = false): boolean {
+  if (isAdmin) return true;
+  const p = (userTier || '').toLowerCase().trim();
+  return p.includes('pro') || p.includes('vip') || p.includes('ultra') || p.includes('desk');
+}
+
 
 /**
  * 3. HONORIFIC & FLATTERY PURGE LIST

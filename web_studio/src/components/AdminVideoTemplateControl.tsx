@@ -29,6 +29,7 @@ import {
 import {
   VideoFrameDefinition,
   VIDEO_FRAME_DEFINITIONS,
+  REMOVED_BUILTIN_VIDEO_FRAME_IDS,
 } from '../lib/videoTemplatesRegistry';
 import { DynamicFrameTemplate } from '../types/dynamicFrame';
 import {
@@ -379,7 +380,7 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
     // 2. Built-in video frame definitions (if not overridden & not tombstoned)
     const dynamicIds = new Set(dynamicItems.map((d) => d.id));
     const staticItems = VIDEO_FRAME_DEFINITIONS
-      .filter((def) => !dynamicIds.has(def.id) && !tombstones.has(def.id) && !tombstones.has(def.name))
+      .filter((def) => !REMOVED_BUILTIN_VIDEO_FRAME_IDS.has(def.id) && !dynamicIds.has(def.id) && !tombstones.has(def.id) && !tombstones.has(def.name))
       .map((def) => {
         const cfg = configs[def.id] || {};
         const vWin = def.videoWindow || { top: 0.15, bottom: 0.9, left: 0, right: 1 };

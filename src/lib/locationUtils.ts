@@ -119,6 +119,7 @@ export interface DynamicLocationOptions {
   hasBadgeAsset?: boolean;
   canvasWidth?: number;
   canvasHeight?: number;
+  compact?: boolean;
 }
 
 export interface DynamicLocationResult {
@@ -142,8 +143,11 @@ export interface DynamicLocationResult {
 export function calculateDynamicLocationMetrics(options: DynamicLocationOptions): DynamicLocationResult {
   const width = options.canvasWidth || 1080;
   const height = options.canvasHeight || 1350;
-  // Balanced badge height: up to 4.3% of card height (~58px on 1350px canvas) so text and pin breathe cleanly
-  const targetHeightPct = options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 4.1), 4.5) : 4.2;
+  const isCompact = Boolean(options.compact);
+  // Balanced badge height: compact for crisp Video Studio proportions, up to 4.3% for photo cards
+  const targetHeightPct = isCompact
+    ? (options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 2.8), 3.6) : 3.3)
+    : (options.locationRect?.height ? Math.min(Math.max(options.locationRect.height, 4.1), 4.5) : 4.2);
   const locRect = options.locationRect
     ? { ...options.locationRect, height: targetHeightPct }
     : { x: 5, y: 13.5, width: 28, height: targetHeightPct };
@@ -157,7 +161,7 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
   const fontWeight = typo?.weight || 800;
 
   // Accurately measure or approximate text width using canvas if available
-  let measuredTextW = Math.round(cleanLocText.length * fontSize * 0.92);
+  let measuredTextW = Math.round(cleanLocText.length * fontSize * (isCompact ? 0.82 : 0.92));
   if (typeof document !== 'undefined') {
     try {
       const c = document.createElement('canvas');
@@ -165,7 +169,7 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
       if (ctx) {
         ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", "Noto Sans Devanagari", sans-serif`;
         const m = ctx.measureText(cleanLocText).width;
-        if (m > 0) measuredTextW = Math.round(m * 1.22); // Generous margin for Devanagari matras, bindis & webfont fallback variance
+        if (m > 0) measuredTextW = Math.round(m * (isCompact ? 1.12 : 1.22));
       }
     } catch {}
   }
@@ -191,13 +195,17 @@ export function calculateDynamicLocationMetrics(options: DynamicLocationOptions)
     leftDestW = Math.round((pinW / nh) * bh);
     rightDestW = Math.round((capW / nh) * bh);
 
-    // Generous internal text padding (+76px) so city/state text stays 100% inside pin divider & right edge
-    const neededCenterW = Math.max(24, measuredTextW + 76);
-    dynamicBw = Math.min(maxAvailableW, Math.max(150, Math.round(leftDestW + neededCenterW + rightDestW)));
-    finalCenterW = Math.max(24, dynamicBw - leftDestW - rightDestW);
+    // Compact horizontal padding in video mode so badges never stretch awkwardly past the text
+    const padX = isCompact ? 24 : 76;
+    const minTotalW = isCompact ? 88 : 150;
+    const neededCenterW = Math.max(20, measuredTextW + padX);
+    dynamicBw = Math.min(maxAvailableW, Math.max(minTotalW, Math.round(leftDestW + neededCenterW + rightDestW)));
+    finalCenterW = Math.max(20, dynamicBw - leftDestW - rightDestW);
   } else {
-    // For default pill: pin circle + gap + generous horizontal padding
-    dynamicBw = Math.min(maxAvailableW, Math.max(150, Math.round(measuredTextW + 96)));
+    // For default pill: pin circle + gap + crisp horizontal padding
+    const pillPad = isCompact ? Math.round(bh * 0.9 + 24) : 96;
+    const minPillW = isCompact ? 92 : 150;
+    dynamicBw = Math.min(maxAvailableW, Math.max(minPillW, Math.round(measuredTextW + pillPad)));
     finalCenterW = dynamicBw;
   }
 

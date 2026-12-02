@@ -183,6 +183,105 @@ export function parseHeadlineTokensWithHighlight(
   return words.map((text, idx) => ({ text, highlighted: flags[idx] }));
 }
 
+const DEFAULT_HIGHLIGHT_STOP_WORDS = new Set([
+  'में', 'के', 'की', 'का', 'से', 'को', 'ने', 'पर', 'और', 'या', 'भी', 'तो', 'ही',
+  'है', 'हैं', 'था', 'थी', 'थे', 'हो', 'हुई', 'हुआ', 'हुए', 'होंगे', 'कर', 'करने',
+  'किया', 'गया', 'गई', 'गए', 'रहा', 'रही', 'रहे', 'यह', 'वह', 'इस', 'उस', 'एक',
+  'अब', 'नहीं', 'बाद', 'तक', 'लिए', 'साथ', 'अन्य', 'कई', 'जब', 'तब', 'कहा', 'बताया',
+  'in', 'on', 'at', 'of', 'for', 'to', 'the', 'a', 'an', 'and', 'or', 'is', 'are', 'with',
+]);
+
+/**
+ * Picks 1-2 meaningful content words from a headline so newly loaded / selected headlines
+ * automatically showcase word highlights in the active frame's highlight color.
+ */
+export function extractDefaultHighlightWords(headlineText: string, maxWords: number = 2): string[] {
+  const words = (headlineText || '').replace(/\n+/g, ' ').split(/\s+/).filter(Boolean);
+  if (words.length === 0 || maxWords <= 0) return [];
+
+  const candidates = words
+    .map((w, idx) => ({
+      raw: w,
+      clean: normalizeHighlightToken(w),
+      idx,
+    }))
+    .filter((item) => item.clean.length >= 2 && !DEFAULT_HIGHLIGHT_STOP_WORDS.has(item.clean));
+
+  if (candidates.length === 0) {
+    const first = words[0]?.trim();
+    return first ? [first] : [];
+  }
+
+  const picked: string[] = [];
+  const seenClean = new Set<string>();
+  const preferredPool = candidates.filter((c) => c.clean.length >= 3 || /\d/.test(c.clean));
+  const pool = preferredPool.length > 0 ? preferredPool : candidates;
+
+  if (pool.length === 1) {
+    return [pool[0].raw];
+  }
+
+  const midIdx = Math.min(pool.length - 1, Math.floor(pool.length / 2));
+  const firstPick = pool[Math.min(1, pool.length - 1)] || pool[0];
+  picked.push(firstPick.raw);
+  seenClean.add(firstPick.clean);
+
+  if (maxWords >= 2) {
+    const secondPick =
+      pool.find((c) => !seenClean.has(c.clean) && c.idx > firstPick.idx) ||
+      pool[midIdx] ||
+      pool.find((c) => !seenClean.has(c.clean));
+    if (secondPick && !seenClean.has(secondPick.clean)) {
+      picked.push(secondPick.raw);
+    }
+  }
+  return picked.slice(0, maxWords);
+}
+
+/**
+ * Computes canonical percentage coordinates for Video Watermark shared 1:1 between
+ * Frame Generator layout, Live DOM Preview, Snapshot, and 1080p MP4 Export.
+ */
+export function resolveEffectiveWatermarkRect(
+  vConf?: Partial<VideoFrameConfig> | null,
+  watermarkOffsetY: number = 0
+): NormalizedRect {
+  const raw = vConf?.watermarkRect;
+  const isLegacyUnplacedStub =
+    raw &&
+    Number(raw.x) === 80 &&
+    Number(raw.y) === 35 &&
+    Number(raw.width) === 15 &&
+    Number(raw.height) === 3;
+  const vWin = vConf?.videoRect || { x: 0, y: 0, width: 100, height: 100 };
+  const centeredFallback: NormalizedRect = {
+    x: Number(vWin.x || 0) + Number(vWin.width || 100) * 0.3,
+    y: Number(vWin.y || 0) + Number(vWin.height || 100) * 0.44,
+    width: Math.max(28, Number(vWin.width || 100) * 0.4),
+    height: Math.max(10, Number(vWin.height || 100) * 0.14),
+  };
+  const base =
+    !isLegacyUnplacedStub && raw && Number(raw.width) > 1 && Number(raw.height) > 0.5
+      ? raw
+      : centeredFallback;
+
+  const targetW = Math.max(22, Math.min(60, Number(base.width || 30)));
+  const targetH = Math.max(7, Math.min(28, Number(base.height || 10)));
+  const centerX = Number(base.x || 35) + Number(base.width || 30) / 2;
+  const baseCenterY = Number(base.y || 48) + Number(base.height || 6) / 2;
+  const offsetYPct = (Number(watermarkOffsetY || 0) / 1080) * 100;
+
+  const finalX = Math.max(2, Math.min(100 - targetW - 2, centerX - targetW / 2));
+  const finalY = Math.max(2, Math.min(100 - targetH - 2, baseCenterY - targetH / 2 + offsetYPct));
+
+  return {
+    x: Math.round(finalX * 100) / 100,
+    y: Math.round(finalY * 100) / 100,
+    width: Math.round(targetW * 100) / 100,
+    height: Math.round(targetH * 100) / 100,
+  };
+}
+
 /**
  * Renders a single line of Devanagari/Latin headline text onto Canvas with per-word highlight coloring.
  */

@@ -546,7 +546,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     initialFrame?.videoConfig?.watermarkUserAllowed !== false
   );
   const [videoWatermarkRect, setVideoWatermarkRect] = useState<NormalizedRect>(
-    initialFrame?.videoConfig?.watermarkRect || { x: 80, y: 35, width: 15, height: 3 }
+    initialFrame?.videoConfig?.watermarkRect || { x: 32, y: 46, width: 36, height: 10 }
   );
   const [videoRect, setVideoRect] = useState<NormalizedRect>(
     initialFrame?.videoConfig?.videoRect ||
@@ -3368,12 +3368,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             dateRect: videoDateRect,
             dateVisible: false,
             dateRotation: videoDateRotation,
-            watermarkTextEnabled: false,
+            watermarkTextEnabled: videoWatermarkTextEnabled,
             watermarkText: videoWatermarkText,
-            watermarkLogoEnabled: false,
+            watermarkLogoEnabled: videoWatermarkLogoEnabled,
             watermarkLogoUrl: videoWatermarkLogoUrl,
             watermarkUserAllowed: true,
-            watermarkRect: videoWatermarkRect || { x: 35, y: 48, width: 30, height: 6 },
+            watermarkRect: videoWatermarkRect || { x: 32, y: 46, width: 36, height: 10 },
             cropFocalPoint: videoFocalPreset,
           }
         : undefined,

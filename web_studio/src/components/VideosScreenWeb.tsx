@@ -988,12 +988,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
     setIsPublishing(true);
 
-    const compatibleFrameIds =
-      adminRatio === '9:16'
-        ? adminIsOnly4_5
-          ? ['frame-custom-3line-4-5']
-          : ['frame-custom-3line-4-5', 'frame-custom-full-9-16']
-        : ['frame-custom-3line-4-5', 'frame-classic-lower-third'];
+    const compatibleFrameIds: string[] = [];
 
     const trimmedAdminLocation = adminLocation.trim();
     const newVideo: VideoFeedItem = {

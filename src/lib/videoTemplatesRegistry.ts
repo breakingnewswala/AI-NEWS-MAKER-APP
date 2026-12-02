@@ -424,14 +424,27 @@ export const VIDEO_FRAME_DEFINITIONS: VideoFrameDefinition[] = [
   },
 ];
 
+export const REMOVED_BUILTIN_VIDEO_FRAME_IDS = new Set<string>([
+  'frame-custom-3line-4-5',
+  'frame-custom-full-9-16',
+  'frame-classic-lower-third',
+  'frame-square-news-1-1',
+  'frame-square-minimal-1-1',
+  'frame-broadcast-tv-4-3',
+  'frame-special-report-4-3',
+  'frame-portrait-feed-4-5',
+  'frame-breaking-portrait-4-5',
+]);
+
 export function getVideoFrameDefinition(id: string): VideoFrameDefinition {
   const found = VIDEO_FRAME_DEFINITIONS.find((f) => f.id === id);
   return found || VIDEO_FRAME_DEFINITIONS[0];
 }
 
 export function getAllVideoFrames(ratio?: string): VideoFrameDefinition[] {
-  if (!ratio || ratio === 'all') return VIDEO_FRAME_DEFINITIONS;
-  return VIDEO_FRAME_DEFINITIONS.filter((f) => f.canvasRatio === ratio);
+  const active = VIDEO_FRAME_DEFINITIONS.filter((f) => !REMOVED_BUILTIN_VIDEO_FRAME_IDS.has(f.id));
+  if (!ratio || ratio === 'all') return active;
+  return active.filter((f) => f.canvasRatio === ratio);
 }
 
 export function getCompatibleFrames(options: {
@@ -440,9 +453,10 @@ export function getCompatibleFrames(options: {
   hasCoreCrop?: boolean;
 }): VideoFrameDefinition[] {
   const { aspectRatio, isOnly4_5, hasCoreCrop } = options;
+  const active = VIDEO_FRAME_DEFINITIONS.filter((f) => !REMOVED_BUILTIN_VIDEO_FRAME_IDS.has(f.id));
 
   if (isOnly4_5 || aspectRatio === '4:5') {
-    return VIDEO_FRAME_DEFINITIONS.filter(
+    return active.filter(
       (f) => (f.canvasRatio === '4:5' || f.canvasRatio === '9:16') &&
              (f.supportedModes.includes('core_4_5') || f.supportedModes.includes('native_4_5'))
     );
@@ -450,22 +464,20 @@ export function getCompatibleFrames(options: {
 
   if (aspectRatio === '9:16') {
     if (hasCoreCrop) {
-      // Both Frame 1 and Frame 2 / Frame 3 in 9:16 are compatible!
-      return VIDEO_FRAME_DEFINITIONS.filter((f) => f.canvasRatio === '9:16');
+      return active.filter((f) => f.canvasRatio === '9:16');
     }
-    // Only full 9:16 visibility frames
-    return VIDEO_FRAME_DEFINITIONS.filter(
+    return active.filter(
       (f) => f.canvasRatio === '9:16' && f.supportedModes.includes('full_9_16')
     );
   }
 
   if (aspectRatio === '1:1') {
-    return VIDEO_FRAME_DEFINITIONS.filter((f) => f.canvasRatio === '1:1');
+    return active.filter((f) => f.canvasRatio === '1:1');
   }
 
   if (aspectRatio === '4:3') {
-    return VIDEO_FRAME_DEFINITIONS.filter((f) => f.canvasRatio === '4:3');
+    return active.filter((f) => f.canvasRatio === '4:3');
   }
 
-  return VIDEO_FRAME_DEFINITIONS;
+  return active;
 }

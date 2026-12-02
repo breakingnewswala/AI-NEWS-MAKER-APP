@@ -65,8 +65,15 @@ import {
   drawOverlayWithVideoCutout,
   parseHeadlineTokensWithHighlight,
   drawHighlightedHeadlineLine,
+  extractDefaultHighlightWords,
+  resolveEffectiveWatermarkRect,
 } from '../lib/videoFrameLayoutModel';
-import { fetchDynamicFramesFromApi, getLocalDynamicFrames, getAssetLibraryItemById } from '../lib/dynamicFramesManager';
+import {
+  fetchDynamicFramesFromApi,
+  getLocalDynamicFrames,
+  getAssetLibraryItemById,
+  getDefaultAssetLibrariesFallback,
+} from '../lib/dynamicFramesManager';
 import { calculateDynamicLocationMetrics, formatCleanLocationText, toSafeSvgDataUrl } from '../lib/locationUtils';
 import { processNewsLocally } from '../lib/clientAiProcessor';
 import { generate5BalancedHeadlineOptions, getUserFirstHashtag, buildHashtags } from '../lib/speakerUtils';
@@ -78,10 +85,15 @@ import { addProjectToHistory } from '../lib/projectHistoryManager';
 import { getSocialIconSrc, SOCIAL_ICONS_DATA } from '../lib/socialIconsData';
 import {
   VIDEO_FRAME_DEFINITIONS,
+  REMOVED_BUILTIN_VIDEO_FRAME_IDS,
   getVideoFrameDefinition,
   getCompatibleFrames,
   VideoFrameDefinition,
 } from '../lib/videoTemplatesRegistry';
+import {
+  getAllowedLocationBadgeLimit,
+  canUseVideoLogoWatermark,
+} from '../lib/aiCoreRules';
 import {
   isEffectiveAdmin,
   isEffectiveSuperAdmin,
@@ -164,9 +176,15 @@ interface DrawCompositionOptions {
   filterCss?: string;
   watermarkType?: 'text' | 'image';
   watermarkImageImg?: HTMLImageElement | null;
+  watermarkImageUrl?: string;
   watermarkCustomText?: string;
   socialPosition?: 'footer' | 'header';
   showLocation?: boolean;
+  locationFontSize?: number;
+  locationBadgeIdOverride?: string;
+  locationBadgeUrlOverride?: string;
+  locationTextColorOverride?: string;
+  locationSliceConfigOverride?: { leftWidthPct?: number; rightWidthPct?: number };
   showTicker?: boolean;
   socialIcons?: {
     fb?: HTMLImageElement | null;
@@ -524,24 +542,26 @@ function drawAuthoritativeDynamicVideoFrame(
   }
   ctx.restore();
 
-  // 5. Render Location Badge (3-slice SVG badge or crisp vector Map Pin pill — zero text clipping)
+  // 5. Render Location Badge (Compact 3-slice SVG badge or vector Map Pin pill — zero text clipping)
   if (opts.showLocation !== false && location && location.trim()) {
     const cleanLoc = formatCleanLocationText(location.trim()) || location.trim();
-    const locAssetItem = vConf.locationBadgeId ? getAssetLibraryItemById(vConf.locationBadgeId) : undefined;
-    const rawBadgeUrl = vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
+    const effectiveBadgeId = opts.locationBadgeIdOverride || vConf.locationBadgeId;
+    const locAssetItem = effectiveBadgeId ? getAssetLibraryItemById(effectiveBadgeId) : undefined;
+    const rawBadgeUrl = opts.locationBadgeUrlOverride || vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
     const safeBadgeUrl = rawBadgeUrl ? (toSafeSvgDataUrl(rawBadgeUrl) || rawBadgeUrl) : '';
     const badgeImg = safeBadgeUrl ? getCachedImage(safeBadgeUrl) : null;
-    const sliceCfg = rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
-    const textColor = rawDf?.headerConfig?.locationTextColor || '#FFFFFF';
+    const sliceCfg = opts.locationSliceConfigOverride || rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
+    const textColor = opts.locationTextColorOverride || locAssetItem?.typographyConfig?.textColor || rawDf?.headerConfig?.locationTextColor || '#FFFFFF';
 
     const locMetrics = calculateDynamicLocationMetrics({
       locationText: cleanLoc,
       locationRect: locNorm,
       sliceConfig: sliceCfg,
-      locationFontSize: 20,
+      locationFontSize: Math.max(14, Math.min(34, Number(opts.locationFontSize || 20))),
       hasBadgeAsset: Boolean(badgeImg),
       canvasWidth: width,
       canvasHeight: height,
+      compact: true,
     });
     const by = Math.round((locNorm.y / 100) * height);
     const bh = locMetrics.bh;
@@ -559,7 +579,7 @@ function drawAuthoritativeDynamicVideoFrame(
       const midW = Math.max(10, nw - pinW - capW);
       const leftDestW = Math.round((pinW / nh) * bh);
       const rightDestW = Math.round((capW / nh) * bh);
-      const finalCenterW = Math.max(24, bw - leftDestW - rightDestW);
+      const finalCenterW = Math.max(20, bw - leftDestW - rightDestW);
 
       ctx.drawImage(badgeImg, 0, 0, pinW, nh, bx, by, leftDestW, bh);
       ctx.drawImage(badgeImg, pinW, 0, midW, nh, bx + leftDestW, by, finalCenterW, bh);
@@ -567,7 +587,7 @@ function drawAuthoritativeDynamicVideoFrame(
 
       let fSize = locMetrics.fontSize;
       ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
-      while (ctx.measureText(cleanLoc).width > finalCenterW - 18 && fSize > 13) {
+      while (ctx.measureText(cleanLoc).width > finalCenterW - 10 && fSize > 12) {
         fSize -= 1;
         ctx.font = `800 ${fSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
       }
@@ -771,37 +791,50 @@ function drawAuthoritativeDynamicVideoFrame(
     opts
   );
 
-  // 9. Watermark (Strict Mutual Exclusion: none vs text vs image)
-  const shouldShowWm = opts.showWatermark !== false && (opts.showWatermark || vConf.watermarkTextEnabled || vConf.watermarkLogoEnabled);
+  // 9. Watermark (1:1 Parity with Preview & Frame Generator Core Rule: strict mutual exclusion)
+  const shouldShowWm =
+    opts.showWatermark === true ||
+    (opts.showWatermark !== false && Boolean(vConf.watermarkTextEnabled || vConf.watermarkLogoEnabled));
   if (shouldShowWm) {
-    const wmRect = vConf.watermarkRect || { x: 35, y: 48, width: 30, height: 6 };
+    const wmRect = resolveEffectiveWatermarkRect(vConf, opts.watermarkOffsetY || 0);
     const wx = Math.round((wmRect.x / 100) * width);
     const wy = Math.round((wmRect.y / 100) * height);
     const ww = Math.round((wmRect.width / 100) * width);
     const wh = Math.round((wmRect.height / 100) * height);
 
     ctx.save();
-    ctx.globalAlpha = Math.max(0.1, Math.min(0.95, opts.watermarkOpacity || 0.4));
-    
-    // Check if image watermark is selected
-    const isImageWm = opts.watermarkType === 'image' || (!opts.watermarkType && vConf.watermarkLogoEnabled);
+    ctx.globalAlpha = Math.max(0.08, Math.min(0.95, opts.watermarkOpacity ?? 0.35));
+
+    const isImageWm = opts.watermarkType === 'image' || (!opts.watermarkType && Boolean(vConf.watermarkLogoEnabled));
     if (isImageWm) {
-      const wmImg = opts.watermarkImageImg || (vConf.watermarkLogoUrl ? getCachedImage(vConf.watermarkLogoUrl) : null);
+      const wmImg =
+        opts.watermarkImageImg ||
+        (opts.watermarkImageUrl ? getCachedImage(opts.watermarkImageUrl) : null) ||
+        (vConf.watermarkLogoUrl ? getCachedImage(vConf.watermarkLogoUrl) : null) ||
+        opts.logoImg ||
+        null;
       if (wmImg && (wmImg.complete || (wmImg as any).naturalWidth > 0)) {
-        ctx.drawImage(wmImg, wx, wy, ww, wh);
+        const nw = Math.max(1, wmImg.naturalWidth || ww);
+        const nh = Math.max(1, wmImg.naturalHeight || wh);
+        const fitScale = Math.min(ww / nw, wh / nh);
+        const drawW = Math.round(nw * fitScale);
+        const drawH = Math.round(nh * fitScale);
+        const drawX = wx + Math.round((ww - drawW) / 2);
+        const drawY = wy + Math.round((wh - drawH) / 2);
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 8;
+        ctx.drawImage(wmImg, drawX, drawY, drawW, drawH);
       }
-      // Strict mutual exclusion: when image watermark is selected, NEVER draw text watermark!
     } else {
-      // Text watermark
       const wmText = opts.watermarkCustomText || opts.watermarkText || vConf.watermarkText || 'AI NEWS MAKER';
       ctx.fillStyle = '#ffffff';
       ctx.shadowColor = 'rgba(0,0,0,0.9)';
-      ctx.shadowBlur = 6;
+      ctx.shadowBlur = 8;
       const wmScale = width / 720;
-      ctx.font = `900 ${Math.round(18 * wmScale)}px "Noto Sans Devanagari", Arial, sans-serif`;
+      ctx.font = `900 ${Math.round(22 * wmScale)}px "Noto Sans Devanagari", Arial, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(wmText, wx + ww / 2, wy + wh / 2);
+      ctx.fillText(wmText, wx + ww / 2, wy + wh / 2, ww + 80);
     }
     ctx.restore();
   }
@@ -2025,12 +2058,17 @@ function drawVideoCompositionToCanvas(
         try {
           ctx.save();
           ctx.globalAlpha = Math.max(0.1, Math.min(0.95, opts.watermarkOpacity || 0.4));
-          const maxW = Math.round(width * 0.28);
+          const maxW = Math.round(width * 0.36);
+          const maxH = Math.round(height * 0.16);
           const imgAspect = (img.naturalWidth / Math.max(1, img.naturalHeight)) || 1;
-          const dw = maxW;
-          const dh = dw / imgAspect;
-          const dx = width - dw - Math.round(width * 0.033);
-          const dy = Math.round((height / 2) + ((opts.watermarkOffsetY || 0) * (height / 1080)));
+          let dw = maxW;
+          let dh = dw / imgAspect;
+          if (dh > maxH) {
+            dh = maxH;
+            dw = dh * imgAspect;
+          }
+          const dx = Math.round((width - dw) / 2);
+          const dy = Math.round((height / 2) - dh / 2 + ((opts.watermarkOffsetY || 0) * (height / 1080)));
           ctx.drawImage(img, dx, dy, dw, dh);
           ctx.restore();
         } catch {}
@@ -2456,16 +2494,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     initialVideo?.caption || ''
   );
 
-  // Frame Selection State
+  // Frame Selection State (Only dynamic frames; legacy starter frames 1-3 deleted)
   const [selectedFrameId, setSelectedFrameId] = useState<string>(() => {
     if (initialVideo?.compatibleFrameIds && initialVideo.compatibleFrameIds.length > 0) {
-      return initialVideo.compatibleFrameIds[0];
+      const firstValid = initialVideo.compatibleFrameIds.find((id) => !REMOVED_BUILTIN_VIDEO_FRAME_IDS.has(id));
+      if (firstValid) return firstValid;
     }
-    if (initialVideo?.aspectRatio === '9:16' || aspect === '9:16') {
-      if (initialVideo?.cropRegion) return 'frame-custom-3line-4-5';
-      return 'frame-custom-full-9-16';
-    }
-    return 'frame-classic-lower-third';
+    return '';
   });
   const [isLogoLocationSwapped, setIsLogoLocationSwapped] = useState<boolean>(false);
 
@@ -2497,20 +2532,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const canToggleWhatsappInFooter =
     isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra';
   const canToggleWebsiteInFooter = isAdminViewer || effectiveUserTier !== 'basic';
+  const allowedLocationBadgeLimit = getAllowedLocationBadgeLimit(effectiveUserTier, isAdminViewer);
+  const canUseLogoWatermark = canUseVideoLogoWatermark(effectiveUserTier, isAdminViewer);
 
   const [showSafeZone, setShowSafeZone] = useState<boolean>(true);
   const [headlineFontFamily, setHeadlineFontFamily] = useState<string>(() =>
     effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
   );
   const [headlineFontSize, setHeadlineFontSize] = useState<number>(38);
-  const [headlineHighlightWords, setHeadlineHighlightWords] = useState<string[]>([]);
-  const [headlineHighlightColor, setHeadlineHighlightColor] = useState<string>(() => {
-    try {
-      return localStorage.getItem('primary_highlight_color') || '#FFE600';
-    } catch {
-      return '#FFE600';
-    }
-  });
+  const [locationFontSize, setLocationFontSize] = useState<number>(20);
+  const [libraryLocationBadges, setLibraryLocationBadges] = useState<any[]>(() =>
+    getDefaultAssetLibrariesFallback('location_badge') || []
+  );
+  const [selectedLocationBadgeId, setSelectedLocationBadgeId] = useState<string>('');
+  const [selectedLocationBadgeUrl, setSelectedLocationBadgeUrl] = useState<string>('');
+  const [selectedLocationTextColor, setSelectedLocationTextColor] = useState<string>('');
+  const [selectedLocationSliceConfig, setSelectedLocationSliceConfig] = useState<{ leftWidthPct?: number; rightWidthPct?: number } | undefined>(undefined);
 
   const [headline, setHeadline] = useState<string>(() => {
     if (initialVideo?.headlineVariants && initialVideo.headlineVariants.length > 0) {
@@ -2518,6 +2555,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
     return initialHeadline || initialVideo?.title || '';
   });
+  const [headlineHighlightWords, setHeadlineHighlightWords] = useState<string[]>(() => {
+    const seed =
+      (initialVideo?.headlineVariants && initialVideo.headlineVariants.length > 0
+        ? initialVideo.headlineVariants[0]
+        : initialHeadline || initialVideo?.title || '') || '';
+    return seed ? extractDefaultHighlightWords(seed, 2) : [];
+  });
+  const [headlineHighlightColor, setHeadlineHighlightColor] = useState<string>(() => {
+    try {
+      return localStorage.getItem('primary_highlight_color') || '#FFE600';
+    } catch {
+      return '#FFE600';
+    }
+  });
+  const lastAutoHighlightHeadlineRef = useRef<string>(headline);
+  const manualHighlightEditedRef = useRef<boolean>(false);
   const [subHeadline, setSubHeadline] = useState<string>('');
   const [location, setLocation] = useState<string>(() => {
     if (initialVideo) {
@@ -2820,9 +2873,67 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     if (frameFont && isFontAllowedForTier(frameFont, effectiveUserTier, isAdminViewer)) {
       setHeadlineFontFamily(frameFont);
     }
-  }, [activeDynamicFrame, effectiveUserTier, isAdminViewer]);
+    if (!isFontAllowedForTier(headlineFontFamily, effectiveUserTier, isAdminViewer)) {
+      setHeadlineFontFamily(effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2');
+    }
+  }, [activeDynamicFrame, effectiveUserTier, isAdminViewer, headlineFontFamily]);
 
-  // Compatible Frames List (Admins also see aspect-compatible TEST_FRAMES in the bottom "टेस्ट फ्रेम्स" section)
+  // Fetch Location Badge library from server (matches Photo News Studio)
+  useEffect(() => {
+    fetch(`/api/asset-libraries?type=location_badge`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.items) && d.items.length > 0) {
+          setLibraryLocationBadges(d.items.filter((it: any) => it.enabled !== false));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Enforce tier locks for Watermark Type (Basic/Advance = Text only) & Location Badge overrides
+  useEffect(() => {
+    if (!canUseLogoWatermark && watermarkType === 'image') {
+      setWatermarkType('text');
+    }
+    if (allowedLocationBadgeLimit === 0 && selectedLocationBadgeId) {
+      setSelectedLocationBadgeId('');
+      setSelectedLocationBadgeUrl('');
+      setSelectedLocationTextColor('');
+      setSelectedLocationSliceConfig(undefined);
+    } else if (
+      Number.isFinite(allowedLocationBadgeLimit) &&
+      allowedLocationBadgeLimit > 0 &&
+      selectedLocationBadgeId
+    ) {
+      const idx = libraryLocationBadges.findIndex((b) => b.id === selectedLocationBadgeId);
+      if (idx >= allowedLocationBadgeLimit) {
+        setSelectedLocationBadgeId('');
+        setSelectedLocationBadgeUrl('');
+        setSelectedLocationTextColor('');
+        setSelectedLocationSliceConfig(undefined);
+      }
+    }
+  }, [canUseLogoWatermark, watermarkType, allowedLocationBadgeLimit, selectedLocationBadgeId, libraryLocationBadges]);
+
+  // Auto-select 1-2 meaningful default words whenever a new headline is loaded or chosen
+  useEffect(() => {
+    const normalized = (headline || '').trim();
+    if (!normalized) {
+      if (lastAutoHighlightHeadlineRef.current !== '') {
+        lastAutoHighlightHeadlineRef.current = '';
+        manualHighlightEditedRef.current = false;
+        setHeadlineHighlightWords([]);
+      }
+      return;
+    }
+    if (lastAutoHighlightHeadlineRef.current !== normalized) {
+      lastAutoHighlightHeadlineRef.current = normalized;
+      manualHighlightEditedRef.current = false;
+      setHeadlineHighlightWords(extractDefaultHighlightWords(normalized, 2));
+    }
+  }, [headline]);
+
+  // Compatible Frames List (Excludes deleted starter frames; shows dynamic published + Admin TEST_FRAMES)
   const compatibleFrames = useMemo(() => {
     const currentMode: 'quick_video' | 'studio_mode' = isReadyToUseMode ? 'quick_video' : 'studio_mode';
 
@@ -2831,6 +2942,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       isOnly4_5,
       hasCoreCrop: Boolean(cropRegion),
     })
+      .filter((bf) => !REMOVED_BUILTIN_VIDEO_FRAME_IDS.has(bf.id))
       .filter((bf) => {
         const mode = (bf as any).videoTargetMode || (bf.canvasRatio === '9:16' || bf.canvasRatio === '4:5' ? (isReadyToUseMode ? 'quick_video' : 'studio_mode') : 'studio_mode');
         return mode === currentMode;
@@ -2865,10 +2977,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     return combined;
   }, [aspect, isOnly4_5, cropRegion, dynamicConvertedVideoFrames, isReadyToUseMode, isAdminViewer]);
 
+  // Auto-select first compatible published dynamic frame (or Admin test frame) when selection is empty or removed
+  useEffect(() => {
+    if (compatibleFrames.length === 0) return;
+    const stillValid = compatibleFrames.some((f) => f.id === selectedFrameId);
+    if (!stillValid) {
+      const firstPublished = compatibleFrames.find((f) => !(f as any).isTestFrame) || compatibleFrames[0];
+      if (firstPublished) {
+        setSelectedFrameId(firstPublished.id);
+      }
+    }
+  }, [compatibleFrames, selectedFrameId]);
+
   const categorizedFramesList = useMemo(() => {
     const groups: { category: string; label: string; isTestGroup: boolean; frames: typeof compatibleFrames }[] = [];
 
-    // Admin & Master Admin ONLY: "टेस्ट फ्रेम्स" ALWAYS appears FIRST in horizontal tab bar
+    // Admin & Master Admin ONLY: "टेस्ट फ्रेम्स" ALWAYS appears FIRST in horizontal tab bar when test frames exist
     if (isAdminViewer) {
       const testFrames = compatibleFrames.filter(
         (f) => Boolean((f as any).isTestFrame) || (f as any).designCategory === 'TEST_FRAMES'
@@ -2883,6 +3007,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       }
     }
 
+    // Always render ALL 6 Video Frame Categories cleanly so users & admins see every category pill
     const standardOrder = [
       { key: 'Clean Frame', label: 'Clean Frame' },
       { key: 'Two Line Frame', label: 'Two Line Frame' },
@@ -2896,9 +3021,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       const matched = compatibleFrames.filter(
         (f) => !(f as any).isTestFrame && ((f as any).designCategory || 'Regular Frame') === item.key
       );
-      if (matched.length > 0) {
-        groups.push({ category: item.key, label: item.label, isTestGroup: false, frames: matched });
-      }
+      groups.push({ category: item.key, label: item.label, isTestGroup: false, frames: matched });
     }
 
     const knownKeys = standardOrder.map((s) => s.key);
@@ -2918,15 +3041,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     if (categorizedFramesList.length === 0) return;
     const selectedOwner = categorizedFramesList.find((g) => g.frames.some((f) => f.id === selectedFrameId));
     if (selectedOwner && selectedVideoCategoryTab !== selectedOwner.category) {
-      // Keep active tab aligned when switching frames externally or on initial load
       if (!selectedVideoCategoryTab || !categorizedFramesList.some((g) => g.category === selectedVideoCategoryTab)) {
         setSelectedVideoCategoryTab(selectedOwner.category);
       }
       return;
     }
     if (!categorizedFramesList.some((g) => g.category === selectedVideoCategoryTab)) {
-      const nonTestFirst = categorizedFramesList.find((g) => !g.isTestGroup) || categorizedFramesList[0];
-      setSelectedVideoCategoryTab(nonTestFirst.category);
+      const nonEmptyFirst =
+        categorizedFramesList.find((g) => !g.isTestGroup && g.frames.length > 0) ||
+        categorizedFramesList.find((g) => g.frames.length > 0) ||
+        categorizedFramesList.find((g) => !g.isTestGroup) ||
+        categorizedFramesList[0];
+      setSelectedVideoCategoryTab(nonEmptyFirst.category);
     }
   }, [categorizedFramesList, selectedFrameId, selectedVideoCategoryTab]);
 
@@ -2997,6 +3123,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             )}
 
             <div className="overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
+              {activeGroup.frames.length === 0 ? (
+                <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center space-y-1">
+                  <div className="text-xs font-bold text-slate-300">
+                    "{activeGroup.label}" कैटेगरी में अभी कोई पब्लिश्ड वीडियो फ्रेम नहीं है
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    मास्टर एडमिन द्वारा वीडियो फ्रेम जनरेटर से फ्रेम बनाकर अप्रूव व पब्लिश करते ही यहाँ दिखने लगेगी।
+                  </div>
+                </div>
+              ) : (
               <div
                 className="grid grid-flow-col gap-2 w-max"
                 style={{
@@ -3040,6 +3176,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   );
                 })}
               </div>
+              )}
             </div>
           </div>
         )}
@@ -3354,6 +3491,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const toggleHeadlineWordHighlight = (rawWord: string) => {
     const clean = rawWord.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '');
     if (!clean) return;
+    manualHighlightEditedRef.current = true;
     setHeadlineHighlightWords((prev) => {
       const exists = prev.some(
         (w) => w.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase() === clean.toLowerCase()
@@ -3425,6 +3563,558 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           </span>
         </>
       )}
+    </div>
+  );
+
+  // Shared Renderer: Photo-Studio-Parity Font Picker, Font Size, & Interactive Word Highlight Controls
+  const renderHeadlineTypographyAndHighlightControls = () => (
+    <div className="space-y-3">
+      {/* Headline Font Picker (Synced 1:1 with Photo News Studio Core Rules) */}
+      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+        <div className="flex items-center justify-between text-xs text-slate-300 font-bold flex-wrap gap-2">
+          <div className="flex items-center gap-1.5">
+            <Type className="w-3.5 h-3.5 text-amber-400" />
+            <span>हेडलाइन फ़ॉन्ट (Font Family):</span>
+            <span className="text-amber-300 font-mono text-[11px] font-bold px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
+              {headlineFontFamily}
+            </span>
+          </div>
+
+          {canUploadCustomFont ? (
+            <label className="text-[10px] bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/50 px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer transition-all">
+              <Upload className="w-3 h-3 text-amber-400" />
+              <span>+ कस्टम फ़ॉन्ट (VIP Desk)</span>
+              <input
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2,font/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    try {
+                      const fontName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+                      const newFont = await registerCustomFont(fontName, file);
+                      setHeadlineFontFamily(newFont.name);
+                      showToast(`✅ कस्टम फ़ॉन्ट "${fontName}" लागू हुआ`);
+                    } catch (err: any) {
+                      showToast(`❌ फ़ॉन्ट अपलोड विफल: ${err.message || err}`);
+                    }
+                  }
+                }}
+              />
+            </label>
+          ) : (
+            <div className="text-[10px] bg-slate-900 text-slate-500 border border-slate-800 px-2 py-1 rounded-lg flex items-center gap-1 opacity-75">
+              <Lock className="w-3 h-3" />
+              <span>कस्टम फ़ॉन्ट (VIP Desk)</span>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 overflow-x-auto pb-1">
+          {allHeadlineFontChoices.map((f) => {
+            const isAllowed = isFontAllowedForTier(f.id, effectiveUserTier, isAdminViewer);
+            const isSel = headlineFontFamily === f.id;
+            const tierBadge = (f as any).isCustom ? 'VIP Desk' : f.badge;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                disabled={!isAllowed}
+                onClick={() => {
+                  if (!isAllowed) {
+                    showToast(`🔒 यह फ़ॉन्ट ${tierBadge} प्लान में उपलब्ध है`);
+                    return;
+                  }
+                  if (typeof document !== 'undefined' && document.fonts) {
+                    try {
+                      document.fonts.load(`900 48px "${f.id}"`).catch(() => {});
+                    } catch {}
+                  }
+                  setHeadlineFontFamily(f.id);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border text-left text-xs transition-all flex items-center justify-between gap-1.5 ${
+                  isSel
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-300 font-black ring-1 ring-amber-400/60'
+                    : isAllowed
+                    ? 'border-slate-800 bg-slate-900/90 hover:border-slate-600 text-slate-300 cursor-pointer'
+                    : 'border-slate-900 bg-slate-950/60 text-slate-600 opacity-60 cursor-not-allowed'
+                }`}
+                style={{ fontFamily: `'${f.id}', sans-serif` }}
+              >
+                <span className="text-[11px] whitespace-nowrap">{f.label}</span>
+                {!isAllowed && (
+                  <span className="flex items-center text-[9px] font-sans font-bold text-amber-400/90 bg-slate-900 px-1 py-0.5 rounded border border-slate-800 shrink-0">
+                    <Lock className="w-2.5 h-2.5 mr-0.5 inline" />
+                    {tierBadge}
+                  </span>
+                )}
+                {isAllowed && isSel && <Check className="w-3 h-3 text-amber-400 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Headline Size Control (+/- & Slider) */}
+      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+        <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
+          <span className="flex items-center gap-1.5">
+            <Type className="w-3.5 h-3.5 text-amber-400" />
+            <span>हेडलाइन साइज़ (Size):</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setHeadlineFontSize((prev) => Math.max(22, prev - 2))}
+              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="साइज़ कम करें"
+            >
+              -
+            </button>
+            <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
+              {headlineFontSize}px
+            </span>
+            <button
+              type="button"
+              onClick={() => setHeadlineFontSize((prev) => Math.min(64, prev + 2))}
+              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="साइज़ बढ़ाएं"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => setHeadlineFontSize(38)}
+              className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+            >
+              रीसेट
+            </button>
+          </div>
+        </div>
+        <input
+          type="range"
+          min={22}
+          max={64}
+          step={1}
+          value={headlineFontSize}
+          onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
+          className="w-full accent-amber-400 cursor-pointer"
+        />
+        <div className="flex justify-between text-[9px] text-slate-500 font-mono">
+          <span>छोटा (22px)</span>
+          <span className="text-amber-400 font-bold">डिफ़ॉल्ट (38px)</span>
+          <span>बड़ा (64px)</span>
+        </div>
+      </div>
+
+      {/* Interactive Word Highlight Picker & Color Presets (1-2 words auto-highlighted by default) */}
+      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2.5">
+        <div className="flex items-center justify-between text-xs flex-wrap gap-1.5">
+          <span className="font-bold text-amber-300 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>हाइलाइट करने के लिए शब्द चुनें (Word Highlight):</span>
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-bold text-amber-400">
+              {headlineHighlightWords.length} शब्द चुने गए
+            </span>
+            {canCustomizeHighlight && headlineHighlightWords.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  manualHighlightEditedRef.current = true;
+                  setHeadlineHighlightWords([]);
+                }}
+                className="text-[10px] text-red-400 hover:text-red-300 font-bold underline cursor-pointer"
+              >
+                सब हटाएं
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!canCustomizeHighlight ? (
+          <div className="p-2.5 bg-slate-900/90 rounded-lg border border-slate-800 text-[11px] text-amber-300 flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+            <span>🔒 शब्द हाइलाइट बदलाव व कलर कस्टमाइज़ेशन ADVANCE, PRO और VIP Desk में उपलब्ध है (डिफ़ॉल्ट हाइलाइट सक्रिय)।</span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-slate-900/90 rounded-lg border border-slate-800">
+            <span className="text-[11px] text-slate-300 font-semibold flex items-center gap-1">
+              <Palette className="w-3.5 h-3.5 text-amber-400" />
+              <span>हाइलाइट रंग:</span>
+            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {HIGHLIGHT_COLOR_PRESETS.map((hc) => {
+                const isSel = headlineHighlightColor.toUpperCase() === hc.color.toUpperCase();
+                return (
+                  <button
+                    key={hc.color}
+                    type="button"
+                    onClick={() => setHeadlineHighlightColor(hc.color)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                      isSel ? 'ring-2 ring-amber-400 font-black scale-105 shadow-sm' : 'border-slate-700 opacity-90'
+                    } ${hc.bg} ${hc.text}`}
+                  >
+                    <span>{hc.label}</span>
+                    {isSel && <span>✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {headlineWordTokens.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 bg-slate-900 rounded-lg border border-slate-800">
+            {headlineWordTokens.map((word, wIdx) => {
+              const clean = word.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase();
+              const isSel = headlineHighlightWords.some(
+                (hw) => hw.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase() === clean
+              );
+              return (
+                <button
+                  key={`${word}-${wIdx}`}
+                  type="button"
+                  disabled={!canCustomizeHighlight}
+                  onClick={() => toggleHeadlineWordHighlight(word)}
+                  className={`px-2 py-1 rounded text-xs font-bold transition-all ${
+                    isSel
+                      ? 'text-slate-950 font-black ring-1 ring-amber-300 shadow-sm cursor-pointer'
+                      : canCustomizeHighlight
+                      ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
+                      : 'bg-slate-900 text-slate-500 cursor-not-allowed opacity-70'
+                  }`}
+                  style={isSel ? { backgroundColor: headlineHighlightColor } : undefined}
+                >
+                  {word} {isSel && '✓'}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  // Shared Renderer: Location Text Size & Tier-Gated Location Badge Library (Basic=Default, Advance=3, Pro=7, VIP/Admin=All)
+  const renderLocationBadgeStyleAndSizeControls = () => (
+    <div className="space-y-3">
+      {/* Location Text Size Slider + Step Buttons */}
+      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+        <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
+          <span className="flex items-center gap-1.5">
+            <Type className="w-3.5 h-3.5 text-amber-400" />
+            <span>लोकेशन टेक्स्ट साइज़ (Badge Text Size):</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setLocationFontSize((prev) => Math.max(14, prev - 1))}
+              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="लोकेशन टेक्स्ट छोटा करें"
+            >
+              -
+            </button>
+            <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
+              {locationFontSize}px
+            </span>
+            <button
+              type="button"
+              onClick={() => setLocationFontSize((prev) => Math.min(32, prev + 1))}
+              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="लोकेशन टेक्स्ट बड़ा करें"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => setLocationFontSize(20)}
+              className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+            >
+              रीसेट
+            </button>
+          </div>
+        </div>
+        <input
+          type="range"
+          min={14}
+          max={32}
+          step={1}
+          value={locationFontSize}
+          onChange={(e) => setLocationFontSize(Number(e.target.value))}
+          className="w-full accent-amber-400 cursor-pointer"
+        />
+      </div>
+
+      {/* Tier-Gated Location Badge Library */}
+      {allowedLocationBadgeLimit === 0 ? (
+        <div className="p-3 bg-slate-950/80 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-xs">
+          <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="font-bold text-amber-300">
+              डिफ़ॉल्ट फ्रेम लोकेशन बैज सक्रिय (BASIC प्लान)
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              बेसिक यूज़र के लिए मास्टर एडमिन द्वारा सेट किया गया डिफ़ॉल्ट लोकेशन बैज ही लागू रहता है। <strong>Advance (3 स्टाइल)</strong>, <strong>Pro (7 स्टाइल)</strong> या <strong>VIP Desk (सभी 12+ प्रीमियम बैज)</strong> अनलॉक करने के लिए अपग्रेड करें।
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="p-3 bg-slate-950/90 border border-slate-800 rounded-xl space-y-2.5">
+          <div className="flex items-center justify-between flex-wrap gap-1.5">
+            <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+              <span>📍 स्थान बैज स्टाइल (Location Badge Library):</span>
+            </span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-emerald-300">
+              {Number.isFinite(allowedLocationBadgeLimit)
+                ? `${Math.min(allowedLocationBadgeLimit, libraryLocationBadges.length)}/${libraryLocationBadges.length} अनलॉक`
+                : `सभी ${libraryLocationBadges.length} बैज अनलॉक`}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-slate-700">
+            {/* Reset to Frame's Master Admin Default Badge */}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedLocationBadgeId('');
+                setSelectedLocationBadgeUrl('');
+                setSelectedLocationTextColor('');
+                setSelectedLocationSliceConfig(undefined);
+                showToast('✓ फ्रेम का डिफ़ॉल्ट लोकेशन बैज लागू');
+              }}
+              className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1 shrink-0 w-32 ${
+                !selectedLocationBadgeId
+                  ? 'bg-amber-400/20 border-amber-400 ring-1 ring-amber-400/60'
+                  : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <span className="text-[10px] font-black text-amber-300 truncate">फ्रेम डिफ़ॉल्ट</span>
+              <div className="h-7 w-full bg-slate-950 rounded border border-slate-800 flex items-center justify-center text-[10px] text-slate-300 font-bold">
+                ★ Admin Default
+              </div>
+            </button>
+
+            {libraryLocationBadges.map((badge: any, idx: number) => {
+              const isUnlocked = idx < allowedLocationBadgeLimit;
+              const isSelected = selectedLocationBadgeId === badge.id;
+              const badgeReqLabel = idx < 3 ? 'ADVANCE' : idx < 7 ? 'PRO' : 'VIP DESK';
+              return (
+                <button
+                  key={badge.id}
+                  type="button"
+                  onClick={() => {
+                    if (!isUnlocked) {
+                      showToast(`🔒 यह लोकेशन बैज ${badgeReqLabel} पैकेज में अनलॉक होगा`);
+                      return;
+                    }
+                    setSelectedLocationBadgeId(badge.id);
+                    setSelectedLocationBadgeUrl(badge.url || badge.assetUrl || '');
+                    setSelectedLocationTextColor(badge.typographyConfig?.textColor || '#FFFFFF');
+                    setSelectedLocationSliceConfig(badge.sliceConfig);
+                    setShowLocation(true);
+                  }}
+                  className={`p-2 rounded-xl border text-left transition-all flex flex-col gap-1 shrink-0 w-36 sm:w-40 relative ${
+                    !isUnlocked
+                      ? 'bg-slate-950/60 border-slate-800/80 opacity-65 cursor-not-allowed'
+                      : isSelected
+                      ? 'bg-amber-400/20 border-amber-400 ring-2 ring-amber-400/50 shadow cursor-pointer'
+                      : 'bg-slate-900 border-slate-800 hover:border-slate-600 cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-slate-200">
+                    <span className="truncate">{badge.name || badge.id}</span>
+                    {!isUnlocked ? (
+                      <span className="text-[8px] font-black px-1 py-0.2 rounded bg-amber-950 text-amber-400 border border-amber-500/40 shrink-0 flex items-center gap-0.5">
+                        <Lock className="w-2.5 h-2.5" />
+                        {badgeReqLabel}
+                      </span>
+                    ) : isSelected ? (
+                      <Check className="w-3 h-3 text-amber-400 shrink-0" />
+                    ) : null}
+                  </div>
+                  <div className="h-7 w-full bg-slate-950 rounded border border-slate-800 flex items-center justify-center p-1 overflow-hidden">
+                    {badge.url || badge.assetUrl ? (
+                      <img
+                        src={toSafeSvgDataUrl(badge.url || badge.assetUrl)}
+                        alt={badge.name}
+                        className="h-full w-full object-contain pointer-events-none"
+                      />
+                    ) : (
+                      <span className="text-[9px] text-slate-400">स्थान बैज</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // Shared Renderer: Watermark Controls with Strict Tier Gating (Basic/Advance = Text Only, Pro/VIP/Admin = Logo + Text)
+  const renderWatermarkControlsPanel = () => (
+    <div className="space-y-4 bg-slate-950/60 p-3.5 sm:p-4 rounded-xl border border-slate-800">
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setWatermarkType('text')}
+          className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            (!canUseLogoWatermark || watermarkType === 'text')
+              ? 'bg-amber-400 text-slate-950 border-amber-300 font-black shadow'
+              : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <span>📝 टेक्स्ट वॉटरमार्क</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (!canUseLogoWatermark) {
+              showToast('🔒 लोगो / इमेज वॉटरमार्क केवल PRO और VIP Desk प्लान में उपलब्ध है।');
+              return;
+            }
+            setWatermarkType('image');
+            if (!watermarkImage) {
+              const defaultLogo = userPngLogo || activeLogoUrl || channelLogoUrl || '/assets/ai_news_maker_logo.png';
+              if (defaultLogo) setWatermarkImage(defaultLogo);
+            }
+          }}
+          className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+            !canUseLogoWatermark
+              ? 'bg-slate-900/70 text-slate-400 border-slate-800 opacity-75 cursor-not-allowed'
+              : watermarkType === 'image'
+              ? 'bg-amber-400 text-slate-950 border-amber-300 font-black shadow cursor-pointer'
+              : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700 cursor-pointer'
+          }`}
+          title={canUseLogoWatermark ? 'लोगो वॉटरमार्क चुनें' : 'केवल PRO और VIP Desk के लिए'}
+        >
+          <span>🖼️ लोगो वॉटरमार्क</span>
+          {!canUseLogoWatermark && (
+            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-500/40 flex items-center gap-0.5">
+              <Lock className="w-2.5 h-2.5" />
+              PRO / VIP
+            </span>
+          )}
+        </button>
+      </div>
+
+      {!canUseLogoWatermark && (
+        <div className="p-2.5 bg-slate-900/90 border border-amber-500/30 rounded-lg text-[11px] text-amber-300 flex items-center gap-1.5">
+          <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+          <span>बेसिक व एडवांस यूज़र केवल टेक्स्ट वॉटरमार्क उपयोग कर सकते हैं। लोगो वॉटरमार्क PRO व VIP Desk प्लान में अनलॉक होता है।</span>
+        </div>
+      )}
+
+      {(!canUseLogoWatermark || watermarkType === 'text') ? (
+        <div className="space-y-2">
+          <label className="text-xs font-bold text-slate-300 block">
+            वॉटरमार्क के लिए चैनल का नाम चुनें (Touch to Select):
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setWatermarkCustomText(channelNameHi);
+                showToast('✓ हिन्दी चैनल नाम वॉटरमार्क पर लागू किया गया');
+              }}
+              className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                (watermarkCustomText === channelNameHi || (!watermarkCustomText && watermarkText === channelNameHi))
+                  ? 'bg-amber-400/20 border-amber-400 text-amber-200 font-black shadow-md ring-1 ring-amber-400'
+                  : 'bg-slate-900 border-slate-700 hover:border-slate-600 text-slate-300'
+              }`}
+            >
+              <div className="min-w-0">
+                <span className="text-[10px] text-amber-400 block font-bold uppercase">1. हिन्दी नाम</span>
+                <span className="text-sm font-black truncate block mt-0.5">{channelNameHi}</span>
+              </div>
+              {(watermarkCustomText === channelNameHi || (!watermarkCustomText && watermarkText === channelNameHi)) && (
+                <Check className="w-4 h-4 text-amber-400 shrink-0 ml-2" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setWatermarkCustomText(channelNameEn);
+                showToast('✓ English Channel Name Watermark Applied');
+              }}
+              className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                watermarkCustomText === channelNameEn
+                  ? 'bg-amber-400/20 border-amber-400 text-amber-200 font-black shadow-md ring-1 ring-amber-400'
+                  : 'bg-slate-900 border-slate-700 hover:border-slate-600 text-slate-300'
+              }`}
+            >
+              <div className="min-w-0">
+                <span className="text-[10px] text-amber-400 block font-bold uppercase">2. English Name</span>
+                <span className="text-sm font-black font-mono tracking-wider truncate block mt-0.5">{channelNameEn}</span>
+              </div>
+              {watermarkCustomText === channelNameEn && (
+                <Check className="w-4 h-4 text-amber-400 shrink-0 ml-2" />
+              )}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <label className="text-xs font-bold text-slate-300 block">वॉटरमार्क इमेज (आधिकारिक चैनल लोगो):</label>
+          <div className="p-3 bg-slate-900 border border-slate-700 rounded-xl flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <img
+                src={watermarkImage || userPngLogo || activeLogoUrl || channelLogoUrl || '/assets/ai_news_maker_logo.png'}
+                alt="Watermark preview"
+                className="h-10 w-16 object-contain bg-black/40 rounded p-1 border border-slate-700"
+              />
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs text-emerald-400 font-bold flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>✓ आधिकारिक चैनल लोगो (प्रोफाइल से)</span>
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  यह लोगो आपकी प्रोफाइल से स्वतः लिया गया है और प्रीव्यू व एक्सपोर्ट वीडियो में समान स्थान पर दिखेगा।
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <div className="space-y-1">
+          <div className="flex justify-between text-xs font-bold text-slate-300">
+            <span>पारदर्शिता (Opacity):</span>
+            <span className="text-amber-400 font-mono">{Math.round(watermarkOpacity * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min="0.1"
+            max="0.9"
+            step="0.05"
+            value={watermarkOpacity}
+            onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))}
+            className="w-full accent-amber-400 cursor-pointer"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex justify-between text-xs font-bold text-slate-300">
+            <span>ऊर्ध्वाधर स्थिति (Vertical Position):</span>
+            <span className="text-amber-400 font-mono">{watermarkOffsetY}px</span>
+          </div>
+          <input
+            type="range"
+            min="-220"
+            max="220"
+            step="5"
+            value={watermarkOffsetY}
+            onChange={(e) => setWatermarkOffsetY(parseInt(e.target.value, 10))}
+            className="w-full accent-amber-400 cursor-pointer"
+          />
+        </div>
+      </div>
     </div>
   );
 
@@ -4086,6 +4776,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         await preloadCorsSafeImage(bgUrl, bgUrl);
       }
       const socialIcons = await preloadOriginalSocialIcons();
+      const effectiveWmType = canUseLogoWatermark ? watermarkType : 'text';
+      let watermarkImgPreload: HTMLImageElement | null = null;
+      const effectiveWmSrc = watermarkImage || effectiveLogoUrl || userPngLogo || activeLogoUrl || '';
+      if (showWatermark && effectiveWmType === 'image' && effectiveWmSrc) {
+        watermarkImgPreload = await preloadCorsSafeImage(effectiveWmSrc, effectiveWmSrc);
+        if (!watermarkImgPreload && effectiveWmSrc === effectiveLogoUrl) {
+          watermarkImgPreload = logoImg;
+        }
+      }
+      if (selectedLocationBadgeUrl) {
+        const safeLocUrl = toSafeSvgDataUrl(selectedLocationBadgeUrl) || selectedLocationBadgeUrl;
+        await preloadCorsSafeImage(safeLocUrl, safeLocUrl);
+      }
 
       drawVideoCompositionToCanvas(ctx, width, height, {
         video,
@@ -4119,10 +4822,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         watermarkOpacity,
         watermarkOffsetY,
         watermarkText: watermarkText || profile?.channelNameHi || 'AI NEWS MAKER',
-        watermarkType,
+        watermarkType: effectiveWmType,
+        watermarkImageImg: watermarkImgPreload,
+        watermarkImageUrl: effectiveWmSrc || undefined,
         watermarkCustomText: watermarkCustomText || watermarkText || profile?.channelNameHi || '',
         socialPosition,
         showLocation,
+        locationFontSize,
+        locationBadgeIdOverride: selectedLocationBadgeId || undefined,
+        locationBadgeUrlOverride: selectedLocationBadgeUrl || undefined,
+        locationTextColorOverride: selectedLocationTextColor || undefined,
+        locationSliceConfigOverride: selectedLocationSliceConfig,
         swapLogoAndLocation: isLogoLocationSwapped,
       });
 
@@ -4543,10 +5253,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       }
       const socialIconsPreload = await preloadOriginalSocialIcons();
 
-      // Preload watermark image if image watermark selected (Part 8.H)
+      // Preload watermark image if image watermark selected & eligible (Part 8.H + Tier Gate)
+      const effectiveWmTypeForExport = canUseLogoWatermark ? watermarkType : 'text';
+      const effectiveWmSrcForExport = watermarkImage || effectiveLogoUrl || userPngLogo || activeLogoUrl || '';
       let watermarkImgPreload: HTMLImageElement | null = null;
-      if (showWatermark && watermarkType === 'image' && watermarkImage) {
-        watermarkImgPreload = await preloadCorsSafeImage(watermarkImage);
+      if (showWatermark && effectiveWmTypeForExport === 'image' && effectiveWmSrcForExport) {
+        watermarkImgPreload = await preloadCorsSafeImage(effectiveWmSrcForExport, effectiveWmSrcForExport);
+        if (!watermarkImgPreload && effectiveWmSrcForExport === effectiveLogoUrl) {
+          watermarkImgPreload = logoImg;
+        }
+      }
+      if (selectedLocationBadgeUrl) {
+        const safeLocUrl = toSafeSvgDataUrl(selectedLocationBadgeUrl) || selectedLocationBadgeUrl;
+        await preloadCorsSafeImage(safeLocUrl, safeLocUrl);
       }
 
       setVideoExportProgress(15);
@@ -4718,11 +5437,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         watermarkOffsetY,
         watermarkText: watermarkText || profile?.channelNameHi || '',
         filterCss: getVideoFilterCss(videoColorFilter),
-        watermarkType,
+        watermarkType: effectiveWmTypeForExport,
         watermarkImageImg: watermarkImgPreload,
+        watermarkImageUrl: effectiveWmSrcForExport || undefined,
         watermarkCustomText: watermarkCustomText || watermarkText || profile?.channelNameHi || '',
         socialPosition,
         showLocation,
+        locationFontSize,
+        locationBadgeIdOverride: selectedLocationBadgeId || undefined,
+        locationBadgeUrlOverride: selectedLocationBadgeUrl || undefined,
+        locationTextColorOverride: selectedLocationTextColor || undefined,
+        locationSliceConfigOverride: selectedLocationSliceConfig,
         showTicker,
         socialIcons: socialIconsPreload,
         headlineFontFamily,
@@ -5894,10 +6619,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   );
                   const logoHAlign = lRect.x > 50 ? 'justify-end' : lRect.x > 25 ? 'justify-center' : 'justify-start';
                   const cleanLocDisplay = formatCleanLocationText(location.trim()) || location.trim();
-                  const locAssetItem = vConf.locationBadgeId ? getAssetLibraryItemById(vConf.locationBadgeId) : undefined;
-                  const domBadgeUrl = vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
+                  const effectiveDomBadgeId = selectedLocationBadgeId || vConf.locationBadgeId;
+                  const locAssetItem = effectiveDomBadgeId ? getAssetLibraryItemById(effectiveDomBadgeId) : undefined;
+                  const domBadgeUrl = selectedLocationBadgeUrl || vConf.locationBadgeUrl || locAssetItem?.url || rawDf?.manualLocationAsset;
                   const safeDomBadgeUrl = domBadgeUrl ? (toSafeSvgDataUrl(domBadgeUrl) || domBadgeUrl) : '';
-                  const sliceCfg = rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
+                  const sliceCfg = selectedLocationSliceConfig || rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
+                  const domLocTextColor = selectedLocationTextColor || locAssetItem?.typographyConfig?.textColor || rawDf?.headerConfig?.locationTextColor || '#FFFFFF';
+                  const domLocFontPx = Math.max(8.5, Math.min(16, Math.round(locationFontSize * 0.48)));
                   const isRightLocDom = locRect.x > 45;
                   const isMultiHeadline = vConf.headlineMode === 'multiple' || vConf.headlineMode === 'multi';
                   const maxHeadLines = (vConf.headlineLineCount === 2 ? 2 : 3) as 2 | 3;
@@ -6049,7 +6777,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         )}
                       </div>
 
-                      {/* Location Badge (3-Slice SVG or Map Pin Pill — Never clips or overflows) */}
+                      {/* Location Badge (Compact 3-Slice SVG or Map Pin Pill — Never clips or stretches) */}
                       {showLocation && location.trim() && (
                         <div
                           className={`absolute z-25 pointer-events-none flex items-center ${isRightLocDom ? 'justify-end' : 'justify-start'}`}
@@ -6057,57 +6785,60 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             left: isRightLocDom ? undefined : `${locRect.x}%`,
                             right: isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
                             top: `${locRect.y}%`,
-                            minWidth: `${locRect.width}%`,
-                            height: `${Math.max(4.4, locRect.height)}%`,
-                            minHeight: '22px',
+                            maxWidth: '72%',
+                            height: `${Math.max(3.1, Math.min(3.8, locRect.height || 3.4))}%`,
+                            minHeight: '19px',
                           }}
                         >
                           {safeDomBadgeUrl ? (
                             <div
-                              className="relative h-full inline-flex items-stretch overflow-hidden rounded-md shadow-md"
-                              style={{ minWidth: '92px', maxWidth: '240px' }}
+                              className="relative h-full inline-flex items-stretch overflow-hidden rounded shadow-md"
+                              style={{ minWidth: '68px', maxWidth: '210px' }}
                             >
-                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '22px' }}>
+                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '19px' }}>
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
                                   className="h-full max-w-none object-cover object-left"
-                                  style={{ width: `${Math.round(22 / (sliceCfg.leftWidthPct ?? 0.21))}px` }}
+                                  style={{ width: `${Math.round(19 / (sliceCfg.leftWidthPct ?? 0.21))}px` }}
                                 />
                               </div>
-                              <div className="relative flex-1 flex items-center justify-center px-2.5 overflow-hidden">
+                              <div className="relative flex-1 flex items-center justify-center px-2 overflow-hidden">
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
                                   className="absolute inset-0 w-full h-full object-fill pointer-events-none"
-                                  style={{ transform: 'scaleX(2.6)', transformOrigin: 'center center' }}
+                                  style={{ transform: 'scaleX(2.4)', transformOrigin: 'center center' }}
                                 />
                                 <span
-                                  className="relative z-10 font-black text-[10.5px] whitespace-nowrap leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
-                                  style={{ color: rawDf?.headerConfig?.locationTextColor || '#FFFFFF' }}
+                                  className="relative z-10 font-black whitespace-nowrap leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                                  style={{ color: domLocTextColor, fontSize: `${domLocFontPx}px` }}
                                 >
                                   {cleanLocDisplay}
                                 </span>
                               </div>
-                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '10px' }}>
+                              <div className="h-full shrink-0 overflow-hidden" style={{ width: '8px' }}>
                                 <img
                                   src={safeDomBadgeUrl}
                                   alt=""
                                   className="h-full max-w-none object-cover object-right"
-                                  style={{ width: `${Math.round(10 / (sliceCfg.rightWidthPct ?? 0.09))}px` }}
+                                  style={{ width: `${Math.round(8 / (sliceCfg.rightWidthPct ?? 0.09))}px` }}
                                 />
                               </div>
                             </div>
                           ) : (
                             <div
-                              className="border border-yellow-400 rounded-full px-2.5 py-1 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
+                              className="border border-yellow-400 rounded-full px-2 py-0.5 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
                               style={{
                                 backgroundColor: rawDf?.headerConfig?.locationBgColor || '#DC2626',
-                                color: rawDf?.headerConfig?.locationTextColor || '#FFFFFF',
+                                color: domLocTextColor,
                               }}
                             >
-                              <MapPin className="w-3 h-3 shrink-0" />
-                              <span className="font-black text-[10.5px] leading-none">
+                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              <span
+                                className="font-black leading-none"
+                                style={{ fontSize: `${domLocFontPx}px` }}
+                              >
                                 {cleanLocDisplay}
                               </span>
                             </div>
@@ -6401,27 +7132,42 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 </div>
               )}
 
-              {/* Live Watermark Overlay (Strict Mutual Exclusion: text vs image) */}
-              {showWatermark && (
-                <div
-                  className="absolute inset-0 pointer-events-none z-30 flex items-center justify-center select-none"
-                  style={{ opacity: watermarkOpacity, transform: `translateY(${watermarkOffsetY}px)` }}
-                >
-                  {watermarkType === 'image' ? (
-                    watermarkImage ? (
+              {/* Live Watermark Overlay (1:1 Parity with Frame Generator watermarkRect + Canvas Export) */}
+              {showWatermark && (() => {
+                const dynVConf = activeDynamicFrame?.rawDynamicFrame
+                  ? normalizeVideoConfig(
+                      activeDynamicFrame.videoConfig || activeDynamicFrame.rawDynamicFrame.videoConfig,
+                      (activeDynamicFrame.aspectRatio || activeDynamicFrame.rawDynamicFrame.aspectRatio || '9:16') as any
+                    )
+                  : null;
+                const wmBox = resolveEffectiveWatermarkRect(dynVConf, watermarkOffsetY);
+                const effWmType = canUseLogoWatermark ? watermarkType : 'text';
+                const effWmImgSrc = watermarkImage || userPngLogo || activeLogoUrl || channelLogoUrl;
+                return (
+                  <div
+                    className="absolute pointer-events-none z-30 flex items-center justify-center select-none overflow-visible"
+                    style={{
+                      left: `${wmBox.x}%`,
+                      top: `${wmBox.y}%`,
+                      width: `${wmBox.width}%`,
+                      height: `${wmBox.height}%`,
+                      opacity: watermarkOpacity,
+                    }}
+                  >
+                    {effWmType === 'image' && effWmImgSrc ? (
                       <img
-                        src={watermarkImage}
+                        src={effWmImgSrc}
                         alt="Watermark"
-                        className="max-w-[40%] max-h-[25%] object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]"
+                        className="w-full h-full object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]"
                       />
-                    ) : null
-                  ) : (
-                    <span className="text-white text-sm sm:text-lg font-black uppercase tracking-widest drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
-                      {watermarkCustomText || watermarkText || profile?.channelNameHi || 'AI NEWS MAKER'}
-                    </span>
-                  )}
-                </div>
-              )}
+                    ) : (
+                      <span className="text-white text-xs sm:text-sm font-black uppercase tracking-wider whitespace-nowrap drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+                        {watermarkCustomText || watermarkText || profile?.channelNameHi || 'AI NEWS MAKER'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Quick Playback Bar Underneath Canvas (Part 3: Only Play, Time & Audio controls) */}
@@ -7351,227 +8097,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     />
                   </div>
 
-                  {/* Headline Font Picker (Synced with Photo News Studio Core Matrix) */}
-                  <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between text-xs text-slate-300 font-bold flex-wrap gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <Type className="w-3.5 h-3.5 text-amber-400" />
-                        <span>हेडलाइन फ़ॉन्ट (Font Family):</span>
-                        <span className="text-amber-300 font-mono text-[11px] font-bold px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
-                          {headlineFontFamily}
-                        </span>
-                      </div>
-
-                      {canUploadCustomFont ? (
-                        <label className="text-[10px] bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/50 px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer transition-all">
-                          <Upload className="w-3 h-3 text-amber-400" />
-                          <span>+ कस्टम फ़ॉन्ट (VIP Desk)</span>
-                          <input
-                            type="file"
-                            accept=".ttf,.otf,.woff,.woff2,font/*"
-                            className="hidden"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                try {
-                                  const fontName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-                                  const newFont = await registerCustomFont(fontName, file);
-                                  setHeadlineFontFamily(newFont.name);
-                                  showToast(`✅ कस्टम फ़ॉन्ट "${fontName}" लागू हुआ`);
-                                } catch (err: any) {
-                                  showToast(`❌ फ़ॉन्ट अपलोड विफल: ${err.message || err}`);
-                                }
-                              }
-                            }}
-                          />
-                        </label>
-                      ) : (
-                        <div className="text-[10px] bg-slate-900 text-slate-500 border border-slate-800 px-2 py-1 rounded-lg flex items-center gap-1 opacity-75">
-                          <Lock className="w-3 h-3" />
-                          <span>कस्टम फ़ॉन्ट (VIP Desk)</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 overflow-x-auto pb-1">
-                      {allHeadlineFontChoices.map((f) => {
-                        const isAllowed = isFontAllowedForTier(f.id, effectiveUserTier, isAdminViewer);
-                        const isSel = headlineFontFamily === f.id;
-                        const tierBadge = (f as any).isCustom ? 'VIP Desk' : f.badge;
-                        return (
-                          <button
-                            key={f.id}
-                            type="button"
-                            disabled={!isAllowed}
-                            onClick={() => {
-                              if (!isAllowed) return;
-                              if (typeof document !== 'undefined' && document.fonts) {
-                                try {
-                                  document.fonts.load(`900 48px "${f.id}"`).catch(() => {});
-                                } catch {}
-                              }
-                              setHeadlineFontFamily(f.id);
-                            }}
-                            className={`px-2.5 py-1.5 rounded-lg border text-left text-xs transition-all flex items-center justify-between gap-1.5 ${
-                              isSel
-                                ? 'border-amber-400 bg-amber-400/20 text-amber-300 font-black ring-1 ring-amber-400/60'
-                                : isAllowed
-                                ? 'border-slate-800 bg-slate-900/90 hover:border-slate-600 text-slate-300 cursor-pointer'
-                                : 'border-slate-900 bg-slate-950/60 text-slate-600 opacity-60 cursor-not-allowed'
-                            }`}
-                            style={{ fontFamily: `'${f.id}', sans-serif` }}
-                          >
-                            <span className="text-[11px] whitespace-nowrap">{f.label}</span>
-                            {!isAllowed && (
-                              <span className="flex items-center text-[9px] font-sans font-bold text-amber-400/90 bg-slate-900 px-1 py-0.5 rounded border border-slate-800 shrink-0">
-                                <Lock className="w-2.5 h-2.5 mr-0.5 inline" />
-                                {tierBadge}
-                              </span>
-                            )}
-                            {isAllowed && isSel && <Check className="w-3 h-3 text-amber-400 shrink-0" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Headline Size Control (+/- & Slider) */}
-                  <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
-                      <span className="flex items-center gap-1.5">
-                        <Type className="w-3.5 h-3.5 text-amber-400" />
-                        <span>हेडलाइन साइज़ (Size):</span>
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setHeadlineFontSize((prev) => Math.max(22, prev - 2))}
-                          className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-                          title="साइज़ कम करें"
-                        >
-                          -
-                        </button>
-                        <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
-                          {headlineFontSize}px
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setHeadlineFontSize((prev) => Math.min(64, prev + 2))}
-                          className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-                          title="साइज़ बढ़ाएं"
-                        >
-                          +
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setHeadlineFontSize(38)}
-                          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
-                        >
-                          रीसेट
-                        </button>
-                      </div>
-                    </div>
-                    <input
-                      type="range"
-                      min={22}
-                      max={64}
-                      step={1}
-                      value={headlineFontSize}
-                      onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
-                      className="w-full accent-amber-400 cursor-pointer"
-                    />
-                    <div className="flex justify-between text-[9px] text-slate-500 font-mono">
-                      <span>छोटा (22px)</span>
-                      <span className="text-amber-400 font-bold">डिफ़ॉल्ट (38px)</span>
-                      <span>बड़ा (64px)</span>
-                    </div>
-                  </div>
-
-                  {/* Interactive Word Highlight Picker & Color Presets */}
-                  <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs flex-wrap gap-1.5">
-                      <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                        <span>हाइलाइट करने के लिए शब्द चुनें (Word Highlight):</span>
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold text-amber-400">
-                          {headlineHighlightWords.length} शब्द चुने गए
-                        </span>
-                        {headlineHighlightWords.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setHeadlineHighlightWords([])}
-                            className="text-[10px] text-red-400 hover:text-red-300 font-bold underline cursor-pointer"
-                          >
-                            सब हटाएं
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {!canCustomizeHighlight ? (
-                      <div className="p-2.5 bg-slate-900/90 rounded-lg border border-slate-800 text-[11px] text-amber-300 flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-                        <span>🔒 शब्द हाइलाइट कलर केवल ADVANCE, PRO और VIP Desk प्लान में उपलब्ध है।</span>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-slate-900/90 rounded-lg border border-slate-800">
-                        <span className="text-[11px] text-slate-300 font-semibold flex items-center gap-1">
-                          <Palette className="w-3.5 h-3.5 text-amber-400" />
-                          <span>हाइलाइट रंग:</span>
-                        </span>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {HIGHLIGHT_COLOR_PRESETS.map((hc) => {
-                            const isSel = headlineHighlightColor.toUpperCase() === hc.color.toUpperCase();
-                            return (
-                              <button
-                                key={hc.color}
-                                type="button"
-                                onClick={() => setHeadlineHighlightColor(hc.color)}
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
-                                  isSel ? 'ring-2 ring-amber-400 font-black scale-105 shadow-sm' : 'border-slate-700 opacity-90'
-                                } ${hc.bg} ${hc.text}`}
-                              >
-                                <span>{hc.label}</span>
-                                {isSel && <span>✓</span>}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Clickable Headline Word Chips */}
-                    {headlineWordTokens.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 bg-slate-900 rounded-lg border border-slate-800">
-                        {headlineWordTokens.map((word, wIdx) => {
-                          const clean = word.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase();
-                          const isSel = headlineHighlightWords.some(
-                            (hw) => hw.trim().replace(/[.,:;!?।\-"'“”‘’()]/g, '').toLowerCase() === clean
-                          );
-                          return (
-                            <button
-                              key={`${word}-${wIdx}`}
-                              type="button"
-                              disabled={!canCustomizeHighlight}
-                              onClick={() => toggleHeadlineWordHighlight(word)}
-                              className={`px-2 py-1 rounded text-xs font-bold transition-all ${
-                                isSel
-                                  ? 'text-slate-950 font-black ring-1 ring-amber-300 shadow-sm cursor-pointer'
-                                  : canCustomizeHighlight
-                                  ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
-                                  : 'bg-slate-900 text-slate-500 cursor-not-allowed opacity-70'
-                              }`}
-                              style={isSel ? { backgroundColor: headlineHighlightColor } : undefined}
-                            >
-                              {word} {isSel && '✓'}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                  {/* Headline Font, Size & Word Highlight Controls (Shared with Photo Studio Rules) */}
+                  {renderHeadlineTypographyAndHighlightControls()}
 
                   {/* Sub-Headline Input (Only shown if explicitly enabled in selected frame OR not Ready-to-Use Quick Mode) */}
                   {(!isReadyToUseQuickMode || frameSupportsSubheadline) && (
@@ -7709,6 +8236,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
                     </label>
                   </div>
+
+                  {renderLocationBadgeStyleAndSizeControls()}
 
                   {canSwapLogoLocation && (
                     <div className="flex items-center justify-between p-3 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
@@ -8023,152 +8552,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   </div>
 
                   {showWatermark ? (
-                    <div className="space-y-4 bg-slate-950/60 p-3.5 sm:p-4 rounded-xl border border-slate-800">
-                      {/* Two clear radio choices: Text vs Image Watermark */}
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setWatermarkType('text')}
-                          className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                            watermarkType === 'text'
-                              ? 'bg-amber-400 text-slate-950 border-amber-300 font-black shadow'
-                              : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
-                          }`}
-                        >
-                          <span>📝 टेक्स्ट वॉटरमार्क</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setWatermarkType('image');
-                            if (!watermarkImage) {
-                              const defaultLogo = userPngLogo || activeLogoUrl || channelLogoUrl || '/assets/ai_news_maker_logo.png';
-                              if (defaultLogo) setWatermarkImage(defaultLogo);
-                            }
-                          }}
-                          className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                            watermarkType === 'image'
-                              ? 'bg-amber-400 text-slate-950 border-amber-300 font-black shadow'
-                              : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
-                          }`}
-                        >
-                          <span>🖼️ इमेज वॉटरमार्क</span>
-                        </button>
-                      </div>
-
-                      {watermarkType === 'text' ? (
-                        /* Text Watermark Field: Touch English or Hindi channel name (no arbitrary text editing) */
-                        <div className="space-y-2">
-                          <label className="text-xs font-bold text-slate-300 block">
-                            वॉटरमार्क के लिए चैनल का नाम चुनें (Touch to Select):
-                          </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {/* Hindi Option */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setWatermarkCustomText(channelNameHi);
-                                showToast('✓ हिन्दी चैनल नाम वॉटरमार्क पर लागू किया गया');
-                              }}
-                              className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
-                                (watermarkCustomText === channelNameHi || (!watermarkCustomText && watermarkText === channelNameHi))
-                                  ? 'bg-amber-400/20 border-amber-400 text-amber-200 font-black shadow-md ring-1 ring-amber-400'
-                                  : 'bg-slate-900 border-slate-700 hover:border-slate-600 text-slate-300'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <span className="text-[10px] text-amber-400 block font-bold uppercase">1. हिन्दी नाम</span>
-                                <span className="text-sm font-black truncate block mt-0.5">{channelNameHi}</span>
-                              </div>
-                              {(watermarkCustomText === channelNameHi || (!watermarkCustomText && watermarkText === channelNameHi)) && (
-                                <Check className="w-4 h-4 text-amber-400 shrink-0 ml-2" />
-                              )}
-                            </button>
-
-                            {/* English Option */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setWatermarkCustomText(channelNameEn);
-                                showToast('✓ English Channel Name Watermark Applied');
-                              }}
-                              className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
-                                watermarkCustomText === channelNameEn
-                                  ? 'bg-amber-400/20 border-amber-400 text-amber-200 font-black shadow-md ring-1 ring-amber-400'
-                                  : 'bg-slate-900 border-slate-700 hover:border-slate-600 text-slate-300'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <span className="text-[10px] text-amber-400 block font-bold uppercase">2. English Name</span>
-                                <span className="text-sm font-black font-mono tracking-wider truncate block mt-0.5">{channelNameEn}</span>
-                              </div>
-                              {watermarkCustomText === channelNameEn && (
-                                <Check className="w-4 h-4 text-amber-400 shrink-0 ml-2" />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        /* Image Watermark: Locked to User Profile Logo Only (Upload button removed as per requirements) */
-                        <div className="space-y-2">
-                          <label className="text-xs font-bold text-slate-300 block">वॉटरमार्क इमेज (आधिकारिक चैनल लोगो):</label>
-                          <div className="p-3 bg-slate-900 border border-slate-700 rounded-xl flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                              <img
-                                src={watermarkImage || userPngLogo || activeLogoUrl || channelLogoUrl || '/assets/ai_news_maker_logo.png'}
-                                alt="Watermark preview"
-                                className="h-10 w-16 object-contain bg-black/40 rounded p-1 border border-slate-700"
-                              />
-                              <div className="flex flex-col gap-0.5">
-                                <span className="text-xs text-emerald-400 font-bold flex items-center gap-1">
-                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                  <span>✓ आधिकारिक चैनल लोगो (प्रोफाइल से)</span>
-                                </span>
-                                <span className="text-[10px] text-slate-400">
-                                  यह लोगो आपकी प्रोफाइल से स्वतः लिया गया है। आप नीचे से इसकी पारदर्शिता व स्थिति बदल सकते हैं।
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                        {/* Opacity Slider */}
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-xs font-bold text-slate-300">
-                            <span>पारदर्शिता (Opacity):</span>
-                            <span className="text-amber-400 font-mono">{Math.round(watermarkOpacity * 100)}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0.1"
-                            max="0.9"
-                            step="0.05"
-                            value={watermarkOpacity}
-                            onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))}
-                            className="w-full accent-amber-400 cursor-pointer"
-                          />
-                        </div>
-
-                        {/* Vertical Movement Slider */}
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-xs font-bold text-slate-300">
-                            <span>ऊर्ध्वाधर स्थिति (Vertical Position):</span>
-                            <span className="text-amber-400 font-mono">{watermarkOffsetY}px</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="-150"
-                            max="150"
-                            step="5"
-                            value={watermarkOffsetY}
-                            onChange={(e) => setWatermarkOffsetY(parseInt(e.target.value, 10))}
-                            className="w-full accent-amber-400 cursor-pointer"
-                          />
-                        </div>
-                      </div>
-                    </div>
+                    renderWatermarkControlsPanel()
                   ) : (
                     <div className="p-4 bg-slate-950/40 rounded-xl border border-slate-800 text-center text-xs text-slate-400">
                       वॉटरमार्क अभी बंद है। वीडियो पर वॉटरमार्क जोड़ने के लिए ऊपर दिए गए बटन से इसे चालू करें।
@@ -8866,6 +9250,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold text-xs sm:text-sm focus:border-amber-400 focus:outline-none leading-relaxed"
                       />
                     </div>
+
+                    {renderHeadlineTypographyAndHighlightControls()}
                   </div>
                 )}
 
@@ -9206,7 +9592,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     <p className="text-[11px] text-slate-400">
                       💡 जब लोकेशन खाली हो या टॉगल बंद हो, तो स्क्रीन पर कोई खाली पट्टी नहीं आएगी।
                     </p>
-                    {canSwapLogoLocation && (
+                    {renderLocationBadgeStyleAndSizeControls()}
+
+                  {canSwapLogoLocation && (
                       <div className="flex items-center justify-between p-2.5 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
                         <span className="text-xs font-bold text-cyan-300">
                           🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right)
@@ -9415,7 +9803,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     {/* Watermark */}
                     <div className="pt-3 border-t border-slate-800 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-300">टेक्स्ट वॉटरमार्क:</span>
+                        <span className="text-xs font-bold text-slate-300">वॉटरमार्क सेटिंग्स (Watermark):</span>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
                             type="checkbox"
@@ -9429,31 +9817,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </label>
                       </div>
 
-                      {showWatermark && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                          <input
-                            type="text"
-                            value={watermarkText}
-                            readOnly
-                            className="p-2 bg-slate-950/70 border border-slate-700 rounded-xl text-amber-300 font-black text-xs cursor-not-allowed"
-                          />
-                          <div className="space-y-1">
-                            <div className="flex justify-between text-xs font-bold text-slate-300">
-                              <span>पारदर्शिता:</span>
-                              <span className="text-amber-400 font-mono">{Math.round(watermarkOpacity * 100)}%</span>
-                            </div>
-                            <input
-                              type="range"
-                              min="0.1"
-                              max="0.8"
-                              step="0.05"
-                              value={watermarkOpacity}
-                              onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))}
-                              className="w-full accent-amber-400 cursor-pointer"
-                            />
-                          </div>
-                        </div>
-                      )}
+                      {showWatermark && renderWatermarkControlsPanel()}
                     </div>
                   </div>
                 </>
