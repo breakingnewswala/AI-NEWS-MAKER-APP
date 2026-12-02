@@ -88,7 +88,15 @@ import {
   VideoFooterPlacement,
   calculateDefaultVideoRect,
 } from '../types/dynamicFrame';
-import { normalizeVideoConfig, getAuthoritativeVideoLayers, resolveVideoLogoAndLocationRects } from '../lib/videoFrameLayoutModel';
+import {
+  normalizeVideoConfig,
+  getAuthoritativeVideoLayers,
+  resolveVideoLogoAndLocationRects,
+  clampRectToSafeZone,
+  wrapBalancedHeadlineLines,
+  getInverseVideoCutoutClipPath,
+  drawOverlayWithVideoCutout,
+} from '../lib/videoFrameLayoutModel';
 import {
   saveDynamicFrameToApi,
   requestAiFrameAnalysis,
@@ -199,6 +207,8 @@ interface DynamicFrameGeneratorModalProps {
   onFramePublished?: (frame: DynamicFrameTemplate) => void;
   initialFrame?: DynamicFrameTemplate | null;
   initialMode?: 'photo' | 'video';
+  initialAspectRatio?: DynamicAspectRatio;
+  initialFrameType?: 'standard' | 'story' | 'statement';
   currentUser?: any;
 }
 
@@ -376,6 +386,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   onFramePublished,
   initialFrame,
   initialMode = 'photo',
+  initialAspectRatio,
+  initialFrameType = 'standard',
   currentUser,
 }) => {
   // Mobile Screen Detection
@@ -951,9 +963,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       });
   }, []);
 
-  const [selectedRatio, setSelectedRatio] = useState<DynamicAspectRatio>(
-    initialFrame?.aspectRatio || '4:5'
-  );
+  const resolvedInitialRatio: DynamicAspectRatio =
+    initialFrame?.aspectRatio ||
+    initialAspectRatio ||
+    (initialFrameType === 'story' ? '9:16' : '4:5');
+
+  const [selectedRatio, setSelectedRatio] = useState<DynamicAspectRatio>(resolvedInitialRatio);
 
   // Stage 2: AI Analysis State
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
@@ -982,7 +997,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     if (initialFrame?.photoLayoutVariants && initialFrame.photoLayoutVariants.length > 0) {
       return initialFrame.photoLayoutVariants;
     }
-    return getDefaultLayoutVariants(initialFrame?.aspectRatio || '4:5');
+    const base = getDefaultLayoutVariants(resolvedInitialRatio);
+    if (initialFrameType === 'story' && resolvedInitialRatio === '9:16') {
+      return base.map((v, idx) =>
+        idx === 0 && v.slots[0]
+          ? { ...v, slots: [{ ...v.slots[0], rect: { x: 0, y: 34, width: 100, height: 59 } }] }
+          : v
+      );
+    }
+    return base;
   });
 
   const [activeLayoutMode, setActiveLayoutMode] = useState<PhotoLayoutMode>(
@@ -993,7 +1016,20 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     if (initialFrame?.photoSlots && initialFrame.photoSlots.length > 0) {
       return initialFrame.photoSlots;
     }
-    const def = getDefaultLayoutVariants(initialFrame?.aspectRatio || '4:5')[0];
+    if (initialFrameType === 'story' && resolvedInitialRatio === '9:16') {
+      return [
+        {
+          id: 'slot_photo_1',
+          name: 'मुख्य स्टोरी फोटो (60%)',
+          slotType: 'normal',
+          rect: { x: 0, y: 34, width: 100, height: 59 },
+          required: true,
+          cropMode: 'cover',
+          bgRemoval: false,
+        },
+      ];
+    }
+    const def = getDefaultLayoutVariants(resolvedInitialRatio)[0];
     return def.slots;
   });
 
@@ -1015,7 +1051,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             id: 'slot_text_headline',
             name: 'मुख्य हेडलाइन (Main Headline)',
             role: 'headline',
-            rect: { x: 7, y: 63, width: 86, height: 27 },
+            rect:
+              initialFrameType === 'story' && resolvedInitialRatio === '9:16'
+                ? { x: 5, y: 11, width: 90, height: 22 }
+                : { x: 7, y: 63, width: 86, height: 27 },
             fontFamily: 'Noto Sans Devanagari',
             fontSize: 70,
             fontWeight: 'bold',
@@ -1246,7 +1285,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [frameName, setFrameName] = useState<string>(initialFrame?.name || '');
   const [frameDescription, setFrameDescription] = useState<string>(initialFrame?.description || '');
   const [designCategory, setDesignCategory] = useState<DynamicDesignCategory>(
-    initialFrame?.designCategory || ((initialFrame?.frameMode || initialMode) === 'video' ? 'Regular Frame' : 'TEST_FRAMES')
+    initialFrame?.designCategory ||
+      ((initialFrame?.frameMode || initialMode) === 'video'
+        ? 'Regular Frame'
+        : initialFrameType === 'story'
+        ? 'Story Frames'
+        : 'TEST_FRAMES')
   );
   const [isTestFrame, setIsTestFrame] = useState<boolean>(
     initialFrame?.isTestFrame !== undefined ? initialFrame.isTestFrame : true
@@ -2159,17 +2203,43 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     const minY = safeZoneConfig.topMarginPct;
     const maxY = 100 - safeZoneConfig.bottomMarginPct;
 
-    const headlineSlot = textSlots.find((t) => t.role === 'headline') || textSlots[0];
-    if (headlineSlot) {
-      if (headlineSlot.rect.x < minX || headlineSlot.rect.x + headlineSlot.rect.width > maxX) {
-        warnings.push('हेडलाइन हॉरिजॉन्टल सेफ ज़ोन से बाहर जा रही है');
+    if (generatorMode === 'video') {
+      if (headlineMode === 'multiple' && headlineBlocks.length > 0) {
+        headlineBlocks.filter((b) => b.visible !== false).forEach((hb, idx) => {
+          if (hb.rect.x < minX || hb.rect.x + hb.rect.width > maxX) {
+            warnings.push(`हेडलाइन ब्लॉक ${idx + 1} हॉरिजॉन्टल सेफ ज़ोन से बाहर जा रहा है`);
+          }
+          if (hb.rect.y < minY || hb.rect.y + hb.rect.height > maxY) {
+            warnings.push(`हेडलाइन ब्लॉक ${idx + 1} वर्टिकल सेफ ज़ोन सीमा लांघ रहा है`);
+          }
+        });
+      } else if (videoHeadlineRect) {
+        if (videoHeadlineRect.x < minX || videoHeadlineRect.x + videoHeadlineRect.width > maxX) {
+          warnings.push('वीडियो हेडलाइन हॉरिजॉन्टल सेफ ज़ोन से बाहर जा रही है');
+        }
+        if (videoHeadlineRect.y < minY || videoHeadlineRect.y + videoHeadlineRect.height > maxY) {
+          warnings.push('वीडियो हेडलाइन वर्टिकल सेफ ज़ोन सीमा लांघ रही है');
+        }
       }
-      if (headlineSlot.rect.y < minY || headlineSlot.rect.y + headlineSlot.rect.height > maxY) {
-        warnings.push('हेडलाइन वर्टिकल सेफ ज़ोन सीमा लांघ रही है');
+      if (videoLogoRect && (videoLogoRect.x < minX || videoLogoRect.x + videoLogoRect.width > maxX || videoLogoRect.y < minY || videoLogoRect.y + videoLogoRect.height > maxY)) {
+        warnings.push('चैनल लोगो सेफ ज़ोन सीमा के बाहर है');
+      }
+      if (videoLocationRect && (videoLocationRect.x < minX || videoLocationRect.x + videoLocationRect.width > maxX || videoLocationRect.y < minY || videoLocationRect.y + videoLocationRect.height > maxY)) {
+        warnings.push('लोकेशन बैज सेफ ज़ोन सीमा के बाहर है');
+      }
+    } else {
+      const headlineSlot = textSlots.find((t) => t.role === 'headline') || textSlots[0];
+      if (headlineSlot) {
+        if (headlineSlot.rect.x < minX || headlineSlot.rect.x + headlineSlot.rect.width > maxX) {
+          warnings.push('हेडलाइन हॉरिजॉन्टल सेफ ज़ोन से बाहर जा रही है');
+        }
+        if (headlineSlot.rect.y < minY || headlineSlot.rect.y + headlineSlot.rect.height > maxY) {
+          warnings.push('हेडलाइन वर्टिकल सेफ ज़ोन सीमा लांघ रही है');
+        }
       }
     }
-    return warnings;
-  }, [safeZoneConfig, textSlots]);
+    return Array.from(new Set(warnings));
+  }, [safeZoneConfig, textSlots, generatorMode, headlineMode, headlineBlocks, videoHeadlineRect, videoLogoRect, videoLocationRect]);
 
   // Statement Photo Left / Right Auto-Reflow
   const handleCutoutPositionChange = (pos: 'left' | 'right') => {
@@ -2879,20 +2949,28 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           }
           ctx.restore();
 
-          // 3. Frame Overlay Artwork
+          // 3. Frame Overlay Artwork (punch cutout over videoRect so video never gets hidden)
           if (frameOverlayImg && frameOverlayImg.complete && frameOverlayImg.naturalWidth > 0) {
-            ctx.drawImage(frameOverlayImg, 0, 0, w, h);
+            drawOverlayWithVideoCutout(ctx, frameOverlayImg, w, h, videoRect);
           }
 
           // 4. Channel Logo
           if (headerConfig.showLogo !== false) {
-            const lRect = headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 };
+            const rawLogoR = generatorMode === 'video' ? (videoLogoRect || { x: 5, y: 3.5, width: 16, height: 6 }) : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 });
+            const lRect = safeZoneConfig.enabled ? clampRectToSafeZone(rawLogoR, safeZoneConfig) : rawLogoR;
             const lx = (lRect.x / 100) * w;
             const ly = (lRect.y / 100) * h;
             const lw = (lRect.width / 100) * w;
             const lh = (lRect.height / 100) * h;
             if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
-              ctx.drawImage(logoImg, lx, ly, lw, lh);
+              const aspect = logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight);
+              let dw = lw;
+              let dh = dw / Math.max(0.1, aspect);
+              if (dh > lh) {
+                dh = lh;
+                dw = dh * aspect;
+              }
+              ctx.drawImage(logoImg, lx + (lw - dw) / 2, ly + (lh - dh) / 2, dw, dh);
             } else {
               ctx.fillStyle = '#DC2626';
               ctx.fillRect(lx, ly, lw, lh);
@@ -2906,7 +2984,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
           // 5. Location Badge
           if (headerConfig.showLocation !== false) {
-            const locRect = headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 };
+            const rawLocR = generatorMode === 'video' ? (videoLocationRect || { x: 5, y: 12, width: 26, height: 4.2 }) : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 });
+            const locRect = safeZoneConfig.enabled ? clampRectToSafeZone(rawLocR, safeZoneConfig) : rawLocR;
             const lox = (locRect.x / 100) * w;
             const loy = (locRect.y / 100) * h;
             const low = (locRect.width / 100) * w;
@@ -2919,7 +2998,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             ctx.font = `bold ${Math.round(14 * (w / 1080))}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('📍 भोपाल (म.प्र.)', lox + low / 2, loy + loh / 2);
+            ctx.fillText(`📍 ${dummyLocation || 'भोपाल'}`, lox + low / 2, loy + loh / 2);
           }
 
           // 6. Watermark
@@ -2980,30 +3059,76 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             }
           }
 
-          // 9. Headline
+          // 9. Headline (Word-wrapped cleanly into 2/3 lines inside Safe Zone)
           const headlineText = (dummyLine1 || dummyLine2 || dummyLine3 ? `${dummyLine1} ${dummyLine2} ${dummyLine3}`.trim() : testHeadline) || 'AI NEWS MAKER - टेस्ट वीडियो फ्रेम प्रीव्यू';
-          const tSlot = textSlots[0] || { rect: { x: 7, y: 63, width: 86, height: 27 }, fontSize: 48 };
-          const hx = (tSlot.rect.x / 100) * w;
-          const hy = (tSlot.rect.y / 100) * h;
-          const hw = (tSlot.rect.width / 100) * w;
-          ctx.save();
-          ctx.font = `bold ${Math.round((tSlot.fontSize || 48) * (w / 1080))}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
-          ctx.fillStyle = tSlot.textColor || '#FFFFFF';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'top';
-          ctx.fillText(headlineText, hx + hw / 2, hy);
-          ctx.restore();
+          const tSlot = textSlots[0] || { rect: videoHeadlineRect || { x: 7, y: 63, width: 86, height: 27 }, fontSize: typographyFontSize || 48, textColor: '#FFFFFF', fontFamily: typographyFontFamily || 'Noto Sans Devanagari', alignment: 'center' };
+          if (generatorMode === 'video' && headlineMode === 'multiple' && headlineBlocks.length > 0) {
+            for (const hb of headlineBlocks.filter((b) => b.visible !== false)) {
+              const bRect = clampRectToSafeZone(hb.rect, safeZoneConfig);
+              const bx = (bRect.x / 100) * w;
+              const by = (bRect.y / 100) * h;
+              const bw = (bRect.width / 100) * w;
+              const bh = (bRect.height / 100) * h;
+              const bgC = hb.backgroundColor || hb.bgColor;
+              if (bgC && bgC !== 'transparent') {
+                ctx.fillStyle = bgC;
+                ctx.fillRect(bx, by, bw, bh);
+              }
+              const fSz = Math.max(16, Math.round((hb.fontSize || 34) * (w / 1080)));
+              ctx.font = `bold ${fSz}px "${hb.fontFamily || typographyFontFamily || 'Noto Sans Devanagari'}", sans-serif`;
+              ctx.fillStyle = hb.textColor || '#FFFFFF';
+              ctx.textAlign = (hb.alignment || 'center') as CanvasTextAlign;
+              ctx.textBaseline = 'middle';
+              const wrapped = wrapBalancedHeadlineLines(hb.text || headlineText, Math.max(12, Math.floor(bw / (fSz * 0.56))), 2);
+              const lhPx = Math.round(fSz * 1.25);
+              const startY = by + (bh - wrapped.length * lhPx) / 2 + lhPx / 2;
+              const anchorX = hb.alignment === 'left' ? bx + 12 : hb.alignment === 'right' ? bx + bw - 12 : bx + bw / 2;
+              wrapped.forEach((ln, idx) => ctx.fillText(ln, anchorX, startY + idx * lhPx, Math.max(40, bw - 20)));
+            }
+          } else {
+            const rawHRect = generatorMode === 'video' ? (videoHeadlineRect || tSlot.rect) : tSlot.rect;
+            const hRect = clampRectToSafeZone(rawHRect, safeZoneConfig);
+            const hx = (hRect.x / 100) * w;
+            const hy = (hRect.y / 100) * h;
+            const hw = (hRect.width / 100) * w;
+            const hh = (hRect.height / 100) * h;
+            const maxLines = (generatorMode === 'video' ? headlineLineCount : (tSlot as any).maxLines) || 3;
+            const targetF = Math.max(18, Math.round(((tSlot as any).fontSize || typographyFontSize || 48) * (w / 1080)));
+            const testLines = wrapBalancedHeadlineLines(headlineText, Math.max(10, Math.floor((hw - 20) / (targetF * 0.54))), maxLines === 2 ? 2 : 3);
+            const fitF = testLines.length * targetF * 1.25 > hh ? Math.max(16, Math.floor(hh / (testLines.length * 1.3))) : targetF;
+            const finalLines = wrapBalancedHeadlineLines(headlineText, Math.max(10, Math.floor((hw - 20) / (fitF * 0.54))), maxLines === 2 ? 2 : 3);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(hx, hy, hw, hh);
+            ctx.clip();
+            if ((tSlot as any).backgroundColor && (tSlot as any).backgroundColor !== 'transparent') {
+              ctx.fillStyle = (tSlot as any).backgroundColor;
+              ctx.fillRect(hx, hy, hw, hh);
+            }
+            ctx.font = `bold ${fitF}px "${(tSlot as any).fontFamily || typographyFontFamily || 'Noto Sans Devanagari'}", sans-serif`;
+            ctx.fillStyle = tSlot.textColor || '#FFFFFF';
+            const hAlign = ((tSlot as any).alignment || 'center') as CanvasTextAlign;
+            ctx.textAlign = hAlign;
+            ctx.textBaseline = 'middle';
+            const lhPx = Math.round(fitF * 1.25);
+            const startY = hy + (hh - finalLines.length * lhPx) / 2 + lhPx / 2;
+            const anchorX = hAlign === 'left' ? hx + 12 : hAlign === 'right' ? hx + hw - 12 : hx + hw / 2;
+            finalLines.forEach((ln, idx) => ctx.fillText(ln, anchorX, startY + idx * lhPx, Math.max(40, hw - 24)));
+            ctx.restore();
+          }
 
-          // 10. Footer Bar
+          // 10. Footer Bar (Honoring movable footerRect and primaryFooterColor)
           const fRatio = footerConfig.footerHeightRatio || (selectedRatio === '4:5' ? 0.08 : 0.065);
-          const fh = Math.round(fRatio * h);
-          const fw = Math.round(((footerConfig.footerWidthPct || 100) / 100) * w);
-          const fx = Math.round((w - fw) / 2);
-          const fy = h - fh;
-          ctx.fillStyle = primaryFooterColor || '#B91C1C';
+          const fIsVid = generatorMode === 'video';
+          const fw = Math.round(((fIsVid ? footerRect.width : (footerConfig.footerWidthPct || 100)) / 100) * w);
+          const fh = Math.round(fIsVid ? (footerRect.height / 100) * h : fRatio * h);
+          const fx = fIsVid ? Math.round((footerRect.x / 100) * w) : Math.round((w - fw) / 2);
+          const fy = fIsVid ? Math.round((footerRect.y / 100) * h) : h - fh;
+          const resolvedFooterBg = primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF';
+          ctx.fillStyle = resolvedFooterBg;
           ctx.fillRect(fx, fy, fw, fh);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = `bold ${Math.round(20 * (w / 1080))}px sans-serif`;
+          ctx.fillStyle = footerConfig.footerTextColor || (resolvedFooterBg.toLowerCase() === '#ffffff' ? '#0A0A0A' : '#FFFFFF');
+          ctx.font = `bold ${Math.round(18 * (w / 1080))}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('BREAKING NEWS WALA | AI NEWS MAKER', fx + fw / 2, fy + fh / 2);
@@ -3211,8 +3336,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             safeZoneConfig: safeZoneConfig,
             headlineMode: headlineMode,
             headlineLineCount: headlineLineCount,
-            headlineRect: videoHeadlineRect || textSlots[0]?.rect || { x: 7, y: 63, width: 86, height: 27 },
-            headlineBlocks: headlineMode === 'multiple' ? headlineBlocks : [],
+            headlineRect: clampRectToSafeZone(
+              videoHeadlineRect || textSlots[0]?.rect || { x: 7, y: 63, width: 86, height: 27 },
+              safeZoneConfig
+            ),
+            headlineBlocks:
+              headlineMode === 'multiple'
+                ? headlineBlocks.map((hb) => ({ ...hb, rect: clampRectToSafeZone(hb.rect, safeZoneConfig) }))
+                : [],
+            footerBgColor: primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF',
+            footerTextColor: footerConfig.footerTextColor || '#000000',
+            headlineTextColor: textSlots[0]?.textColor || '#FFFFFF',
+            headlineBgColor: textSlots[0]?.backgroundColor || 'transparent',
             ribbonLayers: [],
             overlayAssets: videoOverlayAssets,
             locationBadgeUrl: videoLocationBadgeUrl || headerConfig.manualLocationAsset,
@@ -3283,13 +3418,22 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     let newW = updates.width !== undefined ? Math.max(2, Math.min(100 - newX, updates.width)) : current.width;
     let newH = updates.height !== undefined ? Math.max(1, Math.min(100 - newY, updates.height)) : current.height;
 
-    const newRect: NormalizedRect = {
+    let newRect: NormalizedRect = {
       ...current,
       x: Math.round(newX * 10) / 10,
       y: Math.round(newY * 10) / 10,
       width: Math.round(newW * 10) / 10,
       height: Math.round(newH * 10) / 10,
     };
+
+    if (
+      safeZoneConfig.enabled &&
+      activeLayer.type !== 'footer' &&
+      activeLayer.id !== 'layer_main_video' &&
+      activeLayer.type !== 'photo'
+    ) {
+      newRect = clampRectToSafeZone(newRect, safeZoneConfig);
+    }
 
     setLayers((prev) =>
       prev.map((l) => (l.id === activeLayer.id ? { ...l, rect: newRect } : l))
@@ -5160,18 +5304,24 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     </div>
                   )}
 
-                  {/* Panel B Artwork on top of photo slot or subtle sample reference */}
+                  {/* Panel B Artwork on top of photo slot or subtle sample reference (with inverse video window cutout in Video Mode) */}
                   {primaryBackgroundAsset ? (
                     <img
                       src={primaryBackgroundAsset}
                       alt="Canvas Artwork"
                       className="w-full h-full object-contain pointer-events-none absolute inset-0 z-5"
+                      style={{
+                        clipPath: generatorMode === 'video' ? getInverseVideoCutoutClipPath(videoRect) : undefined,
+                      }}
                     />
                   ) : sampleImage ? (
                     <img
                       src={sampleImage}
                       alt="Reference Sample"
                       className="w-full h-full object-cover pointer-events-none opacity-40 absolute inset-0 z-5"
+                      style={{
+                        clipPath: generatorMode === 'video' ? getInverseVideoCutoutClipPath(videoRect) : undefined,
+                      }}
                     />
                   ) : null}
 
@@ -7529,46 +7679,52 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       })
                     )}
 
-                    {/* LAYER 2: Panel B Original PNG Artwork (zIndex: 12 - Preserving transparency & curves) */}
+                    {/* LAYER 2: Panel B Original PNG Artwork (zIndex: 12 - Cutout over videoRect in Video Mode so video is never obscured) */}
                     {primaryBackgroundAsset && (
                       <img
                         src={primaryBackgroundAsset}
                         alt="Frame Overlay"
                         className="absolute inset-0 w-full h-full object-contain pointer-events-none"
-                        style={{ zIndex: 12 }}
+                        style={{
+                          zIndex: 12,
+                          clipPath: generatorMode === 'video' ? getInverseVideoCutoutClipPath(videoRect) : undefined,
+                        }}
                       />
                     )}
 
                     {/* LAYER 3: Headlines (Always renders ABOVE PNG artwork at zIndex: 25) */}
                     {generatorMode === 'video' && headlineMode === 'multiple' && headlineBlocks.length > 0 ? (
-                      headlineBlocks.filter((b) => b.visible !== false).map((hb, bIdx) => (
-                        <div
-                          key={hb.id}
-                          className={`absolute flex flex-col justify-center px-1 pointer-events-none select-none ${
-                            hb.alignment === 'left' ? 'items-start text-left' : hb.alignment === 'right' ? 'items-end text-right' : 'items-center text-center'
-                          }`}
-                          style={{
-                            zIndex: 25,
-                            left: `${hb.rect.x}%`,
-                            top: `${hb.rect.y}%`,
-                            width: `${hb.rect.width}%`,
-                            height: `${hb.rect.height}%`,
-                            backgroundColor: hb.backgroundColor && hb.backgroundColor !== 'transparent' ? hb.backgroundColor : (hb.bgColor && hb.bgColor !== 'transparent' ? hb.bgColor : undefined),
-                          }}
-                        >
-                          <span
-                            className="w-full font-bold leading-tight break-words"
+                      headlineBlocks.filter((b) => b.visible !== false).map((hb, bIdx) => {
+                        const clampedHb = clampRectToSafeZone(hb.rect, safeZoneConfig);
+                        return (
+                          <div
+                            key={hb.id}
+                            className={`absolute flex flex-col justify-center px-1 pointer-events-none select-none overflow-hidden ${
+                              hb.alignment === 'left' ? 'items-start text-left' : hb.alignment === 'right' ? 'items-end text-right' : 'items-center text-center'
+                            }`}
                             style={{
-                              fontFamily: hb.fontFamily || typographyFontFamily || 'Noto Sans Devanagari',
-                              fontSize: `${Math.max(9, Math.round((hb.fontSize || 32) * 0.28))}px`,
-                              color: hb.textColor || '#FFFFFF',
-                              textShadow: '0 1px 4px rgba(0,0,0,0.9)',
+                              zIndex: 25,
+                              left: `${clampedHb.x}%`,
+                              top: `${clampedHb.y}%`,
+                              width: `${clampedHb.width}%`,
+                              height: `${clampedHb.height}%`,
+                              backgroundColor: hb.backgroundColor && hb.backgroundColor !== 'transparent' ? hb.backgroundColor : (hb.bgColor && hb.bgColor !== 'transparent' ? hb.bgColor : undefined),
                             }}
                           >
-                            {bIdx === 0 && testHeadline.trim() ? testHeadline.trim() : (hb.text || (bIdx === 0 ? '🔴 बड़ी खबर' : bIdx === 1 ? 'मुख्य हेडलाइन' : 'उप-शीर्षक'))}
-                          </span>
-                        </div>
-                      ))
+                            <span
+                              className="w-full font-bold leading-tight break-words"
+                              style={{
+                                fontFamily: hb.fontFamily || typographyFontFamily || 'Noto Sans Devanagari',
+                                fontSize: `${Math.max(9, Math.round((hb.fontSize || 32) * 0.28))}px`,
+                                color: hb.textColor || '#FFFFFF',
+                                textShadow: '0 1px 4px rgba(0,0,0,0.9)',
+                              }}
+                            >
+                              {bIdx === 0 && testHeadline.trim() ? testHeadline.trim() : (hb.text || (bIdx === 0 ? '🔴 बड़ी खबर' : bIdx === 1 ? 'मुख्य हेडलाइन' : 'उप-शीर्षक'))}
+                            </span>
+                          </div>
+                        );
+                      })
                     ) : (textSlots.length > 0 || generatorMode === 'video') && (() => {
                       const hSlot = textSlots[0] || {
                         id: 'text_1',
@@ -7580,7 +7736,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         alignment: 'center',
                         maxLines: headlineLineCount || 3,
                       };
-                      const activeRect = generatorMode === 'video' ? (videoHeadlineRect || hSlot.rect) : hSlot.rect;
+                      const rawActiveRect = generatorMode === 'video' ? (videoHeadlineRect || hSlot.rect) : hSlot.rect;
+                      const activeRect = generatorMode === 'video' ? clampRectToSafeZone(rawActiveRect, safeZoneConfig) : rawActiveRect;
                       const rawText = normalizeHeadlineText(
                         testHeadline ||
                         [dummyLine1, dummyLine2, dummyLine3].filter(Boolean).join(' ') ||

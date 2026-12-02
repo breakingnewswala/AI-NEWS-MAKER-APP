@@ -11,7 +11,23 @@ import {
   setUserPlanTier,
   getUserSubscription,
 } from '../lib/userPlanManager';
+import { getDailyVideoLimitForPlan } from '../lib/aiCoreRules';
 import { CashfreePaymentModal } from './CashfreePaymentModal';
+
+const TIER_ORDER: Record<string, number> = {
+  basic: 1,
+  advanced: 2,
+  advance: 2,
+  professional: 3,
+  pro: 3,
+  vip_desk: 4,
+  vip: 4,
+};
+
+function getPlanRank(id?: string): number {
+  const norm = (id || 'basic').toLowerCase().trim();
+  return TIER_ORDER[norm] || 1;
+}
 
 interface PackagePurchaseModalProps {
   isOpen: boolean;
@@ -19,6 +35,8 @@ interface PackagePurchaseModalProps {
   subscription?: UserSubscription | null;
   currentUser?: any;
   onPlanActivated?: (planId: string) => void;
+  minRequiredTier?: string;
+  hideCurrentAndLower?: boolean;
 }
 
 export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
@@ -27,6 +45,8 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
   subscription: propSubscription,
   currentUser,
   onPlanActivated,
+  minRequiredTier,
+  hideCurrentAndLower,
 }) => {
   const [selectedMobileTab, setSelectedMobileTab] = useState<'all' | 'basic' | 'advanced' | 'professional' | 'vip_desk'>('all');
   const [couponCode, setCouponCode] = useState<string>('');
@@ -46,7 +66,19 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
   if (!isOpen) return null;
 
   const currentSub = propSubscription || getUserSubscription();
-  const catalog = sortPlansByCanonicalOrder(getPlansCatalog());
+  const rawCatalog = sortPlansByCanonicalOrder(getPlansCatalog());
+  const currentRank = getPlanRank(currentSub?.tier);
+  const minRequiredRank = minRequiredTier ? getPlanRank(minRequiredTier) : 0;
+  const shouldHideCurrentAndLower =
+    Boolean(hideCurrentAndLower) ||
+    Boolean(currentSub?.tier && !currentSub?.isTrialActive && !currentSub?.isTrialExpired && currentRank < 4);
+
+  const catalog = rawCatalog.filter((plan) => {
+    const planRank = getPlanRank(plan.id);
+    if (minRequiredRank > 0 && planRank < minRequiredRank) return false;
+    if (shouldHideCurrentAndLower && currentRank < 4 && planRank <= currentRank) return false;
+    return true;
+  });
 
   const handleApplyCoupon = () => {
     if (!couponCode.trim()) return;
@@ -137,14 +169,21 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
             </div>
           )}
 
-          {/* Mobile Filter Tabs */}
+          {/* Mobile Filter Tabs (dynamically matches visible upgrade plans) */}
           <div className="md:hidden flex items-center justify-between gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
             {[
               { id: 'all', label: 'सभी' },
-              { id: 'basic', label: '1. बेसिक' },
-              { id: 'advanced', label: '2. एडवांस' },
-              { id: 'professional', label: '3. प्रो' },
-              { id: 'vip_desk', label: '4. वीआईपी' },
+              ...catalog.map((p) => ({
+                id: isVipDeskPlan(p) ? 'vip_desk' : p.id,
+                label:
+                  p.id === 'basic'
+                    ? 'बेसिक'
+                    : p.id === 'advanced'
+                    ? 'एडवांस'
+                    : p.id === 'professional'
+                    ? 'प्रो'
+                    : 'वीआईपी',
+              })),
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -161,7 +200,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
             ))}
           </div>
 
-          {/* 4 Plan Cards Grid (2x2 on Desktop) */}
+          {/* Plan Cards Grid (2x2 on Desktop) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             {catalog
               .filter((plan) => {
@@ -176,6 +215,9 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                 const discountPct = plan.discountPercent || (plan.id === 'basic' ? 67 : plan.id === 'advanced' ? 50 : plan.id === 'professional' ? 40 : 35);
                 const regPriceDisplay = plan.regularPriceDisplay || `₹${regPrice.toLocaleString('en-IN')}`;
                 const dailyCards = plan.maxGraphicsPerDay ?? plan.dailyDownloadLimit ?? (isVipPlan ? 75 : plan.id === 'professional' ? 50 : plan.id === 'advanced' ? 25 : 10);
+                const dailyVideoInfo = getDailyVideoLimitForPlan(plan.id);
+                const dailyVideos = dailyVideoInfo.limit;
+                const dailyVideoLabel = dailyVideoInfo.displayLabel;
 
                 return (
                   <div
@@ -243,15 +285,21 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-slate-400">
-                        <span>दैनिक डाउनलोड सीमा:</span>
+                        <span>दैनिक कार्ड सीमा:</span>
                         <span className="text-amber-300 font-mono font-bold">
                           {dailyCards} कार्ड्स/दिन
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-slate-400">
+                        <span>दैनिक वीडियो सीमा:</span>
+                        <span className="text-sky-300 font-mono font-bold">
+                          {dailyVideoLabel}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-400">
                         <span>वीडियो व रील एक्सेस:</span>
                         <span className={plan.id === 'basic' ? 'text-slate-400 font-bold' : 'text-emerald-400 font-bold'}>
-                          {plan.id === 'basic' ? 'ट्रायल केवल' : '✅ फुल एक्सेस'}
+                          {plan.id === 'basic' ? `${dailyVideos} वीडियो/दिन + ट्रायल` : '✅ फुल एक्सेस'}
                         </span>
                       </div>
                     </div>

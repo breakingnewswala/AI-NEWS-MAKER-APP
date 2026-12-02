@@ -52,7 +52,15 @@ import { VideoFeedItem, INITIAL_VIDEOS } from '../data/newsFeedData';
 import { ChannelProfile } from '../types';
 import { getApiUrl } from '../lib/apiConfig';
 import { DynamicFrameTemplate, VIDEO_FRAME_CATEGORIES } from '../types/dynamicFrame';
-import { normalizeVideoConfig, getAuthoritativeVideoLayers, resolveVideoLogoAndLocationRects } from '../lib/videoFrameLayoutModel';
+import {
+  normalizeVideoConfig,
+  getAuthoritativeVideoLayers,
+  resolveVideoLogoAndLocationRects,
+  clampRectToSafeZone,
+  wrapBalancedHeadlineLines,
+  getInverseVideoCutoutClipPath,
+  drawOverlayWithVideoCutout,
+} from '../lib/videoFrameLayoutModel';
 import { fetchDynamicFramesFromApi, getLocalDynamicFrames, getAssetLibraryItemById } from '../lib/dynamicFramesManager';
 import { calculateDynamicLocationMetrics, formatCleanLocationText, toSafeSvgDataUrl } from '../lib/locationUtils';
 import { processNewsLocally } from '../lib/clientAiProcessor';
@@ -375,6 +383,14 @@ function drawAuthoritativeDynamicVideoFrame(
     }
   }
 
+  // 2.5. Render Primary Background Artwork with inverse video window cutout (so video is never occluded)
+  if (rawDf?.primaryBackgroundAsset) {
+    const bgOverlayImg = getCachedImage(rawDf.primaryBackgroundAsset);
+    if (bgOverlayImg) {
+      drawOverlayWithVideoCutout(ctx, bgOverlayImg, width, height, vRectNorm);
+    }
+  }
+
   // 3. Render Breaking News Ribbon Layers
   const ribbons = vConf.ribbonLayers || [];
   if (ribbons.length > 0) {
@@ -631,61 +647,65 @@ function drawAuthoritativeDynamicVideoFrame(
       ctx.restore();
     });
   } else {
-    // Single Headline positioned by authoritative headlineRect
-    const maxLines = vConf.headlineLineCount || 2;
-    const hRectNorm = vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxLines === 3 ? 14 : 11 };
+    // Single Headline positioned by authoritative headlineRect (clamped inside Safe Zone & balanced multi-line wrapped)
+    const maxLines = (vConf.headlineLineCount === 2 ? 2 : 3) as 2 | 3;
+    const rawHRectNorm = vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxLines === 3 ? 14 : 11 };
+    const hRectNorm = clampRectToSafeZone(rawHRectNorm, vConf.safeZoneConfig);
     const headX = Math.round((hRectNorm.x / 100) * width);
     const headY = Math.round((hRectNorm.y / 100) * height);
     const headW = Math.round((hRectNorm.width / 100) * width);
     const headH = Math.round((hRectNorm.height / 100) * height);
 
     ctx.save();
-    const hGrad = ctx.createLinearGradient(headX, headY, headX + headW, headY);
-    hGrad.addColorStop(0, '#991b1b');
-    hGrad.addColorStop(0.5, '#dc2626');
-    hGrad.addColorStop(1, '#991b1b');
-    ctx.fillStyle = hGrad;
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2;
     ctx.beginPath();
     if (typeof (ctx as any).roundRect === 'function') {
       (ctx as any).roundRect(headX, headY, headW, headH, 8);
     } else {
       ctx.rect(headX, headY, headW, headH);
     }
-    ctx.fill();
-    ctx.stroke();
-
-    const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
-    let lines: string[] = [];
-    if (rawH.length > 0) {
-      rawH.forEach((p) => {
-        lines.push(...wrapDevanagariText(ctx, p, headW - 30));
-      });
-      lines = lines.slice(0, maxLines);
-    } else {
-      lines = ['यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी'];
+    if (vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent') {
+      ctx.fillStyle = vConf.headlineBgColor;
+      ctx.fill();
+    } else if (!rawDf?.primaryBackgroundAsset) {
+      const hGrad = ctx.createLinearGradient(headX, headY, headX + headW, headY);
+      hGrad.addColorStop(0, '#991b1b');
+      hGrad.addColorStop(0.5, '#dc2626');
+      hGrad.addColorStop(1, '#991b1b');
+      ctx.fillStyle = hGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
+    ctx.clip();
 
     const scale = width / 720;
-    let fSize = Math.round((maxLines === 3 ? 22 : 26) * scale);
+    let fSize = Math.round((maxLines === 3 ? 21 : 25) * scale);
+    const cleanText = (headline || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
+    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(12, Math.floor((headW - 36) / (fSize * 0.53))), maxLines);
+    while (fSize > 14 && lines.length * fSize * 1.32 > headH - 12) {
+      fSize -= 1;
+      lines = wrapBalancedHeadlineLines(cleanText, Math.max(12, Math.floor((headW - 36) / (fSize * 0.53))), maxLines);
+    }
+
     ctx.font = `900 ${fSize}px "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = vConf.headlineTextColor || '#ffffff';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.85)';
     ctx.shadowBlur = 6;
     ctx.shadowOffsetX = 1;
     ctx.shadowOffsetY = 2;
 
-    const lineH = Math.round(fSize * 1.35);
-    const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2 + Math.round(fSize * 0.35);
+    const lineH = Math.round(fSize * 1.3);
+    const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2;
     lines.forEach((line, idx) => {
-      ctx.fillText(line.trim(), headX + headW / 2, startY + idx * lineH);
+      ctx.fillText(line.trim(), headX + headW / 2, startY + idx * lineH, Math.max(40, headW - 28));
     });
     ctx.restore();
   }
 
-  // 8. Render Movable Footer
+  // 8. Render Movable Footer (Honoring saved footerBgColor & footerTextColor)
   const fRectNorm = vConf.footerRect || { x: 0, y: 92, width: 100, height: 8 };
   const fx = Math.round((fRectNorm.x / 100) * width);
   const fy = Math.round((fRectNorm.y / 100) * height);
@@ -693,9 +713,9 @@ function drawAuthoritativeDynamicVideoFrame(
   const fh = Math.round((fRectNorm.height / 100) * height);
 
   ctx.save();
-  ctx.fillStyle = '#111827';
+  ctx.fillStyle = vConf.footerBgColor || '#111827';
   ctx.fillRect(fx, fy, fw, fh);
-  ctx.fillStyle = '#f59e0b';
+  ctx.fillStyle = vConf.footerTextColor || '#f59e0b';
   const footerScale = width / 720;
   ctx.font = `bold ${Math.round(15 * footerScale)}px Arial, sans-serif`;
   ctx.textAlign = 'center';
@@ -706,7 +726,7 @@ function drawAuthoritativeDynamicVideoFrame(
   if (opts.showWebsite !== false && websiteUrl && websiteUrl.trim()) footerParts.push(`🌐 ${websiteUrl.trim()}`);
   if ((opts.showWhatsapp !== false && opts.showMobileNumber !== false) && mobileNumber && mobileNumber.trim()) footerParts.push(`📞 ${mobileNumber.trim()}`);
   const footerText = footerParts.join('   •   ') || (channelTag || 'AI NEWS MAKER');
-  ctx.fillText(footerText, fx + fw / 2, fy + fh / 2);
+  ctx.fillText(footerText, fx + fw / 2, fy + fh / 2, Math.max(40, fw - 20));
   ctx.restore();
 
   // 9. Watermark (Strict Mutual Exclusion: none vs text vs image)
@@ -2600,36 +2620,68 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
   const categorizedFramesList = useMemo(() => {
     const groups: { category: string; label: string; isTestGroup: boolean; frames: typeof compatibleFrames }[] = [];
-    const standardOrder = ['Clean Frame', 'Two Line Frame', 'Three Line Frame', 'Breaking Frame', 'Viral Frame', 'Regular Frame'];
 
-    for (const cat of standardOrder) {
-      const matched = compatibleFrames.filter((f) => !(f as any).isTestFrame && ((f as any).designCategory || 'Regular Frame') === cat);
-      if (matched.length > 0) {
-        groups.push({ category: cat, label: cat, isTestGroup: false, frames: matched });
-      }
-    }
-
-    const others = compatibleFrames.filter(
-      (f) => !(f as any).isTestFrame && !standardOrder.includes((f as any).designCategory || 'Regular Frame')
-    );
-    if (others.length > 0) {
-      groups.push({ category: 'Regular Frame', label: 'अन्य वीडियो फ्रेम', isTestGroup: false, frames: others });
-    }
-
+    // Admin & Master Admin ONLY: "टेस्ट फ्रेम्स" ALWAYS appears FIRST in horizontal tab bar
     if (isAdminViewer) {
-      const testFrames = compatibleFrames.filter((f) => Boolean((f as any).isTestFrame) || (f as any).designCategory === 'TEST_FRAMES');
+      const testFrames = compatibleFrames.filter(
+        (f) => Boolean((f as any).isTestFrame) || (f as any).designCategory === 'TEST_FRAMES'
+      );
       if (testFrames.length > 0) {
         groups.push({
           category: 'TEST_FRAMES',
-          label: '🧪 टेस्ट फ्रेम्स (केवल एडमिन प्रीव्यू व जांच हेतु)',
+          label: '🧪 टेस्ट फ्रेम्स',
           isTestGroup: true,
           frames: testFrames,
         });
       }
     }
 
+    const standardOrder = [
+      { key: 'Clean Frame', label: 'Clean Frame' },
+      { key: 'Two Line Frame', label: 'Two Line Frame' },
+      { key: 'Three Line Frame', label: 'Three Line Frame' },
+      { key: 'Breaking Frame', label: 'Breaking Frame' },
+      { key: 'Viral Frame', label: 'Viral Frame' },
+      { key: 'Regular Frame', label: 'Regular Frame' },
+    ];
+
+    for (const item of standardOrder) {
+      const matched = compatibleFrames.filter(
+        (f) => !(f as any).isTestFrame && ((f as any).designCategory || 'Regular Frame') === item.key
+      );
+      if (matched.length > 0) {
+        groups.push({ category: item.key, label: item.label, isTestGroup: false, frames: matched });
+      }
+    }
+
+    const knownKeys = standardOrder.map((s) => s.key);
+    const others = compatibleFrames.filter(
+      (f) => !(f as any).isTestFrame && !knownKeys.includes((f as any).designCategory || 'Regular Frame')
+    );
+    if (others.length > 0) {
+      groups.push({ category: 'Other Frames', label: 'अन्य वीडियो फ्रेम', isTestGroup: false, frames: others });
+    }
+
     return groups;
   }, [compatibleFrames, isAdminViewer]);
+
+  const [selectedVideoCategoryTab, setSelectedVideoCategoryTab] = useState<string>('');
+
+  useEffect(() => {
+    if (categorizedFramesList.length === 0) return;
+    const selectedOwner = categorizedFramesList.find((g) => g.frames.some((f) => f.id === selectedFrameId));
+    if (selectedOwner && selectedVideoCategoryTab !== selectedOwner.category) {
+      // Keep active tab aligned when switching frames externally or on initial load
+      if (!selectedVideoCategoryTab || !categorizedFramesList.some((g) => g.category === selectedVideoCategoryTab)) {
+        setSelectedVideoCategoryTab(selectedOwner.category);
+      }
+      return;
+    }
+    if (!categorizedFramesList.some((g) => g.category === selectedVideoCategoryTab)) {
+      const nonTestFirst = categorizedFramesList.find((g) => !g.isTestGroup) || categorizedFramesList[0];
+      setSelectedVideoCategoryTab(nonTestFirst.category);
+    }
+  }, [categorizedFramesList, selectedFrameId, selectedVideoCategoryTab]);
 
   const handleSelectVideoFrame = (f: any) => {
     const targetMode = f?.videoTargetMode;
@@ -2644,79 +2696,109 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
   };
 
-  const renderCategorizedFrameCards = (layout: 'quick' | 'studio') => (
-    <div className="space-y-3">
-      {categorizedFramesList.map((group) => (
-        <div
-          key={group.category}
-          className={`space-y-2 ${
-            group.isTestGroup
-              ? 'pt-3 mt-2 border-t border-amber-500/40 bg-amber-950/15 p-2.5 rounded-xl'
-              : ''
-          }`}
-        >
-          <div className="flex items-center justify-between text-[11px]">
-            <span className={`font-black flex items-center gap-1.5 ${group.isTestGroup ? 'text-amber-300' : 'text-slate-200'}`}>
-              <span>{group.label}</span>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                {group.frames.length}
-              </span>
-            </span>
-            {group.isTestGroup && (
-              <span className="text-[9px] font-bold text-amber-400 bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 rounded-full">
-                Admin Only
-              </span>
-            )}
-          </div>
+  const renderCategorizedFrameCards = (layout: 'quick' | 'studio') => {
+    const activeGroup =
+      categorizedFramesList.find((g) => g.category === selectedVideoCategoryTab) ||
+      categorizedFramesList[0];
 
-          <div
-            className={
-              layout === 'quick'
-                ? 'flex flex-wrap gap-2'
-                : 'grid grid-cols-1 sm:grid-cols-2 gap-2.5'
-            }
-          >
-            {group.frames.map((f) => {
-              const isSel = selectedFrameId === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => handleSelectVideoFrame(f)}
-                  className={`${
-                    layout === 'quick'
-                      ? 'p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 w-full sm:w-[260px] shrink-0'
-                      : 'p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5'
-                  } ${
-                    isSel
-                      ? 'bg-amber-400/20 border-amber-400 text-white ring-2 ring-amber-400/60 shadow-lg'
-                      : group.isTestGroup
-                      ? 'bg-slate-950/90 border-amber-500/30 text-slate-200 hover:border-amber-400'
-                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+    return (
+      <div className="space-y-3">
+        {/* Horizontal Left-to-Right Category Pill Bar (Photo Studio UX) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
+          {categorizedFramesList.map((group) => {
+            const isTabActive = activeGroup?.category === group.category;
+            return (
+              <button
+                key={group.category}
+                type="button"
+                onClick={() => setSelectedVideoCategoryTab(group.category)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-black whitespace-nowrap border transition-all cursor-pointer shrink-0 flex items-center gap-1.5 ${
+                  group.isTestGroup
+                    ? isTabActive
+                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300 shadow-lg'
+                      : 'bg-amber-950/40 text-amber-300 border-amber-500/40 hover:border-amber-400'
+                    : isTabActive
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 border-amber-300 shadow-md'
+                    : 'bg-slate-900/90 text-slate-300 border-slate-700 hover:border-slate-500 hover:text-white'
+                }`}
+              >
+                <span>{group.label}</span>
+                <span
+                  className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
+                    isTabActive ? 'bg-black/20 text-slate-950' : 'bg-slate-800 text-slate-400'
                   }`}
                 >
-                  <div className={`${layout === 'quick' ? 'text-lg p-1.5 bg-slate-950' : 'text-xl p-1.5 bg-slate-900'} rounded-lg shrink-0`}>
-                    {group.isTestGroup ? '🧪' : f.canvasRatio === '9:16' ? '📱' : f.canvasRatio === '4:5' ? '📰' : '📺'}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-black text-amber-300 flex items-center justify-between gap-1">
-                      <span className="truncate">{f.nameHi}</span>
-                      <span className="text-[9px] font-bold bg-slate-800 px-1.5 py-0.5 rounded text-slate-300 shrink-0">
-                        {f.canvasRatio}
-                      </span>
-                    </div>
-                    <div className={`text-[10px] text-slate-400 ${layout === 'quick' ? 'truncate' : 'line-clamp-2 leading-snug'} mt-0.5`}>
-                      {f.description}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  {group.frames.length}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      ))}
-    </div>
-  );
+
+        {/* Selected Category Frames: Horizontal Left-to-Right 2-Row Scrollable Cards */}
+        {activeGroup && (
+          <div className="space-y-2">
+            {activeGroup.isTestGroup && (
+              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-950/30 border border-amber-500/30 text-[10px]">
+                <span className="font-bold text-amber-300">
+                  🧪 टेस्ट फ्रेम्स (अप्रूवल से पहले एडमिन प्रीव्यू व जांच हेतु)
+                </span>
+                <span className="text-[9px] font-black text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full">
+                  Admin Only
+                </span>
+              </div>
+            )}
+
+            <div className="overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
+              <div
+                className="grid grid-flow-col gap-2 w-max"
+                style={{
+                  gridTemplateRows: activeGroup.frames.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(1, minmax(0, 1fr))',
+                }}
+              >
+                {activeGroup.frames.map((f) => {
+                  const isSel = selectedFrameId === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => handleSelectVideoFrame(f)}
+                      className={`${
+                        layout === 'quick'
+                          ? 'p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 w-[235px] sm:w-[250px]'
+                          : 'p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 w-[250px] sm:w-[270px]'
+                      } ${
+                        isSel
+                          ? 'bg-amber-400/20 border-amber-400 text-white ring-2 ring-amber-400/60 shadow-lg'
+                          : activeGroup.isTestGroup
+                          ? 'bg-slate-950/90 border-amber-500/30 text-slate-200 hover:border-amber-400'
+                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="text-lg p-1.5 bg-slate-950 rounded-lg shrink-0">
+                        {activeGroup.isTestGroup ? '🧪' : f.canvasRatio === '9:16' ? '📱' : f.canvasRatio === '4:5' ? '📰' : '📺'}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-black text-amber-300 flex items-center justify-between gap-1">
+                          <span className="truncate">{f.nameHi}</span>
+                          <span className="text-[9px] font-bold bg-slate-800 px-1.5 py-0.5 rounded text-slate-300 shrink-0">
+                            {f.canvasRatio}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 line-clamp-2 leading-snug mt-0.5">
+                          {f.description}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Listen to profile updates (Prioritizes GIF logo, falls back to PNG)
   useEffect(() => {
@@ -3259,7 +3341,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       v.removeEventListener('timeupdate', handleTimeUpdate);
       v.removeEventListener('loadedmetadata', handleLoadedMetadata);
     };
-  }, [trimStart, trimEnd, isPlaying, transitionType, transitionDuration]);
+  }, [trimStart, trimEnd, isPlaying, transitionType, transitionDuration, selectedFrameId, videoUrl]);
 
   const togglePlay = () => {
     if (isExportingRef.current || isExporting) return;
@@ -3560,8 +3642,28 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
   };
 
+  // Shared CORS-safe image preloader used by both snapshot and video exporters
+  const preloadCorsSafeImage = (origUrl: string, cacheKey?: string): Promise<HTMLImageElement | null> => {
+    return new Promise((resolve) => {
+      const safeSrc = toCorsSafeImageUrl(origUrl);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      let settled = false;
+      const done = (result: HTMLImageElement | null) => {
+        if (settled) return;
+        settled = true;
+        if (result && cacheKey) dynamicImageCache.set(cacheKey, result);
+        resolve(result);
+      };
+      img.onload = () => done(img.naturalWidth > 0 ? img : null);
+      img.onerror = () => done(null);
+      img.src = safeSrc;
+      setTimeout(() => done(img.complete && img.naturalWidth > 0 ? img : null), 1500);
+    });
+  };
+
   // Export Video Snapshot / Frame with exact composition
-  const handleDownloadSnapshot = () => {
+  const handleDownloadSnapshot = async () => {
     setIsExporting(true);
     try {
       const video = videoRef.current;
@@ -3581,12 +3683,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       const effectiveLogoUrl = dynamicVConf?.logoUrl || activeLogoUrl;
       let logoImg: HTMLImageElement | null = null;
       if (effectiveLogoUrl) {
-        try {
-          logoImg = new Image();
-          logoImg.crossOrigin = 'anonymous';
-          logoImg.src = effectiveLogoUrl;
-          dynamicImageCache.set(effectiveLogoUrl, logoImg);
-        } catch {}
+        logoImg = await preloadCorsSafeImage(effectiveLogoUrl, effectiveLogoUrl);
+      }
+      if (activeDynamicFrame?.rawDynamicFrame?.primaryBackgroundAsset) {
+        const bgUrl = activeDynamicFrame.rawDynamicFrame.primaryBackgroundAsset;
+        await preloadCorsSafeImage(bgUrl, bgUrl);
       }
 
       drawVideoCompositionToCanvas(ctx, width, height, {
@@ -4024,26 +4125,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         throw new Error('कैनवास संदर्भ उपलब्ध नहीं है');
       }
 
-      // Helper to preload images CORS-safely without tainting canvas
-      const preloadCorsSafeImage = (origUrl: string, cacheKey?: string): Promise<HTMLImageElement | null> => {
-        return new Promise((resolve) => {
-          const safeSrc = toCorsSafeImageUrl(origUrl);
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          let settled = false;
-          const done = (result: HTMLImageElement | null) => {
-            if (settled) return;
-            settled = true;
-            if (result && cacheKey) dynamicImageCache.set(cacheKey, result);
-            resolve(result);
-          };
-          img.onload = () => done(img.naturalWidth > 0 ? img : null);
-          img.onerror = () => done(null);
-          img.src = safeSrc;
-          setTimeout(() => done(img.complete && img.naturalWidth > 0 ? img : null), 1500);
-        });
-      };
-
       // Preload logo image (Master Admin template logo overrides user profile logo fallback)
       const dynamicVConf = activeDynamicFrame?.rawDynamicFrame?.videoConfig;
       const effectiveLogoUrl = dynamicVConf?.logoUrl || activeLogoUrl;
@@ -4067,6 +4148,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             .filter((r) => r.customRibbonUrl && r.visible !== false)
             .map((r) => preloadCorsSafeImage(r.customRibbonUrl!, r.customRibbonUrl!))
         );
+      }
+      if (activeDynamicFrame?.rawDynamicFrame?.primaryBackgroundAsset) {
+        const bgUrl = activeDynamicFrame.rawDynamicFrame.primaryBackgroundAsset;
+        await preloadCorsSafeImage(bgUrl, bgUrl);
       }
 
       // Preload watermark image if image watermark selected (Part 8.H)
@@ -5411,10 +5496,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   const sliceCfg = rawDf?.headerConfig?.sliceConfig || locAssetItem?.sliceConfig || { leftWidthPct: 0.21, rightWidthPct: 0.09 };
                   const isRightLocDom = locRect.x > 45;
                   const isMultiHeadline = vConf.headlineMode === 'multiple' || vConf.headlineMode === 'multi';
-                  const maxHeadLines = vConf.headlineLineCount || 2;
+                  const maxHeadLines = (vConf.headlineLineCount === 2 ? 2 : 3) as 2 | 3;
                   const headlineBlocks = vConf.headlineBlocks || [];
                   const ribbonLayers = vConf.ribbonLayers || [];
-                  const hRect = vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxHeadLines === 3 ? 14 : 11 };
+                  const hRect = clampRectToSafeZone(
+                    vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxHeadLines === 3 ? 14 : 11 },
+                    vConf.safeZoneConfig
+                  );
+                  const domCutoutClip = getInverseVideoCutoutClipPath(vRect);
 
                   return (
                     <div className="relative w-full h-full overflow-hidden bg-[#0a0a0a] select-none">
@@ -5422,6 +5511,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       <div
                         className="absolute overflow-hidden bg-slate-900 flex items-center justify-center"
                         style={{
+                          zIndex: 5,
                           left: `${vRect.x}%`,
                           top: `${vRect.y}%`,
                           width: `${vRect.width}%`,
@@ -5430,12 +5520,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       >
                         {videoUrl && videoUrl.trim() ? (
                           <video
+                            key={`dyn-vid-${selectedFrameId}-${videoUrl}`}
                             ref={videoRef}
                             src={videoUrl}
+                            preload="auto"
                             playsInline
                             loop
                             muted={isMuted}
                             crossOrigin="anonymous"
+                            onLoadedData={(e) => {
+                              const el = e.currentTarget;
+                              try {
+                                if (!isPlaying && el.currentTime === 0 && isFinite(el.duration) && el.duration > 0.1) {
+                                  el.currentTime = 0.05;
+                                }
+                              } catch {}
+                            }}
                             onError={(e) => {
                               const el = e.currentTarget;
                               if (el.crossOrigin) {
@@ -5454,6 +5554,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           renderVideoPlaceholder()
                         )}
                       </div>
+
+                      {/* Primary Frame Overlay Artwork (inverse clip outside video window so video always renders clearly) */}
+                      {rawDf?.primaryBackgroundAsset && (
+                        <img
+                          src={rawDf.primaryBackgroundAsset}
+                          alt="Frame Overlay"
+                          className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                          style={{
+                            zIndex: 8,
+                            clipPath: domCutoutClip,
+                          }}
+                        />
+                      )}
 
                       {/* Transition Simulation */}
                       {isTransitionActive && transitionType !== 'none' && (
@@ -5642,9 +5755,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           );
                         })
                       ) : (
-                        /* Single Headline Banner (2 or 3 lines) positioned by authoritative headlineRect */
+                        /* Single Headline Banner (2 or 3 balanced wrapped lines inside Safe Zone) */
                         <div
-                          className="absolute z-10 pointer-events-none flex justify-center"
+                          className="absolute z-20 pointer-events-none flex justify-center overflow-hidden"
                           style={{
                             left: `${hRect.x}%`,
                             top: `${hRect.y}%`,
@@ -5652,20 +5765,40 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             height: `${hRect.height}%`,
                           }}
                         >
-                          <div className="w-full bg-gradient-to-r from-red-800 via-red-600 to-red-800 border border-yellow-400 rounded-lg px-2.5 py-1.5 shadow-2xl text-center flex flex-col justify-center">
-                            {(activeHeadline.split('\n').filter((l) => l.trim().length > 0).length > 0
-                              ? activeHeadline.split('\n').filter((l) => l.trim().length > 0).slice(0, maxHeadLines)
-                              : ['यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी']
-                            ).map((line, idx) => (
-                              <h3
-                                key={idx}
-                                className={`font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] truncate leading-snug ${
-                                  maxHeadLines === 3 ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
-                                }`}
-                              >
-                                {line}
-                              </h3>
-                            ))}
+                          <div
+                            className={`w-full h-full rounded-lg px-2 py-1 flex flex-col justify-center text-center overflow-hidden ${
+                              vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
+                                ? ''
+                                : rawDf?.primaryBackgroundAsset
+                                ? ''
+                                : 'bg-gradient-to-r from-red-800 via-red-600 to-red-800 border border-yellow-400 shadow-2xl'
+                            }`}
+                            style={{
+                              backgroundColor:
+                                vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
+                                  ? vConf.headlineBgColor
+                                  : undefined,
+                            }}
+                          >
+                            {(() => {
+                              const domMaxChars = maxHeadLines === 3 ? 28 : 26;
+                              const wrappedDomLines = wrapBalancedHeadlineLines(
+                                activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                                domMaxChars,
+                                maxHeadLines
+                              );
+                              return wrappedDomLines.map((line, idx) => (
+                                <h3
+                                  key={idx}
+                                  className={`font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-snug break-words ${
+                                    wrappedDomLines.length >= 3 || maxHeadLines === 3 ? 'text-[10px] sm:text-[11px]' : 'text-[11px] sm:text-xs'
+                                  }`}
+                                  style={{ color: vConf.headlineTextColor || '#FFFFFF' }}
+                                >
+                                  {line}
+                                </h3>
+                              ));
+                            })()}
                           </div>
                         </div>
                       )}
@@ -5673,7 +5806,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       {/* Watermark in dynamic frame (Only if dynamic frame template specifies it and central watermark is off) */}
                       {!showWatermark && (vConf.watermarkTextEnabled || vConf.watermarkLogoEnabled) && (
                         <div
-                          className="absolute z-10 pointer-events-none flex items-center justify-center font-bold text-white/80 text-[10px]"
+                          className="absolute z-15 pointer-events-none flex items-center justify-center font-bold text-white/80 text-[10px]"
                           style={{
                             left: `${vConf.watermarkRect.x}%`,
                             top: `${vConf.watermarkRect.y}%`,
@@ -5691,14 +5824,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </div>
                       )}
 
-                      {/* Movable Footer Bar */}
+                      {/* Movable Footer Bar (Matches saved footerBgColor & footerTextColor) */}
                       <div
-                        className="absolute z-10 pointer-events-none bg-neutral-900 border-t border-neutral-700 flex items-center justify-center px-2 text-amber-400 font-bold text-[10px] shadow-md truncate"
+                        className="absolute z-20 pointer-events-none border-t border-white/15 flex items-center justify-center px-2 font-bold text-[10px] shadow-md truncate"
                         style={{
                           left: `${fRect.x}%`,
                           top: `${fRect.y}%`,
                           width: `${fRect.width}%`,
                           height: `${fRect.height}%`,
+                          backgroundColor: vConf.footerBgColor || '#111827',
+                          color: vConf.footerTextColor || '#f59e0b',
                         }}
                       >
                         {(() => {
@@ -6016,27 +6151,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
                       </span>
                     </button>
-
-                    {/* Social Media Captions Display (Visible beneath Download Button on Step 7) */}
-                    <div className="w-full p-3 bg-neutral-900/90 border border-neutral-800 rounded-xl space-y-2 text-left">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-amber-400" />
-                          <span>सोशल मीडिया कैप्शन</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleCopyCaption}
-                          className="px-2.5 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] rounded-lg transition cursor-pointer flex items-center gap-1 active:scale-95"
-                        >
-                          <Copy className="w-3 h-3" />
-                          <span>{copiedCaption ? 'कॉपी हो गया!' : 'कॉपी करें'}</span>
-                        </button>
-                      </div>
-                      <div className="p-2.5 bg-black/60 border border-neutral-800 rounded-lg text-[11px] text-neutral-300 leading-relaxed font-sans max-h-36 overflow-y-auto whitespace-pre-wrap select-all">
-                        {generatedCaptionText}
-                      </div>
-                    </div>
 
                     {isProjectCompleted && (
                       <button

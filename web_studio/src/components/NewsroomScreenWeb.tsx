@@ -927,11 +927,11 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  toggleSection('support');
-                  setTimeout(() => {
-                    const el = document.getElementById('new-support-ticket-form');
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  }, 150);
+                  window.dispatchEvent(
+                    new CustomEvent('open_package_purchase_modal', {
+                      detail: { minRequiredTier: 'professional', hideCurrentAndLower: true },
+                    })
+                  );
                 }}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm shadow-lg transition-all cursor-pointer inline-flex items-center gap-2"
               >

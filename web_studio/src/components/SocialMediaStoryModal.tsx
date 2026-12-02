@@ -39,7 +39,10 @@ import { downloadCanvas } from '../lib/CanvasExporter';
 import { getApiBaseUrl } from '../lib/apiConfig';
 import { BUILTIN_RIBBONS } from '../lib/ribbonPresets';
 import { STATEMENT_BACKGROUND_PRESETS } from '../lib/statementBackgroundPresets';
-import { STARTER_DUMMY_STORY_TEMPLATES } from './AdminStoryTemplateControl';
+import {
+  STARTER_DUMMY_STORY_TEMPLATES,
+  getDeletedStoryTemplateIds,
+} from './AdminStoryTemplateControl';
 
 export interface SocialMediaStoryModalProps {
   isOpen: boolean;
@@ -105,15 +108,21 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
     if (!isOpen) return;
 
     const loadData = async () => {
+      const deletedSet = new Set(getDeletedStoryTemplateIds());
       const allFrames = await fetchDynamicFramesFromApi('9:16');
-      const storyFrames = allFrames.filter((f) => f.aspectRatio === '9:16' && f.publicationStatus === 'published');
-      const loaded = storyFrames.length > 0 ? storyFrames : DEFAULT_DYNAMIC_FRAMES.filter((f) => f.aspectRatio === '9:16');
-      
-      // Ensure starter dummy story templates are accessible
+      const storyFrames = allFrames.filter(
+        (f) => f.aspectRatio === '9:16' && f.publicationStatus === 'published' && !deletedSet.has(f.id)
+      );
+      const loaded =
+        storyFrames.length > 0
+          ? storyFrames
+          : DEFAULT_DYNAMIC_FRAMES.filter((f) => f.aspectRatio === '9:16' && !deletedSet.has(f.id));
+
+      // Include curated editorial 9:16 story templates unless deleted by Master Admin
       const existingIds = new Set(loaded.map((f) => f.id));
       const combined = [...loaded];
       for (const starter of STARTER_DUMMY_STORY_TEMPLATES) {
-        if (!existingIds.has(starter.id)) {
+        if (!deletedSet.has(starter.id) && !existingIds.has(starter.id)) {
           combined.push(starter);
         }
       }
@@ -122,10 +131,15 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
       setFrames(normalizedList);
 
       const prefId = getLocalPrimaryStoryFrameId(currentUser?.email || currentUser?.userId);
-      setPrimaryFrameId(prefId || 'df_story_starter_classic');
+      const fallbackDefaultId = normalizedList[0]?.id || 'df_story_editorial_gold_split';
+      const resolvedPrefId = prefId && !deletedSet.has(prefId) ? prefId : fallbackDefaultId;
+      setPrimaryFrameId(resolvedPrefId);
 
-      // Select primary frame by default or the first 9:16 frame
-      const initial = normalizedList.find((f) => f.id === prefId) || normalizedList[0] || STARTER_DUMMY_STORY_TEMPLATES[0];
+      // Select primary frame by default or the first available 9:16 frame
+      const initial =
+        normalizedList.find((f) => f.id === resolvedPrefId) ||
+        normalizedList[0] ||
+        STARTER_DUMMY_STORY_TEMPLATES[0];
       setSelectedFrame(initial);
     };
 

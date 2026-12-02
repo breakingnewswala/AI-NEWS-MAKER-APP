@@ -14,10 +14,126 @@ import {
   HeadlineBlockConfig,
   VideoRibbonLayer,
   VideoOverlayAsset,
+  SafeZoneConfig,
   calculateDefaultVideoRect,
 } from '../types/dynamicFrame';
 
 export { calculateDefaultVideoRect };
+
+/**
+ * Clamps a NormalizedRect cleanly inside the configured screen Safe Zone (x, y, width, height)
+ * so text headlines and graphic elements never exceed screen-safe margins.
+ */
+export function clampRectToSafeZone(
+  rect: NormalizedRect,
+  safeZone?: SafeZoneConfig | null
+): NormalizedRect {
+  if (!safeZone || !safeZone.enabled) {
+    return {
+      ...rect,
+      x: Math.max(0, Math.min(98, Number(rect.x || 0))),
+      y: Math.max(0, Math.min(98, Number(rect.y || 0))),
+      width: Math.max(2, Math.min(100 - Math.max(0, Number(rect.x || 0)), Number(rect.width || 10))),
+      height: Math.max(2, Math.min(100 - Math.max(0, Number(rect.y || 0)), Number(rect.height || 5))),
+    };
+  }
+  const minX = Math.max(0, safeZone.leftMarginPct ?? 3);
+  const maxRight = 100 - Math.max(0, safeZone.rightMarginPct ?? 3);
+  const minY = Math.max(0, safeZone.topMarginPct ?? 3);
+  const maxBottom = 100 - Math.max(0, safeZone.bottomMarginPct ?? 6.5);
+  const availW = Math.max(4, maxRight - minX);
+  const availH = Math.max(3, maxBottom - minY);
+  const w = Math.max(2, Math.min(availW, Number(rect.width || 10)));
+  const h = Math.max(2, Math.min(availH, Number(rect.height || 5)));
+  const x = Math.max(minX, Math.min(maxRight - w, Number(rect.x || minX)));
+  const y = Math.max(minY, Math.min(maxBottom - h, Number(rect.y || minY)));
+  return {
+    ...rect,
+    x: Math.round(x * 10) / 10,
+    y: Math.round(y * 10) / 10,
+    width: Math.round(w * 10) / 10,
+    height: Math.round(h * 10) / 10,
+  };
+}
+
+/**
+ * Wraps text into at most `targetLines` (2 or 3) lines with balanced word grouping for Devanagari/Latin text.
+ */
+export function wrapBalancedHeadlineLines(text: string, maxCharsPerLine: number, targetLines: 2 | 3 = 3): string[] {
+  const clean = (text || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const words = clean.split(' ');
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const candidate = cur ? `${cur} ${w}` : w;
+    if (candidate.length > maxCharsPerLine && cur) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = candidate;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length <= targetLines) return lines;
+  // Rebalance softly into targetLines when slightly over
+  const totalChars = clean.length;
+  const approxPerLine = Math.max(12, Math.ceil(totalChars / targetLines) + 2);
+  const rebalanced: string[] = [];
+  let buf = '';
+  for (const w of words) {
+    const cand = buf ? `${buf} ${w}` : w;
+    if (cand.length > approxPerLine && buf && rebalanced.length < targetLines - 1) {
+      rebalanced.push(buf);
+      buf = w;
+    } else {
+      buf = cand;
+    }
+  }
+  if (buf) rebalanced.push(buf);
+  return rebalanced.slice(0, targetLines);
+}
+
+/**
+ * Generates an evenodd CSS polygon clipPath that cuts a transparent window over `videoRect`
+ * so an opaque frame overlay PNG/image can wrap header/headline/footer areas without covering <video>.
+ */
+export function getInverseVideoCutoutClipPath(videoRect?: NormalizedRect | null): string | undefined {
+  if (!videoRect) return undefined;
+  const x1 = Math.max(0, Math.min(100, Number(videoRect.x || 0)));
+  const y1 = Math.max(0, Math.min(100, Number(videoRect.y || 0)));
+  const x2 = Math.max(x1, Math.min(100, x1 + Number(videoRect.width || 100)));
+  const y2 = Math.max(y1, Math.min(100, y1 + Number(videoRect.height || 100)));
+  if (x2 - x1 <= 0.5 || y2 - y1 <= 0.5) return undefined;
+  return `polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${x1}% ${y1}%, ${x1}% ${y2}%, ${x2}% ${y2}%, ${x2}% ${y1}%, ${x1}% ${y1}%)`;
+}
+
+/**
+ * Draws an overlay artwork image onto Canvas while punching out the exact video window rectangle
+ * so underlying video frames inside `videoRect` are never obscured by an opaque background/sample frame.
+ */
+export function drawOverlayWithVideoCutout(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  canvasWidth: number,
+  canvasHeight: number,
+  videoRect?: NormalizedRect | null
+): void {
+  if (!img || !img.complete || img.naturalWidth === 0) return;
+  ctx.save();
+  if (videoRect && videoRect.width > 0.5 && videoRect.height > 0.5) {
+    const vx = (videoRect.x / 100) * canvasWidth;
+    const vy = (videoRect.y / 100) * canvasHeight;
+    const vw = (videoRect.width / 100) * canvasWidth;
+    const vh = (videoRect.height / 100) * canvasHeight;
+    ctx.beginPath();
+    ctx.rect(0, 0, canvasWidth, canvasHeight);
+    ctx.rect(vx, vy, vw, vh);
+    ctx.clip('evenodd');
+  }
+  ctx.drawImage(img, 0, 0, canvasWidth, canvasHeight);
+  ctx.restore();
+}
 
 export interface NormalizedVideoLayout {
   config: VideoFrameConfig;
@@ -315,8 +431,12 @@ export function normalizeVideoConfig(
     videoRect,
     footerPosition,
     footerRect,
+    footerBgColor: rawV.footerBgColor,
+    footerTextColor: rawV.footerTextColor,
+    headlineTextColor: rawV.headlineTextColor,
+    headlineBgColor: rawV.headlineBgColor,
     videoWindowAspectRatio,
-    safeZoneEnabled: Boolean(rawV.safeZoneEnabled),
+    safeZoneEnabled: rawV.safeZoneEnabled !== false && Boolean(rawV.safeZoneEnabled || rawV.safeZoneConfig?.enabled),
     safeZoneConfig: rawV.safeZoneConfig,
     headlineMode,
     headlineLineCount,

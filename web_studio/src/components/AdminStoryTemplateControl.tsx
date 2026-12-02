@@ -38,16 +38,43 @@ export interface AdminStoryTemplateControlProps {
   onNewStoryFrame?: () => void;
 }
 
-// 3 Default Starter 9:16 Dummy Story Templates according to User Layout Spec:
-// 1. Top Header: Channel Logo + Location badge
-// 2. 50% Screen Space: Related news photo
-// 3. 30-45% Screen Space: Big bold headline + Subheadline / Brief details
-// 4. Bottom Footer: Permanent fixed channel footer
+export const STORY_DELETED_STORAGE_KEY = 'ai_news_deleted_story_ids_v1';
+
+export const LEGACY_DUMMY_STORY_IDS = [
+  'df_story_starter_classic',
+  'df_story_starter_breaking',
+  'df_story_starter_spotlight',
+];
+
+export function getDeletedStoryTemplateIds(): string[] {
+  const base = new Set<string>(LEGACY_DUMMY_STORY_IDS);
+  try {
+    const raw = localStorage.getItem(STORY_DELETED_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((id) => typeof id === 'string' && base.add(id));
+      }
+    }
+  } catch {}
+  return Array.from(base);
+}
+
+export function markStoryTemplateDeleted(frameId: string): void {
+  try {
+    const cur = new Set<string>(getDeletedStoryTemplateIds());
+    cur.add(frameId);
+    localStorage.setItem(STORY_DELETED_STORAGE_KEY, JSON.stringify(Array.from(cur)));
+  } catch {}
+}
+
+// Curated 9:16 Editorial Story Templates modeled on Video News Reference Spec:
+// Top Header (Logo + Location) -> 25% Bold Headline Block -> 60% Main Photo -> Tap Callout & Footer
 export const STARTER_DUMMY_STORY_TEMPLATES: DynamicFrameTemplate[] = [
   {
-    id: 'df_story_starter_classic',
-    name: 'क्लासिक 9:16 न्यूज़ स्टोरी (Classic Story)',
-    description: 'शीर्ष हेडर (लोगो व लोकेशन), 50% फोटो, 35% बड़ी हेडलाइन व सब-हेडलाइन, नीचे फिक्स फुटर',
+    id: 'df_story_editorial_gold_split',
+    name: 'गोल्डन एडिटरियल 9:16 स्टोरी (Editorial Gold)',
+    description: 'शीर्ष हेडर + 25% गोल्ड-टोन हेडलाइन पट्टी, 60% मुख्य न्यूज़ फोटो, टैप कॉलआउट व स्थायी फुटर',
     aspectRatio: '9:16',
     frameMode: 'photo',
     designCategory: 'Story Frames',
@@ -55,152 +82,22 @@ export const STARTER_DUMMY_STORY_TEMPLATES: DynamicFrameTemplate[] = [
     approvalStatus: 'APPROVED',
     allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'],
     coinPrice: 0,
-    backgroundColor: '#090D16',
+    backgroundColor: '#0A0E1A',
     headerConfig: {
       showLogo: true,
-      logoRect: { x: 4, y: 2.5, width: 22, height: 4 },
+      logoRect: { x: 4, y: 2, width: 22, height: 5 },
       logoScalePct: 100,
       showLocation: true,
-      locationRect: { x: 64, y: 2.5, width: 32, height: 3.5 },
-      locationBgColor: '#DC2626',
-      locationTextColor: '#FFFFFF',
-      showDate: true,
-      dateRect: { x: 4, y: 0.8, width: 92, height: 1.5 },
-      dateTextColor: '#94A3B8',
-    },
-    photoSlots: [
-      {
-        id: 'slot_photo_main',
-        slotType: 'normal',
-        rect: { x: 0, y: 7.5, width: 100, height: 48 },
-        aspectRatio: '16:9',
-      },
-    ],
-    textSlots: [
-      {
-        id: 'slot_headline',
-        role: 'headline',
-        rect: { x: 5, y: 57.5, width: 90, height: 18 },
-        maxLines: 3,
-        fontSize: 62,
-        lineHeight: 1.25,
-        textColor: '#FFFFFF',
-        alignment: 'left',
-      },
-      {
-        id: 'slot_subheadline',
-        role: 'subheadline',
-        rect: { x: 5, y: 77, width: 90, height: 13 },
-        maxLines: 3,
-        fontSize: 32,
-        lineHeight: 1.35,
-        textColor: '#CBD5E1',
-        alignment: 'left',
-      },
-    ],
-    footerConfig: {
-      footerHeightRatio: 0.07,
-      footerWidthPct: 100,
-      footerAlignment: 'center',
-      footerBgColor: '#0F172A',
-      footerTextColor: '#FFFFFF',
-      enforcePermanentFooter: true,
-    },
-    version: 1,
-  },
-  {
-    id: 'df_story_starter_breaking',
-    name: 'सुपर ब्रेकिंग 9:16 न्यूज़ स्टोरी (Breaking Story)',
-    description: 'टॉप ब्रेकिंग रिबन, हेडर लोगो + लोकेशन पिल, 48% फोटो, हाई-इम्पैक्ट रेड हेडलाइन और बॉटम फुटर',
-    aspectRatio: '9:16',
-    frameMode: 'photo',
-    designCategory: 'Story Frames',
-    publicationStatus: 'published',
-    approvalStatus: 'APPROVED',
-    allowedPlans: ['ADVANCED', 'PRO', 'VIP DESK'],
-    coinPrice: 5,
-    backgroundColor: '#0F0305',
-    ribbonConfig: {
-      enabled: true,
-      rect: { x: 4, y: 1.8, width: 92, height: 3.8 },
-      customRibbonText: '🔥 बड़ी खबर • सुपर ब्रेकिंग',
-    },
-    headerConfig: {
-      showLogo: true,
-      logoRect: { x: 4, y: 6.2, width: 22, height: 3.8 },
-      logoScalePct: 100,
-      showLocation: true,
-      locationRect: { x: 64, y: 6.2, width: 32, height: 3.5 },
-      locationBgColor: '#B91C1C',
-      locationTextColor: '#FFFFFF',
-    },
-    photoSlots: [
-      {
-        id: 'slot_photo_main',
-        slotType: 'normal',
-        rect: { x: 0, y: 11, width: 100, height: 46 },
-        aspectRatio: '16:9',
-      },
-    ],
-    textSlots: [
-      {
-        id: 'slot_headline',
-        role: 'headline',
-        rect: { x: 5, y: 59, width: 90, height: 17 },
-        maxLines: 3,
-        fontSize: 60,
-        lineHeight: 1.25,
-        textColor: '#FFE4E6',
-        backgroundColor: 'rgba(185, 28, 28, 0.25)',
-        alignment: 'left',
-      },
-      {
-        id: 'slot_subheadline',
-        role: 'subheadline',
-        rect: { x: 5, y: 77.5, width: 90, height: 13 },
-        maxLines: 3,
-        fontSize: 32,
-        lineHeight: 1.35,
-        textColor: '#E2E8F0',
-        alignment: 'left',
-      },
-    ],
-    footerConfig: {
-      footerHeightRatio: 0.075,
-      footerWidthPct: 100,
-      footerAlignment: 'center',
-      footerBgColor: '#1A060A',
-      footerTextColor: '#FFFFFF',
-      enforcePermanentFooter: true,
-    },
-    version: 1,
-  },
-  {
-    id: 'df_story_starter_spotlight',
-    name: 'प्रीमियम मैगज़ीन 9:16 स्टोरी (Magazine Story)',
-    description: 'गोल्डन/येलो एक्सेंट, सेंटर हेडर लोगो, 50% फोटो, विस्तृत सब-हेडलाइन व कॉर्पोरेट फुटर',
-    aspectRatio: '9:16',
-    frameMode: 'photo',
-    designCategory: 'Story Frames',
-    publicationStatus: 'published',
-    approvalStatus: 'APPROVED',
-    allowedPlans: ['PRO', 'VIP DESK'],
-    coinPrice: 10,
-    backgroundColor: '#030712',
-    headerConfig: {
-      showLogo: true,
-      logoRect: { x: 38, y: 2, width: 24, height: 4.2 },
-      logoScalePct: 100,
-      showLocation: true,
-      locationRect: { x: 4, y: 2.2, width: 28, height: 3.5 },
+      locationRect: { x: 64, y: 2.3, width: 32, height: 3.8 },
       locationBgColor: '#EAB308',
-      locationTextColor: '#000000',
+      locationTextColor: '#0A0A0A',
+      showDate: false,
     },
     photoSlots: [
       {
         id: 'slot_photo_main',
         slotType: 'normal',
-        rect: { x: 0, y: 7.2, width: 100, height: 49 },
+        rect: { x: 0, y: 34, width: 100, height: 59 },
         aspectRatio: '16:9',
       },
     ],
@@ -208,7 +105,7 @@ export const STARTER_DUMMY_STORY_TEMPLATES: DynamicFrameTemplate[] = [
       {
         id: 'slot_headline',
         role: 'headline',
-        rect: { x: 5, y: 58, width: 90, height: 18 },
+        rect: { x: 4, y: 9, width: 92, height: 17 },
         maxLines: 3,
         fontSize: 64,
         lineHeight: 1.25,
@@ -218,20 +115,227 @@ export const STARTER_DUMMY_STORY_TEMPLATES: DynamicFrameTemplate[] = [
       {
         id: 'slot_subheadline',
         role: 'subheadline',
-        rect: { x: 5, y: 77.5, width: 90, height: 13.5 },
+        rect: { x: 4, y: 26.5, width: 92, height: 6.5 },
+        maxLines: 2,
+        fontSize: 30,
+        lineHeight: 1.3,
+        textColor: '#E2E8F0',
+        alignment: 'left',
+      },
+    ],
+    fullStoryCalloutConfig: {
+      enabled: true,
+      text: 'पूरी खबर पढ़ने के लिए टैप करें ➔',
+      rect: { x: 14, y: 87.5, width: 72, height: 4 },
+      fontSize: 22,
+      textColor: '#0A0A0A',
+      bgColor: '#FACC15',
+      borderColor: '#FFFFFF',
+      borderWidth: 1,
+      align: 'center',
+      showIcon: true,
+    },
+    footerConfig: {
+      footerHeightRatio: 0.065,
+      footerWidthPct: 100,
+      footerAlignment: 'center',
+      footerBgColor: '#0F172A',
+      footerTextColor: '#FFFFFF',
+      enforcePermanentFooter: true,
+    },
+    version: 1,
+  },
+  {
+    id: 'df_story_editorial_crimson_flash',
+    name: 'ब्रेकिंग अलर्ट 9:16 स्टोरी (Crimson Flash)',
+    description: 'शीर्ष ब्रेकिंग हेडर, 25% हाई-कंट्रास्ट रेड हेडलाइन बॉक्स, 60% फोटो, स्वाइप कॉलआउट व फुटर',
+    aspectRatio: '9:16',
+    frameMode: 'photo',
+    designCategory: 'Story Frames',
+    publicationStatus: 'published',
+    approvalStatus: 'APPROVED',
+    allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'],
+    coinPrice: 0,
+    backgroundColor: '#120306',
+    ribbonConfig: {
+      enabled: true,
+      rect: { x: 4, y: 1.5, width: 92, height: 3.5 },
+      customRibbonText: '🔴 बड़ी खबर • ब्रेकिंग अपडेट',
+    },
+    headerConfig: {
+      showLogo: true,
+      logoRect: { x: 4, y: 5.5, width: 22, height: 4.5 },
+      logoScalePct: 100,
+      showLocation: true,
+      locationRect: { x: 64, y: 5.8, width: 32, height: 3.8 },
+      locationBgColor: '#DC2626',
+      locationTextColor: '#FFFFFF',
+      showDate: false,
+    },
+    photoSlots: [
+      {
+        id: 'slot_photo_main',
+        slotType: 'normal',
+        rect: { x: 0, y: 34, width: 100, height: 59 },
+        aspectRatio: '16:9',
+      },
+    ],
+    textSlots: [
+      {
+        id: 'slot_headline',
+        role: 'headline',
+        rect: { x: 4, y: 11, width: 92, height: 17 },
         maxLines: 3,
-        fontSize: 34,
-        lineHeight: 1.35,
-        textColor: '#F1F5F9',
+        fontSize: 62,
+        lineHeight: 1.25,
+        textColor: '#FFFFFF',
+        backgroundColor: 'rgba(185, 28, 28, 0.35)',
+        alignment: 'left',
+      },
+      {
+        id: 'slot_subheadline',
+        role: 'subheadline',
+        rect: { x: 4, y: 28.2, width: 92, height: 5 },
+        maxLines: 1,
+        fontSize: 28,
+        lineHeight: 1.3,
+        textColor: '#FCA5A5',
+        alignment: 'left',
+      },
+    ],
+    fullStoryCalloutConfig: {
+      enabled: true,
+      text: 'पूरी खबर नीचे लिंक पर पढ़ें',
+      rect: { x: 14, y: 87.5, width: 72, height: 4 },
+      fontSize: 22,
+      textColor: '#FFFFFF',
+      bgColor: '#DC2626',
+      borderColor: '#FACC15',
+      borderWidth: 1,
+      align: 'center',
+      showIcon: true,
+    },
+    footerConfig: {
+      footerHeightRatio: 0.065,
+      footerWidthPct: 100,
+      footerAlignment: 'center',
+      footerBgColor: '#1E060A',
+      footerTextColor: '#FFFFFF',
+      enforcePermanentFooter: true,
+    },
+    version: 1,
+  },
+  {
+    id: 'df_story_editorial_royal_panel',
+    name: 'रॉयल डार्क 9:16 न्यूज़ स्टोरी (Magazine Split)',
+    description: 'मैगज़ीन स्टाइल 25% डार्क नेवी हेडलाइन + 60% क्रिस्प फोटो विंडो व नीचे क्लीन फुटर',
+    aspectRatio: '9:16',
+    frameMode: 'photo',
+    designCategory: 'Story Frames',
+    publicationStatus: 'published',
+    approvalStatus: 'APPROVED',
+    allowedPlans: ['ADVANCED', 'PRO', 'VIP DESK'],
+    coinPrice: 0,
+    backgroundColor: '#030712',
+    headerConfig: {
+      showLogo: true,
+      logoRect: { x: 38, y: 2, width: 24, height: 4.5 },
+      logoScalePct: 100,
+      showLocation: true,
+      locationRect: { x: 4, y: 2.2, width: 28, height: 3.6 },
+      locationBgColor: '#2563EB',
+      locationTextColor: '#FFFFFF',
+      showDate: false,
+    },
+    photoSlots: [
+      {
+        id: 'slot_photo_main',
+        slotType: 'normal',
+        rect: { x: 3, y: 33.5, width: 94, height: 58.5 },
+        cornerRadius: 16,
+        aspectRatio: '16:9',
+      },
+    ],
+    textSlots: [
+      {
+        id: 'slot_headline',
+        role: 'headline',
+        rect: { x: 4, y: 8.5, width: 92, height: 18 },
+        maxLines: 3,
+        fontSize: 64,
+        lineHeight: 1.25,
+        textColor: '#FFFFFF',
+        alignment: 'center',
+      },
+      {
+        id: 'slot_subheadline',
+        role: 'subheadline',
+        rect: { x: 6, y: 27, width: 88, height: 5.8 },
+        maxLines: 2,
+        fontSize: 28,
+        lineHeight: 1.3,
+        textColor: '#93C5FD',
+        alignment: 'center',
+      },
+    ],
+    footerConfig: {
+      footerHeightRatio: 0.065,
+      footerWidthPct: 100,
+      footerAlignment: 'center',
+      footerBgColor: '#090D16',
+      footerTextColor: '#93C5FD',
+      enforcePermanentFooter: true,
+    },
+    version: 1,
+  },
+  {
+    id: 'df_story_editorial_clean_photo',
+    name: 'स्पॉटलाइट क्लीन 9:16 स्टोरी (60% Photo Focus)',
+    description: 'स्पष्ट व्हाइट व सिल्वर हेडलाइन बैनर (25%), बड़ा 60% फोटो एरिया और हल्का ब्रांडेड फुटर',
+    aspectRatio: '9:16',
+    frameMode: 'photo',
+    designCategory: 'Story Frames',
+    publicationStatus: 'published',
+    approvalStatus: 'APPROVED',
+    allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'],
+    coinPrice: 0,
+    backgroundColor: '#0F172A',
+    headerConfig: {
+      showLogo: true,
+      logoRect: { x: 4, y: 2, width: 22, height: 4.5 },
+      logoScalePct: 100,
+      showLocation: true,
+      locationRect: { x: 65, y: 2.2, width: 31, height: 3.6 },
+      locationBgColor: '#0EA5E9',
+      locationTextColor: '#FFFFFF',
+      showDate: false,
+    },
+    photoSlots: [
+      {
+        id: 'slot_photo_main',
+        slotType: 'normal',
+        rect: { x: 0, y: 33, width: 100, height: 60 },
+        aspectRatio: '16:9',
+      },
+    ],
+    textSlots: [
+      {
+        id: 'slot_headline',
+        role: 'headline',
+        rect: { x: 5, y: 8.5, width: 90, height: 23 },
+        maxLines: 3,
+        fontSize: 64,
+        lineHeight: 1.25,
+        textColor: '#FFFFFF',
         alignment: 'left',
       },
     ],
     footerConfig: {
-      footerHeightRatio: 0.07,
+      footerHeightRatio: 0.065,
       footerWidthPct: 100,
       footerAlignment: 'center',
-      footerBgColor: '#090D16',
-      footerTextColor: '#FDE047',
+      footerBgColor: '#FFFFFF',
+      footerTextColor: '#0F172A',
       enforcePermanentFooter: true,
     },
     version: 1,
@@ -282,21 +386,28 @@ export const AdminStoryTemplateControl: React.FC<AdminStoryTemplateControlProps>
     }
   };
 
+  const [deletedStoryIds, setDeletedStoryIds] = useState<string[]>(() => getDeletedStoryTemplateIds());
+
   useEffect(() => {
     loadData();
     const handleUpdate = () => loadData();
     window.addEventListener('ai_news_dynamic_frames_updated', handleUpdate);
-    return () => window.removeEventListener('ai_news_dynamic_frames_updated', handleUpdate);
+    window.addEventListener('dynamic_frames_updated', handleUpdate);
+    return () => {
+      window.removeEventListener('ai_news_dynamic_frames_updated', handleUpdate);
+      window.removeEventListener('dynamic_frames_updated', handleUpdate);
+    };
   }, []);
 
-  // Merge starter dummy templates with dynamic frames
+  // Merge curated editorial 9:16 templates + dynamic 9:16 frames (excluding tombstoned/deleted IDs)
   const displayItems = useMemo(() => {
-    const existingIds = new Set(dynamicFramesList.map((f) => f.id));
-    const items = [...dynamicFramesList];
+    const deletedSet = new Set(deletedStoryIds);
+    const dynamicVisible = dynamicFramesList.filter((f) => !deletedSet.has(f.id));
+    const existingIds = new Set(dynamicVisible.map((f) => f.id));
+    const items = [...dynamicVisible];
 
-    // Seed dummy templates if not already present
     for (const starter of STARTER_DUMMY_STORY_TEMPLATES) {
-      if (!existingIds.has(starter.id)) {
+      if (!deletedSet.has(starter.id) && !existingIds.has(starter.id)) {
         items.push(starter);
       }
     }
@@ -311,7 +422,7 @@ export const AdminStoryTemplateControl: React.FC<AdminStoryTemplateControlProps>
         isActive: cfg.isActive !== undefined ? cfg.isActive : true,
       };
     });
-  }, [dynamicFramesList, templateConfigs]);
+  }, [dynamicFramesList, templateConfigs, deletedStoryIds]);
 
   const filteredItems = useMemo(() => {
     return displayItems.filter((item) => {
@@ -409,24 +520,24 @@ export const AdminStoryTemplateControl: React.FC<AdminStoryTemplateControlProps>
     }
   };
 
-  // Delete Frame Handler
+  // Delete Frame Handler (supports deleting ALL Story Templates including curated presets & AI frames)
   const handleDeleteFrame = async (frameId: string) => {
-    if (frameId.startsWith('df_story_starter_')) {
-      alert('डिफ़ॉल्ट स्टार्टर स्टोरी टेम्पलेट्स सुरक्षित हैं।');
-      return;
-    }
     if (!window.confirm('क्या आप इस 9:16 स्टोरी टेम्पलेट को हटाना चाहते हैं?')) return;
+    setDeletingFrameId(frameId);
     try {
-      const token = getAuthToken();
-      const success = await deleteDynamicFrameFromApi(frameId, token || undefined);
-      if (success) {
-        setDynamicFramesList((prev) => prev.filter((f) => f.id !== frameId));
-        showToast(frameId, '🗑️ स्टोरी टेम्पलेट हटाया गया');
-      } else {
-        showToast(frameId, '❌ हटाने में विफल');
+      markStoryTemplateDeleted(frameId);
+      setDeletedStoryIds(getDeletedStoryTemplateIds());
+      setDynamicFramesList((prev) => prev.filter((f) => f.id !== frameId));
+
+      if (!frameId.startsWith('df_story_editorial_')) {
+        const token = getAuthToken();
+        await deleteDynamicFrameFromApi(frameId, token || undefined);
       }
+      window.dispatchEvent(new CustomEvent('dynamic_frames_updated'));
+      window.dispatchEvent(new CustomEvent('ai_news_dynamic_frames_updated'));
+      showToast(frameId, '🗑️ स्टोरी टेम्पलेट हटाया गया');
     } catch {
-      showToast(frameId, '❌ सर्वर त्रुटि');
+      showToast(frameId, '🗑️ टेम्पलेट स्थानीय रूप से हटाया गया');
     } finally {
       setDeletingFrameId(null);
     }
@@ -619,7 +730,7 @@ export const AdminStoryTemplateControl: React.FC<AdminStoryTemplateControlProps>
       {/* Story Templates Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredItems.map((item) => {
-          const isStarter = item.id.startsWith('df_story_starter_');
+          const isCurated = item.id.startsWith('df_story_editorial_');
           return (
             <div
               key={item.id}
@@ -635,9 +746,9 @@ export const AdminStoryTemplateControl: React.FC<AdminStoryTemplateControlProps>
                       <span className="px-2 py-0.5 text-[10px] font-mono font-black bg-purple-500/20 text-purple-300 rounded border border-purple-500/40">
                         9:16 STORY
                       </span>
-                      {isStarter && (
+                      {isCurated && (
                         <span className="px-1.5 py-0.5 text-[9px] font-black bg-amber-500/20 text-amber-300 rounded border border-amber-500/40">
-                          STARTER SPEC
+                          EDITORIAL SPEC
                         </span>
                       )}
                       <span className="text-[10px] text-slate-400 font-mono truncate max-w-[120px]">{item.id}</span>
@@ -762,16 +873,15 @@ export const AdminStoryTemplateControl: React.FC<AdminStoryTemplateControlProps>
                   </button>
                 )}
 
-                {!isStarter && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteFrame(item.id)}
-                    className="p-1.5 rounded-xl bg-red-950/40 hover:bg-red-900/60 text-red-400 border border-red-500/30 transition cursor-pointer"
-                    title="हटाएं"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={deletingFrameId === item.id}
+                  onClick={() => handleDeleteFrame(item.id)}
+                  className="p-1.5 rounded-xl bg-red-950/40 hover:bg-red-900/60 text-red-400 border border-red-500/30 transition cursor-pointer disabled:opacity-50"
+                  title="हटाएं"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           );

@@ -2513,6 +2513,7 @@ export default function App() {
   const [blockRequestId, setBlockRequestId] = useState('');
 
   const [showPackagePurchaseModal, setShowPackagePurchaseModal] = useState<boolean>(false);
+  const [packageModalOptions, setPackageModalOptions] = useState<{ minRequiredTier?: string; hideCurrentAndLower?: boolean }>({});
   const [unlockedStudioFrameIds, setUnlockedStudioFrameIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -2540,7 +2541,18 @@ export default function App() {
 
   // Global listener to open package purchase modal from anywhere in the app
   useEffect(() => {
-    const handleOpenModal = () => setShowPackagePurchaseModal(true);
+    const handleOpenModal = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail && (detail.minRequiredTier || detail.hideCurrentAndLower !== undefined)) {
+        setPackageModalOptions({
+          minRequiredTier: detail.minRequiredTier,
+          hideCurrentAndLower: detail.hideCurrentAndLower,
+        });
+      } else {
+        setPackageModalOptions({});
+      }
+      setShowPackagePurchaseModal(true);
+    };
     window.addEventListener('open_package_purchase_modal', handleOpenModal);
     return () => window.removeEventListener('open_package_purchase_modal', handleOpenModal);
   }, []);
@@ -6642,9 +6654,14 @@ export default function App() {
       {/* Direct In-Place Package Purchase Modal (Part of Day 5+ and Ribbon CTAs) */}
       <PackagePurchaseModal
         isOpen={showPackagePurchaseModal}
-        onClose={() => setShowPackagePurchaseModal(false)}
+        onClose={() => {
+          setShowPackagePurchaseModal(false);
+          setPackageModalOptions({});
+        }}
         subscription={userSubscription}
         currentUser={currentUser}
+        minRequiredTier={packageModalOptions.minRequiredTier}
+        hideCurrentAndLower={packageModalOptions.hideCurrentAndLower}
         onPlanActivated={() => {
           try {
             const updated = getUserSubscription();

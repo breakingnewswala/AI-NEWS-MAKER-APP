@@ -45,7 +45,7 @@ import { AdminStoryTemplateControl } from './AdminStoryTemplateControl';
 import { AdminAssetLibrariesManager } from './AdminAssetLibrariesManager';
 const DynamicFrameGeneratorModal = React.lazy(() => import('./DynamicFrameGeneratorModal').then((m) => ({ default: m.DynamicFrameGeneratorModal })));
 import { ErrorBoundary } from './ErrorBoundary';
-import { DynamicFrameTemplate } from '../types/dynamicFrame';
+import { DynamicFrameTemplate, DynamicAspectRatio } from '../types/dynamicFrame';
 import {
   fetchDynamicFramesFromApi,
   deleteDynamicFrameFromApi,
@@ -110,6 +110,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   // Section D: AI Frame Generator Modal & Frame Management State
   const [isDynamicFrameModalOpen, setIsDynamicFrameModalOpen] = useState(false);
   const [selectedGeneratorMode, setSelectedGeneratorMode] = useState<'photo' | 'video'>('photo');
+  const [selectedGeneratorAspect, setSelectedGeneratorAspect] = useState<DynamicAspectRatio>('4:5');
+  const [selectedGeneratorFrameType, setSelectedGeneratorFrameType] = useState<'standard' | 'story' | 'statement'>('standard');
   const [selectedEditFrame, setSelectedEditFrame] = useState<DynamicFrameTemplate | null>(null);
   const [dynamicFramesList, setDynamicFramesList] = useState<DynamicFrameTemplate[]>(() =>
     typeof window !== 'undefined' ? getLocalDynamicFrames() : []
@@ -174,11 +176,13 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
     window.addEventListener('ai_news_custom_frames_updated', handleFramesUpdate);
     window.addEventListener('ai_news_user_templates_updated', handleTemplatesUpdate);
     window.addEventListener('ai_news_dynamic_frames_updated', handleDynamicFramesUpdate);
+    window.addEventListener('dynamic_frames_updated', handleDynamicFramesUpdate);
 
     return () => {
       window.removeEventListener('ai_news_custom_frames_updated', handleFramesUpdate);
       window.removeEventListener('ai_news_user_templates_updated', handleTemplatesUpdate);
       window.removeEventListener('ai_news_dynamic_frames_updated', handleDynamicFramesUpdate);
+      window.removeEventListener('dynamic_frames_updated', handleDynamicFramesUpdate);
     };
   }, [currentUser?.email]);
 
@@ -1781,6 +1785,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                       e.stopPropagation();
                       setSelectedEditFrame(null);
                       setSelectedGeneratorMode('photo');
+                      setSelectedGeneratorAspect('9:16');
+                      setSelectedGeneratorFrameType('story');
                       setIsDynamicFrameModalOpen(true);
                     }}
                     className="px-3 py-1.5 bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap shrink-0"
@@ -1801,11 +1807,15 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   onEditFrame={(frame) => {
                     setSelectedEditFrame(frame);
                     setSelectedGeneratorMode('photo');
+                    setSelectedGeneratorAspect(frame.aspectRatio || '9:16');
+                    setSelectedGeneratorFrameType('story');
                     setIsDynamicFrameModalOpen(true);
                   }}
                   onNewStoryFrame={() => {
                     setSelectedEditFrame(null);
                     setSelectedGeneratorMode('photo');
+                    setSelectedGeneratorAspect('9:16');
+                    setSelectedGeneratorFrameType('story');
                     setIsDynamicFrameModalOpen(true);
                   }}
                 />
@@ -2375,15 +2385,21 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             <DynamicFrameGeneratorModal
               isOpen={isDynamicFrameModalOpen}
               initialMode={selectedGeneratorMode}
+              initialAspectRatio={selectedGeneratorAspect}
+              initialFrameType={selectedGeneratorFrameType}
               onClose={() => {
                 setIsDynamicFrameModalOpen(false);
                 setSelectedEditFrame(null);
+                setSelectedGeneratorAspect('4:5');
+                setSelectedGeneratorFrameType('standard');
               }}
               initialFrame={selectedEditFrame}
               currentUser={currentUser}
               onFramePublished={(newFrame) => {
                 setIsDynamicFrameModalOpen(false);
                 setSelectedEditFrame(null);
+                setSelectedGeneratorAspect('4:5');
+                setSelectedGeneratorFrameType('standard');
                 refreshDynamicFrames();
                 window.dispatchEvent(new CustomEvent('template_plans_updated'));
                 window.dispatchEvent(new CustomEvent('dynamic_frames_updated'));

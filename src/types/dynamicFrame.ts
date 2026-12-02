@@ -79,6 +79,10 @@ export interface VideoFrameConfig {
   videoRect: NormalizedRect;
   footerPosition: 'bottom' | 'top' | 'header' | 'custom'; // Movable video footer
   footerRect?: NormalizedRect; // Independent custom positioning for footer
+  footerBgColor?: string;
+  footerTextColor?: string;
+  headlineTextColor?: string;
+  headlineBgColor?: string;
   videoWindowAspectRatio?: VideoWindowAspectRatio; // 9:16, 16:9, 4:5, 4:3, 1:1, custom
   safeZoneEnabled?: boolean;
   safeZoneConfig?: SafeZoneConfig;
@@ -299,6 +303,7 @@ export type DynamicDesignCategory =
   | 'Breaking Frame'
   | 'Viral Frame'
   | 'Regular Frame'
+  | 'Story Frames'
   | 'TEST_FRAMES';
 
 export const DYNAMIC_FRAME_CATEGORIES: DynamicDesignCategory[] = [
@@ -310,6 +315,7 @@ export const DYNAMIC_FRAME_CATEGORIES: DynamicDesignCategory[] = [
   'Special Frames',
   'Bonus Frames',
   'Custom Frames',
+  'Story Frames',
   'TEST_FRAMES',
 ];
 
