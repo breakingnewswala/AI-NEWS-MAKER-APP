@@ -108,9 +108,76 @@ export function getInverseVideoCutoutClipPath(videoRect?: NormalizedRect | null)
   return `polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${x1}% ${y1}%, ${x1}% ${y2}%, ${x2}% ${y2}%, ${x2}% ${y1}%, ${x1}% ${y1}%)`;
 }
 
+const TRANSPARENT_WINDOW_CACHE = new WeakMap<HTMLImageElement, Map<string, boolean>>();
+
 /**
- * Draws an overlay artwork image onto Canvas while punching out the exact video window rectangle
- * so underlying video frames inside `videoRect` are never obscured by an opaque background/sample frame.
+ * Probes the interior of `videoRect` in `img` (once per image+rect) to detect
+ * whether the uploaded PNG artwork already contains a transparent chroma/cutout window.
+ */
+export function hasTransparentVideoWindow(
+  img: HTMLImageElement | null | undefined,
+  videoRect?: NormalizedRect | null
+): boolean {
+  if (!img || !img.complete || img.naturalWidth === 0 || typeof document === 'undefined') return false;
+  const rx = Math.round((videoRect?.x ?? 10) * 10) / 10;
+  const ry = Math.round((videoRect?.y ?? 20) * 10) / 10;
+  const rw = Math.round((videoRect?.width ?? 80) * 10) / 10;
+  const rh = Math.round((videoRect?.height ?? 60) * 10) / 10;
+  const cacheKey = `${rx}_${ry}_${rw}_${rh}`;
+
+  let innerMap = TRANSPARENT_WINDOW_CACHE.get(img);
+  if (innerMap && innerMap.has(cacheKey)) {
+    return innerMap.get(cacheKey)!;
+  }
+
+  let hasAlphaWindow = false;
+  try {
+    const probeW = Math.min(160, Math.max(40, img.naturalWidth));
+    const probeH = Math.max(40, Math.round((img.naturalHeight / Math.max(1, img.naturalWidth)) * probeW));
+    const c = document.createElement('canvas');
+    c.width = probeW;
+    c.height = probeH;
+    const pctx = c.getContext('2d', { willReadFrequently: true });
+    if (pctx) {
+      pctx.drawImage(img, 0, 0, probeW, probeH);
+      const startX = Math.max(0, Math.floor(((rx + rw * 0.25) / 100) * probeW));
+      const endX = Math.min(probeW - 1, Math.floor(((rx + rw * 0.75) / 100) * probeW));
+      const startY = Math.max(0, Math.floor(((ry + rh * 0.25) / 100) * probeH));
+      const endY = Math.min(probeH - 1, Math.floor(((ry + rh * 0.75) / 100) * probeH));
+      if (endX > startX && endY > startY) {
+        const sampleW = endX - startX + 1;
+        const sampleH = endY - startY + 1;
+        const data = pctx.getImageData(startX, startY, sampleW, sampleH).data;
+        let transparentHits = 0;
+        const step = Math.max(1, Math.floor(data.length / (4 * 36)));
+        for (let i = 3; i < data.length; i += 4 * step) {
+          if (data[i] < 200) {
+            transparentHits++;
+            if (transparentHits >= 2) {
+              hasAlphaWindow = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    hasAlphaWindow = false;
+  }
+
+  if (!innerMap) {
+    innerMap = new Map();
+    TRANSPARENT_WINDOW_CACHE.set(img, innerMap);
+  }
+  innerMap.set(cacheKey, hasAlphaWindow);
+  return hasAlphaWindow;
+}
+
+/**
+ * Draws an overlay artwork image onto Canvas.
+ * - If the PNG already has a transparent cutout window inside `videoRect`, renders full overlay
+ *   directly ON TOP of the video without rectangular clipping so curved borders wrap cleanly.
+ * - If the overlay is opaque (no alpha cutout), punches out `videoRect` via `evenodd` clip so video stays visible.
  */
 export function drawOverlayWithVideoCutout(
   ctx: CanvasRenderingContext2D,
@@ -120,8 +187,9 @@ export function drawOverlayWithVideoCutout(
   videoRect?: NormalizedRect | null
 ): void {
   if (!img || !img.complete || img.naturalWidth === 0) return;
+  const pngHasAlphaCutout = hasTransparentVideoWindow(img, videoRect);
   ctx.save();
-  if (videoRect && videoRect.width > 0.5 && videoRect.height > 0.5) {
+  if (!pngHasAlphaCutout && videoRect && videoRect.width > 0.5 && videoRect.height > 0.5) {
     const vx = (videoRect.x / 100) * canvasWidth;
     const vy = (videoRect.y / 100) * canvasHeight;
     const vw = (videoRect.width / 100) * canvasWidth;
@@ -241,37 +309,45 @@ export function extractDefaultHighlightWords(headlineText: string, maxWords: num
 /**
  * Computes canonical percentage coordinates for Video Watermark shared 1:1 between
  * Frame Generator layout, Live DOM Preview, Snapshot, and 1080p MP4 Export.
+ * Default placement: centered horizontally and ~20% below vertical center of video area.
  */
 export function resolveEffectiveWatermarkRect(
   vConf?: Partial<VideoFrameConfig> | null,
-  watermarkOffsetY: number = 0
+  watermarkOffsetY: number = 0,
+  watermarkOffsetX: number = 0
 ): NormalizedRect {
   const raw = vConf?.watermarkRect;
   const isLegacyUnplacedStub =
     raw &&
-    Number(raw.x) === 80 &&
-    Number(raw.y) === 35 &&
-    Number(raw.width) === 15 &&
-    Number(raw.height) === 3;
+    ((Number(raw.x) === 80 && Number(raw.y) === 35 && Number(raw.width) === 15 && Number(raw.height) === 3) ||
+      (Number(raw.x) === 32 && Number(raw.y) === 46 && Number(raw.width) === 36 && Number(raw.height) === 10) ||
+      (Number(raw.x) === 35 && Number(raw.y) === 48 && Number(raw.width) === 30 && Number(raw.height) === 6));
   const vWin = vConf?.videoRect || { x: 0, y: 0, width: 100, height: 100 };
+  const targetDefaultH = Math.max(9, Math.min(18, Number(vWin.height || 100) * 0.14));
+  // Center is at 50%; ~20% below center puts watermark center near 70% of videoRect height
+  const defaultBelowCenterTop = Math.min(
+    Number(vWin.y || 0) + Number(vWin.height || 100) - targetDefaultH - 3,
+    Number(vWin.y || 0) + Number(vWin.height || 100) * 0.70 - targetDefaultH / 2
+  );
   const centeredFallback: NormalizedRect = {
-    x: Number(vWin.x || 0) + Number(vWin.width || 100) * 0.3,
-    y: Number(vWin.y || 0) + Number(vWin.height || 100) * 0.44,
-    width: Math.max(28, Number(vWin.width || 100) * 0.4),
-    height: Math.max(10, Number(vWin.height || 100) * 0.14),
+    x: Number(vWin.x || 0) + Number(vWin.width || 100) * 0.30,
+    y: Math.max(Number(vWin.y || 0) + 4, defaultBelowCenterTop),
+    width: Math.max(28, Number(vWin.width || 100) * 0.40),
+    height: targetDefaultH,
   };
   const base =
     !isLegacyUnplacedStub && raw && Number(raw.width) > 1 && Number(raw.height) > 0.5
       ? raw
       : centeredFallback;
 
-  const targetW = Math.max(22, Math.min(60, Number(base.width || 30)));
+  const targetW = Math.max(22, Math.min(60, Number(base.width || 36)));
   const targetH = Math.max(7, Math.min(28, Number(base.height || 10)));
-  const centerX = Number(base.x || 35) + Number(base.width || 30) / 2;
-  const baseCenterY = Number(base.y || 48) + Number(base.height || 6) / 2;
+  const centerX = Number(base.x || 32) + Number(base.width || 36) / 2;
+  const baseCenterY = Number(base.y || 64) + Number(base.height || 10) / 2;
+  const offsetXPct = (Number(watermarkOffsetX || 0) / 720) * 100;
   const offsetYPct = (Number(watermarkOffsetY || 0) / 1080) * 100;
 
-  const finalX = Math.max(2, Math.min(100 - targetW - 2, centerX - targetW / 2));
+  const finalX = Math.max(2, Math.min(100 - targetW - 2, centerX - targetW / 2 + offsetXPct));
   const finalY = Math.max(2, Math.min(100 - targetH - 2, baseCenterY - targetH / 2 + offsetYPct));
 
   return {
@@ -490,18 +566,24 @@ export function normalizeVideoConfig(
       }
     : calculateDefaultVideoRect(canvasRatio, videoWindowAspectRatio, 'center');
 
-  // Footer Placement & Rectangle
+  // Footer Placement & Rectangle (sleek 5.4% strip height; slim oversized 8% defaults automatically)
   const footerPosition = rawV.footerPosition || 'bottom';
   const defaultFooterRect: NormalizedRect = footerPosition === 'top' || footerPosition === 'header'
-    ? { x: 0, y: 0, width: 100, height: 8 }
-    : { x: 0, y: 92, width: 100, height: 8 };
+    ? { x: 0, y: 0, width: 100, height: 5.4 }
+    : { x: 0, y: 94.6, width: 100, height: 5.4 };
+
+  const rawFooterH = rawV.footerRect && typeof rawV.footerRect.height === 'number' ? Number(rawV.footerRect.height) : defaultFooterRect.height;
+  const rawFooterY = rawV.footerRect && typeof rawV.footerRect.y === 'number' ? Number(rawV.footerRect.y) : defaultFooterRect.y;
+  const isOversizedDefault8 = Math.abs(rawFooterH - 8) < 0.05 && (rawFooterY <= 0.1 || Math.abs(rawFooterY - 92) < 0.2 || Math.abs(rawFooterY - 8) < 0.2);
+  const slimmedH = isOversizedDefault8 ? 5.6 : rawFooterH;
+  const slimmedY = isOversizedDefault8 && Math.abs(rawFooterY - 92) < 0.2 ? 94.4 : rawFooterY;
 
   const footerRect: NormalizedRect = rawV.footerRect && typeof rawV.footerRect.width === 'number'
     ? {
         x: Number(rawV.footerRect.x ?? defaultFooterRect.x),
-        y: Number(rawV.footerRect.y ?? defaultFooterRect.y),
+        y: slimmedY,
         width: Number(rawV.footerRect.width ?? defaultFooterRect.width),
-        height: Number(rawV.footerRect.height ?? defaultFooterRect.height),
+        height: slimmedH,
       }
     : defaultFooterRect;
 
@@ -925,8 +1007,8 @@ export function getAuthoritativeVideoLayers(
 
   // 9. Movable Footer Layer (Z: 35)
   const fRect = vConf.footerRect || (vConf.footerPosition === 'top' || vConf.footerPosition === 'header'
-    ? { x: 0, y: 0, width: 100, height: 8 }
-    : { x: 0, y: 92, width: 100, height: 8 });
+    ? { x: 0, y: 0, width: 100, height: 5.4 }
+    : { x: 0, y: 94.6, width: 100, height: 5.4 });
 
   layers.push({
     id: 'layer_footer',

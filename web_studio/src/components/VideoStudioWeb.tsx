@@ -62,6 +62,7 @@ import {
   clampRectToSafeZone,
   wrapBalancedHeadlineLines,
   getInverseVideoCutoutClipPath,
+  hasTransparentVideoWindow,
   drawOverlayWithVideoCutout,
   parseHeadlineTokensWithHighlight,
   drawHighlightedHeadlineLine,
@@ -174,6 +175,7 @@ interface DrawCompositionOptions {
   showWatermark?: boolean;
   watermarkOpacity?: number;
   watermarkText?: string;
+  watermarkOffsetX?: number;
   watermarkOffsetY?: number;
   filterCss?: string;
   watermarkType?: 'text' | 'image';
@@ -199,6 +201,7 @@ interface DrawCompositionOptions {
   };
   headlineFontFamily?: string;
   headlineFontSize?: number;
+  headlineTextColorOverride?: string;
   highlightWords?: string[];
   highlightColor?: string;
   showSafeZone?: boolean;
@@ -208,6 +211,7 @@ interface DrawCompositionOptions {
   swapLogoAndLocation?: boolean;
   footerBgColorOverride?: string;
   footerTextColorOverride?: string;
+  footerCompactWidth?: boolean;
 }
 
 /**
@@ -524,15 +528,15 @@ function drawAuthoritativeDynamicVideoFrame(
   ctx.globalAlpha = vConf.logoOpacity ?? 1;
   if (effectiveLogo && effectiveLogo.complete && effectiveLogo.naturalWidth > 0) {
     try {
-      const imgAspect = effectiveLogo.naturalWidth / effectiveLogo.naturalHeight;
-      const scalePct = (vConf.logoScalePct ?? 100) / 100;
-      let dw = lw * scalePct;
+      const imgAspect = effectiveLogo.naturalWidth / Math.max(1, effectiveLogo.naturalHeight);
+      const userLogoFactor = Math.max(0.6, Math.min(1.4, (opts.logoScale ?? vConf.logoScalePct ?? 100) / 100));
+      let dw = lw * userLogoFactor;
       let dh = dw / imgAspect;
-      if (dh > lh * scalePct) {
-        dh = lh * scalePct;
+      if (dh > lh * userLogoFactor) {
+        dh = lh * userLogoFactor;
         dw = dh * imgAspect;
       }
-      const dx = lRect.x > 50 ? lx + Math.max(0, lw - dw) : lRect.x > 25 ? lx + Math.round((lw - dw) / 2) : lx;
+      const dx = lRect.x > 50 ? lx + Math.round(lw - dw) : lRect.x > 25 ? lx + Math.round((lw - dw) / 2) : lx;
       const dy = ly + Math.round((lh - dh) / 2);
       ctx.drawImage(effectiveLogo, dx, dy, dw, dh);
     } catch {
@@ -754,7 +758,7 @@ function drawAuthoritativeDynamicVideoFrame(
     }
 
     ctx.font = `900 ${fSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
-    const baseTxtColor = vConf.headlineTextColor || '#ffffff';
+    const baseTxtColor = opts.headlineTextColorOverride || vConf.headlineTextColor || '#ffffff';
     const hlColor = opts.highlightColor || vConf.headlineHighlightColor || '#FFE600';
     const hlWords = opts.highlightWords || [];
     ctx.textAlign = 'center';
@@ -781,11 +785,14 @@ function drawAuthoritativeDynamicVideoFrame(
     ctx.restore();
   }
 
-  // 8. Render Movable Footer (Photo News Studio core rule + 100% original social media icons)
-  const fRectNorm = vConf.footerRect || { x: 0, y: 92, width: 100, height: 8 };
-  const fx = Math.round((fRectNorm.x / 100) * width);
+  // 8. Render Movable Footer (Photo News Studio core rule + compact width/thickness option)
+  const fRectNorm = vConf.footerRect || { x: 0, y: 94.6, width: 100, height: 5.4 };
+  const rawFw = Math.round((fRectNorm.width / 100) * width);
+  const fw = opts.footerCompactWidth ? Math.round(rawFw * 0.92) : rawFw;
+  const fx = opts.footerCompactWidth
+    ? Math.round((width - fw) / 2)
+    : Math.round((fRectNorm.x / 100) * width);
   const fy = Math.round((fRectNorm.y / 100) * height);
-  const fw = Math.round((fRectNorm.width / 100) * width);
   const fh = Math.round((fRectNorm.height / 100) * height);
   const dynStripBg = opts.footerBgColorOverride || vConf.footerBgColor || '#ffeb3b';
   const dynStripTxt =
@@ -811,7 +818,7 @@ function drawAuthoritativeDynamicVideoFrame(
     opts.showWatermark === true ||
     (opts.showWatermark !== false && Boolean(vConf.watermarkTextEnabled || vConf.watermarkLogoEnabled));
   if (shouldShowWm) {
-    const wmRect = resolveEffectiveWatermarkRect(vConf, opts.watermarkOffsetY || 0);
+    const wmRect = resolveEffectiveWatermarkRect(vConf, opts.watermarkOffsetY || 0, opts.watermarkOffsetX || 0);
     const wx = Math.round((wmRect.x / 100) * width);
     const wy = Math.round((wmRect.y / 100) * height);
     const ww = Math.round((wmRect.width / 100) * width);
@@ -1434,7 +1441,7 @@ function drawVideoCompositionToCanvas(
     // ==========================================
     const s = width / 360;
     const topH = Math.round(height * 0.175); // Exact match to Live Preview crimson header (~112px at 640px)
-    const footerH = Math.round(height * 0.058); // Exact match to Live Preview yellow strip (~37px at 640px)
+    const footerH = Math.round(height * 0.050); // Slim crisp social header/footer strip (~32px at 640px)
     const isHeaderSocial = opts.socialPosition === 'header';
     const videoY = isHeaderSocial ? (footerH + topH) : topH;
     const videoH = height - topH - footerH;
@@ -1530,7 +1537,7 @@ function drawVideoCompositionToCanvas(
           l.trim(),
           width / 2,
           firstCenterY + idx * finalLineSpacing,
-          '#ffffff',
+          opts.headlineTextColorOverride || '#ffffff',
           opts.highlightColor || '#FFE600',
           opts.highlightWords || [],
           headlineMaxW
@@ -1767,9 +1774,9 @@ function drawVideoCompositionToCanvas(
 
       // 3. Sub-strip: Transparent Logo on Left, Location on Right
       const subY = isFooterSocial ? Math.round(36 * s720) : Math.round(96 * s720);
-      const scaleFactor = (opts.logoScale || 100) / 100;
+      const scaleFactor = Math.max(0.6, Math.min(1.4, (opts.logoScale || 100) / 100));
       const maxLogoW = Math.round(150 * s720 * scaleFactor);
-      const maxLogoH = Math.round(54 * s720);
+      const maxLogoH = Math.round(54 * s720 * scaleFactor);
 
       ctx.save();
       if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
@@ -1921,13 +1928,14 @@ function drawVideoCompositionToCanvas(
           }
         });
 
+        const baseTxtF2 = opts.headlineTextColorOverride || '#ffffff';
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
         if (bLines.length === 1) {
-          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, '#ffffff', hlColor, hlWords, bannerW - Math.round(14 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720));
         } else {
-          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, '#ffffff', hlColor, hlWords, bannerW - Math.round(14 * s720));
-          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, '#ffffff', hlColor, hlWords, bannerW - Math.round(14 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720));
         }
       }
       ctx.restore();
@@ -1966,9 +1974,9 @@ function drawVideoCompositionToCanvas(
       ctx.fillText('🔴 LIVE', Math.round(42 * s720), Math.round(54 * s720));
 
       // Channel Logo / Name
-      const scaleFactor = (opts.logoScale || 100) / 100;
+      const scaleFactor = Math.max(0.6, Math.min(1.4, (opts.logoScale || 100) / 100));
       const maxLogoW = Math.round(140 * s720 * scaleFactor);
-      const maxLogoH = Math.round(46 * s720);
+      const maxLogoH = Math.round(46 * s720 * scaleFactor);
       if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
         try {
           const aspectRatio = logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight);
@@ -2029,6 +2037,7 @@ function drawVideoCompositionToCanvas(
       }
 
       if (headlineLines.length > 0) {
+        const baseTxtF3 = opts.headlineTextColorOverride || '#ffffff';
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
         const lineStep = Math.round(hFontSize * 1.18);
@@ -2038,7 +2047,7 @@ function drawVideoCompositionToCanvas(
             line.trim(),
             width / 2,
             jacketY + Math.round(78 * s720) + idx * lineStep,
-            '#ffffff',
+            baseTxtF3,
             hlColor,
             hlWords,
             width - Math.round(20 * s720)
@@ -2082,8 +2091,11 @@ function drawVideoCompositionToCanvas(
     }
   }
 
-  // Central / Overlay Watermark (Strict Mutual Exclusion: text vs image)
+  // Central / Overlay Watermark (Default ~20% below center + supports horizontal X & vertical Y movement)
   if (drawOverlayLayer && opts.showWatermark) {
+    const defaultBelowCenterShiftY = Math.round(height * 0.14);
+    const shiftX = Math.round(((opts.watermarkOffsetX || 0) * width) / 720);
+    const shiftY = Math.round(((opts.watermarkOffsetY || 0) * height) / 1080);
     if (opts.watermarkType === 'image') {
       const img = opts.watermarkImageImg;
       if (img && img.complete && img.naturalWidth > 0) {
@@ -2099,8 +2111,8 @@ function drawVideoCompositionToCanvas(
             dh = maxH;
             dw = dh * imgAspect;
           }
-          const dx = Math.round((width - dw) / 2);
-          const dy = Math.round((height / 2) - dh / 2 + ((opts.watermarkOffsetY || 0) * (height / 1080)));
+          const dx = Math.max(10, Math.min(width - dw - 10, Math.round((width - dw) / 2) + shiftX));
+          const dy = Math.max(10, Math.min(height - dh - 10, Math.round((height / 2) + defaultBelowCenterShiftY - dh / 2 + shiftY)));
           ctx.drawImage(img, dx, dy, dw, dh);
           ctx.restore();
         } catch {}
@@ -2117,8 +2129,9 @@ function drawVideoCompositionToCanvas(
         ctx.font = `900 ${Math.round(24 * wmScale)}px "Noto Sans Devanagari", Arial, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const wmY = Math.round((height / 2) + ((opts.watermarkOffsetY || 0) * (height / 1080)));
-        ctx.fillText(wmText, width / 2, wmY);
+        const wmX = Math.max(Math.round(width * 0.15), Math.min(Math.round(width * 0.85), Math.round(width / 2) + shiftX));
+        const wmY = Math.max(Math.round(height * 0.08), Math.min(Math.round(height * 0.92), Math.round((height / 2) + defaultBelowCenterShiftY + shiftY)));
+        ctx.fillText(wmText, wmX, wmY);
         ctx.restore();
       }
     }
@@ -2723,7 +2736,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
   );
   const [headlineFontSize, setHeadlineFontSize] = useState<number>(72);
+  const [headlineTextColor, setHeadlineTextColor] = useState<string>('');
   const [footerStripBgColor, setFooterStripBgColor] = useState<string>('');
+  const [footerCompactWidth, setFooterCompactWidth] = useState<boolean>(false);
+  const [primaryFrameHasAlphaWindow, setPrimaryFrameHasAlphaWindow] = useState<boolean>(false);
   const [locationFontSize, setLocationFontSize] = useState<number>(19);
   const [locationBadgeScale, setLocationBadgeScale] = useState<number>(88);
   const [libraryLocationBadges, setLibraryLocationBadges] = useState<any[]>(() =>
@@ -2802,10 +2818,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [logoScale, setLogoScale] = useState<number>(100);
   const isGifActive = Boolean(activeLogoUrl && (activeLogoUrl.toLowerCase().includes('.gif') || activeLogoUrl.startsWith('data:image/gif')));
 
-  // Text Watermark (Section 13: Watermark Positioning with vertical offset)
+  // Text Watermark (Section 13: Watermark Positioning with X/Y offset & direct drag)
   const [showWatermark, setShowWatermark] = useState<boolean>(false);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.25);
   const [watermarkOffsetY, setWatermarkOffsetY] = useState<number>(0);
+  const [watermarkOffsetX, setWatermarkOffsetX] = useState<number>(0);
+  const liveCanvasFrameRef = useRef<HTMLDivElement | null>(null);
+  const wmDragStateRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    startOffsetX: number;
+    startOffsetY: number;
+    moved: boolean;
+  } | null>(null);
   const channelNameHi = useMemo(() => {
     return (profile?.channelNameHi || currentUser?.channelName || 'ब्रेकिंग न्यूज़').trim();
   }, [profile?.channelNameHi, currentUser?.channelName]);
@@ -3058,6 +3083,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     if (frameHighlight) {
       setHeadlineHighlightColor(frameHighlight);
     }
+    setHeadlineTextColor(rawDf.videoConfig?.headlineTextColor || '');
+    setPrimaryFrameHasAlphaWindow(false);
     const frameFont =
       rawDf.videoConfig?.headlineFontFamily ||
       rawDf.typographyConfig?.primaryFontFamily ||
@@ -3626,6 +3653,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     setVoiceoverUrl('');
     setShowWatermark(false);
     setWatermarkOffsetY(0);
+    setWatermarkOffsetX(0);
+    setHeadlineTextColor('');
+    setFooterCompactWidth(false);
+    setPrimaryFrameHasAlphaWindow(false);
     setTaskGifLogo('');
     setVideoColorFilter('original');
 
@@ -3837,7 +3868,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             );
           })}
         </div>
+      {/* Step 5 Strip Width Compact Option */}
+      <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 gap-2">
+        <div>
+          <span className="text-[11px] font-bold text-slate-200 block">
+            फुटर / हेडर स्ट्रिप की चौड़ाई और ऊँचाई (Compact Sleek Strip):
+          </span>
+          <span className="text-[10px] text-slate-400 block">
+            स्लीक लुक के लिए स्ट्रिप की चौड़ाई थोड़ा समेटें (लगभग 92% केंद्रित)
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setFooterCompactWidth((prev) => !prev)}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-black border shrink-0 cursor-pointer transition ${
+            footerCompactWidth
+              ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
+              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+          }`}
+        >
+          {footerCompactWidth ? '✓ कॉम्पैक्ट ON' : 'फुल चौड़ाई'}
+        </button>
       </div>
+    </div>
     );
   };
 
@@ -4027,6 +4080,74 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           <span>छोटा (22px)</span>
           <span className="text-amber-400 font-bold">डिफ़ॉल्ट (72px)</span>
           <span>बड़ा (80px)</span>
+        </div>
+      </div>
+
+      {/* Headline Font Color Control (Step 3) */}
+      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+        <div className="flex items-center justify-between text-xs text-slate-300 font-bold flex-wrap gap-1.5">
+          <span className="flex items-center gap-1.5 text-amber-300">
+            <Palette className="w-3.5 h-3.5 text-amber-400" />
+            <span>हेडलाइन फ़ॉन्ट कलर (Headline Font Color):</span>
+          </span>
+          {headlineTextColor && (
+            <button
+              type="button"
+              onClick={() => {
+                setHeadlineTextColor('');
+                showToast('हेडलाइन फ़ॉन्ट कलर फ्रेम डिफ़ॉल्ट पर रीसेट');
+              }}
+              className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+            >
+              डिफ़ॉल्ट रीसेट
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { nameHi: 'काला (Black)', color: '#0F172A' },
+            { nameHi: 'लाल (Red)', color: '#DC2626' },
+            { nameHi: 'सफ़ेद (White)', color: '#FFFFFF' },
+            { nameHi: 'पीला (Yellow)', color: '#FFE600' },
+            { nameHi: 'नीला (Blue)', color: '#1D4ED8' },
+            { nameHi: 'हरा (Green)', color: '#059669' },
+            { nameHi: 'नारंगी (Orange)', color: '#EA580C' },
+          ].map((preset) => {
+            const isSel = headlineTextColor.toUpperCase() === preset.color.toUpperCase();
+            return (
+              <button
+                key={preset.color}
+                type="button"
+                onClick={() => {
+                  setHeadlineTextColor(preset.color);
+                  showToast(`🎨 हेडलाइन फ़ॉन्ट कलर "${preset.nameHi}" चुना गया`);
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                  isSel
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/60 shadow-sm'
+                    : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <span
+                  className="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0"
+                  style={{ backgroundColor: preset.color }}
+                />
+                <span className="whitespace-nowrap">{preset.nameHi}</span>
+              </button>
+            );
+          })}
+          <label
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/90 hover:border-slate-600 text-[11px] font-bold text-slate-300 cursor-pointer"
+            title="कस्टम फ़ॉन्ट रंग चुनें"
+          >
+            <input
+              type="color"
+              value={headlineTextColor || '#FFFFFF'}
+              onChange={(e) => setHeadlineTextColor(e.target.value)}
+              className="w-4 h-4 rounded border-0 bg-transparent p-0 cursor-pointer"
+            />
+            <span>कस्टम</span>
+          </label>
         </div>
       </div>
 
@@ -4460,18 +4581,53 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
         <div className="space-y-1">
           <div className="flex justify-between text-xs font-bold text-slate-300">
-            <span>ऊर्ध्वाधर स्थिति (Vertical Position):</span>
+            <span>ऊर्ध्वाधर स्थिति (Vertical Y):</span>
             <span className="text-amber-400 font-mono">{watermarkOffsetY}px</span>
           </div>
           <input
             type="range"
-            min="-220"
-            max="220"
+            min="-360"
+            max="360"
             step="5"
             value={watermarkOffsetY}
             onChange={(e) => setWatermarkOffsetY(parseInt(e.target.value, 10))}
             className="w-full accent-amber-400 cursor-pointer"
           />
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex justify-between text-xs font-bold text-slate-300">
+            <span>क्षैतिज स्थिति (Horizontal X):</span>
+            <span className="text-amber-400 font-mono">{watermarkOffsetX}px</span>
+          </div>
+          <input
+            type="range"
+            min="-320"
+            max="320"
+            step="5"
+            value={watermarkOffsetX}
+            onChange={(e) => setWatermarkOffsetX(parseInt(e.target.value, 10))}
+            className="w-full accent-amber-400 cursor-pointer"
+          />
+        </div>
+
+        <div className="flex items-end justify-between gap-2 sm:col-span-2 pt-0.5">
+          <span className="text-[10px] text-amber-300/90 font-semibold">
+            💡 टिप: आप वॉटरमार्क को सीधे लाइव वीडियो प्रीव्यू पर उंगली/माउस से ड्रैग करके कहीं भी रख सकते हैं।
+          </span>
+          {(watermarkOffsetX !== 0 || watermarkOffsetY !== 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                setWatermarkOffsetX(0);
+                setWatermarkOffsetY(0);
+                showToast('वॉटरमार्क पोजीशन डिफ़ॉल्ट पर रीसेट');
+              }}
+              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-200 border border-slate-700 shrink-0 cursor-pointer"
+            >
+              रीसेट पोजीशन
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -5180,6 +5336,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         showWatermark,
         watermarkOpacity,
         watermarkOffsetY,
+        watermarkOffsetX,
         watermarkText: watermarkText || profile?.channelNameHi || 'AI NEWS MAKER',
         watermarkType: effectiveWmType,
         watermarkImageImg: watermarkImgPreload,
@@ -5194,8 +5351,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         locationTextColorOverride: selectedLocationTextColor || undefined,
         locationSliceConfigOverride: selectedLocationSliceConfig,
         swapLogoAndLocation: isLogoLocationSwapped,
+        headlineTextColorOverride: headlineTextColor || undefined,
         footerBgColorOverride: footerStripBgColor || undefined,
         footerTextColorOverride: effectiveStripTextColor || undefined,
+        footerCompactWidth,
       });
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
@@ -5797,6 +5956,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         showWatermark,
         watermarkOpacity,
         watermarkOffsetY,
+        watermarkOffsetX,
         watermarkText: watermarkText || profile?.channelNameHi || '',
         filterCss: getVideoFilterCss(videoColorFilter),
         watermarkType: effectiveWmTypeForExport,
@@ -5815,6 +5975,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         socialIcons: socialIconsPreload,
         headlineFontFamily,
         headlineFontSize,
+        headlineTextColorOverride: headlineTextColor || undefined,
         highlightWords: headlineHighlightWords,
         highlightColor: headlineHighlightColor,
         showSafeZone,
@@ -5823,6 +5984,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         swapLogoAndLocation: isLogoLocationSwapped,
         footerBgColorOverride: footerStripBgColor || undefined,
         footerTextColorOverride: effectiveStripTextColor || undefined,
+        footerCompactWidth,
       });
 
       const drawFrameWithHeadline = (expHeadlineText: string) => {
@@ -6686,6 +6848,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
             {/* Video Preview Container with Jacket Overlay */}
             <div
+              ref={liveCanvasFrameRef}
               className={`relative w-full ${aspectClass} rounded-2xl overflow-hidden shadow-2xl bg-black border border-neutral-800 flex items-center justify-center group select-none`}
               onClick={togglePlay}
             >
@@ -6721,8 +6884,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     const f1Txt = effectiveStripTextColor || (f1IsLight ? '#0f172a' : '#ffffff');
                     return (
                       <div
-                        className="w-full shrink-0 px-2.5 py-1.5 border-b border-black/15 flex items-center justify-between shadow-md z-10"
-                        style={{ backgroundColor: f1Bg, color: f1Txt }}
+                        className="shrink-0 mx-auto px-2.5 py-1 border-b border-black/15 flex items-center justify-between shadow-md z-10 transition-all"
+                        style={{
+                          width: footerCompactWidth ? '92%' : '100%',
+                          backgroundColor: f1Bg,
+                          color: f1Txt,
+                          borderRadius: footerCompactWidth ? '0 0 8px 8px' : undefined,
+                        }}
                       >
                         {/* Watch Now Badge */}
                         <div
@@ -6757,15 +6925,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       {(activeHeadline.split('\n').filter((l) => l.trim().length > 0).length > 0
                         ? activeHeadline.split('\n').filter((l) => l.trim().length > 0).slice(0, 3)
                         : ['यहाँ आपकी वीडियो की हेडलाइन्स तीन लाइन में दिखाई देगी']
-                      ).map((line, idx) => (
-                        <h3
-                          key={idx}
-                          className="font-black tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
-                          style={{ fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.38)))}px` }}
-                        >
-                          {renderHighlightedDomLine(line, '#FFFFFF')}
-                        </h3>
-                      ))}
+                      ).map((line, idx) => {
+                        const f1HeadCol = headlineTextColor || '#FFFFFF';
+                        return (
+                          <h3
+                            key={idx}
+                            className="font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
+                            style={{ color: f1HeadCol, fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.38)))}px` }}
+                          >
+                            {renderHighlightedDomLine(line, f1HeadCol)}
+                          </h3>
+                        );
+                      })}
                     </div>
 
                     {/* Separator Line */}
@@ -6786,13 +6957,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       )}
 
                       {/* Logo Container (Transparent background, no yellow box or red border per Part 9) */}
-                      <div className="rounded-lg px-1.5 py-0.5 flex items-center justify-center min-w-[60px] max-w-[130px] h-7 overflow-hidden">
+                      <div className="rounded-lg px-1.5 py-0.5 flex items-center justify-center min-w-[60px] max-w-[130px] h-7 overflow-visible">
                         {(activeLogoUrl || channelLogoUrl) ? (
                           <img
                             src={activeLogoUrl || channelLogoUrl}
                             alt="Channel Logo"
-                            className="max-h-6 max-w-[120px] object-contain drop-shadow-md"
-                            style={{ transform: `scale(${logoScale / 100})` }}
+                            className="max-h-6 max-w-[120px] object-contain drop-shadow-md transition-transform"
+                            style={{ transform: `scale(${Math.max(0.6, Math.min(1.4, logoScale / 100))})`, transformOrigin: 'right center' }}
                           />
                         ) : (
                           <div className="text-center leading-none text-white font-black text-[9px] drop-shadow-xs">
@@ -6848,8 +7019,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     const f1Txt = effectiveStripTextColor || (f1IsLight ? '#0f172a' : '#ffffff');
                     return (
                       <div
-                        className="w-full shrink-0 px-2.5 py-1.5 border-t border-black/15 flex items-center justify-between shadow-md z-10"
-                        style={{ backgroundColor: f1Bg, color: f1Txt }}
+                        className="shrink-0 mx-auto px-2.5 py-1 border-t border-black/15 flex items-center justify-between shadow-md z-10 transition-all"
+                        style={{
+                          width: footerCompactWidth ? '92%' : '100%',
+                          backgroundColor: f1Bg,
+                          color: f1Txt,
+                          borderRadius: footerCompactWidth ? '8px 8px 0 0' : undefined,
+                        }}
                       >
                         {/* Watch Now Badge */}
                         <div
@@ -6931,13 +7107,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   {/* Sub-strip: Logo on Left, Location on Right */}
                   <div className={`absolute ${socialPosition === 'footer' ? 'top-3' : 'top-11'} left-3 right-3 z-10 pointer-events-none flex items-center justify-between`}>
                     {/* Logo Container (Transparent background, no yellow box or red border per Part 9) */}
-                    <div className="rounded-lg px-1.5 py-0.5 flex items-center justify-center min-w-[60px] max-w-[130px] h-7 overflow-hidden">
+                    <div className="rounded-lg px-1.5 py-0.5 flex items-center justify-center min-w-[60px] max-w-[130px] h-7 overflow-visible">
                       {(activeLogoUrl || channelLogoUrl) ? (
                         <img
                           src={activeLogoUrl || channelLogoUrl}
                           alt="Channel Logo"
-                          className="max-h-6 max-w-[110px] object-contain drop-shadow-md"
-                          style={{ transform: `scale(${logoScale / 100})` }}
+                          className="max-h-6 max-w-[110px] object-contain drop-shadow-md transition-transform"
+                          style={{ transform: `scale(${Math.max(0.6, Math.min(1.4, logoScale / 100))})`, transformOrigin: 'left center' }}
                         />
                       ) : (
                         <div className="text-center leading-none text-white font-black text-[9px] drop-shadow-xs">
@@ -6976,15 +7152,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         {(activeHeadline.split('\n').filter((l) => l.trim().length > 0).length > 0
                           ? activeHeadline.split('\n').filter((l) => l.trim().length > 0).slice(0, 2)
                           : ['यहाँ आपकी वीडियो की हेडलाइन्स दिखाई देंगी']
-                        ).map((line, idx) => (
-                          <h3
-                            key={idx}
-                            className="font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
-                            style={{ fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
-                          >
-                            {renderHighlightedDomLine(line, '#FFFFFF')}
-                          </h3>
-                        ))}
+                        ).map((line, idx) => {
+                          const f2HeadCol = headlineTextColor || '#FFFFFF';
+                          return (
+                            <h3
+                              key={idx}
+                              className="font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
+                              style={{ color: f2HeadCol, fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
+                            >
+                              {renderHighlightedDomLine(line, f2HeadCol)}
+                            </h3>
+                          );
+                        })}
                       </div>
 
                       {/* Right Angled Gold Chevrons */}
@@ -7034,9 +7213,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
                   return (
                     <div className="relative w-full h-full overflow-hidden bg-[#0a0a0a] select-none">
-                      {/* Main Video Window */}
+                      {/* Main Video Window (renders behind transparent PNG frame cutout) */}
                       <div
-                        className="absolute overflow-hidden bg-slate-900 flex items-center justify-center"
+                        className="absolute overflow-hidden bg-transparent flex items-center justify-center"
                         style={{
                           zIndex: 5,
                           left: `${vRect.x}%`,
@@ -7082,15 +7261,23 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         )}
                       </div>
 
-                      {/* Primary Frame Overlay Artwork (inverse clip outside video window so video always renders clearly) */}
+                      {/* Primary Frame Overlay Artwork (transparent PNG cutouts preserve curved corners cleanly above video) */}
                       {rawDf?.primaryBackgroundAsset && (
                         <img
                           src={rawDf.primaryBackgroundAsset}
                           alt="Frame Overlay"
-                          className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                          crossOrigin="anonymous"
+                          onLoad={(e) => {
+                            try {
+                              setPrimaryFrameHasAlphaWindow(hasTransparentVideoWindow(e.currentTarget, vRect));
+                            } catch {
+                              setPrimaryFrameHasAlphaWindow(false);
+                            }
+                          }}
+                          className="absolute inset-0 w-full h-full object-fill pointer-events-none"
                           style={{
                             zIndex: 8,
-                            clipPath: domCutoutClip,
+                            clipPath: primaryFrameHasAlphaWindow ? undefined : domCutoutClip,
                           }}
                         />
                       )}
@@ -7146,9 +7333,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </div>
                       ))}
 
-                      {/* Logo Container */}
+                      {/* Logo Container (respects Step 5 slider within safe 60%-140% range) */}
                       <div
-                        className={`absolute z-10 pointer-events-none flex items-center ${logoHAlign} overflow-hidden`}
+                        className={`absolute z-[18] pointer-events-none flex items-center ${logoHAlign} overflow-visible`}
                         style={{
                           left: `${lRect.x}%`,
                           top: `${lRect.y}%`,
@@ -7162,8 +7349,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           <img
                             src={vConf.logoUrl || activeLogoUrl || channelLogoUrl}
                             alt="Channel Logo"
-                            className="max-h-full max-w-full object-contain drop-shadow-md"
-                            style={{ transform: `scale(${(vConf.logoScalePct ?? logoScale) / 100})` }}
+                            className="max-h-full max-w-full object-contain drop-shadow-md transition-transform"
+                            style={{
+                              transform: `scale(${Math.max(0.6, Math.min(1.4, (logoScale ?? vConf.logoScalePct ?? 100) / 100))})`,
+                              transformOrigin: lRect.x > 50 ? 'right center' : lRect.x > 25 ? 'center center' : 'left center',
+                            }}
                           />
                         ) : (
                           <div className="font-black text-[10px] text-amber-300 drop-shadow-md">
@@ -7303,7 +7493,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               domMaxChars,
                               maxHeadLines
                             );
-                            const baseCol = vConf.headlineTextColor || '#FFFFFF';
+                            const baseCol = headlineTextColor || vConf.headlineTextColor || '#FFFFFF';
                             return wrappedDomLines.map((line, idx) => (
                               <h3
                                 key={idx}
@@ -7339,20 +7529,23 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </div>
                       )}
 
-                      {/* Movable Footer Bar (Matches Photo News Studio Core Rules + Strip Color Selector) */}
+                      {/* Movable Footer Bar (Matches Photo News Studio Core Rules + Strip Color Selector + Compact Mode) */}
                       {(() => {
                         const dynDomStripBg = footerStripBgColor || vConf.footerBgColor || '#ffeb3b';
                         const dynDomStripTxt = effectiveStripTextColor || vConf.footerTextColor || '#0f172a';
+                        const fDomW = footerCompactWidth ? Number((fRect.width * 0.92).toFixed(2)) : fRect.width;
+                        const fDomX = footerCompactWidth ? Number(((100 - fDomW) / 2).toFixed(2)) : fRect.x;
                         return (
                           <div
-                            className="absolute z-20 pointer-events-none border-t border-white/15 flex items-center justify-center px-2 shadow-md overflow-hidden"
+                            className="absolute z-[22] pointer-events-none border-t border-white/15 flex items-center justify-center px-2 shadow-md overflow-hidden transition-all"
                             style={{
-                              left: `${fRect.x}%`,
+                              left: `${fDomX}%`,
                               top: `${fRect.y}%`,
-                              width: `${fRect.width}%`,
+                              width: `${fDomW}%`,
                               height: `${fRect.height}%`,
                               backgroundColor: dynDomStripBg,
                               color: dynDomStripTxt,
+                              borderRadius: footerCompactWidth ? '8px' : undefined,
                             }}
                           >
                             {renderPhotoStyleFooterContent(dynDomStripTxt)}
@@ -7428,12 +7621,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           src={channelLogoUrl}
                           alt="Logo"
                           className="h-7 object-contain transition-transform origin-left drop-shadow-md"
-                          style={{ transform: `scale(${logoScale / 100})` }}
+                          style={{ transform: `scale(${Math.max(0.6, Math.min(1.4, logoScale / 100))})` }}
                         />
                       ) : (
                         <span
                           className="font-black text-xs sm:text-sm text-amber-300 drop-shadow-md transition-transform origin-left inline-block"
-                          style={{ transform: `scale(${logoScale / 100})` }}
+                          style={{ transform: `scale(${Math.max(0.6, Math.min(1.4, logoScale / 100))})` }}
                         >
                           {channelTag}
                         </span>
@@ -7467,15 +7660,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       className="bg-gradient-to-r from-red-700 via-red-600 to-red-800 text-white px-4 sm:px-6 py-2 border-t border-red-500/40 shadow-xl space-y-0.5"
                       style={{ fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif` }}
                     >
-                      {activeHeadline.split('\n').map((line, idx) => (
-                        <h3
-                          key={idx}
-                          className="font-black leading-[1.16] drop-shadow-md break-words"
-                          style={{ fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
-                        >
-                          {renderHighlightedDomLine(line, '#FFFFFF')}
-                        </h3>
-                      ))}
+                      {activeHeadline.split('\n').map((line, idx) => {
+                        const f3HeadCol = headlineTextColor || '#FFFFFF';
+                        return (
+                          <h3
+                            key={idx}
+                            className="font-black leading-[1.16] drop-shadow-md break-words"
+                            style={{ color: f3HeadCol, fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
+                          >
+                            {renderHighlightedDomLine(line, f3HeadCol)}
+                          </h3>
+                        );
+                      })}
                       {subHeadline && (
                         <p className="text-[10px] sm:text-[11px] text-amber-200 font-bold pt-0.5 line-clamp-1">
                           {subHeadline}
@@ -7514,7 +7710,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               {showSafeZone && !(isMobile && quickStep === 7) && (
                 <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden font-sans">
                   <div className="absolute inset-[4%] border-2 border-dashed border-amber-400/65 rounded-lg">
-                    <div className="absolute -top-2.5 left-2 bg-amber-500/90 text-slate-950 font-black text-[8px] px-1.5 py-0.2 rounded shadow">
+                    <div className="absolute -bottom-2.5 right-2 bg-amber-500/90 text-slate-950 font-black text-[8px] px-1.5 py-0.2 rounded shadow">
                       🛡️ SAFE ZONE ON
                     </div>
                   </div>
@@ -7522,7 +7718,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 </div>
               )}
 
-              {/* Live Watermark Overlay (1:1 Parity with Frame Generator watermarkRect + Canvas Export) */}
+              {/* Live Watermark Overlay (1:1 Parity with Frame Generator watermarkRect + Canvas Export + Direct Drag) */}
               {showWatermark && (() => {
                 const dynVConf = activeDynamicFrame?.rawDynamicFrame
                   ? normalizeVideoConfig(
@@ -7530,12 +7726,47 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       (activeDynamicFrame.aspectRatio || activeDynamicFrame.rawDynamicFrame.aspectRatio || '9:16') as any
                     )
                   : null;
-                const wmBox = resolveEffectiveWatermarkRect(dynVConf, watermarkOffsetY);
+                const wmBox = resolveEffectiveWatermarkRect(dynVConf, watermarkOffsetY, watermarkOffsetX);
                 const effWmType = canUseLogoWatermark ? watermarkType : 'text';
                 const effWmImgSrc = watermarkImage || userPngLogo || activeLogoUrl || channelLogoUrl;
                 return (
                   <div
-                    className="absolute pointer-events-none z-30 flex items-center justify-center select-none overflow-visible"
+                    title="वॉटरमार्क को ड्रैग करके कहीं भी मूव करें"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      const boxRect = liveCanvasFrameRef.current?.getBoundingClientRect();
+                      if (!boxRect || boxRect.width <= 0 || boxRect.height <= 0) return;
+                      wmDragStateRef.current = {
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        startOffsetX: watermarkOffsetX,
+                        startOffsetY: watermarkOffsetY,
+                        moved: false,
+                      };
+                      const onWinMove = (ev: PointerEvent) => {
+                        const drag = wmDragStateRef.current;
+                        if (!drag) return;
+                        const dx = ev.clientX - drag.startClientX;
+                        const dy = ev.clientY - drag.startClientY;
+                        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
+                        const nextX = Math.max(-320, Math.min(320, Math.round(drag.startOffsetX + (dx / boxRect.width) * 720)));
+                        const nextY = Math.max(-360, Math.min(360, Math.round(drag.startOffsetY + (dy / boxRect.height) * 1080)));
+                        setWatermarkOffsetX(nextX);
+                        setWatermarkOffsetY(nextY);
+                      };
+                      const onWinUp = () => {
+                        wmDragStateRef.current = null;
+                        window.removeEventListener('pointermove', onWinMove);
+                        window.removeEventListener('pointerup', onWinUp);
+                        window.removeEventListener('pointercancel', onWinUp);
+                      };
+                      window.addEventListener('pointermove', onWinMove);
+                      window.addEventListener('pointerup', onWinUp);
+                      window.addEventListener('pointercancel', onWinUp);
+                    }}
+                    className="absolute pointer-events-auto cursor-move touch-none z-30 flex items-center justify-center select-none overflow-visible border border-dashed border-amber-400/50 hover:border-amber-300 rounded px-1"
                     style={{
                       left: `${wmBox.x}%`,
                       top: `${wmBox.y}%`,
@@ -7548,10 +7779,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       <img
                         src={effWmImgSrc}
                         alt="Watermark"
-                        className="w-full h-full object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]"
+                        draggable={false}
+                        className="w-full h-full object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] pointer-events-none"
                       />
                     ) : (
-                      <span className="text-white text-xs sm:text-sm font-black uppercase tracking-wider whitespace-nowrap drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+                      <span className="text-white text-xs sm:text-sm font-black uppercase tracking-wider whitespace-nowrap drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] pointer-events-none">
                         {watermarkCustomText || watermarkText || profile?.channelNameHi || 'AI NEWS MAKER'}
                       </span>
                     )}
@@ -8734,16 +8966,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     {/* Logo Size Control */}
                     <div className="space-y-1 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
                       <div className="flex justify-between text-xs font-bold text-slate-300">
-                        <span>लोगो साइज़:</span>
-                        <span className="text-amber-400 font-mono">{logoScale}%</span>
+                        <span>लोगो साइज़ <span className="text-[10px] text-slate-400 font-normal">(अधिकतम 140% सुरक्षित सीमा)</span>:</span>
+                        <span className="text-amber-400 font-mono">{Math.max(60, Math.min(140, logoScale))}%</span>
                       </div>
                       <input
                         type="range"
                         min="60"
-                        max="180"
+                        max="140"
                         step="5"
-                        value={logoScale}
-                        onChange={(e) => setLogoScale(parseInt(e.target.value, 10))}
+                        value={Math.max(60, Math.min(140, logoScale))}
+                        onChange={(e) => setLogoScale(Math.max(60, Math.min(140, parseInt(e.target.value, 10))))}
                         className="w-full accent-amber-400 cursor-pointer"
                       />
                     </div>

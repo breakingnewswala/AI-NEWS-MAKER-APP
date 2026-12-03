@@ -466,7 +466,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     initialFrame?.videoConfig?.footerPosition || 'bottom'
   );
   const [footerRect, setFooterRect] = useState<NormalizedRect>(
-    initialFrame?.videoConfig?.footerRect || { x: 0, y: 92, width: 100, height: 8 }
+    initialFrame?.videoConfig?.footerRect || { x: 0, y: 94.6, width: 100, height: 5.4 }
   );
   const [headlineMode, setHeadlineMode] = useState<HeadlineDisplayMode>(
     initialFrame?.videoConfig?.headlineMode || 'single'
@@ -546,7 +546,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     initialFrame?.videoConfig?.watermarkUserAllowed !== false
   );
   const [videoWatermarkRect, setVideoWatermarkRect] = useState<NormalizedRect>(
-    initialFrame?.videoConfig?.watermarkRect || { x: 32, y: 46, width: 36, height: 10 }
+    initialFrame?.videoConfig?.watermarkRect || { x: 32, y: 66, width: 36, height: 10 }
   );
   const [videoRect, setVideoRect] = useState<NormalizedRect>(
     initialFrame?.videoConfig?.videoRect ||
@@ -1276,7 +1276,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     ensure('layer_date', 'दिनांक मुहर (Date Stamp)', 'date', h?.dateRect || { x: 5, y: 18.5, width: 34, height: 3.5 }, h?.showDate !== false, 12, h?.dateRotation ?? 270);
     ensure('layer_watermark', 'वॉटरमार्क (AI Watermark)', 'watermark', w?.rect || { x: 80, y: 35, width: 15, height: 3 }, w?.enabled !== false, 13, w?.rotation ?? 270);
     ensure('layer_callout', 'पूरी खबर कॉलआउट (Callout)', 'callout', c?.rect || { x: 10, y: 88, width: 80, height: 3.5 }, c?.enabled !== false, 14, c?.rotation || 0);
-    ensure('layer_footer', 'स्थाई फुटर (Protected)', 'footer', { x: 0, y: 92, width: 100, height: 8 }, true, 20);
+    ensure('layer_footer', 'स्थाई फुटर (Protected)', 'footer', { x: 0, y: 94.6, width: 100, height: 5.4 }, true, 20);
 
     return raw;
   });
@@ -3330,7 +3330,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             displayMode: videoDisplayMode,
             videoRect: videoRect || { x: 0, y: videoFooterPosition === 'top' ? 20 : 12, width: 100, height: 76 },
             footerPosition: videoFooterPosition,
-            footerRect: footerRect || { x: 0, y: videoFooterPosition === 'top' ? 0 : 92, width: 100, height: 8 },
+            footerRect: footerRect || { x: 0, y: videoFooterPosition === 'top' ? 0 : 94.6, width: 100, height: 5.4 },
             videoWindowAspectRatio: videoWindowRatio,
             safeZoneEnabled: safeZoneConfig.enabled,
             safeZoneConfig: safeZoneConfig,
@@ -5911,19 +5911,19 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             type="button"
                             onClick={() => {
                               setVideoFooterPosition('bottom');
-                              const r = { x: 0, y: 92, width: 100, height: 8 };
+                              const r = { x: 0, y: 94.6, width: 100, height: 5.4 };
                               setFooterRect(r);
                               updateSelectedLayerRect(r);
                             }}
                             className="px-2 py-1 rounded text-[9px] font-bold bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700 cursor-pointer"
                           >
-                            बॉटम (92%)
+                            बॉटम (94.6%)
                           </button>
                           <button
                             type="button"
                             onClick={() => {
                               setVideoFooterPosition('top');
-                              const r = { x: 0, y: 0, width: 100, height: 8 };
+                              const r = { x: 0, y: 0, width: 100, height: 5.4 };
                               setFooterRect(r);
                               updateSelectedLayerRect(r);
                             }}
@@ -5935,13 +5935,13 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             type="button"
                             onClick={() => {
                               setVideoFooterPosition('header');
-                              const r = { x: 0, y: 8, width: 100, height: 8 };
+                              const r = { x: 0, y: 5.4, width: 100, height: 5.4 };
                               setFooterRect(r);
                               updateSelectedLayerRect(r);
                             }}
                             className="px-2 py-1 rounded text-[9px] font-bold bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700 cursor-pointer"
                           >
-                            हेडर बार (8%)
+                            हेडर बार (5.4%)
                           </button>
                         </div>
                       </div>
