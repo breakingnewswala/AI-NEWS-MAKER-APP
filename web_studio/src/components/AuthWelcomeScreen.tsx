@@ -2708,7 +2708,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      हेल्पलाइन: <span className="font-mono text-emerald-400 font-bold">+91 9425008598</span>
+                      हेल्पलाइन: <span className="font-mono text-emerald-400 font-bold">+91 99075-30001</span>
+                    </p>
+                    <p className="text-[10px] text-slate-300 leading-tight truncate">
+                      ईमेल: <span className="font-mono text-sky-400 font-bold">support.ainewsmaker@gmail.com</span>
                     </p>
                     <p className="text-[9.5px] text-slate-400 leading-tight">
                       भारत सरकार के IT नियमों और प्रेस काउंसिल दिशानिर्देशों के अनुरूप एन्क्रिप्टेड डेटा सुरक्षा।
@@ -2811,7 +2814,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       <span className="text-[9px] text-amber-400 font-mono">24x7</span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      हेल्पलाइन: <span className="text-emerald-400 font-mono font-bold">+91 9425008598</span> (100% डेटा सुरक्षित)।
+                      हेल्पलाइन: <span className="text-emerald-400 font-mono font-bold">+91 99075-30001</span> • <span className="text-sky-400 font-mono font-bold">support.ainewsmaker@gmail.com</span>
                     </p>
                   </div>
                 </div>

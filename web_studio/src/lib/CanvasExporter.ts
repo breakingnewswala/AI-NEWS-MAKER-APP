@@ -434,15 +434,16 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
   if (typeof document !== 'undefined' && document.fonts) {
     try {
       await document.fonts.ready;
-      const targetFonts = [selectedFontFamily, 'Baloo 2', 'Noto Sans Devanagari', 'Hind Sahitya', 'Poppins', 'Rajdhani', 'Khand', 'Yatra One', 'Rozha One', 'Arial'];
+      const targetFonts = [selectedFontFamily, 'Baloo 2', 'Noto Sans Devanagari', 'Hind', 'Sahitya', 'Poppins', 'Rajdhani', 'Khand', 'Yatra One', 'Rozha One', 'Mukta', 'Tiro Devanagari Hindi', 'Kalam', 'Gotu', 'Martel', 'Anek Devanagari', 'Arial'];
       const targetWeights = ['700', '800', '900'];
+      const devaSample = 'अआइईउऊकखगघचजटठडढणतथदधनपफबभमयरलवशषसह';
       for (const fam of targetFonts) {
         for (const w of targetWeights) {
-          try { await document.fonts.load(`${w} 48px "${fam}"`); } catch {}
-          try { await document.fonts.load(`${w} 64px "${fam}"`); } catch {}
-          try { await document.fonts.load(`${w} 72px "${fam}"`); } catch {}
-          try { await document.fonts.load(`${w} 96px "${fam}"`); } catch {}
-          try { await document.fonts.load(`${w} 120px "${fam}"`); } catch {}
+          try { await document.fonts.load(`${w} 48px "${fam}"`, devaSample); } catch {}
+          try { await document.fonts.load(`${w} 64px "${fam}"`, devaSample); } catch {}
+          try { await document.fonts.load(`${w} 72px "${fam}"`, devaSample); } catch {}
+          try { await document.fonts.load(`${w} 96px "${fam}"`, devaSample); } catch {}
+          try { await document.fonts.load(`${w} 120px "${fam}"`, devaSample); } catch {}
         }
       }
     } catch (e) {

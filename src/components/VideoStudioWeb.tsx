@@ -3253,14 +3253,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       }
     }
 
-    // Always render ALL 6 Video Frame Categories cleanly so users & admins see every category pill
+    // Always render ALL 6 Video Frame Categories cleanly in requested priority order after Admin-only Test Frames
     const standardOrder = [
+      { key: 'Regular Frame', label: 'Regular Frame' },
       { key: 'Clean Frame', label: 'Clean Frame' },
-      { key: 'Two Line Frame', label: 'Two Line Frame' },
       { key: 'Three Line Frame', label: 'Three Line Frame' },
+      { key: 'Two Line Frame', label: 'Two Line Frame' },
       { key: 'Breaking Frame', label: 'Breaking Frame' },
       { key: 'Viral Frame', label: 'Viral Frame' },
-      { key: 'Regular Frame', label: 'Regular Frame' },
     ];
 
     for (const item of standardOrder) {

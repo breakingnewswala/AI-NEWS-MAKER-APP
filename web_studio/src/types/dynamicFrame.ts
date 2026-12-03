@@ -323,13 +323,13 @@ export const DYNAMIC_FRAME_CATEGORIES: DynamicDesignCategory[] = [
 ];
 
 export const VIDEO_FRAME_CATEGORIES: DynamicDesignCategory[] = [
+  'TEST_FRAMES',
+  'Regular Frame',
   'Clean Frame',
-  'Two Line Frame',
   'Three Line Frame',
+  'Two Line Frame',
   'Breaking Frame',
   'Viral Frame',
-  'Regular Frame',
-  'TEST_FRAMES',
 ];
 
 export type DynamicPlanTier = 'BASIC' | 'ADVANCED' | 'PRO' | 'VIP DESK';

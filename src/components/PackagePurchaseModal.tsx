@@ -20,13 +20,19 @@ const TIER_ORDER: Record<string, number> = {
   advance: 2,
   professional: 3,
   pro: 3,
+  ultra: 4,
   vip_desk: 4,
+  'vip desk': 4,
+  'vip-desk': 4,
+  vip_dash: 4,
   vip: 4,
+  enterprise: 4,
 };
 
-function getPlanRank(id?: string): number {
-  const norm = (id || 'basic').toLowerCase().trim();
-  return TIER_ORDER[norm] || 1;
+function getPlanRank(id?: string, planKey?: string): number {
+  const normId = (id || '').toLowerCase().trim();
+  const normKey = (planKey || '').toLowerCase().trim();
+  return TIER_ORDER[normId] || TIER_ORDER[normKey] || 1;
 }
 
 interface PackagePurchaseModalProps {
@@ -67,14 +73,14 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
 
   const currentSub = propSubscription || getUserSubscription();
   const rawCatalog = sortPlansByCanonicalOrder(getPlansCatalog());
-  const currentRank = getPlanRank(currentSub?.tier);
+  const currentRank = getPlanRank(currentSub?.tier, currentSub?.planKey);
   const minRequiredRank = minRequiredTier ? getPlanRank(minRequiredTier) : 0;
   const shouldHideCurrentAndLower =
     Boolean(hideCurrentAndLower) ||
     Boolean(currentSub?.tier && !currentSub?.isTrialActive && !currentSub?.isTrialExpired && currentRank < 4);
 
   const catalog = rawCatalog.filter((plan) => {
-    const planRank = getPlanRank(plan.id);
+    const planRank = getPlanRank(plan.id, plan.planKey);
     if (minRequiredRank > 0 && planRank < minRequiredRank) return false;
     if (shouldHideCurrentAndLower && currentRank < 4 && planRank <= currentRank) return false;
     return true;
@@ -214,7 +220,8 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                 const regPrice = plan.id === 'basic' ? 2999 : plan.id === 'advanced' ? 4999 : plan.id === 'professional' ? 6999 : 9999;
                 const discountPct = plan.discountPercent || (plan.id === 'basic' ? 67 : plan.id === 'advanced' ? 50 : plan.id === 'professional' ? 40 : 35);
                 const regPriceDisplay = plan.regularPriceDisplay || `₹${regPrice.toLocaleString('en-IN')}`;
-                const dailyCards = plan.maxGraphicsPerDay ?? plan.dailyDownloadLimit ?? (isVipPlan ? 75 : plan.id === 'professional' ? 50 : plan.id === 'advanced' ? 25 : 10);
+                const rawDailyCards = plan.maxGraphicsPerDay ?? plan.dailyDownloadLimit ?? (isVipPlan ? 99 : plan.id === 'professional' ? 50 : plan.id === 'advanced' ? 25 : 10);
+                const dailyCards = isVipPlan && rawDailyCards >= 999 ? 99 : rawDailyCards;
                 const dailyVideoInfo = getDailyVideoLimitForPlan(plan.id);
                 const dailyVideos = dailyVideoInfo.limit;
                 const dailyVideoLabel = dailyVideoInfo.displayLabel;

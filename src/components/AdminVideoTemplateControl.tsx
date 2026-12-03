@@ -818,9 +818,20 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
                         title="हटाने के लिए चुनें"
                       />
                     )}
-                    <span className="font-mono text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 truncate max-w-[130px]">
+                    <span className="font-mono text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 truncate max-w-[115px]">
                       {frame.id}
                     </span>
+                    {!frame.isTestFrame && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewFrame(frame)}
+                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-amber-300 hover:text-white rounded-md text-[10px] font-bold border border-slate-700 flex items-center gap-1 cursor-pointer shrink-0 transition"
+                        title="वीडियो फ्रेम प्रीव्यू देखें"
+                      >
+                        <Eye className="w-3 h-3 text-amber-400" />
+                        <span>प्रीव्यू</span>
+                      </button>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="px-2 py-0.5 text-[9.5px] font-black rounded bg-red-500/20 text-red-300 border border-red-500/30">
@@ -913,44 +924,35 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
               {/* Actions Row */}
               {frame.isTestFrame ? (
                 <div className="space-y-2 pt-2 border-t border-slate-800">
-                  <div className="flex items-center gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleApproveAndPublish(frame.id, frame.allowedPlans[0])}
-                      className="flex-1 py-1.5 px-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg text-xs font-black transition flex items-center justify-center gap-1 cursor-pointer shadow-md"
+                      className="py-1.5 px-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg text-[11px] font-black transition flex items-center justify-center gap-1 cursor-pointer shadow-md whitespace-nowrap"
                       title="इस फ्रेम को स्वीकृत कर पब्लिश करें"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-200" />
-                      <span>स्वीकृत व लाइव करें</span>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                      <span>स्वीकृत करें</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleRejectFrame(frame.id)}
-                      className="py-1.5 px-2 bg-amber-950/60 hover:bg-amber-900 border border-amber-600/40 text-amber-200 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                      className="py-1.5 px-2 bg-amber-950/60 hover:bg-amber-900 border border-amber-600/40 text-amber-200 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                       title="अस्वीकार करें"
                     >
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                      <span>अस्वीकार</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteFrame(frame.id)}
-                      className="p-1.5 bg-red-950/60 hover:bg-red-900 border border-red-600/40 text-red-300 rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer"
-                      title="हटाएं"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>अस्वीकार करें</span>
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-end gap-1.5">
+                  <div className="flex items-center justify-between gap-1 flex-nowrap">
                     <button
                       type="button"
                       onClick={() => setPreviewFrame(frame)}
-                      className="py-1 px-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                      className="flex-1 min-w-0 py-1 px-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                     >
-                      <Eye className="w-3.5 h-3.5 text-amber-400" />
+                      <Eye className="w-3 h-3 text-amber-400 shrink-0" />
                       <span>प्रीव्यू</span>
                     </button>
 
@@ -961,9 +963,9 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
                           onEditFrame(frame.rawDynamicFrame);
                         }
                       }}
-                      className="py-1 px-2.5 bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white rounded-lg text-xs font-bold transition flex items-center gap-1 border border-amber-500/40 cursor-pointer"
+                      className="flex-1 min-w-0 py-1 px-2 bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 border border-amber-500/40 cursor-pointer whitespace-nowrap"
                     >
-                      <Edit2 className="w-3.5 h-3.5" />
+                      <Edit2 className="w-3 h-3 shrink-0" />
                       <span>एडिट</span>
                     </button>
 
@@ -971,97 +973,97 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
                       <button
                         type="button"
                         onClick={() => onOpenStudioWithVideoFrame(frame.id)}
-                        className="p-1 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg transition"
-                        title="वीडियो स्टूडियो में टेस्ट करें"
+                        className="py-1 px-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                        title="वीडियो स्टूडियो में खोलें / रिडायरेक्ट"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3 h-3 text-sky-400 shrink-0" />
+                        <span>खोलें</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFrame(frame.id)}
+                      className="p-1.5 bg-red-950/60 hover:bg-red-900 border border-red-600/40 text-red-300 rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer shrink-0"
+                      title="डिलीट करें"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-800 flex-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSaveFrameConfig(frame.id, { isActive: !frame.isActive })}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                    className={`flex-1 min-w-0 px-2 py-1 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
                       frame.isActive
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                         : 'bg-slate-800 text-slate-400 border border-slate-700'
                     }`}
                   >
-                    {frame.isActive ? <ToggleRight className="w-4 h-4 text-emerald-400" /> : <ToggleLeft className="w-4 h-4 text-slate-500" />}
+                    {frame.isActive ? <ToggleRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <ToggleLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />}
                     <span>{frame.isActive ? 'सक्रिय' : 'बंद'}</span>
                   </button>
 
-                  <div className="flex items-center gap-1.5">
-                    {isMasterAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteFrame(frame.id, frame.nameHi || frame.name)}
-                        className="p-1.5 bg-red-950/60 hover:bg-red-900 border border-red-600/40 text-red-300 rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer"
-                        title="इस फ्रेम को हटाएं"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                      </button>
-                    )}
+                  {isMasterAdmin && (
                     <button
                       type="button"
-                      onClick={() => setPreviewFrame(frame)}
-                      className="py-1 px-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                      onClick={() => handleDeleteFrame(frame.id, frame.nameHi || frame.name)}
+                      className="p-1.5 bg-red-950/60 hover:bg-red-900 border border-red-600/40 text-red-300 rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer shrink-0"
+                      title="डिलीट करें"
                     >
-                      <Eye className="w-3.5 h-3.5 text-amber-400" />
-                      <span>प्रीव्यू</span>
+                      <Trash2 className="w-3.5 h-3.5 text-red-400" />
                     </button>
+                  )}
 
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onEditFrame && frame.rawDynamicFrame) {
+                        onEditFrame(frame.rawDynamicFrame);
+                      } else if (onEditFrame) {
+                        // Virtual dynamic frame in video mode
+                        onEditFrame({
+                          id: frame.id,
+                          name: frame.nameHi || frame.name,
+                          aspectRatio: frame.aspectRatio,
+                          frameMode: 'video',
+                          frameType: 'video',
+                          canvasWidth: frame.aspectRatio === '4:3' ? 1440 : 1080,
+                          canvasHeight: frame.aspectRatio === '4:5' ? 1350 : frame.aspectRatio === '9:16' ? 1920 : 1080,
+                          designCategory: 'Special Frames',
+                          allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'],
+                          publicationStatus: 'published',
+                          createdBy: 'breakingnewswala.com@gmail.com',
+                          createdAt: Date.now(),
+                          updatedAt: Date.now(),
+                          version: frame.version,
+                          headerConfig: { showLogo: true, logoPosition: 'top_left', logoRect: { x: 5, y: 3.5, width: 22, height: 9 }, showLocation: true, locationRect: { x: 5, y: 13.5, width: 28, height: 4.5 } },
+                          footerConfig: { footerHeightRatio: 0.08, enforcePermanentFooter: true, footerBgColor: '#FFFFFF', footerTextColor: '#000000' },
+                          photoSlots: [],
+                          textSlots: [{ id: '1', name: 'हेडलाइन', role: 'headline', rect: { x: 7, y: 64, width: 86, height: 26 }, fontFamily: 'Noto Sans Devanagari', fontSize: 70, textColor: '#FFFFFF', alignment: 'center', maxLines: frame.headlineMaxLines, backgroundColor: 'transparent' }],
+                          videoConfig: { displayMode: 'fit', videoRect: frame.videoRect, footerPosition: frame.footerPosition },
+                          layers: [],
+                        });
+                      }
+                    }}
+                    className="flex-1 min-w-0 py-1 px-2 bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 border border-amber-500/40 cursor-pointer whitespace-nowrap"
+                  >
+                    <Edit2 className="w-3 h-3 shrink-0" />
+                    <span>एडिट</span>
+                  </button>
+
+                  {onOpenStudioWithVideoFrame && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (onEditFrame && frame.rawDynamicFrame) {
-                          onEditFrame(frame.rawDynamicFrame);
-                        } else if (onEditFrame) {
-                          // Virtual dynamic frame in video mode
-                          onEditFrame({
-                            id: frame.id,
-                            name: frame.nameHi || frame.name,
-                            aspectRatio: frame.aspectRatio,
-                            frameMode: 'video',
-                            frameType: 'video',
-                            canvasWidth: frame.aspectRatio === '4:3' ? 1440 : 1080,
-                            canvasHeight: frame.aspectRatio === '4:5' ? 1350 : frame.aspectRatio === '9:16' ? 1920 : 1080,
-                            designCategory: 'Special Frames',
-                            allowedPlans: ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'],
-                            publicationStatus: 'published',
-                            createdBy: 'breakingnewswala.com@gmail.com',
-                            createdAt: Date.now(),
-                            updatedAt: Date.now(),
-                            version: frame.version,
-                            headerConfig: { showLogo: true, logoPosition: 'top_left', logoRect: { x: 5, y: 3.5, width: 22, height: 9 }, showLocation: true, locationRect: { x: 5, y: 13.5, width: 28, height: 4.5 } },
-                            footerConfig: { footerHeightRatio: 0.08, enforcePermanentFooter: true, footerBgColor: '#FFFFFF', footerTextColor: '#000000' },
-                            photoSlots: [],
-                            textSlots: [{ id: '1', name: 'हेडलाइन', role: 'headline', rect: { x: 7, y: 64, width: 86, height: 26 }, fontFamily: 'Noto Sans Devanagari', fontSize: 70, textColor: '#FFFFFF', alignment: 'center', maxLines: frame.headlineMaxLines, backgroundColor: 'transparent' }],
-                            videoConfig: { displayMode: 'fit', videoRect: frame.videoRect, footerPosition: frame.footerPosition },
-                            layers: [],
-                          });
-                        }
-                      }}
-                      className="py-1 px-2.5 bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white rounded-lg text-xs font-bold transition flex items-center gap-1 border border-amber-500/40 cursor-pointer"
+                      onClick={() => onOpenStudioWithVideoFrame(frame.id)}
+                      className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg border border-slate-700 transition cursor-pointer shrink-0"
+                      title="वीडियो स्टूडियो में खोलें"
                     >
-                      <Edit2 className="w-3.5 h-3.5" />
-                      <span>एडिट</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
                     </button>
-
-                    {onOpenStudioWithVideoFrame && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenStudioWithVideoFrame(frame.id)}
-                        className="p-1 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg transition"
-                        title="वीडियो स्टूडियो में टेस्ट करें"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
               )}
             </div>

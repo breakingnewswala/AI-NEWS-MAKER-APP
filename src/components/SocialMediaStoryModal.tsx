@@ -37,12 +37,77 @@ import {
 import { getUserSubscription } from '../lib/userPlanManager';
 import { downloadCanvas } from '../lib/CanvasExporter';
 import { getApiBaseUrl } from '../lib/apiConfig';
+import { formatCleanLocationText } from '../lib/locationUtils';
+import { getCustomFooterSocialSvgDataUrl, getFooterBgLuminance, resolveCustomFooterIconTone } from '../lib/customFooterSvgIcons';
 import { BUILTIN_RIBBONS } from '../lib/ribbonPresets';
 import { STATEMENT_BACKGROUND_PRESETS } from '../lib/statementBackgroundPresets';
 import {
   STARTER_DUMMY_STORY_TEMPLATES,
   getDeletedStoryTemplateIds,
 } from './AdminStoryTemplateControl';
+
+function extractDistinctStoryHeadlineAndSubheadline(newsPost: SocialMediaStoryModalProps['newsPost']): {
+  headline: string;
+  subheadline: string;
+} {
+  if (!newsPost) {
+    return {
+      headline: 'ताज़ा खबर यहाँ दिखाई देगी',
+      subheadline: 'मुख्य समाचार का संक्षिप्त विवरण यहाँ प्रदर्शित होगा।',
+    };
+  }
+  const rawHeadline = (newsPost.headline || newsPost.title || '')
+    .replace(/\s+/g, ' ')
+    .replace(/[|\-–—]+$/g, '')
+    .trim();
+  const rawBody = (newsPost.summary || newsPost.fullContent || newsPost.content || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Keep headline concise (~72 chars) so both Headline & Summary Sub-Headline breathe comfortably
+  let crispHeadline = rawHeadline || 'ताज़ा बड़ी खबर';
+  if (crispHeadline.length > 76) {
+    const firstClause = crispHeadline.split(/[:|।?!,—–\-]/).map((s) => s.trim()).find((s) => s.length >= 22);
+    crispHeadline = firstClause && firstClause.length <= 76
+      ? firstClause
+      : crispHeadline.slice(0, 74).replace(/\s+\S*$/, '').trim();
+  }
+
+  // Strip duplicate headline sentences from body so sub-headline provides genuinely NEW summary info
+  const normHead = rawHeadline.toLowerCase().replace(/[^\w\u0900-\u097F]+/g, ' ').trim();
+  const normCrisp = crispHeadline.toLowerCase().replace(/[^\w\u0900-\u097F]+/g, ' ').trim();
+  const rawSentences = rawBody
+    .split(/(?<=[।.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 16);
+
+  const distinctSentences = rawSentences.filter((sent) => {
+    const normS = sent.toLowerCase().replace(/[^\w\u0900-\u097F]+/g, ' ').trim();
+    if (!normS || normS === normHead || normS === normCrisp) return false;
+    if (normHead && (normS.startsWith(normHead.slice(0, 32)) || normHead.startsWith(normS.slice(0, 32)))) {
+      return false;
+    }
+    return true;
+  });
+
+  let subheadline = distinctSentences.slice(0, 2).join(' ').trim();
+  if (!subheadline && rawHeadline.length > crispHeadline.length + 14) {
+    // Use remainder detail from long original title when RSS summary echoed title
+    subheadline = rawHeadline.slice(crispHeadline.length).replace(/^[\s,:।\-–—]+/, '').trim();
+  }
+  if (!subheadline) {
+    const loc = newsPost.location || newsPost.district || '';
+    const cat = newsPost.category || 'ताज़ा अपडेट';
+    subheadline = loc
+      ? `${loc} से ${cat} की प्रमुख रिपोर्ट — पूरी जानकारी व विवरण देखें।`
+      : `${cat} से जुड़ी अहम रिपोर्ट व मुख्य तथ्य।`;
+  }
+  if (subheadline.length > 175) {
+    subheadline = subheadline.slice(0, 172).replace(/\s+\S*$/, '').trim() + '...';
+  }
+  return { headline: crispHeadline, subheadline };
+}
 
 export interface SocialMediaStoryModalProps {
   isOpen: boolean;
@@ -146,12 +211,12 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
     loadData();
   }, [isOpen, currentUser?.email, currentUser?.userId]);
 
-  // Sync post content into editable fields
+  // Sync post content into editable fields (distinct Headline hook + meaningful Summary Sub-Headline)
   useEffect(() => {
     if (newsPost) {
-      setCustomHeadline(newsPost.headline || newsPost.title || 'ताज़ा खबर यहाँ दिखाई देगी');
-      const rawDesc = newsPost.summary || newsPost.fullContent || newsPost.content || '';
-      setCustomSubheadline(rawDesc.slice(0, 180));
+      const { headline, subheadline } = extractDistinctStoryHeadlineAndSubheadline(newsPost);
+      setCustomHeadline(headline);
+      setCustomSubheadline(subheadline);
       setCustomLocation(newsPost.location || newsPost.district || 'मध्य प्रदेश');
       setCustomPhotoUrl(newsPost.imageUrl || newsPost.image || (newsPost.images && newsPost.images[0]) || '/assets/preview_placeholder.jpg');
     }
@@ -373,7 +438,51 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
         }
       }
 
-      // 3. Channel Logo (Independent Element with Scale & Padding)
+      // Resolve saved User Channel Profile + currentUser branding metadata
+      let savedProfile: Record<string, any> = {};
+      try {
+        const rawChannelProfile = localStorage.getItem('user_channel_profile');
+        const rawUserProfile = localStorage.getItem('user_profile_data');
+        const parsedUser = rawUserProfile ? JSON.parse(rawUserProfile) : {};
+        const parsedChannel = rawChannelProfile ? JSON.parse(rawChannelProfile) : {};
+        savedProfile = { ...parsedUser, ...parsedChannel };
+      } catch {}
+
+      const resolvedChannelName =
+        savedProfile.channelNameHi ||
+        savedProfile.channelNameEn ||
+        savedProfile.channelName ||
+        currentUser?.channelName ||
+        'AI NEWS MAKER';
+      const resolvedLogoSrc =
+        savedProfile.channelLogoPngUrl ||
+        savedProfile.channelLogoUrl ||
+        currentUser?.channelLogoPngUrl ||
+        currentUser?.channelLogoUrl ||
+        '';
+      const resolvedHandleRaw =
+        savedProfile.socialHandle ||
+        savedProfile.username ||
+        savedProfile.handle ||
+        currentUser?.username ||
+        (currentUser?.email ? currentUser.email.split('@')[0] : '');
+      const resolvedHandle = resolvedHandleRaw
+        ? resolvedHandleRaw.startsWith('@')
+          ? resolvedHandleRaw
+          : `@${resolvedHandleRaw}`
+        : '';
+      const resolvedWebsiteRaw = String(savedProfile.websiteUrl || currentUser?.websiteUrl || '').trim();
+      const resolvedWebsite = resolvedWebsiteRaw.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '');
+      const resolvedWhatsapp = String(
+        savedProfile.whatsappDisplayNumber ||
+        savedProfile.whatsappNumber ||
+        savedProfile.mobileNumber ||
+        currentUser?.whatsappNumber ||
+        currentUser?.phone ||
+        ''
+      ).trim();
+
+      // 3. Channel Logo (Real PNG/URL Logo from Profile with aspect-fit + fallback pill)
       const headerCfg = frame.headerConfig;
       if (headerCfg?.showLogo !== false && headerCfg?.logoRect) {
         const lx = (headerCfg.logoRect.x / 100) * 1080;
@@ -382,47 +491,111 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
         const lh = (headerCfg.logoRect.height / 100) * 1920;
 
         const scale = (headerCfg.logoScalePct || 100) / 100;
-        const pad = headerCfg.logoPaddingPx || 4;
+        const pad = headerCfg.logoPaddingPx ?? 4;
+        const innerW = Math.max(20, (lw - pad * 2) * scale);
+        const innerH = Math.max(20, (lh - pad * 2) * scale);
+        const innerX = lx + pad;
+        const innerY = ly + (lh - innerH) / 2;
 
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(lx, ly, lw, lh, 14);
-        ctx.fill();
-        ctx.stroke();
+        let logoDrawn = false;
+        if (resolvedLogoSrc) {
+          try {
+            const logoImg = await loadImage(resolvedLogoSrc);
+            if (isCancelled) return;
+            if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+              const lAspect = logoImg.width / logoImg.height;
+              const boxAspect = innerW / innerH;
+              let drawW = innerW;
+              let drawH = innerH;
+              if (lAspect > boxAspect) {
+                drawH = innerW / lAspect;
+              } else {
+                drawW = innerH * lAspect;
+              }
+              const drawY = ly + (lh - drawH) / 2;
+              ctx.save();
+              ctx.shadowColor = 'rgba(0,0,0,0.45)';
+              ctx.shadowBlur = 10;
+              ctx.drawImage(logoImg, innerX, drawY, drawW, drawH);
+              ctx.restore();
+              logoDrawn = true;
+            }
+          } catch {
+            // Fall through to text pill
+          }
+        }
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(lx + pad, ly + pad, lw - pad * 2, lh - pad * 2);
-        ctx.clip();
+        if (!logoDrawn) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(lx, ly, lw, lh, 14);
+          ctx.fill();
+          ctx.stroke();
 
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `bold ${Math.round(32 * scale)}px "Noto Sans Devanagari", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(currentUser?.channelName || 'BREAKING NEWS', lx + lw / 2, ly + lh / 2);
-        ctx.restore();
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(lx + pad, ly + pad, lw - pad * 2, lh - pad * 2);
+          ctx.clip();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `bold ${Math.round(28 * scale)}px "Noto Sans Devanagari", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(resolvedChannelName, lx + lw / 2, ly + lh / 2);
+          ctx.restore();
+        }
       }
 
-      // 4. Location Badge (Independent Element)
-      if (headerCfg?.showLocation !== false && customLocation && headerCfg?.locationRect) {
+      // 4. Location Badge (Clean formatted text + crisp vector teardrop MapPin)
+      const cleanLocText = formatCleanLocationText(customLocation);
+      if (headerCfg?.showLocation !== false && cleanLocText && headerCfg?.locationRect) {
         const locX = (headerCfg.locationRect.x / 100) * 1080;
         const locY = (headerCfg.locationRect.y / 100) * 1920;
         const locW = (headerCfg.locationRect.width / 100) * 1080;
         const locH = (headerCfg.locationRect.height / 100) * 1920;
 
+        ctx.save();
+        ctx.font = 'bold 26px "Noto Sans Devanagari", sans-serif';
+        const showPin = headerCfg.locationShowIcon !== false;
+        const pinReserve = showPin ? 34 : 0;
+        const measuredTextW = ctx.measureText(cleanLocText).width;
+        const pillW = Math.min(locW, Math.max(150, measuredTextW + pinReserve + 44));
+        // Anchor cleanly toward the right edge of locationRect so badge hugs text tightly
+        const pillX = headerCfg.locationRect.x >= 45 ? locX + locW - pillW : locX;
+
         ctx.fillStyle = headerCfg.locationBgColor || 'rgba(220, 38, 38, 0.95)';
         ctx.beginPath();
-        ctx.roundRect(locX, locY, locW, locH, locH / 2);
+        ctx.roundRect(pillX, locY, pillW, locH, locH / 2);
         ctx.fill();
 
-        ctx.fillStyle = headerCfg.locationTextColor || '#FFFFFF';
-        ctx.font = 'bold 28px "Noto Sans Devanagari", sans-serif';
-        ctx.textAlign = 'center';
+        const locTextColor = headerCfg.locationTextColor || '#FFFFFF';
+        const centerY = locY + locH / 2;
+        const contentW = measuredTextW + pinReserve;
+        let cursorX = pillX + (pillW - contentW) / 2;
+
+        if (showPin) {
+          const pinCx = cursorX + 10;
+          const pinCy = centerY - 3;
+          ctx.fillStyle = locTextColor;
+          ctx.beginPath();
+          ctx.arc(pinCx, pinCy, 7.5, Math.PI, 0, false);
+          ctx.lineTo(pinCx, pinCy + 13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = headerCfg.locationBgColor || '#DC2626';
+          ctx.beginPath();
+          ctx.arc(pinCx, pinCy, 3, 0, Math.PI * 2);
+          ctx.fill();
+          cursorX += pinReserve;
+        }
+
+        ctx.fillStyle = locTextColor;
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        const iconPrefix = headerCfg.locationShowIcon !== false ? '📍 ' : '';
-        ctx.fillText(`${iconPrefix}${customLocation}`, locX + locW / 2, locY + locH / 2);
+        ctx.fillText(cleanLocText, cursorX, centerY + 1, pillW - pinReserve - 24);
+        ctx.restore();
       }
 
       // 5. Date Stamp (Independent Element with Rotation)
@@ -471,29 +644,56 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
         ctx.restore();
       }
 
-      // 7. Full Story Callout (Independent Element)
-      if (frame.fullStoryCalloutConfig?.enabled && frame.fullStoryCalloutConfig.rect && frame.fullStoryCalloutConfig.text) {
-        const callRect = frame.fullStoryCalloutConfig.rect;
+      // 7. Full Story Callout (Legible contrast on light/gold CTAs & default CTA if missing)
+      const activeCallout =
+        frame.fullStoryCalloutConfig?.enabled === false
+          ? null
+          : frame.fullStoryCalloutConfig?.rect
+            ? frame.fullStoryCalloutConfig
+            : !isStatement
+              ? {
+                  enabled: true,
+                  text: 'पूरी खबर सोशल मीडिया पर पढ़ें',
+                  rect: { x: 14, y: 87.2, width: 72, height: 4.4 },
+                  bgColor: '#FACC15',
+                  textColor: '#0A0A0A',
+                  fontSize: 28,
+                  showIcon: true,
+                }
+              : null;
+
+      if (activeCallout && activeCallout.rect && activeCallout.text) {
+        const callRect = activeCallout.rect;
         const cx = (callRect.x / 100) * 1080;
         const cy = (callRect.y / 100) * 1920;
         const cw = (callRect.width / 100) * 1080;
         const ch = (callRect.height / 100) * 1920;
+        const bgHex = activeCallout.bgColor || '#FACC15';
+        const isLightCalloutBg = !bgHex.startsWith('rgba') && getFooterBgLuminance(bgHex) >= 0.45;
+        const callTextColor = activeCallout.textColor || (isLightCalloutBg ? '#0A0A0A' : '#FFFFFF');
 
         ctx.save();
-        ctx.fillStyle = frame.fullStoryCalloutConfig.bgColor || 'rgba(0, 0, 0, 0.75)';
-        ctx.strokeStyle = frame.fullStoryCalloutConfig.borderColor || '#FFE600';
-        ctx.lineWidth = 2;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 4;
+        ctx.fillStyle = bgHex;
         ctx.beginPath();
-        ctx.roundRect(cx, cy, cw, ch, 10);
+        ctx.roundRect(cx, cy, cw, ch, Math.min(ch / 2, 18));
         ctx.fill();
-        ctx.stroke();
 
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `bold ${frame.fullStoryCalloutConfig.fontSize || 22}px "Noto Sans Devanagari", sans-serif`;
+        if (activeCallout.borderColor) {
+          ctx.strokeStyle = activeCallout.borderColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = callTextColor;
+        ctx.font = `800 ${activeCallout.fontSize || 28}px "Noto Sans Devanagari", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const calloutIcon = frame.fullStoryCalloutConfig.showIcon !== false ? '👉 ' : '';
-        ctx.fillText(`${calloutIcon}${frame.fullStoryCalloutConfig.text}`, cx + cw / 2, cy + ch / 2);
+        const calloutIcon = activeCallout.showIcon !== false ? '👉 ' : '';
+        ctx.fillText(`${calloutIcon}${activeCallout.text}`, cx + cw / 2, cy + ch / 2 + 1, cw - 36);
         ctx.restore();
       }
 
@@ -665,16 +865,21 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
         }
       }
 
-      // 10. PERMANENT PREDEFINED FOOTER (Protected with Controlled Width)
+      // 10. PERMANENT PREDEFINED FOOTER (Complete Profile Strip: Social SVGs + Handle | Website | WhatsApp)
       const footerH = (frame.footerConfig.footerHeightRatio || 0.065) * 1920;
       const footerWpct = Math.max(70, Math.min(100, frame.footerConfig.footerWidthPct || 100));
       const footerW = (footerWpct / 100) * 1080;
       const footerAlign = frame.footerConfig.footerAlignment || 'center';
       const footerX = footerAlign === 'left' ? 0 : footerAlign === 'right' ? 1080 - footerW : (1080 - footerW) / 2;
       const footerY = 1920 - footerH;
+      const footerBg = frame.footerConfig.footerBgColor || '#0B0F19';
+      const isDarkFooterBg = getFooterBgLuminance(footerBg) < 0.45;
+      const footerPrimaryColor =
+        frame.footerConfig.footerTextColor || (isDarkFooterBg ? '#FFFFFF' : '#0F172A');
+      const iconTone = resolveCustomFooterIconTone(footerBg, 'color');
 
       ctx.save();
-      ctx.fillStyle = frame.footerConfig.footerBgColor || '#0B0F19';
+      ctx.fillStyle = footerBg;
       if (footerWpct < 100) {
         ctx.beginPath();
         ctx.roundRect(footerX, footerY, footerW, footerH, [16, 16, 0, 0]);
@@ -691,37 +896,102 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
       ctx.fillStyle = lineGrad;
       ctx.fillRect(footerX, footerY, footerW, 5);
 
-      // Left Channel Name & Logo
-      ctx.fillStyle = frame.footerConfig.footerTextColor || '#FFFFFF';
-      ctx.font = 'bold 32px "Noto Sans Devanagari", sans-serif';
+      const activeSocials: string[] = [];
+      if (savedProfile.facebookUrl) activeSocials.push('facebook');
+      if (savedProfile.instagramUrl) activeSocials.push('instagram');
+      if (savedProfile.twitterUrl || savedProfile.xUrl) activeSocials.push('x');
+      if (savedProfile.youtubeUrl) activeSocials.push('youtube');
+      if (savedProfile.linkedinUrl) activeSocials.push('linkedin');
+      if (activeSocials.length === 0 && resolvedHandle) {
+        activeSocials.push('facebook', 'instagram', 'x', 'youtube');
+      }
+
+      type FooterGroup = { icons: string[]; text: string };
+      const footerGroups: FooterGroup[] = [];
+      if (resolvedHandle) {
+        footerGroups.push({ icons: activeSocials.slice(0, 5), text: resolvedHandle });
+      } else {
+        footerGroups.push({ icons: activeSocials.slice(0, 4), text: resolvedChannelName });
+      }
+      if (resolvedWebsite) {
+        footerGroups.push({ icons: ['website'], text: resolvedWebsite });
+      }
+      if (resolvedWhatsapp) {
+        footerGroups.push({ icons: ['whatsapp'], text: resolvedWhatsapp });
+      }
+
+      // Load SVG icons once in parallel
+      const uniqueIconKeys = Array.from(new Set(footerGroups.flatMap((g) => g.icons)));
+      const iconImgMap = new Map<string, HTMLImageElement>();
+      await Promise.all(
+        uniqueIconKeys.map(async (plat) => {
+          try {
+            const svgUrl = getCustomFooterSocialSvgDataUrl(plat, iconTone, footerBg);
+            const img = await loadImage(svgUrl);
+            if (!isCancelled && img) {
+              iconImgMap.set(plat, img);
+            }
+          } catch {}
+        })
+      );
+      if (isCancelled) return;
+
+      const baseFontPx = 24;
+      const baseIconPx = 26;
+      const iconGap = 6;
+      const dividerGap = 28;
+      ctx.font = `700 ${baseFontPx}px "Noto Sans Devanagari", sans-serif`;
+
+      const measureGroup = (g: FooterGroup, scaleFactor: number) => {
+        const iconSize = baseIconPx * scaleFactor;
+        const gap = iconGap * scaleFactor;
+        const iconsW = g.icons.length > 0 ? g.icons.length * iconSize + (g.icons.length - 1) * gap + 10 * scaleFactor : 0;
+        ctx.font = `700 ${Math.round(baseFontPx * scaleFactor)}px "Noto Sans Devanagari", sans-serif`;
+        const textW = ctx.measureText(g.text).width;
+        return { iconsW, textW, total: iconsW + textW };
+      };
+
+      const totalAtScale1 =
+        footerGroups.reduce((acc, g) => acc + measureGroup(g, 1).total, 0) +
+        Math.max(0, footerGroups.length - 1) * dividerGap;
+      const maxFooterContentW = footerW - 48;
+      const fitScale = totalAtScale1 > maxFooterContentW ? Math.max(0.66, maxFooterContentW / totalAtScale1) : 1;
+
+      const finalTotalW =
+        footerGroups.reduce((acc, g) => acc + measureGroup(g, fitScale).total, 0) +
+        Math.max(0, footerGroups.length - 1) * (dividerGap * fitScale);
+      let cursorX = footerX + (footerW - finalTotalW) / 2;
+      const rowMidY = footerY + 5 + (footerH - 5) / 2;
+
+      ctx.font = `700 ${Math.round(baseFontPx * fitScale)}px "Noto Sans Devanagari", sans-serif`;
+      ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText(`⚡ ${currentUser?.channelName || 'AI NEWS MAKER'}`, footerX + 40, footerY + footerH * 0.55);
 
-      // Right User Profile Footer Details (Channel Handle / WhatsApp / Phone)
-      const userPhone = currentUser?.phone || currentUser?.whatsappNumber;
-      const userSocial = currentUser?.username ? `@${currentUser.username}` : (currentUser?.email ? currentUser.email.split('@')[0] : '');
+      footerGroups.forEach((group, idx) => {
+        if (idx > 0) {
+          const divX = cursorX + (dividerGap * fitScale) / 2;
+          ctx.fillStyle = isDarkFooterBg ? 'rgba(255,255,255,0.28)' : 'rgba(15,23,42,0.25)';
+          ctx.fillRect(divX - 1, rowMidY - 12 * fitScale, 2, 24 * fitScale);
+          cursorX += dividerGap * fitScale;
+        }
 
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = 'bold 24px sans-serif';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'alphabetic';
-      if (userPhone) {
-        ctx.fillText(`📱 ${userPhone}`, footerX + footerW - 40, footerY + footerH * 0.52);
-      } else if (userSocial) {
-        ctx.fillText(`🌐 ${userSocial}`, footerX + footerW - 40, footerY + footerH * 0.52);
-      } else {
-        ctx.fillText('⚡ डिजिटल न्यूज़ नेटवर्क', footerX + footerW - 40, footerY + footerH * 0.52);
-      }
+        const iconSize = baseIconPx * fitScale;
+        const gap = iconGap * fitScale;
+        for (const plat of group.icons) {
+          const iconImg = iconImgMap.get(plat);
+          if (iconImg) {
+            ctx.drawImage(iconImg, cursorX, rowMidY - iconSize / 2, iconSize, iconSize);
+          }
+          cursorX += iconSize + gap;
+        }
+        if (group.icons.length > 0) {
+          cursorX += 4 * fitScale;
+        }
 
-      // Small secondary text
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = '19px "Noto Sans Devanagari", sans-serif';
-      if (userSocial && userPhone) {
-        ctx.fillText(`🌐 ${userSocial}`, footerX + footerW - 40, footerY + footerH * 0.8);
-      } else {
-        ctx.fillText('सत्यापित डिजिटल समाचार नेटवर्क', footerX + footerW - 40, footerY + footerH * 0.8);
-      }
+        ctx.fillStyle = footerPrimaryColor;
+        ctx.fillText(group.text, cursorX, rowMidY + 1);
+        cursorX += ctx.measureText(group.text).width;
+      });
 
       ctx.restore();
     };
@@ -735,6 +1005,7 @@ export const SocialMediaStoryModal: React.FC<SocialMediaStoryModalProps> = ({
     isOpen,
     selectedFrame,
     customHeadline,
+    customSubheadline,
     customLocation,
     customPhotoUrl,
     speakerName,

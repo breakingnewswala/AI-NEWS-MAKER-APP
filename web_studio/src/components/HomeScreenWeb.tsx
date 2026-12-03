@@ -1161,21 +1161,46 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [pendingApprovalPost, setPendingApprovalPost] = useState<NewsFeedPost | null>(null);
   const [approvalPhotoTag, setApprovalPhotoTag] = useState<'NONE' | 'AI_GENERATED' | 'SYMBOLIC'>('NONE');
   const [approvalLayoutMode, setApprovalLayoutMode] = useState<CardLayout>('single');
+  const [approvalSecondPhotoUrl, setApprovalSecondPhotoUrl] = useState<string>('');
 
   const handleOpenApprovalModal = (post: NewsFeedPost) => {
     setPendingApprovalPost(post);
     setApprovalPhotoTag('NONE');
-    setApprovalLayoutMode('single');
+    setApprovalLayoutMode((post as any).layoutMode || 'single');
+    const existingSecond =
+      (post as any).secondImageUrl ||
+      post.approvedPhotos?.[1] ||
+      post.additionalPhotos?.[1] ||
+      post.additionalImages?.[1]?.imageUrl ||
+      '';
+    setApprovalSecondPhotoUrl(existingSecond);
   };
 
   const handleConfirmApproval = async () => {
     if (!pendingApprovalPost) return;
     const post = pendingApprovalPost;
+    const mainPhoto =
+      getPostThumbnail(post) ||
+      post.imageUrl ||
+      post.additionalPhotos?.[0] ||
+      post.approvedPhotos?.[0] ||
+      '';
+    const trimmedSecond = approvalSecondPhotoUrl.trim();
+    const needsSecondPhoto = approvalLayoutMode === 'double' || approvalLayoutMode === 'inset-circle';
+    const mergedPhotos = needsSecondPhoto && trimmedSecond
+      ? [mainPhoto, trimmedSecond].filter(Boolean)
+      : (post.additionalPhotos && post.additionalPhotos.length > 0 ? post.additionalPhotos : (mainPhoto ? [mainPhoto] : []));
     const updatedPost: NewsFeedPost = {
       ...post,
       photoWatermarkTag: approvalPhotoTag === 'AI_GENERATED' ? 'AI GENERATED IMAGE' : approvalPhotoTag === 'SYMBOLIC' ? 'प्रतीकात्मक फोटो' : undefined,
       watermarkGlobalMode: approvalPhotoTag === 'AI_GENERATED' ? 'AI_GENERATED' : approvalPhotoTag === 'SYMBOLIC' ? 'SYMBOLIC_PHOTO' : 'OFF',
       layoutMode: approvalLayoutMode,
+      ...(needsSecondPhoto && trimmedSecond ? {
+        secondImageUrl: trimmedSecond,
+        additionalPhotos: mergedPhotos,
+        approvedPhotos: mergedPhotos,
+        approvedPhotoLayout: approvalLayoutMode === 'double' ? 'two_vertical' : approvalLayoutMode,
+      } : {}),
       status: 'published',
       approvalStatus: 'APPROVED',
       publicationStatus: 'PUBLISHED',
@@ -1213,65 +1238,6 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     } else {
       showAppError('खबर स्वीकृत करने में सर्वर त्रुटि हुई। खबर अभी भी पेंडिंग है।', 'स्वीकृति विफल');
     }
-  };
-
-  const handleOpenStudioFromApproval = async () => {
-    if (!pendingApprovalPost) return;
-    const post = pendingApprovalPost;
-    const updatedPost: NewsFeedPost = {
-      ...post,
-      photoWatermarkTag: approvalPhotoTag === 'AI_GENERATED' ? 'AI GENERATED IMAGE' : approvalPhotoTag === 'SYMBOLIC' ? 'प्रतीकात्मक फोटो' : undefined,
-      watermarkGlobalMode: approvalPhotoTag === 'AI_GENERATED' ? 'AI_GENERATED' : approvalPhotoTag === 'SYMBOLIC' ? 'SYMBOLIC_PHOTO' : 'OFF',
-      layoutMode: approvalLayoutMode,
-      status: 'published',
-      approvalStatus: 'APPROVED',
-      publicationStatus: 'PUBLISHED',
-      isApproved: true,
-      isPublished: true,
-      isPrePublished: false,
-      editorialApproved: true,
-      approvedAt: Date.now(),
-      publishedAt: Date.now(),
-    } as any;
-    approveRssPost(post.id, updatedPost).then((ok) => {
-      if (ok) {
-        setApprovedRssIds((prev) => {
-          const next = new Set(prev);
-          next.add(post.id);
-          return next;
-        });
-        setLocalPosts((prev) => {
-          const filtered = (prev || []).filter((p) => p.id !== post.id);
-          return [updatedPost, ...filtered];
-        });
-        setActiveRssPosts((prev) => {
-          return (prev || []).map((p) => (p.id === post.id ? updatedPost : p));
-        });
-        try {
-          const raw = localStorage.getItem('app_news_posts_v2');
-          const parsed = raw ? JSON.parse(raw) : [];
-          if (Array.isArray(parsed)) {
-            const nextList = [updatedPost, ...parsed.filter((p: any) => p.id !== post.id)];
-            localStorage.setItem('app_news_posts_v2', JSON.stringify(nextList));
-          }
-        } catch {}
-      }
-    }).catch(() => {});
-    setPendingApprovalPost(null);
-
-    try {
-      const saved = localStorage.getItem('news_card_data');
-      const existing = saved ? JSON.parse(saved) : {};
-      localStorage.setItem('news_card_data', JSON.stringify({
-        ...existing,
-        layout: approvalLayoutMode,
-        showCirclePhoto: approvalLayoutMode === 'inset-circle',
-        watermarkGlobalMode: approvalPhotoTag === 'AI_GENERATED' ? 'AI_GENERATED' : approvalPhotoTag === 'SYMBOLIC' ? 'SYMBOLIC_PHOTO' : 'OFF',
-        photoWatermarkTag: approvalPhotoTag === 'AI_GENERATED' ? 'AI GENERATED IMAGE' : approvalPhotoTag === 'SYMBOLIC' ? 'प्रतीकात्मक फोटो' : undefined,
-      }));
-    } catch {}
-
-    onOpenStudioWithNews(updatedPost);
   };
   const [coinConfigCost, setCoinConfigCost] = useState<number>(50);
   const [coinConfigPlans, setCoinConfigPlans] = useState<string[]>(['Basic']);
@@ -6393,6 +6359,95 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                     </button>
                   ))}
                 </div>
+
+                {/* Inline 2nd Photo / Circle Photo Uploader whenever Dual / Inset Layout selected */}
+                {(approvalLayoutMode === 'double' || approvalLayoutMode === 'inset-circle') && (
+                  <div className="mt-2.5 p-3 bg-slate-950/90 border border-emerald-500/40 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>
+                          {approvalLayoutMode === 'inset-circle'
+                            ? 'सर्कल फोटो अपलोड करें (1 फोटो + 1 सर्कल):'
+                            : 'दूसरी फोटो अपलोड करें (दो फोटो लेआउट):'}
+                        </span>
+                      </span>
+                      {approvalSecondPhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setApprovalSecondPhotoUrl('')}
+                          className="text-[10px] font-bold text-red-400 hover:text-red-300 cursor-pointer"
+                        >
+                          हटाएं
+                        </button>
+                      )}
+                    </div>
+
+                    {approvalSecondPhotoUrl ? (
+                      <div className="flex items-center gap-3 p-2 bg-slate-900 rounded-lg border border-slate-800">
+                        <img
+                          src={approvalSecondPhotoUrl}
+                          alt="Second photo preview"
+                          className={`w-14 h-14 object-cover border border-emerald-500/50 shrink-0 ${
+                            approvalLayoutMode === 'inset-circle' ? 'rounded-full' : 'rounded-lg'
+                          }`}
+                        />
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <span className="text-[11px] font-bold text-emerald-400 block">
+                            ✓ {approvalLayoutMode === 'inset-circle' ? 'सर्कल फोटो तैयार है' : 'दूसरी फोटो तैयार है'}
+                          </span>
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold rounded-md border border-slate-700 cursor-pointer">
+                            <span>फोटो बदलें</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = () => {
+                                  if (typeof reader.result === 'string') {
+                                    setApprovalSecondPhotoUrl(reader.result);
+                                  }
+                                };
+                                reader.readAsDataURL(file);
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-emerald-500/50 hover:border-emerald-400 rounded-xl bg-slate-900/70 hover:bg-slate-900 transition cursor-pointer text-center gap-1">
+                        <ImageIcon className="w-5 h-5 text-emerald-400" />
+                        <span className="text-xs font-bold text-white">
+                          {approvalLayoutMode === 'inset-circle'
+                            ? 'यहाँ क्लिक करके सर्कल के लिए फोटो चुनें / अपलोड करें'
+                            : 'यहाँ क्लिक करके दूसरी फोटो चुनें / अपलोड करें'}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          अपलोड करते ही यह फोटो इसी खबर के साथ स्वीकृत व प्रकाशित हो जाएगी
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === 'string') {
+                                setApprovalSecondPhotoUrl(reader.result);
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -6404,14 +6459,6 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 className="w-full sm:w-auto px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
               >
                 रद्द करें
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenStudioFromApproval}
-                className="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-slate-950 font-black text-xs rounded-xl transition cursor-pointer shadow-md flex items-center justify-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>इस खबर से स्टूडियो खोलें</span>
               </button>
               <button
                 type="button"

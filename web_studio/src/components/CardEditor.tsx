@@ -2999,11 +2999,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   onClick={() => {
                     if (isAllowed) {
                       if (typeof document !== 'undefined' && document.fonts) {
-                        try {
-                          document.fonts.load(`900 48px "${f.id}"`).then(() => {
-                            window.dispatchEvent(new Event('resize'));
-                          }).catch(() => {});
-                        } catch {}
+                        const sampleDeva = 'अआइईउऊकखगघचजटठडढणतथदधनपफबभमयरलवशषसह';
+                        Promise.allSettled([
+                          document.fonts.load(`700 48px "${f.id}"`, sampleDeva),
+                          document.fonts.load(`900 48px "${f.id}"`, sampleDeva),
+                          document.fonts.load(`400 48px "${f.id}"`, sampleDeva),
+                        ]).then(() => {
+                          window.dispatchEvent(new CustomEvent('headline_font_loaded', { detail: { fontFamily: f.id } }));
+                          window.dispatchEvent(new Event('resize'));
+                        }).catch(() => {});
                       }
                       onChange({ headlineFontFamily: f.id });
                     }

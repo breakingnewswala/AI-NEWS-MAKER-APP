@@ -253,25 +253,19 @@ export const CoinRechargeModal: React.FC<CoinRechargeModalProps> = ({
           </div>
 
           {/* Daily Limit Exhaustion Policy Banner */}
-          <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-1 text-xs">
+          <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2 text-xs">
             <div className="flex items-center gap-1.5 text-amber-300 font-black">
               <Zap className="w-4 h-4 text-amber-400 shrink-0" />
               <span>दैनिक डाउनलोड लिमिट समाप्त होने पर स्पेशल कॉइन रेट्स:</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
-              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
-                <span className="text-slate-300">स्टैंडर्ड ग्राफिक:</span>
-                <span className="font-bold text-emerald-400">
-                  <span className="line-through text-slate-500 mr-1">199</span>
-                  99 कॉइन (50% छूट)
-                </span>
+            <div className="flex items-center justify-between gap-2 text-[11px] flex-nowrap">
+              <div className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-1.5 whitespace-nowrap">
+                <span className="text-slate-300 truncate">स्टैंडर्ड ग्राफिक:</span>
+                <span className="font-black text-emerald-400 shrink-0">99 कॉइन</span>
               </div>
-              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
-                <span className="text-slate-300">प्रो / वीआईपी डेस्क:</span>
-                <span className="font-bold text-amber-400">
-                  <span className="line-through text-slate-500 mr-1">199</span>
-                  139 कॉइन (30% छूट)
-                </span>
+              <div className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-1.5 whitespace-nowrap">
+                <span className="text-slate-300 truncate">प्रो / वीआईपी डेस्क:</span>
+                <span className="font-black text-amber-400 shrink-0">139 कॉइन</span>
               </div>
             </div>
           </div>

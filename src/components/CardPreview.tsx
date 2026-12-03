@@ -663,6 +663,30 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
     card.whatsappNumber,
   ]);
 
+  // Trigger layout recalculation & re-paint whenever selected headline font's Devanagari glyph subset finishes loading
+  const [fontReadyTick, setFontReadyTick] = React.useState(0);
+  React.useEffect(() => {
+    const activeFont = (card.headlineFontFamily || df?.typographyConfig?.primaryFontFamily || df?.textSlots?.[0]?.fontFamily || 'Baloo 2').trim();
+    if (typeof document === 'undefined' || !document.fonts) return;
+    let cancelled = false;
+    const sampleDeva = 'अआइईउऊकखगघचजटठडढणतथदधनपफबभमयरलवशषसह';
+    const bump = () => {
+      if (!cancelled) setFontReadyTick((t) => t + 1);
+    };
+    Promise.allSettled([
+      document.fonts.load(`700 48px "${activeFont}"`, sampleDeva),
+      document.fonts.load(`800 48px "${activeFont}"`, sampleDeva),
+      document.fonts.load(`900 48px "${activeFont}"`, sampleDeva),
+      document.fonts.load(`400 48px "${activeFont}"`, sampleDeva),
+    ]).then(bump).catch(() => {});
+    const onCustomFontLoaded = () => bump();
+    window.addEventListener('headline_font_loaded', onCustomFontLoaded);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('headline_font_loaded', onCustomFontLoaded);
+    };
+  }, [card.headlineFontFamily, df]);
+
   // Exact proportional scale matching CanvasExporter 1080px canvas
   const previewScale = containerWidth > 0 ? containerWidth / 1080 : 0.4;
   const effectivePaddingX = Math.max(6, Math.round(52 * previewScale));
@@ -716,6 +740,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
     card.aspectRatio,
     card.headlineFontSize,
     df,
+    fontReadyTick,
   ]);
 
   // Canonical preview font size scaled proportionally to preview container (true miniature on mobile/tablet)
@@ -825,7 +850,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   style={{
                     color: token.isHighlight ? highlightColor : baseTextColor,
                     fontSize: `${effectiveFontSize}px`,
-                    fontFamily: `"${card.headlineFontFamily || 'Baloo 2'}", "Baloo 2", sans-serif`,
+                    fontFamily: `"${card.headlineFontFamily || df?.typographyConfig?.primaryFontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                     fontWeight: 900,
                     textShadow: isIvory || isBlackText ? 'none' : (isLightTemplate ? 'none' : '0 2px 6px rgba(0,0,0,0.85)'),
                     marginRight: (tIdx < line.length - 1 && !isNextPunctuation)
@@ -2724,7 +2749,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 <h1
                   className="font-black leading-snug tracking-tight text-neutral-950 transition-all line-clamp-3"
                   style={{
-                    fontFamily: `"${card.headlineFontFamily || 'Baloo 2'}", "Baloo 2", sans-serif`,
+                    fontFamily: `"${card.headlineFontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                     fontSize: `${effectivePreviewFontSize}px`,
                   }}
                 >
@@ -2849,7 +2874,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 <h1
                   className="font-black leading-snug tracking-tight text-white transition-all line-clamp-3 drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]"
                   style={{
-                    fontFamily: `"${card.headlineFontFamily || 'Baloo 2'}", "Baloo 2", sans-serif`,
+                    fontFamily: `"${card.headlineFontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                     fontSize: `${effectivePreviewFontSize}px`,
                   }}
                 >
@@ -2939,7 +2964,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 <h1
                   className="font-black leading-[1.18] tracking-tight text-neutral-950 transition-all line-clamp-3"
                   style={{
-                    fontFamily: `"${card.headlineFontFamily || 'Baloo 2'}", "Baloo 2", sans-serif`,
+                    fontFamily: `"${card.headlineFontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                     fontSize: `${effectivePreviewFontSize}px`,
                   }}
                 >

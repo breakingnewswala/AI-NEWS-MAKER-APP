@@ -222,16 +222,16 @@ export const DEFAULT_PLAN_DETAILS: PlanFeatureDetail[] = [
     validityLabel: '30 दिन (लॉन्चिंग ऑफर)',
     period: 'प्रति माह',
     badge: 'वीआईपी पावर',
-    tagline: 'मल्टी-रिपोर्टर नेटवर्क, 4K एक्सपोर्ट व 75 दैनिक डाउनलोड्स',
+    tagline: 'मल्टी-रिपोर्टर नेटवर्क, 4K एक्सपोर्ट व 99 दैनिक डाउनलोड्स',
     hasWatermark: false,
     graphicExportResolution: '4K',
-    maxGraphicsPerDay: 75,
+    maxGraphicsPerDay: 99,
     hasVideoStudio: true,
     hasAiTools: true,
     hasVipDeskFrames: true,
     isActive: true,
     features: [
-      '👑 75 दैनिक ग्राफिक डाउनलोड्स (75 Downloads / Day)',
+      '👑 99 दैनिक ग्राफिक डाउनलोड्स (99 Cards / Day)',
       '🔤 कस्टम फ़ॉन्ट अपलोड (.ttf / .woff2) सुविधा',
       '🎨 कस्टम हाइलाइट व फुटर बैकग्राउंड कलर पिकर',
       '📱 प्रति-ग्राफिक WhatsApp नंबर ओवरराइड इनपुट',
@@ -534,7 +534,22 @@ function mergeMissingCanonicalPlans(rawPlans: PlanFeatureDetail[]): PlanFeatureD
     const canon = toCanonId(p);
     if (!canon || seenCanonIds.has(canon)) continue;
     seenCanonIds.add(canon);
-    result.push(p);
+    // Normalize legacy 99999 / unlimited placeholder cards on VIP DESK to 99 cards/day
+    const normalizedPlan = { ...p };
+    if (canon === 'ultra') {
+      const rawMax = Number(normalizedPlan.maxGraphicsPerDay ?? normalizedPlan.dailyDownloadLimit ?? 99);
+      if (!Number.isFinite(rawMax) || rawMax >= 999) {
+        normalizedPlan.maxGraphicsPerDay = 99;
+        normalizedPlan.dailyDownloadLimit = 99;
+      }
+      normalizedPlan.tagline = (normalizedPlan.tagline || '').replace(/99999|असीमित डाउनलोड्स/g, '99 कार्ड्स प्रतिदिन');
+      if (Array.isArray(normalizedPlan.features)) {
+        normalizedPlan.features = normalizedPlan.features.map((ft: string) =>
+          typeof ft === 'string' ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, '99') : ft
+        );
+      }
+    }
+    result.push(normalizedPlan);
   }
   for (const def of DEFAULT_PLAN_DETAILS) {
     if (!seenCanonIds.has(def.id)) {

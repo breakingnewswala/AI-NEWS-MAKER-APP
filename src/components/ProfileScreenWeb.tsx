@@ -92,6 +92,7 @@ import {
   checkAccountUniqueness,
 } from '../lib/userPlanManager';
 import { ChannelProfile } from '../types';
+import { getDailyVideoLimitForPlan } from '../lib/aiCoreRules';
 import { AdminTemplatePlanManager } from './AdminTemplatePlanManager';
 import { UserTemplateManager } from './UserTemplateManager';
 const AdminPlansAndPackagesManager = React.lazy(() => import('./AdminPlansAndPackagesManager').then((m) => ({ default: m.AdminPlansAndPackagesManager })));
@@ -2403,7 +2404,9 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                   const regPrice = plan.id === 'basic' ? 2999 : plan.id === 'advanced' ? 4999 : plan.id === 'professional' ? 6999 : 9999;
                   const discountPct = plan.discountPercent || (plan.id === 'basic' ? 67 : plan.id === 'advanced' ? 50 : plan.id === 'professional' ? 40 : 35);
                   const regPriceDisplay = plan.regularPriceDisplay || `₹${regPrice.toLocaleString('en-IN')}`;
-                  const dailyCards = plan.maxGraphicsPerDay ?? plan.dailyDownloadLimit ?? (isVipPlan ? 75 : plan.id === 'professional' ? 50 : plan.id === 'advanced' ? 25 : 10);
+                  const rawDailyCards = plan.maxGraphicsPerDay ?? plan.dailyDownloadLimit ?? (isVipPlan ? 99 : plan.id === 'professional' ? 50 : plan.id === 'advanced' ? 25 : 10);
+                  const dailyCards = isVipPlan && rawDailyCards >= 999 ? 99 : rawDailyCards;
+                  const dailyVideoInfo = getDailyVideoLimitForPlan(plan.id);
                   
                   return (
                     <div
@@ -2487,8 +2490,12 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                             <span className="text-white font-bold">{plan.graphicExportResolution || (plan.id === 'basic' ? '720p HD' : plan.id === 'advanced' ? '1080p Full HD' : isVipPlan ? '4K Ultra HD' : '1080p Full HD')}</span>
                           </div>
                           <div className="flex items-center justify-between text-slate-400">
-                            <span>डाउनलोड सीमा:</span>
-                            <span className="text-amber-300 font-mono font-bold">{dailyCards}/दिन</span>
+                            <span>दैनिक कार्ड सीमा:</span>
+                            <span className="text-amber-300 font-mono font-bold">{dailyCards} कार्ड्स/दिन</span>
+                          </div>
+                          <div className="flex items-center justify-between text-slate-400">
+                            <span>दैनिक वीडियो सीमा:</span>
+                            <span className="text-sky-300 font-mono font-bold">{dailyVideoInfo.displayLabel}</span>
                           </div>
                           <div className="flex items-center justify-between text-slate-400">
                             <span>वीडियो व रील एक्सेस:</span>
@@ -4052,7 +4059,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         <span className="font-mono font-bold text-amber-300 text-right">
                           {dailyQuotaStatus?.unlimited
                             ? 'असीमित (Admin)'
-                            : `${dailyQuotaStatus?.dailyQuota ?? (subscription.planKey === 'VIP DESK' ? 75 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक / दिन`}
+                            : `${dailyQuotaStatus?.dailyQuota ?? (subscription.planKey === 'VIP DESK' ? 99 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक / दिन`}
                         </span>
                       </div>
 
@@ -4063,7 +4070,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                             ? 'असीमित डाउनलोड'
                             : !subscription.hasActivePaidPlan && subscription.isTrialExpired
                             ? '0 ग्राफिक (ट्रायल समाप्त)'
-                            : `${dailyQuotaStatus?.remainingToday ?? (subscription.planKey === 'VIP DESK' ? 75 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक बाकी`}
+                            : `${dailyQuotaStatus?.remainingToday ?? (subscription.planKey === 'VIP DESK' ? 99 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक बाकी`}
                         </span>
                       </div>
 
