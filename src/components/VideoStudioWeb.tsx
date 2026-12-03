@@ -201,6 +201,7 @@ interface DrawCompositionOptions {
   };
   headlineFontFamily?: string;
   headlineFontSize?: number;
+  headlineWordSpacing?: number;
   headlineTextColorOverride?: string;
   highlightWords?: string[];
   highlightColor?: string;
@@ -309,17 +310,35 @@ function wrapDevanagariText(
   return lines;
 }
 
+// Route external HTTP(S) media images through /api/proxy-image so canvas stays untainted
+function resolveCorsSafeImageSrc(rawUrl: string): string {
+  if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl.startsWith('/')) {
+    return rawUrl;
+  }
+  try {
+    const base = typeof window !== 'undefined' ? window.location.href : 'http://localhost';
+    const parsed = new URL(rawUrl, base);
+    if (typeof window !== 'undefined' && parsed.origin === window.location.origin) return rawUrl;
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return getApiUrl(`/api/proxy-image?url=${encodeURIComponent(rawUrl)}`);
+    }
+  } catch {}
+  return rawUrl;
+}
+
 // In-memory persistent cache for dynamically loaded frame overlay and ribbon artwork
 const dynamicImageCache = new Map<string, HTMLImageElement>();
 function getCachedImage(url?: string): HTMLImageElement | null {
   if (!url) return null;
-  let img = dynamicImageCache.get(url);
+  const safeUrl = resolveCorsSafeImageSrc(url);
+  let img = dynamicImageCache.get(url) || dynamicImageCache.get(safeUrl);
   if (!img) {
     try {
       img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = url;
+      img.src = safeUrl;
       dynamicImageCache.set(url, img);
+      if (safeUrl !== url) dynamicImageCache.set(safeUrl, img);
     } catch {
       return null;
     }
@@ -357,14 +376,23 @@ function drawAuthoritativeDynamicVideoFrame(
     zoomScale = 1,
     offsetY = 0,
     cropRegion,
+    drawMode = 'full',
   } = opts;
+  const drawVideoLayer = drawMode !== 'overlay-only';
+  const drawOverlayLayer = drawMode !== 'video-only';
 
-  // 1. Clear & Background Fill
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#0a0a0a';
-  ctx.fillRect(0, 0, width, height);
+  // 1. Clear & Background Fill (overlay-only stays transparent so cached overlay blits cleanly over live video)
+  if (!drawVideoLayer) {
+    ctx.clearRect(0, 0, width, height);
+  } else {
+    if (!opts.preserveLastFrame) {
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
 
-  // 2. Video Window Geometry & Display Mode (Fit vs Crop)
+  // 2. Layer 1 (Back): Video Window Geometry & Display Mode (Fit vs Crop)
   const vRectNorm = vConf.videoRect;
   const vx = Math.round((vRectNorm.x / 100) * width);
   const vy = Math.round((vRectNorm.y / 100) * height);
@@ -372,77 +400,83 @@ function drawAuthoritativeDynamicVideoFrame(
   const vh = Math.max(10, Math.round((vRectNorm.height / 100) * height));
   const isCrop = vConf.displayMode === 'crop';
 
-  // Draw Main Video Window Background Placeholder (skip wipe when preserving last decoded video frame during export)
-  if (!opts.preserveLastFrame) {
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(vx, vy, vw, vh);
-  }
+  if (drawVideoLayer) {
+    // Draw Main Video Window Background Placeholder (skip wipe when preserving last decoded video frame during export)
+    if (!opts.preserveLastFrame) {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(vx, vy, vw, vh);
+    }
 
-  if (video && video.readyState >= 2) {
-    try {
-      const vidNatW = video.videoWidth || 720;
-      const vidNatH = video.videoHeight || 1280;
-      const vidAspect = vidNatW / vidNatH;
-      const winAspect = vw / vh;
+    if (video && video.readyState >= 2) {
+      try {
+        const vidNatW = video.videoWidth || 720;
+        const vidNatH = video.videoHeight || 1280;
+        const vidAspect = vidNatW / vidNatH;
+        const winAspect = vw / vh;
 
-      ctx.save();
-      // Clip to video window region so nothing spills onto canvas
-      ctx.beginPath();
-      ctx.rect(vx, vy, vw, vh);
-      ctx.clip();
+        ctx.save();
+        // Clip to video window region so nothing spills onto canvas
+        ctx.beginPath();
+        ctx.rect(vx, vy, vw, vh);
+        ctx.clip();
 
-      if (opts.filterCss && opts.filterCss !== 'none' && (ctx as any).filter !== undefined) {
-        (ctx as any).filter = opts.filterCss;
-      }
-
-      if (isCrop) {
-        // CROP MODE: Fill entire window, centering and clipping overflow
-        let sx = 0;
-        let sy = 0;
-        let sw = vidNatW;
-        let sh = vidNatH;
-
-        if (vidAspect > winAspect) {
-          sw = Math.round(vidNatH * winAspect);
-          sx = Math.round((vidNatW - sw) / 2);
-        } else {
-          sh = Math.round(vidNatW / winAspect);
-          const maxCropY = Math.max(0, vidNatH - sh);
-          const normY = cropRegion ? Math.max(0, Math.min(1, cropRegion.y)) : 0.15;
-          sy = Math.round(normY * maxCropY);
+        if (opts.filterCss && opts.filterCss !== 'none' && (ctx as any).filter !== undefined) {
+          (ctx as any).filter = opts.filterCss;
         }
 
-        ctx.translate(vx + vw / 2, vy + vh / 2);
-        ctx.scale(zoomScale, zoomScale);
-        ctx.translate(0, offsetY);
-        ctx.drawImage(video, sx, sy, sw, sh, -vw / 2, -vh / 2, vw, vh);
-      } else {
-        // FIT MODE: Preserve original video aspect ratio inside window (letterbox/pillarbox)
-        let dw = vw;
-        let dh = vh;
-        if (vidAspect > winAspect) {
-          dh = Math.round(vw / vidAspect);
-        } else {
-          dw = Math.round(vh * vidAspect);
-        }
-        const dx = vx + Math.round((vw - dw) / 2);
-        const dy = vy + Math.round((vh - dh) / 2);
+        if (isCrop) {
+          // CROP MODE: Fill entire window, centering and clipping overflow
+          let sx = 0;
+          let sy = 0;
+          let sw = vidNatW;
+          let sh = vidNatH;
 
-        ctx.translate(dx + dw / 2, dy + dh / 2);
-        ctx.scale(zoomScale, zoomScale);
-        ctx.translate(0, offsetY);
-        ctx.drawImage(video, 0, 0, vidNatW, vidNatH, -dw / 2, -dh / 2, dw, dh);
-      }
-      ctx.restore();
-    } catch {
-      if (!opts.preserveLastFrame) {
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(vx, vy, vw, vh);
+          if (vidAspect > winAspect) {
+            sw = Math.round(vidNatH * winAspect);
+            sx = Math.round((vidNatW - sw) / 2);
+          } else {
+            sh = Math.round(vidNatW / winAspect);
+            const maxCropY = Math.max(0, vidNatH - sh);
+            const normY = cropRegion ? Math.max(0, Math.min(1, cropRegion.y)) : 0.15;
+            sy = Math.round(normY * maxCropY);
+          }
+
+          ctx.translate(vx + vw / 2, vy + vh / 2);
+          ctx.scale(zoomScale, zoomScale);
+          ctx.translate(0, offsetY);
+          ctx.drawImage(video, sx, sy, sw, sh, -vw / 2, -vh / 2, vw, vh);
+        } else {
+          // FIT MODE: Preserve original video aspect ratio inside window (letterbox/pillarbox)
+          let dw = vw;
+          let dh = vh;
+          if (vidAspect > winAspect) {
+            dh = Math.round(vw / vidAspect);
+          } else {
+            dw = Math.round(vh * vidAspect);
+          }
+          const dx = vx + Math.round((vw - dw) / 2);
+          const dy = vy + Math.round((vh - dh) / 2);
+
+          ctx.translate(dx + dw / 2, dy + dh / 2);
+          ctx.scale(zoomScale, zoomScale);
+          ctx.translate(0, offsetY);
+          ctx.drawImage(video, 0, 0, vidNatW, vidNatH, -dw / 2, -dh / 2, dw, dh);
+        }
+        ctx.restore();
+      } catch {
+        if (!opts.preserveLastFrame) {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(vx, vy, vw, vh);
+        }
       }
     }
   }
 
-  // 2.5. Render Primary Background Artwork with inverse video window cutout (so video is never occluded)
+  if (!drawOverlayLayer) {
+    return;
+  }
+
+  // 2.5. Layer 2 (Middle): Primary Background Artwork with inverse video window cutout (so video is never occluded)
   if (rawDf?.primaryBackgroundAsset) {
     const bgOverlayImg = getCachedImage(rawDf.primaryBackgroundAsset);
     if (bgOverlayImg) {
@@ -770,6 +804,7 @@ function drawAuthoritativeDynamicVideoFrame(
 
     const lineH = Math.round(fSize * 1.16);
     const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2;
+    const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     lines.forEach((line, idx) => {
       drawHighlightedHeadlineLine(
         ctx,
@@ -779,7 +814,8 @@ function drawAuthoritativeDynamicVideoFrame(
         baseTxtColor,
         hlColor,
         hlWords,
-        Math.max(40, headW - 10)
+        Math.max(40, headW - 10),
+        dynWordGapPx
       );
     });
     ctx.restore();
@@ -1531,6 +1567,7 @@ function drawVideoCompositionToCanvas(
       const finalLineSpacing = Math.round(fontSize * 1.16);
       const blockH = lines.length * finalLineSpacing;
       const firstCenterY = crimsonY + headlineTopPad + (headlineAvailH - blockH) / 2 + finalLineSpacing / 2;
+      const f1WordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * (width / 720)));
       lines.forEach((l, idx) => {
         drawHighlightedHeadlineLine(
           ctx,
@@ -1540,7 +1577,8 @@ function drawVideoCompositionToCanvas(
           opts.headlineTextColorOverride || '#ffffff',
           opts.highlightColor || '#FFE600',
           opts.highlightWords || [],
-          headlineMaxW
+          headlineMaxW,
+          f1WordGapPx
         );
       });
       ctx.restore();
@@ -1931,11 +1969,12 @@ function drawVideoCompositionToCanvas(
         const baseTxtF2 = opts.headlineTextColorOverride || '#ffffff';
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
+        const f2WordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * s720));
         if (bLines.length === 1) {
-          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
         } else {
-          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720));
-          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720));
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
+          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
         }
       }
       ctx.restore();
@@ -2040,6 +2079,7 @@ function drawVideoCompositionToCanvas(
         const baseTxtF3 = opts.headlineTextColorOverride || '#ffffff';
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
+        const f3WordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * s720));
         const lineStep = Math.round(hFontSize * 1.18);
         headlineLines.forEach((line, idx) => {
           drawHighlightedHeadlineLine(
@@ -2050,7 +2090,8 @@ function drawVideoCompositionToCanvas(
             baseTxtF3,
             hlColor,
             hlWords,
-            width - Math.round(20 * s720)
+            width - Math.round(20 * s720),
+            f3WordGapPx
           );
         });
       }
@@ -2736,6 +2777,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
   );
   const [headlineFontSize, setHeadlineFontSize] = useState<number>(72);
+  const [headlineWordSpacing, setHeadlineWordSpacing] = useState<number>(4);
   const [headlineTextColor, setHeadlineTextColor] = useState<string>('');
   const [footerStripBgColor, setFooterStripBgColor] = useState<string>('');
   const [footerCompactWidth, setFooterCompactWidth] = useState<boolean>(false);
@@ -3655,6 +3697,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     setWatermarkOffsetY(0);
     setWatermarkOffsetX(0);
     setHeadlineTextColor('');
+    setHeadlineWordSpacing(4);
     setFooterCompactWidth(false);
     setPrimaryFrameHasAlphaWindow(false);
     setTaskGifLogo('');
@@ -3782,16 +3825,27 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     });
   };
 
-  // Shared DOM Helper: Renders a single headline line with token highlight colors matching Canvas export 1:1
+  // Shared DOM Helper: Renders a single headline line with token highlight colors & inter-word spacing matching Canvas export 1:1
   const renderHighlightedDomLine = (lineText: string, baseColor: string = '#FFFFFF') => {
     const tokens = parseHeadlineTokensWithHighlight(lineText, headlineHighlightWords);
     if (tokens.length === 0) return lineText;
+    const domWordGapPx = Math.max(0, Math.round(headlineWordSpacing * 0.55 * 10) / 10);
     return tokens.map((tok, i) => (
       <React.Fragment key={i}>
         <span style={{ color: tok.highlighted ? headlineHighlightColor : baseColor }}>
           {tok.text}
         </span>
-        {i < tokens.length - 1 ? ' ' : ''}
+        {i < tokens.length - 1 ? (
+          <span
+            aria-hidden="true"
+            style={{
+              display: 'inline-block',
+              width: `calc(0.26em + ${domWordGapPx}px)`,
+            }}
+          >
+            {' '}
+          </span>
+        ) : ''}
       </React.Fragment>
     ));
   };
@@ -4031,55 +4085,112 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         </div>
       </div>
 
-      {/* Headline Size Control (+/- & Slider) */}
-      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
-        <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
-          <span className="flex items-center gap-1.5">
-            <Type className="w-3.5 h-3.5 text-amber-400" />
-            <span>हेडलाइन साइज़ (Size):</span>
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setHeadlineFontSize((prev) => Math.max(22, prev - 2))}
-              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-              title="साइज़ कम करें"
-            >
-              -
-            </button>
-            <span className="text-amber-300 font-mono text-[11px] font-black px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
-              {headlineFontSize}px
+      {/* Headline Size (50%) & Word Spacing Gap (50%) Split Controls — Both Web & Mobile */}
+      <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+        {/* Left 50%: Headline Size Control */}
+        <div className="p-2.5 sm:p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-slate-300 font-bold flex-wrap">
+            <span className="flex items-center gap-1 truncate">
+              <Type className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">हेडलाइन साइज़:</span>
             </span>
-            <button
-              type="button"
-              onClick={() => setHeadlineFontSize((prev) => Math.min(80, prev + 2))}
-              className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-              title="साइज़ बढ़ाएं"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => setHeadlineFontSize(72)}
-              className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
-            >
-              रीसेट
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setHeadlineFontSize((prev) => Math.max(22, prev - 2))}
+                className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                title="साइज़ कम करें"
+              >
+                -
+              </button>
+              <span className="text-amber-300 font-mono text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 bg-slate-900 rounded border border-slate-800">
+                {headlineFontSize}px
+              </span>
+              <button
+                type="button"
+                onClick={() => setHeadlineFontSize((prev) => Math.min(80, prev + 2))}
+                className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                title="साइज़ बढ़ाएं"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeadlineFontSize(72)}
+                className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[9px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+                title="डिफ़ॉल्ट 72px"
+              >
+                रीसेट
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            min={22}
+            max={80}
+            step={1}
+            value={headlineFontSize}
+            onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
+            className="w-full accent-amber-400 cursor-pointer"
+          />
+          <div className="flex justify-between text-[8px] sm:text-[9px] text-slate-500 font-mono">
+            <span>22px</span>
+            <span className="text-amber-400 font-bold">72px</span>
+            <span>80px</span>
           </div>
         </div>
-        <input
-          type="range"
-          min={22}
-          max={80}
-          step={1}
-          value={headlineFontSize}
-          onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
-          className="w-full accent-amber-400 cursor-pointer"
-        />
-        <div className="flex justify-between text-[9px] text-slate-500 font-mono">
-          <span>छोटा (22px)</span>
-          <span className="text-amber-400 font-bold">डिफ़ॉल्ट (72px)</span>
-          <span>बड़ा (80px)</span>
+
+        {/* Right 50%: Headline Word / Font Gap Control */}
+        <div className="p-2.5 sm:p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-slate-300 font-bold flex-wrap">
+            <span className="flex items-center gap-1 truncate">
+              <ArrowLeftRight className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="truncate">शब्द गैप (Gap):</span>
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setHeadlineWordSpacing((prev) => Math.max(0, prev - 1))}
+                className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                title="शब्द गैप कम करें"
+              >
+                -
+              </button>
+              <span className="text-cyan-300 font-mono text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 bg-slate-900 rounded border border-slate-800">
+                +{headlineWordSpacing}px
+              </span>
+              <button
+                type="button"
+                onClick={() => setHeadlineWordSpacing((prev) => Math.min(14, prev + 1))}
+                className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+                title="शब्द गैप बढ़ाएं"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeadlineWordSpacing(4)}
+                className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[9px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+                title="डिफ़ॉल्ट +4px"
+              >
+                रीसेट
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={14}
+            step={1}
+            value={headlineWordSpacing}
+            onChange={(e) => setHeadlineWordSpacing(Number(e.target.value))}
+            className="w-full accent-cyan-400 cursor-pointer"
+          />
+          <div className="flex justify-between text-[8px] sm:text-[9px] text-slate-500 font-mono">
+            <span>0px</span>
+            <span className="text-cyan-400 font-bold">+4px</span>
+            <span>+14px</span>
+          </div>
         </div>
       </div>
 
@@ -5209,19 +5320,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   };
 
   // Ensure external cross-origin images route through /api/proxy-image so canvas stays untainted
-  const toCorsSafeImageUrl = (rawUrl: string): string => {
-    if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl.startsWith('/')) {
-      return rawUrl;
-    }
-    try {
-      const parsed = new URL(rawUrl, window.location.href);
-      if (parsed.origin === window.location.origin) return rawUrl;
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return getApiUrl(`/api/proxy-image?url=${encodeURIComponent(rawUrl)}`);
-      }
-    } catch {}
-    return rawUrl;
-  };
+  const toCorsSafeImageUrl = (rawUrl: string): string => resolveCorsSafeImageSrc(rawUrl);
 
   // Shared CORS-safe image preloader used by both snapshot and video exporters
   const preloadCorsSafeImage = (origUrl: string, cacheKey?: string): Promise<HTMLImageElement | null> => {
@@ -5233,13 +5332,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       const done = (result: HTMLImageElement | null) => {
         if (settled) return;
         settled = true;
-        if (result && cacheKey) dynamicImageCache.set(cacheKey, result);
+        if (result) {
+          if (cacheKey) dynamicImageCache.set(cacheKey, result);
+          if (origUrl) dynamicImageCache.set(origUrl, result);
+          if (safeSrc) dynamicImageCache.set(safeSrc, result);
+        }
         resolve(result);
       };
       img.onload = () => done(img.naturalWidth > 0 ? img : null);
       img.onerror = () => done(null);
       img.src = safeSrc;
-      setTimeout(() => done(img.complete && img.naturalWidth > 0 ? img : null), 1500);
+      setTimeout(() => done(img.complete && img.naturalWidth > 0 ? img : null), 8000);
     });
   };
 
@@ -5323,6 +5426,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         socialIcons,
         headlineFontFamily,
         headlineFontSize,
+        headlineWordSpacing,
         highlightWords: headlineHighlightWords,
         highlightColor: headlineHighlightColor,
         showSafeZone,
@@ -5632,7 +5736,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           if (isRemoteHttp || primarySrc.startsWith('/api/proxy-video')) {
             try {
               const controller = new AbortController();
-              const fetchTimeout = setTimeout(() => controller.abort(), 35000);
+              const fetchTimeout = setTimeout(() => controller.abort(), 60000);
               const fetchTarget = needsCorsProxy ? primarySrc : rawSourceUrl;
               const resp = await fetch(fetchTarget, { signal: controller.signal, mode: 'cors' }).catch(() => null);
               clearTimeout(fetchTimeout);
@@ -5725,7 +5829,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       height = height - (height % 2);
 
       const exportFps = isMobileExportDevice ? 24 : 30;
-      const exportBitrate = isMobileExportDevice ? 2200000 : (useCrisp720p ? 3600000 : 5500000);
+      const exportBitrate = isMobileExportDevice ? 1600000 : (useCrisp720p ? 2800000 : 3800000);
 
       canvas = document.createElement('canvas');
       canvas.width = width;
@@ -5975,6 +6079,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         socialIcons: socialIconsPreload,
         headlineFontFamily,
         headlineFontSize,
+        headlineWordSpacing,
         headlineTextColorOverride: headlineTextColor || undefined,
         highlightWords: headlineHighlightWords,
         highlightColor: headlineHighlightColor,
@@ -5987,16 +6092,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         footerCompactWidth,
       });
 
+      const hasAnimatedGifOverlay =
+        (effectiveWmTypeForExport === 'image' && /\.gif(\?|$)/i.test(effectiveWmSrcForExport || '')) ||
+        Boolean(dynamicVConf?.logoUrl && /\.gif(\?|$)/i.test(dynamicVConf.logoUrl)) ||
+        Boolean(dynamicVConf?.overlayAssets?.some((o) => o.visible !== false && /\.gif(\?|$)/i.test(o.url || '')));
+
       const drawFrameWithHeadline = (expHeadlineText: string) => {
-        if (activeDynamicFrame?.rawDynamicFrame || !overlayCtx) {
+        if (!overlayCtx || hasAnimatedGifOverlay) {
           drawVideoCompositionToCanvas(ctx, width, height, buildCompositionOpts(expHeadlineText, 'full'));
           if (exportVideoEl.readyState >= 2) hasDrawnFirstVideoFrame = true;
           try { primaryVideoTrack?.requestFrame?.(); } catch {}
           return;
         }
-        if (cachedOverlayHeadline !== expHeadlineText) {
+        const cacheTag = `${expHeadlineText}::${headlineWordSpacing}`;
+        if (cachedOverlayHeadline !== cacheTag) {
           drawVideoCompositionToCanvas(overlayCtx, width, height, buildCompositionOpts(expHeadlineText, 'overlay-only'));
-          cachedOverlayHeadline = expHeadlineText;
+          cachedOverlayHeadline = cacheTag;
         }
         drawVideoCompositionToCanvas(ctx, width, height, buildCompositionOpts(expHeadlineText, 'video-only'));
         if (exportVideoEl.readyState >= 2) hasDrawnFirstVideoFrame = true;
@@ -6364,14 +6475,28 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         return await recordingDone;
       };
 
-      const primaryMimes = [
-        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-        'video/mp4;codecs=avc1',
-        'video/mp4',
-        'video/webm;codecs=vp8,opus',
-        'video/webm;codecs=vp9,opus',
-        'video/webm',
-      ];
+      const isIosDevice =
+        typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      // On Android / non-iOS Chrome mobile, VP8+Opus WebM completes reliably in 1 single pass at compact file size,
+      // avoiding Android MediaCodec avc1 hangs/truncations and slow double-pass retries.
+      const primaryMimes =
+        isMobileExportDevice && !isIosDevice
+          ? [
+              'video/webm;codecs=vp8,opus',
+              'video/webm;codecs=vp9,opus',
+              'video/webm',
+              'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+              'video/mp4;codecs=avc1',
+              'video/mp4',
+            ]
+          : [
+              'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+              'video/mp4;codecs=avc1',
+              'video/mp4',
+              'video/webm;codecs=vp8,opus',
+              'video/webm;codecs=vp9,opus',
+              'video/webm',
+            ];
 
       let rawBlob: Blob | null = null;
       try {
@@ -7261,10 +7386,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         )}
                       </div>
 
-                      {/* Primary Frame Overlay Artwork (transparent PNG cutouts preserve curved corners cleanly above video) */}
+                      {/* Layer 2 (Middle): Primary Frame Overlay Artwork (transparent PNG cutouts preserve curved corners cleanly above video) */}
                       {rawDf?.primaryBackgroundAsset && (
                         <img
-                          src={rawDf.primaryBackgroundAsset}
+                          src={toCorsSafeImageUrl(rawDf.primaryBackgroundAsset)}
                           alt="Frame Overlay"
                           crossOrigin="anonymous"
                           onLoad={(e) => {
@@ -7272,6 +7397,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               setPrimaryFrameHasAlphaWindow(hasTransparentVideoWindow(e.currentTarget, vRect));
                             } catch {
                               setPrimaryFrameHasAlphaWindow(false);
+                            }
+                          }}
+                          onError={(e) => {
+                            const el = e.currentTarget;
+                            if (el.crossOrigin) {
+                              el.removeAttribute('crossOrigin');
+                              el.src = rawDf.primaryBackgroundAsset || '';
                             }
                           }}
                           className="absolute inset-0 w-full h-full object-fill pointer-events-none"
@@ -7289,19 +7421,20 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
                       {/* Play/Pause Center Indicator */}
                       {!isPlaying && videoUrl && videoUrl.trim() && (
-                        <div className="absolute inset-0 bg-black/35 flex items-center justify-center pointer-events-none z-10">
+                        <div className="absolute inset-0 bg-black/35 flex items-center justify-center pointer-events-none" style={{ zIndex: 6 }}>
                           <div className="w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-2xl border border-amber-400/50 scale-100 group-hover:scale-110 transition-transform">
                             <Play className="w-6 h-6 fill-white ml-0.5" />
                           </div>
                         </div>
                       )}
 
-                      {/* Breaking News Ribbon Layers */}
+                      {/* Layer 3 (Top): Breaking News Ribbon Layers */}
                       {ribbonLayers.filter((r) => r.visible !== false).map((ribbon) => (
                         <div
                           key={ribbon.id}
-                          className="absolute z-10 flex items-center justify-center font-black tracking-wider uppercase shadow-md pointer-events-none"
+                          className="absolute flex items-center justify-center font-black tracking-wider uppercase shadow-md pointer-events-none"
                           style={{
+                            zIndex: 12,
                             left: `${ribbon.rect?.x ?? ribbon.x}%`,
                             top: `${ribbon.rect?.y ?? ribbon.y}%`,
                             width: `${ribbon.rect?.width ?? ribbon.width}%`,
@@ -7315,12 +7448,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </div>
                       ))}
 
-                      {/* Overlay Assets (PNG / GIF) */}
+                      {/* Layer 3 (Top): Overlay Assets (PNG / GIF) */}
                       {vConf.overlayAssets && vConf.overlayAssets.filter(o => o.visible !== false && o.url).map((overlay) => (
                         <div
                           key={overlay.id}
-                          className="absolute z-10 pointer-events-none"
+                          className="absolute pointer-events-none"
                           style={{
+                            zIndex: 12,
                             left: `${overlay.rect?.x ?? overlay.x}%`,
                             top: `${overlay.rect?.y ?? overlay.y}%`,
                             width: `${overlay.rect?.width ?? overlay.width}%`,
@@ -7329,14 +7463,15 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             transform: overlay.rotation ? `rotate(${overlay.rotation}deg)` : undefined,
                           }}
                         >
-                          <img src={overlay.url} alt={overlay.name} className="w-full h-full object-contain" />
+                          <img src={toCorsSafeImageUrl(overlay.url)} alt={overlay.name} className="w-full h-full object-contain" />
                         </div>
                       ))}
 
-                      {/* Logo Container (respects Step 5 slider within safe 60%-140% range) */}
+                      {/* Layer 3 (Top): Logo Container (respects Step 5 slider within safe 60%-140% range) */}
                       <div
-                        className={`absolute z-[18] pointer-events-none flex items-center ${logoHAlign} overflow-visible`}
+                        className={`absolute pointer-events-none flex items-center ${logoHAlign} overflow-visible`}
                         style={{
+                          zIndex: 18,
                           left: `${lRect.x}%`,
                           top: `${lRect.y}%`,
                           width: `${lRect.width}%`,
@@ -7347,7 +7482,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       >
                         {(vConf.logoUrl || activeLogoUrl || channelLogoUrl) ? (
                           <img
-                            src={vConf.logoUrl || activeLogoUrl || channelLogoUrl}
+                            src={toCorsSafeImageUrl(vConf.logoUrl || activeLogoUrl || channelLogoUrl)}
                             alt="Channel Logo"
                             className="max-h-full max-w-full object-contain drop-shadow-md transition-transform"
                             style={{
@@ -7508,11 +7643,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       </div>
                       )}
 
-                      {/* Watermark in dynamic frame (Only if dynamic frame template specifies it and central watermark is off) */}
+                      {/* Layer 3 (Top): Watermark in dynamic frame (Only if dynamic frame template specifies it and central watermark is off) */}
                       {!showWatermark && (vConf.watermarkTextEnabled || vConf.watermarkLogoEnabled) && (
                         <div
-                          className="absolute z-15 pointer-events-none flex items-center justify-center font-bold text-white/80 text-[10px]"
+                          className="absolute pointer-events-none flex items-center justify-center font-bold text-white/80 text-[10px]"
                           style={{
+                            zIndex: 19,
                             left: `${vConf.watermarkRect.x}%`,
                             top: `${vConf.watermarkRect.y}%`,
                             width: `${vConf.watermarkRect.width}%`,
@@ -7520,7 +7656,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           }}
                         >
                           {vConf.watermarkLogoEnabled && vConf.watermarkLogoUrl ? (
-                            <img src={vConf.watermarkLogoUrl} alt="Watermark" className="max-h-full max-w-full object-contain" />
+                            <img src={toCorsSafeImageUrl(vConf.watermarkLogoUrl)} alt="Watermark" className="max-h-full max-w-full object-contain" />
                           ) : (
                             <span className="bg-black/50 px-2 py-0.5 rounded border border-white/20">
                               {vConf.watermarkText || 'AI NEWS MAKER'}
@@ -7893,30 +8029,43 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 {quickStep === 7 ? (
                   <div className="flex flex-col gap-2.5 w-full">
                     {/* Single Primary Download / Save Again Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadVideo(false)}
-                      disabled={isExporting || !quickVideoValidation.isValid}
-                      className={`w-full py-3 px-3 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all ${
-                        completedDownloadUrl
-                          ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95'
-                          : quickVideoValidation.isValid && !isExporting
-                          ? 'bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white cursor-pointer active:scale-95'
-                          : 'bg-neutral-800/80 text-neutral-500 cursor-not-allowed border border-neutral-700'
-                      }`}
-                      title={quickVideoValidation.isValid ? 'वीडियो डाउनलोड करें' : 'डाउनलोड के लिए सभी आवश्यक चरण पूरे करें'}
-                    >
-                      <Download className="w-4 h-4 shrink-0" />
-                      <span>
-                        {isExporting
-                          ? 'वीडियो रेंडर हो रहा है...'
-                          : completedDownloadUrl
-                          ? `✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`
-                          : quickVideoValidation.isValid
-                          ? '🚀 फुल HD वीडियो डाउनलोड करें (1080p)'
-                          : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
-                      </span>
-                    </button>
+                    {completedDownloadUrl && !(typeof window !== 'undefined' && (window as any).AndroidBridge) ? (
+                      <a
+                        href={completedDownloadUrl}
+                        download={completedDownloadFilename || generateVideoDownloadFileName('webm')}
+                        onClick={() => showToast('✅ वीडियो आपके डिवाइस में सेव हो रहा है!')}
+                        className="w-full py-3 px-3 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95"
+                        title="तैयार वीडियो सेव करें"
+                      >
+                        <Download className="w-4 h-4 shrink-0" />
+                        <span>{`✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`}</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadVideo(false)}
+                        disabled={isExporting || !quickVideoValidation.isValid}
+                        className={`w-full py-3 px-3 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all ${
+                          completedDownloadUrl
+                            ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95'
+                            : quickVideoValidation.isValid && !isExporting
+                            ? 'bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white cursor-pointer active:scale-95'
+                            : 'bg-neutral-800/80 text-neutral-500 cursor-not-allowed border border-neutral-700'
+                        }`}
+                        title={quickVideoValidation.isValid ? 'वीडियो डाउनलोड करें' : 'डाउनलोड के लिए सभी आवश्यक चरण पूरे करें'}
+                      >
+                        <Download className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isExporting
+                            ? 'वीडियो रेंडर हो रहा है...'
+                            : completedDownloadUrl
+                            ? `✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`
+                            : quickVideoValidation.isValid
+                            ? '🚀 फुल HD वीडियो डाउनलोड करें (1080p)'
+                            : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
+                        </span>
+                      </button>
+                    )}
 
                     {isProjectCompleted && (
                       <button
@@ -9270,14 +9419,26 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadVideo(false)}
-                        className="w-full py-3 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-xl flex items-center justify-center gap-2 shadow-lg cursor-pointer transition active:scale-95"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>✅ पुनः सेव करें (Save Video)</span>
-                      </button>
+                      {completedDownloadUrl && !(typeof window !== 'undefined' && (window as any).AndroidBridge) ? (
+                        <a
+                          href={completedDownloadUrl}
+                          download={completedDownloadFilename || generateVideoDownloadFileName('webm')}
+                          onClick={() => showToast('✅ वीडियो आपके डिवाइस में सेव हो रहा है!')}
+                          className="w-full py-3 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-xl flex items-center justify-center gap-2 shadow-lg cursor-pointer transition active:scale-95"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>✅ पुनः सेव करें (Save Video)</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadVideo(false)}
+                          className="w-full py-3 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-xl flex items-center justify-center gap-2 shadow-lg cursor-pointer transition active:scale-95"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>✅ पुनः सेव करें (Save Video)</span>
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <button
@@ -10693,14 +10854,26 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             </div>
 
             {/* Save Again Button */}
-            <button
-              type="button"
-              onClick={handleImmediateDownload}
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
-            >
-              <Download className="w-5 h-5" />
-              <span>⬇ पुनः सेव करें</span>
-            </button>
+            {completedDownloadUrl && !(typeof window !== 'undefined' && (window as any).AndroidBridge) ? (
+              <a
+                href={completedDownloadUrl}
+                download={completedDownloadFilename || generateVideoDownloadFileName('webm')}
+                onClick={() => showToast('✅ वीडियो आपके डिवाइस में सेव हो रहा है!')}
+                className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
+              >
+                <Download className="w-5 h-5" />
+                <span>⬇ पुनः सेव करें</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={handleImmediateDownload}
+                className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
+              >
+                <Download className="w-5 h-5" />
+                <span>⬇ पुनः सेव करें</span>
+              </button>
+            )}
 
             {/* Visible Video Caption + Copy Button */}
             <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl space-y-2 text-left">

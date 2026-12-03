@@ -359,7 +359,8 @@ export function resolveEffectiveWatermarkRect(
 }
 
 /**
- * Renders a single line of Devanagari/Latin headline text onto Canvas with per-word highlight coloring.
+ * Renders a single line of Devanagari/Latin headline text onto Canvas with per-word highlight coloring
+ * and optional extra inter-word spacing so matras and words never touch or overlap.
  */
 export function drawHighlightedHeadlineLine(
   ctx: CanvasRenderingContext2D,
@@ -369,20 +370,22 @@ export function drawHighlightedHeadlineLine(
   baseColor: string,
   highlightColor: string,
   highlightWords: string[] = [],
-  maxLineWidth?: number
+  maxLineWidth?: number,
+  wordGapPx: number = 4
 ): void {
   const tokens = parseHeadlineTokensWithHighlight(lineText, highlightWords);
   if (tokens.length === 0) return;
 
+  const extraWordGap = Math.max(0, Number.isFinite(wordGapPx) ? wordGapPx : 0);
   const hasAnyHighlight = tokens.some((t) => t.highlighted);
-  if (!hasAnyHighlight) {
+  if (!hasAnyHighlight && extraWordGap <= 0.1) {
     ctx.fillStyle = baseColor;
     ctx.textAlign = 'center';
     ctx.fillText(lineText.trim(), centerX, centerY, maxLineWidth);
     return;
   }
 
-  const spaceW = ctx.measureText(' ').width;
+  const spaceW = ctx.measureText(' ').width + extraWordGap;
   const widths = tokens.map((t) => ctx.measureText(t.text).width);
   const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, tokens.length - 1) * spaceW;
   const xScale = maxLineWidth && totalW > maxLineWidth ? maxLineWidth / totalW : 1;

@@ -6693,6 +6693,9 @@ var import_dns = __toESM(require("dns"), 1);
 var import_net = __toESM(require("net"), 1);
 var import_http = __toESM(require("http"), 1);
 var import_https = __toESM(require("https"), 1);
+var import_os = __toESM(require("os"), 1);
+var import_child_process = require("child_process");
+var import_ffmpeg_static = __toESM(require("ffmpeg-static"), 1);
 
 // whatsapp_integration.ts
 var import_fs = __toESM(require("fs"), 1);
@@ -29769,6 +29772,116 @@ app.post("/api/admin/videos/upload-chunk", requireAdminMiddleware, (req, res) =>
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
+async function compressUploadedVideoBuffer(rawBuffer, origExt) {
+  const originalSize = rawBuffer.length;
+  const fallbackContentType = origExt === "webm" ? "video/webm" : "video/mp4";
+  const resolvedFfmpegBin = typeof import_ffmpeg_static.default === "string" && import_ffmpeg_static.default.length > 0 ? import_ffmpeg_static.default : typeof import_ffmpeg_static.default?.default === "string" ? import_ffmpeg_static.default.default : "ffmpeg";
+  const jobToken = `anm_vid_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}`;
+  const inPath = import_path2.default.join(import_os.default.tmpdir(), `${jobToken}_in.${origExt || "mp4"}`);
+  const outPath = import_path2.default.join(import_os.default.tmpdir(), `${jobToken}_out.mp4`);
+  try {
+    await import_fs2.default.promises.writeFile(inPath, rawBuffer);
+    await new Promise((resolve, reject) => {
+      const child = (0, import_child_process.execFile)(
+        resolvedFfmpegBin,
+        [
+          "-y",
+          "-i",
+          inPath,
+          "-vf",
+          "scale='if(gt(iw,ih),min(960,iw),min(720,iw))':-2",
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-crf",
+          "27",
+          "-maxrate",
+          "1600k",
+          "-bufsize",
+          "3200k",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "96k",
+          "-ac",
+          "2",
+          "-movflags",
+          "+faststart",
+          "-threads",
+          "1",
+          outPath
+        ],
+        { timeout: 12e4, maxBuffer: 8 * 1024 * 1024 },
+        (err) => {
+          if (err) reject(err);
+          else resolve();
+        }
+      );
+      child.on("error", reject);
+    });
+    const outBuffer = await import_fs2.default.promises.readFile(outPath);
+    if (outBuffer.length > 1024 && (outBuffer.length < originalSize || origExt !== "mp4")) {
+      return {
+        buffer: outBuffer,
+        ext: "mp4",
+        contentType: "video/mp4",
+        compressed: true,
+        originalSize,
+        compressedSize: outBuffer.length
+      };
+    }
+  } catch (compErr) {
+    console.warn("[VideoCompressor] Falling back to raw upload buffer:", compErr?.message || compErr);
+  } finally {
+    await import_fs2.default.promises.unlink(inPath).catch(() => {
+    });
+    await import_fs2.default.promises.unlink(outPath).catch(() => {
+    });
+  }
+  return {
+    buffer: rawBuffer,
+    ext: origExt || "mp4",
+    contentType: fallbackContentType,
+    compressed: false,
+    originalSize,
+    compressedSize: originalSize
+  };
+}
+async function persistAndCompressAdminVideo(rawBuffer, origExt) {
+  const optimized = await compressUploadedVideoBuffer(rawBuffer, origExt);
+  const savedFilename = `video_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}.${optimized.ext}`;
+  let videoUrl = `/uploads/videos/${savedFilename}`;
+  if (cloudStorage) {
+    const uploadRes = await cloudStorage.saveMedia({
+      buffer: optimized.buffer,
+      filename: savedFilename,
+      contentType: optimized.contentType,
+      category: "videos",
+      publicRead: true
+    });
+    if (uploadRes && uploadRes.url) {
+      videoUrl = uploadRes.url;
+    }
+  } else {
+    const filePath = import_path2.default.join(UPLOAD_VIDEOS_DIR, savedFilename);
+    const webFilePath = import_path2.default.join(WEB_UPLOAD_VIDEOS_DIR, savedFilename);
+    import_fs2.default.writeFileSync(filePath, optimized.buffer);
+    try {
+      import_fs2.default.writeFileSync(webFilePath, optimized.buffer);
+    } catch {
+    }
+  }
+  return {
+    videoUrl,
+    filename: savedFilename,
+    size: optimized.compressedSize,
+    originalSize: optimized.originalSize,
+    compressed: optimized.compressed
+  };
+}
 app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, async (req, res) => {
   try {
     const { uploadId } = req.body || {};
@@ -29795,29 +29908,8 @@ app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, asyn
     if (fnLower.endsWith(".webm") || session.contentType.includes("webm")) ext = "webm";
     else if (fnLower.endsWith(".mov") || session.contentType.includes("quicktime")) ext = "mov";
     else if (fnLower.endsWith(".m4v")) ext = "m4v";
-    const savedFilename = `video_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}.${ext}`;
-    let videoUrl = `/uploads/videos/${savedFilename}`;
-    if (cloudStorage) {
-      const uploadRes = await cloudStorage.saveMedia({
-        buffer: combinedBuffer,
-        filename: savedFilename,
-        contentType: ext === "webm" ? "video/webm" : "video/mp4",
-        category: "videos",
-        publicRead: true
-      });
-      if (uploadRes && uploadRes.url) {
-        videoUrl = uploadRes.url;
-      }
-    } else {
-      const filePath = import_path2.default.join(UPLOAD_VIDEOS_DIR, savedFilename);
-      const webFilePath = import_path2.default.join(WEB_UPLOAD_VIDEOS_DIR, savedFilename);
-      import_fs2.default.writeFileSync(filePath, combinedBuffer);
-      try {
-        import_fs2.default.writeFileSync(webFilePath, combinedBuffer);
-      } catch {
-      }
-    }
-    return res.json({ success: true, videoUrl, filename: savedFilename, size: combinedBuffer.length });
+    const persisted = await persistAndCompressAdminVideo(combinedBuffer, ext);
+    return res.json({ success: true, ...persisted });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
@@ -29836,31 +29928,10 @@ app.post("/api/admin/videos/upload-file", requireAdminMiddleware, async (req, re
     } else if (filename.toLowerCase().endsWith(".m4v") || videoData.startsWith("data:video/x-m4v")) {
       ext = "m4v";
     }
-    const savedFilename = `video_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}.${ext}`;
     const base64Data = videoData.replace(/^data:video\/\w+;base64,/, "").replace(/^data:application\/\w+;base64,/, "");
     const buffer = Buffer.from(base64Data, "base64");
-    let videoUrl = `/uploads/videos/${savedFilename}`;
-    if (cloudStorage) {
-      const uploadRes = await cloudStorage.saveMedia({
-        buffer,
-        filename: savedFilename,
-        contentType: ext === "webm" ? "video/webm" : "video/mp4",
-        category: "videos",
-        publicRead: true
-      });
-      if (uploadRes && uploadRes.url) {
-        videoUrl = uploadRes.url;
-      }
-    } else {
-      const filePath = import_path2.default.join(UPLOAD_VIDEOS_DIR, savedFilename);
-      const webFilePath = import_path2.default.join(WEB_UPLOAD_VIDEOS_DIR, savedFilename);
-      import_fs2.default.writeFileSync(filePath, buffer);
-      try {
-        import_fs2.default.writeFileSync(webFilePath, buffer);
-      } catch {
-      }
-    }
-    return res.json({ success: true, videoUrl, filename: savedFilename });
+    const persisted = await persistAndCompressAdminVideo(buffer, ext);
+    return res.json({ success: true, ...persisted });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
@@ -30959,7 +31030,7 @@ app.get("/api/proxy-video", proxyRateLimiter, async (req, res) => {
       fetchHeaders["Range"] = String(req.headers.range);
     }
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25e3);
+    const timeoutId = setTimeout(() => controller.abort(), 9e4);
     let upstream;
     try {
       upstream = await fetch(urlValidation.parsedUrl.toString(), {

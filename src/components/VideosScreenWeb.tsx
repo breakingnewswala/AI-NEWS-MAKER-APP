@@ -682,6 +682,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [adminVideoUrl, setAdminVideoUrl] = useState('');
   const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStageText, setUploadStageText] = useState('अपलोड हो रहा है...');
+  const [compressionSummary, setCompressionSummary] = useState('');
 
   const [adminRatio, setAdminRatio] = useState<'9:16' | '1:1' | '4:5' | '4:3'>('9:16');
   const [adminTitle, setAdminTitle] = useState('');
@@ -811,7 +813,9 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
     setAdminVideoFile(file);
     setAdminVideoUrl('');
+    setCompressionSummary('');
     setIsUploadingVideo(true);
+    setUploadStageText('वीडियो अपलोड हो रहा है (ऑटो-कंप्रेसर तैयार)...');
     setUploadProgress(5);
 
     // Auto capture frame for thumbnail & upload it cleanly to storage so large base64 never bloats publish payload
@@ -904,9 +908,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
           const cErr = await cRes.json().catch(() => ({}));
           throw new Error(cErr.error || `वीडियो भाग ${i + 1}/${totalChunks} अपलोड विफल (HTTP ${cRes.status})`);
         }
-        const pct = Math.min(90, Math.round(10 + ((i + 1) / totalChunks) * 80));
+        const pct = Math.min(88, Math.round(10 + ((i + 1) / totalChunks) * 78));
         setUploadProgress(pct);
       }
+
+      setUploadStageText('ऑटो-कंप्रेसर द्वारा वीडियो कंप्रेस व ऑप्टिमाइज़ हो रहा है...');
+      setUploadProgress(92);
 
       const compRes = await fetch(`${baseUrl}/api/admin/videos/upload-chunk-complete`, {
         method: 'POST',
@@ -925,6 +932,14 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         throw new Error('सर्वर से वीडियो लिंक प्राप्त नहीं हुआ');
       }
       setAdminVideoUrl(compData.videoUrl);
+      if (compData.compressed && compData.originalSize && compData.size) {
+        const origMb = (compData.originalSize / (1024 * 1024)).toFixed(1);
+        const compMb = (compData.size / (1024 * 1024)).toFixed(1);
+        const savedPct = Math.max(1, Math.round((1 - compData.size / compData.originalSize) * 100));
+        setCompressionSummary(`✅ ऑटो-कंप्रेस्ड MP4 तैयार (${origMb} MB → ${compMb} MB, ${savedPct}% बचत)`);
+      } else {
+        setCompressionSummary('✅ ऑप्टिमाइज़्ड वीडियो अपलोड पूर्ण');
+      }
       setUploadProgress(100);
       setIsUploadingVideo(false);
     } catch (err: any) {
@@ -2194,7 +2209,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                       <div className="pt-2">
                         <div className="flex items-center justify-between text-[10px] text-amber-300 font-bold mb-1">
                           <span className="flex items-center gap-1">
-                            <Loader2 className="w-3 h-3 animate-spin" /> अपलोड हो रहा है...
+                            <Loader2 className="w-3 h-3 animate-spin" /> {uploadStageText}
                           </span>
                           <span>{uploadProgress}%</span>
                         </div>
@@ -2204,6 +2219,11 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                             style={{ width: `${uploadProgress}%` }}
                           />
                         </div>
+                      </div>
+                    )}
+                    {!isUploadingVideo && compressionSummary && (
+                      <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-emerald-950/70 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">
+                        {compressionSummary}
                       </div>
                     )}
                   </div>
