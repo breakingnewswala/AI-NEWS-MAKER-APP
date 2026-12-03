@@ -7608,7 +7608,26 @@ function broadcastVideoPublishedNotification(videoId: string, title: string) {
 
 function computeTrialFields(u: AuthoritativeUser, now = Date.now()) {
   const isSuper = u.role === 'superadmin' || isProtectedAdminAccount(u.email);
-  const isUpgraded = isSuper || (u.tier && u.tier !== 'basic') || Boolean(u.hasActivePaidPlan) || (u.expiresAt && u.expiresAt > now && (Boolean(u.activatedVia) || Boolean(u.hasActivePaidPlan))) || (u.planName && u.planName !== 'TRIAL' && u.planName !== 'BASIC' && (!u.expiresAt || u.expiresAt > now));
+  const activatedViaLower = String(u.activatedVia || '').toLowerCase();
+  const isPaidActivationSource = Boolean(
+    activatedViaLower &&
+      (activatedViaLower.includes('cashfree') ||
+        activatedViaLower.includes('coupon') ||
+        activatedViaLower.includes('promo') ||
+        activatedViaLower.includes('admin preset') ||
+        activatedViaLower.includes('razorpay') ||
+        activatedViaLower.includes('paid'))
+  );
+  const isUpgraded =
+    isSuper ||
+    (u.tier && u.tier !== 'basic') ||
+    Boolean(u.hasActivePaidPlan) ||
+    Boolean(u.expiresAt && u.expiresAt > now && isPaidActivationSource) ||
+    Boolean(
+      u.planName &&
+        !['TRIAL', 'BASIC', 'FREE', ''].includes(String(u.planName).toUpperCase().trim()) &&
+        (!u.expiresAt || u.expiresAt > now)
+    );
   if (isUpgraded) {
     const effectiveExpiresAt = (u.expiresAt && u.expiresAt > now) ? u.expiresAt : (now + 365 * 86400000);
     const msRemaining = Math.max(0, effectiveExpiresAt - now);

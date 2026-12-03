@@ -658,7 +658,7 @@ var require_cloud_storage_service = __commonJS({
                   "Content-Type": contentType,
                   "Content-Length": buffer.length
                 },
-                timeout: 3e4
+                timeout: 18e4
               },
               (res) => {
                 const chunks = [];
@@ -681,7 +681,7 @@ var require_cloud_storage_service = __commonJS({
             uReq.on("error", (err) => reject(err));
             uReq.on("timeout", () => {
               uReq.destroy();
-              reject(new Error("GCS upload timed out after 30000ms"));
+              reject(new Error("GCS upload timed out after 180000ms"));
             });
             uReq.write(buffer);
             uReq.end();
@@ -1628,6 +1628,46 @@ var require_firestore_database_service = __commonJS({
       maxSockets: 20,
       keepAliveMsecs: 6e4
     });
+    function sanitizePlanCatalogEntry(plan) {
+      if (!plan || typeof plan !== "object") return { sanitized: plan, changed: false };
+      const idL = String(plan.id || "").toLowerCase().trim();
+      const keyL = String(plan.planKey || "").toLowerCase().trim();
+      const isVip = idL === "ultra" || idL === "vip" || idL === "vip_desk" || idL === "enterprise" || keyL === "vip desk" || keyL === "vip" || keyL === "ultra";
+      const expectedMax = isVip ? 99 : idL === "professional" || idL === "pro" || keyL === "pro" ? 50 : idL === "advanced" || idL === "advance" || keyL === "advance" ? 25 : idL === "basic" || keyL === "basic" ? 10 : null;
+      let changed = false;
+      const sanitized = { ...plan };
+      const rawMax = Number(sanitized.maxGraphicsPerDay ?? sanitized.dailyDownloadLimit ?? 0);
+      if (expectedMax !== null && (!Number.isFinite(rawMax) || rawMax <= 0 || rawMax >= 999 || isVip && rawMax !== 99)) {
+        sanitized.maxGraphicsPerDay = expectedMax;
+        if ("dailyDownloadLimit" in sanitized) sanitized.dailyDownloadLimit = expectedMax;
+        changed = true;
+      }
+      if (isVip && sanitized.unlimited === true) {
+        sanitized.unlimited = false;
+        changed = true;
+      }
+      if (isVip) {
+        const cleanTag = String(sanitized.tagline || "").replace(/99999|असीमित डाउनलोड्स/gi, "99 \u0926\u0948\u0928\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921\u094D\u0938");
+        if (cleanTag !== (sanitized.tagline || "")) {
+          sanitized.tagline = cleanTag;
+          changed = true;
+        }
+        if (String(sanitized.badge || "").includes("\u0905\u0938\u0940\u092E\u093F\u0924 \u092A\u093E\u0935\u0930")) {
+          sanitized.badge = "\u0935\u0940\u0906\u0908\u092A\u0940 \u092A\u093E\u0935\u0930 35% OFF";
+          changed = true;
+        }
+        if (Array.isArray(sanitized.features)) {
+          const nextFeatures = sanitized.features.map(
+            (ft) => typeof ft === "string" ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, "99").replace(/99\s*दैनिक ग्राफिक डाउनलोड्स/gi, "99 \u0926\u0948\u0928\u093F\u0915 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921\u094D\u0938 (99 Cards / Day)") : ft
+          );
+          if (JSON.stringify(nextFeatures) !== JSON.stringify(sanitized.features)) {
+            sanitized.features = nextFeatures;
+            changed = true;
+          }
+        }
+      }
+      return { sanitized, changed };
+    }
     var CentralFirestoreDatabaseService = class {
       constructor(options = {}) {
         this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || "ai-news-maker-app";
@@ -2049,7 +2089,15 @@ var require_firestore_database_service = __commonJS({
           const pRes = await this.listDocs("plans_catalog", 50);
           if (pRes.success) {
             this.cache.plans.clear();
-            pRes.documents.forEach((p) => this.cache.plans.set(p.id, p));
+            for (const rawPlan of pRes.documents) {
+              const { sanitized, changed } = sanitizePlanCatalogEntry(rawPlan);
+              this.cache.plans.set(sanitized.id || rawPlan.id, sanitized);
+              if (changed) {
+                const docKey = (sanitized.docId || rawPlan.docId || sanitized.planKey || sanitized.id || "plan").toLowerCase().trim();
+                this.writeDoc("plans_catalog", docKey, sanitized).catch(() => {
+                });
+              }
+            }
           }
           const cRes = await this.listDocs("package_coupons", 50);
           if (cRes.success) {
@@ -2350,8 +2398,15 @@ var require_firestore_database_service = __commonJS({
       async saveVideo(videoData) {
         if (!videoData || !videoData.id) return { success: false, error: "Video ID required" };
         const cleanId = String(videoData.id).trim();
+        const safeVideoUrl = typeof videoData.videoUrl === "string" && videoData.videoUrl.startsWith("data:video/") && videoData.videoUrl.length > 2e5 ? "" : videoData.videoUrl;
+        if (!safeVideoUrl) {
+          return { success: false, error: "Video URL missing or inline binary too large for database" };
+        }
+        const safeThumbUrl = typeof videoData.thumbnailUrl === "string" && videoData.thumbnailUrl.startsWith("data:image/") && videoData.thumbnailUrl.length > 35e4 ? "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop" : videoData.thumbnailUrl;
         const payload = {
           ...videoData,
+          videoUrl: safeVideoUrl,
+          thumbnailUrl: safeThumbUrl,
           id: cleanId,
           docId: cleanId,
           updatedAt: Date.now()
@@ -2679,7 +2734,7 @@ var require_firestore_database_service = __commonJS({
         } else {
           list = this._loadLocalJson("plans_catalog_database.json", []);
         }
-        return list.sort((a, b) => {
+        return list.map((p) => sanitizePlanCatalogEntry(p).sanitized).sort((a, b) => {
           const orderA = canonicalOrder[(a.id || a.planKey || "").toLowerCase()] || 99;
           const orderB = canonicalOrder[(b.id || b.planKey || "").toLowerCase()] || 99;
           return orderA - orderB;
@@ -3957,7 +4012,8 @@ var require_firestore_database_service = __commonJS({
     var centralDb2 = new CentralFirestoreDatabaseService();
     module2.exports = {
       CentralFirestoreDatabaseService,
-      centralDb: centralDb2
+      centralDb: centralDb2,
+      sanitizePlanCatalogEntry
     };
   }
 });
@@ -20209,7 +20265,13 @@ function broadcastVideoPublishedNotification(videoId, title) {
 }
 function computeTrialFields(u, now = Date.now()) {
   const isSuper = u.role === "superadmin" || isProtectedAdminAccount(u.email);
-  const isUpgraded = isSuper || u.tier && u.tier !== "basic" || Boolean(u.hasActivePaidPlan) || u.expiresAt && u.expiresAt > now && (Boolean(u.activatedVia) || Boolean(u.hasActivePaidPlan)) || u.planName && u.planName !== "TRIAL" && u.planName !== "BASIC" && (!u.expiresAt || u.expiresAt > now);
+  const activatedViaLower = String(u.activatedVia || "").toLowerCase();
+  const isPaidActivationSource = Boolean(
+    activatedViaLower && (activatedViaLower.includes("cashfree") || activatedViaLower.includes("coupon") || activatedViaLower.includes("promo") || activatedViaLower.includes("admin preset") || activatedViaLower.includes("razorpay") || activatedViaLower.includes("paid"))
+  );
+  const isUpgraded = isSuper || u.tier && u.tier !== "basic" || Boolean(u.hasActivePaidPlan) || Boolean(u.expiresAt && u.expiresAt > now && isPaidActivationSource) || Boolean(
+    u.planName && !["TRIAL", "BASIC", "FREE", ""].includes(String(u.planName).toUpperCase().trim()) && (!u.expiresAt || u.expiresAt > now)
+  );
   if (isUpgraded) {
     const effectiveExpiresAt = u.expiresAt && u.expiresAt > now ? u.expiresAt : now + 365 * 864e5;
     const msRemaining2 = Math.max(0, effectiveExpiresAt - now);

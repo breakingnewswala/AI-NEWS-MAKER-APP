@@ -110,8 +110,9 @@ assert(
   serverSrc.includes('/api/admin/videos/upload-chunk-init') &&
     serverSrc.includes('/api/admin/videos/upload-chunk-complete') &&
     serverSrc.includes('normalizePlanCatalogEntry') &&
+    serverSrc.includes('isPaidActivationSource') &&
     serverSrc.includes('rawVidUrl.startsWith("data:video/")'),
-  'server.ts must implement chunked binary video upload, data:video/ guard, and normalizePlanCatalogEntry'
+  'server.ts must implement chunked binary video upload, data:video/ guard, isPaidActivationSource trial check, and normalizePlanCatalogEntry'
 );
 
 const videosSrc = fs.readFileSync(path.join(ROOT, 'src/components/VideosScreenWeb.tsx'), 'utf8');
