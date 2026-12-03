@@ -459,9 +459,12 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   const [customLoginEmail, setCustomLoginEmail] = useState<string>('');
 
   const googleTokenClientRef = useRef<any>(null);
+  const channelRulesAgreedRef = useRef<boolean>(channelRulesAgreed);
+  channelRulesAgreedRef.current = channelRulesAgreed;
+  const googleSignInLockRef = useRef<boolean>(false);
 
-  // Pre-initialize Google OAuth2 Token Client & Official FedCM Google Sign-In button
-  // Using verified multi-origin Web Client ID (works on ainewsmaker.online, www.ainewsmaker.online & *.run.app)
+  // Pre-initialize ONLY the OAuth2 Token Client (never auto-trigger Chrome floating One-Tap/FedCM prompt).
+  // Google Sign-In stays strictly blocked until the user explicitly ticks the channel rules checkbox.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const oAuthClientId =
@@ -482,14 +485,28 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         return;
       }
 
-      // 1. Pre-initialize OAuth2 Token Client so onClick calls requestAccessToken() SYNCHRONOUSLY
-      // (Critical on Mobile Chrome: prevents transient user activation expiry & popup blocking)
+      // Explicitly disable & cancel Chrome auto One-Tap / FedCM floating popup so double popups
+      // or bypassing the rules checkbox can NEVER happen.
+      if (gAccounts.id) {
+        try {
+          gAccounts.id.disableAutoSelect?.();
+          gAccounts.id.cancel?.();
+        } catch {}
+      }
+
+      // Pre-initialize OAuth2 Token Client so onClick calls requestAccessToken() SYNCHRONOUSLY inside click gesture
       if (gAccounts.oauth2 && !googleTokenClientRef.current) {
         try {
           googleTokenClientRef.current = gAccounts.oauth2.initTokenClient({
             client_id: oAuthClientId,
             scope: 'email profile openid',
             callback: async (tokenResponse: any) => {
+              if (!channelRulesAgreedRef.current) {
+                googleSignInLockRef.current = false;
+                setIsLoggingIn(false);
+                setLoginErrorMsg('कृपया पहले चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
+                return;
+              }
               if (tokenResponse?.access_token) {
                 try {
                   setIsLoggingIn(true);
@@ -505,48 +522,31 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       userData.picture,
                       tokenResponse.access_token
                     );
+                    googleSignInLockRef.current = false;
                     return;
                   }
                 } catch (fetchErr) {
                   console.warn('Google userinfo fetch error:', fetchErr);
                 }
               }
+              googleSignInLockRef.current = false;
               setIsLoggingIn(false);
             },
             error_callback: (error: any) => {
               console.warn('Google OAuth2 popup status:', error);
+              googleSignInLockRef.current = false;
               if (error?.type === 'popup_closed') {
                 setIsLoggingIn(false);
                 return;
               }
               if (error?.type === 'popup_failed_to_open') {
-                // Fallback to native Mobile Chrome FedCM One-Tap sheet (immune to popup blockers)
-                try {
-                  if ((window as any).google?.accounts?.id) {
-                    (window as any).google.accounts.id.prompt((notification: any) => {
-                      if (
-                        notification?.isNotDisplayed?.() ||
-                        notification?.isSkippedMoment?.() ||
-                        (notification?.isDismissedMoment?.() &&
-                          notification.getDismissedReason?.() !== 'credential_returned')
-                      ) {
-                        setIsPopupBlocked(true);
-                        setLoginErrorMsg(
-                          'ब्राउज़र पॉप-अप अवरुद्ध है। कृपया नीचे दिए गए आधिकारिक "Sign in with Google" बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।'
-                        );
-                        setIsLoggingIn(false);
-                      }
-                    });
-                    return;
-                  }
-                } catch {}
                 setIsPopupBlocked(true);
                 setLoginErrorMsg(
-                  'ब्राउज़र पॉप-अप अवरोधक सक्रिय है। कृपया नीचे दिए गए आधिकारिक Google बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।'
+                  'ब्राउज़र पॉप-अप अवरोधक सक्रिय है। कृपया नीचे दिए गए "Google से लॉगिन करें" बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।'
                 );
               } else {
                 setIsPopupBlocked(true);
-                setLoginErrorMsg('Google लॉगिन पूरा नहीं हो सका। कृपया नीचे दिए गए आधिकारिक Google बटन या वैकल्पिक पॉप-अप से लॉगिन करें।');
+                setLoginErrorMsg('Google लॉगिन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
               }
               setIsLoggingIn(false);
             },
@@ -555,69 +555,25 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
           console.warn('Error pre-initializing GIS OAuth2 token client:', oauthInitErr);
         }
       }
-
-      // 2. Initialize Official Google Identity Services (Supports Native Chrome Mobile FedCM Bottom Sheet)
-      if (gAccounts.id) {
-        try {
-          gAccounts.id.initialize({
-            client_id: oAuthClientId,
-            use_fedcm_for_prompt: true,
-            auto_select: false,
-            ux_mode: 'popup',
-            callback: async (response: any) => {
-              if (response?.credential) {
-                try {
-                  setIsLoggingIn(true);
-                  safeLocalStorageSet('google_id_token', response.credential);
-                  // Best-effort Firebase credential link (non-blocking if Web App Check is enforced)
-                  try {
-                    const cred = GoogleAuthProvider.credential(response.credential);
-                    signInWithCredential(auth, cred).catch(() => {});
-                  } catch {}
-
-                  const decoded = decodeGoogleJwt(response.credential);
-                  if (decoded?.email) {
-                    await handleGoogleSuccessRef.current(
-                      decoded.email,
-                      decoded.name,
-                      decoded.picture,
-                      response.credential
-                    );
-                    return;
-                  }
-                } catch (err) {
-                  console.warn('GIS JWT decode err:', err);
-                } finally {
-                  setIsLoggingIn(false);
-                }
-              }
-            },
-          });
-
-          if (homeStep === 4 && typeof window !== 'undefined' && !(window as any).AndroidBridge && gAccounts.id.prompt) {
-            try {
-              gAccounts.id.prompt();
-            } catch {}
-          }
-        } catch (e) {
-          console.warn('Error initializing GSI One-Tap prompt:', e);
-        }
-      }
     };
 
     initGsi();
-    const timer = setTimeout(initGsi, 700);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
-  }, [homeStep, channelRulesAgreed]);
-
-
+  }, [homeStep]);
 
   const handleToggleRulesAgreement = () => {
     const nextVal = !channelRulesAgreed;
     setChannelRulesAgreed(nextVal);
+    channelRulesAgreedRef.current = nextVal;
+    if (!nextVal) {
+      setIsPopupBlocked(false);
+      setLoginErrorMsg('');
+      try {
+        (window as any).google?.accounts?.id?.cancel?.();
+      } catch {}
+    }
     try {
       localStorage.setItem('user_channel_rules_agreed', String(nextVal));
     } catch {}
@@ -908,6 +864,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
   // 1. Google User Success Handler (Handles Existing User vs New Google User -> Direct Home Feed)
   const handleGoogleUserSuccess = async (email: string, name?: string, picture?: string, idToken?: string) => {
+    googleSignInLockRef.current = false;
     activateFreeTrial();
     safeLocalStorageRemove('user_explicitly_logged_out');
     safeLocalStorageRemove('show_auth_welcome_screen');
@@ -1490,6 +1447,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       return handleGoogleSuccessRef.current(email, name, picture, idToken);
     };
     (window as any).onAndroidGoogleSignInError = (msg?: string) => {
+      googleSignInLockRef.current = false;
       setIsLoggingIn(false);
       if (msg) setLoginErrorMsg(msg);
     };
@@ -1637,22 +1595,22 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     }
   };
 
-  // Real Google Sign-In Trigger
-  // CRITICAL FOR MOBILE CHROME:
-  // - Never call signInWithRedirect on cross-origin domains (Chrome 115+ Third-Party Storage Partitioning
-  //   clears firebaseapp.com iframe storage and redirects the user straight back to the login page!).
-  // - Always invoke the primary OAuth flow SYNCHRONOUSLY inside the user click gesture (zero awaits first)
-  //   so Mobile Chrome never blocks it with popup_failed_to_open.
+  // Real Google Sign-In Trigger (Single Clean Popup / Native Picker — No Auto One-Tap Collision)
   const handleGoogleSignIn = async () => {
-    if (!channelRulesAgreed) {
+    if (!channelRulesAgreedRef.current) {
       setLoginErrorMsg('कृपया पहले चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
+      return;
+    }
+    if (googleSignInLockRef.current || isLoggingIn) {
       return;
     }
     safeLocalStorageRemove('user_explicitly_logged_out');
     safeLocalStorageRemove('show_auth_welcome_screen');
     try {
       localStorage.setItem('user_channel_rules_agreed', 'true');
+      (window as any).google?.accounts?.id?.cancel?.();
     } catch {}
+    googleSignInLockRef.current = true;
     setIsLoggingIn(true);
     setIsPopupBlocked(false);
     setLoginErrorMsg('');
@@ -1669,14 +1627,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
     const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile|CriOS/i.test(ua);
-    const oAuthClientId =
-      (FIREBASE_CONFIG as any)?.oAuthClientId ||
-      '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
 
-    // 2. MOBILE CHROME / MOBILE WEB PRIMARY PATH:
-    //    Invoke pre-initialized Google OAuth2 Token Client SYNCHRONOUSLY inside the click event!
-    //    Communicates directly between accounts.google.com and our origin via postMessage —
-    //    completely bypassing cross-origin firebaseapp.com storage partitioning and redirect loops!
+    // 2. MOBILE CHROME / MOBILE WEB SINGLE PATH:
+    //    Invoke pre-initialized Google OAuth2 Token Client SYNCHRONOUSLY inside click gesture (single picker popup).
     if (isMobileBrowser && googleTokenClientRef.current) {
       try {
         googleTokenClientRef.current.requestAccessToken({ prompt: 'select_account' });
@@ -1686,8 +1639,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       }
     }
 
-    // 3. SYNCHRONOUS Firebase Auth signInWithPopup (Desktop Chrome primary, or Mobile fallback if GIS not yet loaded)
-    //    Called with ZERO awaits beforehand so transient user activation is preserved!
+    // 3. SYNCHRONOUS Firebase Auth signInWithPopup (Desktop Chrome & Mobile fallback if OAuth2 tokenClient not yet hydrated)
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
@@ -1710,64 +1662,22 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         );
         return;
       }
+      googleSignInLockRef.current = false;
+      setIsLoggingIn(false);
     } catch (firebaseErr: any) {
       console.warn('Firebase signInWithPopup notice:', firebaseErr);
+      googleSignInLockRef.current = false;
+      setIsLoggingIn(false);
       if (firebaseErr?.code === 'auth/popup-closed-by-user' || firebaseErr?.code === 'auth/cancelled-popup-request') {
-        setIsLoggingIn(false);
         return;
       }
-    }
-
-    // 4. Native Chrome Mobile FedCM One-Tap Prompt (works even after an async error, immune to popup blockers & storage partitioning!)
-    if (typeof window !== 'undefined' && (window as any).google?.accounts?.id) {
-      try {
-        (window as any).google.accounts.id.initialize({
-          client_id: oAuthClientId,
-          use_fedcm_for_prompt: true,
-          auto_select: false,
-          ux_mode: 'popup',
-          callback: async (response: any) => {
-            if (response?.credential) {
-              try {
-                setIsLoggingIn(true);
-                safeLocalStorageSet('google_id_token', response.credential);
-                try {
-                  const cred = GoogleAuthProvider.credential(response.credential);
-                  signInWithCredential(auth, cred).catch(() => {});
-                } catch {}
-                const decoded = decodeGoogleJwt(response.credential);
-                if (decoded?.email) {
-                  await handleGoogleUserSuccess(decoded.email, decoded.name, decoded.picture, response.credential);
-                  return;
-                }
-              } catch (decErr) {
-                console.warn('JWT decode err:', decErr);
-              }
-            }
-            setIsLoggingIn(false);
-          },
-        });
-        (window as any).google.accounts.id.prompt((notification: any) => {
-          if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
-            setIsLoggingIn(false);
-            setIsPopupBlocked(true);
-            setLoginErrorMsg(
-              'कृपया नीचे दिए गए आधिकारिक "Continue with Google" बटन पर टैप करके लॉगिन करें।'
-            );
-          } else if (notification?.isDismissedMoment?.() && notification.getDismissedReason?.() !== 'credential_returned') {
-            setIsLoggingIn(false);
-          }
-        });
+      if (firebaseErr?.code === 'auth/popup-blocked') {
+        setIsPopupBlocked(true);
+        setLoginErrorMsg('आपके ब्राउज़र ने Google लॉगिन पॉप-अप को ब्लॉक कर दिया है। कृपया पॉप-अप की अनुमति दें और पुनः टैप करें।');
         return;
-      } catch (gsiErr) {
-        console.warn('GSI FedCM prompt error:', gsiErr);
       }
+      setLoginErrorMsg('Google से लॉगिन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
     }
-
-    // Do NOT trigger cross-origin signInWithRedirect on Mobile Chrome (causes redirect loop back to login page).
-    setIsLoggingIn(false);
-    setIsPopupBlocked(true);
-    setLoginErrorMsg('Google लॉगिन पॉप-अप खुल नहीं सका। कृपया नीचे दिए गए आधिकारिक Google बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।');
   };
 
   // File Upload: Directly takes full-size image first without auto-cropping
@@ -2556,7 +2466,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         <span className="text-[11px] font-bold leading-snug text-amber-700">
                           {isLoggingIn
                             ? 'Google से कनेक्ट हो रहा है...'
-                            : 'ऑटो वन-टैप व Google चयन • नया खाता स्वतः बनेगा'}
+                            : 'सुरक्षित Google अकाउंट चयन • नया खाता स्वतः बनेगा'}
                         </span>
                       </div>
                     </button>

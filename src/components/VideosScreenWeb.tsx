@@ -37,7 +37,7 @@ import {
 import { VideoFeedItem, filterActiveVideos } from '../data/newsFeedData';
 import { ReporterUser } from './LoginModal';
 import { isEffectiveAdmin, isUserSuperAdmin, getUserSubscription, fetchUserDailyVideoStatus, getCachedUserDailyVideoStatus, isUserActionAllowed } from '../lib/userPlanManager';
-import { getApiBaseUrl, getApiUrl, getAuthHeaders } from '../lib/apiConfig';
+import { getApiBaseUrl, getApiUrl, getAuthHeaders, getAdminAuthHeadersAsync } from '../lib/apiConfig';
 import { showAppConfirm, showAppSuccess } from '../lib/notificationService';
 import { FeaturePromotionCard, PromoLayoutRatio } from './FeaturePromotionCard';
 import {
@@ -445,14 +445,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       }
       try {
         const baseUrl = getApiBaseUrl();
+        const adminHeaders = await getAdminAuthHeadersAsync();
         const res = await fetch(`${baseUrl}/api/admin/videos/upload-thumbnail`, {
           method: 'POST',
           headers: {
+            ...adminHeaders,
             'Content-Type': 'application/json',
-            'x-admin-key': 'master-admin',
-            'x-user-role': 'admin',
-            'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
-            'x-user-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
           },
           body: JSON.stringify({
             imageData: base64,
@@ -812,74 +810,131 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     }
 
     setAdminVideoFile(file);
+    setAdminVideoUrl('');
     setIsUploadingVideo(true);
-    setUploadProgress(20);
+    setUploadProgress(5);
 
-    // Auto capture frame for thumbnail and extract exact duration
+    // Auto capture frame for thumbnail & upload it cleanly to storage so large base64 never bloats publish payload
     try {
-      generateVideoThumbnail(file).then((res) => {
-        if (res.thumbnail && !adminThumbnailUrl) {
-          setAdminThumbnailUrl(res.thumbnail);
-        }
+      generateVideoThumbnail(file).then(async (res) => {
         if (res.duration > 0) {
           setAdminDuration(res.duration);
+        }
+        if (res.thumbnail && !adminThumbnailUrl) {
+          try {
+            const baseUrl = getApiBaseUrl();
+            const adminHeaders = await getAdminAuthHeadersAsync();
+            const tRes = await fetch(`${baseUrl}/api/admin/videos/upload-thumbnail`, {
+              method: 'POST',
+              headers: {
+                ...adminHeaders,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                imageData: res.thumbnail,
+                filename: `${file.name.replace(/\.[^.]+$/, '')}_thumb.jpg`,
+                adminEmail: currentUser?.email || 'breakingnewswala.com@gmail.com',
+              }),
+            });
+            if (tRes.ok) {
+              const tJson = await tRes.json();
+              if (tJson.thumbnailUrl) {
+                setAdminThumbnailUrl(tJson.thumbnailUrl);
+                return;
+              }
+            }
+          } catch {}
+          setAdminThumbnailUrl(res.thumbnail);
         }
       });
     } catch {}
 
-    // Read file as base64 Data URL and upload to backend
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const base64Data = event.target?.result as string;
-      if (!base64Data) {
-        setIsUploadingVideo(false);
-        return;
+    // Upload video via reliable Binary Chunks (<= 6MB/chunk) to avoid Cloud Run 32MB HTTP request limits & base64 +33% bloat
+    try {
+      const baseUrl = getApiBaseUrl();
+      const adminHeaders = await getAdminAuthHeadersAsync();
+      const CHUNK_SIZE = 6 * 1024 * 1024;
+      const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+
+      const initRes = await fetch(`${baseUrl}/api/admin/videos/upload-chunk-init`, {
+        method: 'POST',
+        headers: {
+          ...adminHeaders,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type || 'video/mp4',
+          totalChunks,
+          fileSize: file.size,
+        }),
+      });
+      if (!initRes.ok) {
+        const initErr = await initRes.json().catch(() => ({}));
+        throw new Error(initErr.error || `अपलोड प्रारंभ विफल (HTTP ${initRes.status})`);
       }
-      setUploadProgress(60);
+      const { uploadId } = await initRes.json();
+      if (!uploadId) {
+        throw new Error('अपलोड सत्र आईडी प्राप्त नहीं हुई');
+      }
 
-      try {
-        const baseUrl = getApiBaseUrl();
-        const res = await fetch(`${baseUrl}/api/admin/videos/upload-file`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-key': 'master-admin',
-            'x-user-role': 'admin',
-            'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
-            'x-user-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
-          },
-          body: JSON.stringify({
-            videoData: base64Data,
-            filename: file.name,
-            adminEmail: currentUser?.email || 'breakingnewswala.com@gmail.com',
-          }),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data.videoUrl) {
-            setAdminVideoUrl(data.videoUrl);
-            setUploadProgress(100);
-            setIsUploadingVideo(false);
-            return;
-          }
+      for (let i = 0; i < totalChunks; i++) {
+        const start = i * CHUNK_SIZE;
+        const end = Math.min(file.size, start + CHUNK_SIZE);
+        const chunkBlob = file.slice(start, end);
+        const chunkBuf = await chunkBlob.arrayBuffer();
+        const latestHeaders = await getAdminAuthHeadersAsync();
+        const chunkHeaders: Record<string, string> = {};
+        if (latestHeaders && (latestHeaders as any).Authorization) {
+          chunkHeaders.Authorization = (latestHeaders as any).Authorization;
         }
-      } catch (err) {
-        console.warn('Video server upload fallback to data URL:', err);
+        chunkHeaders['Content-Type'] = 'application/octet-stream';
+        chunkHeaders['x-upload-id'] = uploadId;
+        chunkHeaders['x-chunk-index'] = String(i);
+
+        const cRes = await fetch(
+          `${baseUrl}/api/admin/videos/upload-chunk?uploadId=${encodeURIComponent(uploadId)}&chunkIndex=${i}`,
+          {
+            method: 'POST',
+            headers: chunkHeaders,
+            body: chunkBuf,
+          }
+        );
+        if (!cRes.ok) {
+          const cErr = await cRes.json().catch(() => ({}));
+          throw new Error(cErr.error || `वीडियो भाग ${i + 1}/${totalChunks} अपलोड विफल (HTTP ${cRes.status})`);
+        }
+        const pct = Math.min(90, Math.round(10 + ((i + 1) / totalChunks) * 80));
+        setUploadProgress(pct);
       }
 
-      // Fallback: Store persistent data URL (NEVER ephemeral URL.createObjectURL blob)
-      setAdminVideoUrl(base64Data);
+      const compRes = await fetch(`${baseUrl}/api/admin/videos/upload-chunk-complete`, {
+        method: 'POST',
+        headers: {
+          ...(await getAdminAuthHeadersAsync()),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ uploadId }),
+      });
+      if (!compRes.ok) {
+        const compErr = await compRes.json().catch(() => ({}));
+        throw new Error(compErr.error || `वीडियो स्टोरेज सेव विफल (HTTP ${compRes.status})`);
+      }
+      const compData = await compRes.json();
+      if (!compData?.videoUrl) {
+        throw new Error('सर्वर से वीडियो लिंक प्राप्त नहीं हुआ');
+      }
+      setAdminVideoUrl(compData.videoUrl);
       setUploadProgress(100);
       setIsUploadingVideo(false);
-    };
-
-    reader.onerror = () => {
-      alert('वीडियो पढ़ने में त्रुटि हुई। कृपया पुनः प्रयास करें।');
+    } catch (err: any) {
+      console.error('Chunked video upload error:', err);
+      setAdminVideoUrl('');
+      setAdminVideoFile(null);
+      setUploadProgress(0);
       setIsUploadingVideo(false);
-    };
-
-    reader.readAsDataURL(file);
+      alert(`वीडियो अपलोड में त्रुटि: ${err?.message || 'कृपया पुनः लॉगिन करके दोबारा प्रयास करें।'}`);
+    }
   };
 
   // Step 5: Custom Thumbnail Image Upload
@@ -903,14 +958,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
       try {
         const baseUrl = getApiBaseUrl();
+        const adminHeaders = await getAdminAuthHeadersAsync();
         const res = await fetch(`${baseUrl}/api/admin/videos/upload-thumbnail`, {
           method: 'POST',
           headers: {
+            ...adminHeaders,
             'Content-Type': 'application/json',
-            'x-admin-key': 'master-admin',
-            'x-user-role': 'admin',
-            'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
-            'x-user-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
           },
           body: JSON.stringify({
             imageData: base64,
@@ -1032,22 +1085,19 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
     try {
       const baseUrl = getApiBaseUrl();
-      const adminEmail = currentUser?.email || 'breakingnewswala.com@gmail.com';
+      const adminHeaders = await getAdminAuthHeadersAsync();
       const res = await fetch(`${baseUrl}/api/admin/videos/upload`, {
         method: 'POST',
         headers: {
+          ...adminHeaders,
           'Content-Type': 'application/json',
-          'x-admin-key': 'master-admin',
-          'x-user-role': 'admin',
-          'x-admin-email': adminEmail,
-          'x-user-email': adminEmail,
         },
         body: JSON.stringify(newVideo),
       });
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || 'वीडियो डेटाबेस में सेव करने में विफल');
+        throw new Error(errJson.error || `वीडियो डेटाबेस में सेव करने में विफल (HTTP ${res.status})`);
       }
 
       const data = await res.json();

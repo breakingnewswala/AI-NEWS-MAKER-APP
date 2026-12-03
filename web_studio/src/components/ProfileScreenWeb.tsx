@@ -794,7 +794,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
         'अतिरिक्त फ्रेम व ग्राफिक एक्सपोर्ट सुविधा',
       ],
       graphicExportResolution: '1080p',
-      maxGraphicsPerDay: 99999,
+      maxGraphicsPerDay: 99,
       hasVideoStudio: true,
       hasAiTools: true,
       hasVipDeskFrames: true,

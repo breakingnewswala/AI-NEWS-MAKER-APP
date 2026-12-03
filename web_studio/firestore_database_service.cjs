@@ -29,6 +29,51 @@ const httpAgent = new http.Agent({
   keepAliveMsecs: 60000,
 });
 
+function sanitizePlanCatalogEntry(plan) {
+  if (!plan || typeof plan !== 'object') return { sanitized: plan, changed: false };
+  const idL = String(plan.id || '').toLowerCase().trim();
+  const keyL = String(plan.planKey || '').toLowerCase().trim();
+  const isVip = idL === 'ultra' || idL === 'vip' || idL === 'vip_desk' || idL === 'enterprise' || keyL === 'vip desk' || keyL === 'vip' || keyL === 'ultra';
+  const expectedMax =
+    isVip ? 99 : (idL === 'professional' || idL === 'pro' || keyL === 'pro') ? 50 : (idL === 'advanced' || idL === 'advance' || keyL === 'advance') ? 25 : (idL === 'basic' || keyL === 'basic') ? 10 : null;
+
+  let changed = false;
+  const sanitized = { ...plan };
+  const rawMax = Number(sanitized.maxGraphicsPerDay ?? sanitized.dailyDownloadLimit ?? 0);
+  if (expectedMax !== null && (!Number.isFinite(rawMax) || rawMax <= 0 || rawMax >= 999 || (isVip && rawMax !== 99))) {
+    sanitized.maxGraphicsPerDay = expectedMax;
+    if ('dailyDownloadLimit' in sanitized) sanitized.dailyDownloadLimit = expectedMax;
+    changed = true;
+  }
+  if (isVip && sanitized.unlimited === true) {
+    sanitized.unlimited = false;
+    changed = true;
+  }
+  if (isVip) {
+    const cleanTag = String(sanitized.tagline || '').replace(/99999|असीमित डाउनलोड्स/gi, '99 दैनिक डाउनलोड्स');
+    if (cleanTag !== (sanitized.tagline || '')) {
+      sanitized.tagline = cleanTag;
+      changed = true;
+    }
+    if (String(sanitized.badge || '').includes('असीमित पावर')) {
+      sanitized.badge = 'वीआईपी पावर 35% OFF';
+      changed = true;
+    }
+    if (Array.isArray(sanitized.features)) {
+      const nextFeatures = sanitized.features.map((ft) =>
+        typeof ft === 'string'
+          ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, '99').replace(/99\s*दैनिक ग्राफिक डाउनलोड्स/gi, '99 दैनिक ग्राफिक डाउनलोड्स (99 Cards / Day)')
+          : ft
+      );
+      if (JSON.stringify(nextFeatures) !== JSON.stringify(sanitized.features)) {
+        sanitized.features = nextFeatures;
+        changed = true;
+      }
+    }
+  }
+  return { sanitized, changed };
+}
+
 class CentralFirestoreDatabaseService {
   constructor(options = {}) {
     this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || 'ai-news-maker-app';
@@ -495,11 +540,18 @@ class CentralFirestoreDatabaseService {
         console.log(`  ✓ Loaded ${chRes.documents.length} channels/portals into live cache`);
       }
 
-      // 5. Plans & Coupons
+      // 5. Plans & Coupons (auto-sanitize legacy 99999 limits on VIP DESK to 99/day)
       const pRes = await this.listDocs('plans_catalog', 50);
       if (pRes.success) {
         this.cache.plans.clear();
-        pRes.documents.forEach((p) => this.cache.plans.set(p.id, p));
+        for (const rawPlan of pRes.documents) {
+          const { sanitized, changed } = sanitizePlanCatalogEntry(rawPlan);
+          this.cache.plans.set(sanitized.id || rawPlan.id, sanitized);
+          if (changed) {
+            const docKey = (sanitized.docId || rawPlan.docId || sanitized.planKey || sanitized.id || 'plan').toLowerCase().trim();
+            this.writeDoc('plans_catalog', docKey, sanitized).catch(() => {});
+          }
+        }
       }
       const cRes = await this.listDocs('package_coupons', 50);
       if (cRes.success) {
@@ -848,8 +900,21 @@ class CentralFirestoreDatabaseService {
   async saveVideo(videoData) {
     if (!videoData || !videoData.id) return { success: false, error: 'Video ID required' };
     const cleanId = String(videoData.id).trim();
+    const safeVideoUrl =
+      typeof videoData.videoUrl === 'string' && videoData.videoUrl.startsWith('data:video/') && videoData.videoUrl.length > 200000
+        ? ''
+        : videoData.videoUrl;
+    if (!safeVideoUrl) {
+      return { success: false, error: 'Video URL missing or inline binary too large for database' };
+    }
+    const safeThumbUrl =
+      typeof videoData.thumbnailUrl === 'string' && videoData.thumbnailUrl.startsWith('data:image/') && videoData.thumbnailUrl.length > 350000
+        ? 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop'
+        : videoData.thumbnailUrl;
     const payload = {
       ...videoData,
+      videoUrl: safeVideoUrl,
+      thumbnailUrl: safeThumbUrl,
       id: cleanId,
       docId: cleanId,
       updatedAt: Date.now(),
@@ -1211,11 +1276,13 @@ class CentralFirestoreDatabaseService {
     } else {
       list = this._loadLocalJson('plans_catalog_database.json', []);
     }
-    return list.sort((a, b) => {
-      const orderA = canonicalOrder[(a.id || a.planKey || '').toLowerCase()] || 99;
-      const orderB = canonicalOrder[(b.id || b.planKey || '').toLowerCase()] || 99;
-      return orderA - orderB;
-    });
+    return list
+      .map((p) => sanitizePlanCatalogEntry(p).sanitized)
+      .sort((a, b) => {
+        const orderA = canonicalOrder[(a.id || a.planKey || '').toLowerCase()] || 99;
+        const orderB = canonicalOrder[(b.id || b.planKey || '').toLowerCase()] || 99;
+        return orderA - orderB;
+      });
   }
 
   async getCoupons() {
@@ -2648,4 +2715,5 @@ const centralDb = new CentralFirestoreDatabaseService();
 module.exports = {
   CentralFirestoreDatabaseService,
   centralDb,
+  sanitizePlanCatalogEntry,
 };

@@ -1450,7 +1450,7 @@ var require_cloud_storage_service2 = __commonJS({
                   "Content-Type": contentType,
                   "Content-Length": buffer.length
                 },
-                timeout: 3e4
+                timeout: 18e4
               },
               (res) => {
                 const chunks = [];
@@ -1473,7 +1473,7 @@ var require_cloud_storage_service2 = __commonJS({
             uReq.on("error", (err) => reject(err));
             uReq.on("timeout", () => {
               uReq.destroy();
-              reject(new Error("GCS upload timed out after 30000ms"));
+              reject(new Error("GCS upload timed out after 180000ms"));
             });
             uReq.write(buffer);
             uReq.end();
@@ -3981,6 +3981,46 @@ var require_firestore_database_service2 = __commonJS({
       maxSockets: 20,
       keepAliveMsecs: 6e4
     });
+    function sanitizePlanCatalogEntry(plan) {
+      if (!plan || typeof plan !== "object") return { sanitized: plan, changed: false };
+      const idL = String(plan.id || "").toLowerCase().trim();
+      const keyL = String(plan.planKey || "").toLowerCase().trim();
+      const isVip = idL === "ultra" || idL === "vip" || idL === "vip_desk" || idL === "enterprise" || keyL === "vip desk" || keyL === "vip" || keyL === "ultra";
+      const expectedMax = isVip ? 99 : idL === "professional" || idL === "pro" || keyL === "pro" ? 50 : idL === "advanced" || idL === "advance" || keyL === "advance" ? 25 : idL === "basic" || keyL === "basic" ? 10 : null;
+      let changed = false;
+      const sanitized = { ...plan };
+      const rawMax = Number(sanitized.maxGraphicsPerDay ?? sanitized.dailyDownloadLimit ?? 0);
+      if (expectedMax !== null && (!Number.isFinite(rawMax) || rawMax <= 0 || rawMax >= 999 || isVip && rawMax !== 99)) {
+        sanitized.maxGraphicsPerDay = expectedMax;
+        if ("dailyDownloadLimit" in sanitized) sanitized.dailyDownloadLimit = expectedMax;
+        changed = true;
+      }
+      if (isVip && sanitized.unlimited === true) {
+        sanitized.unlimited = false;
+        changed = true;
+      }
+      if (isVip) {
+        const cleanTag = String(sanitized.tagline || "").replace(/99999|असीमित डाउनलोड्स/gi, "99 \u0926\u0948\u0928\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921\u094D\u0938");
+        if (cleanTag !== (sanitized.tagline || "")) {
+          sanitized.tagline = cleanTag;
+          changed = true;
+        }
+        if (String(sanitized.badge || "").includes("\u0905\u0938\u0940\u092E\u093F\u0924 \u092A\u093E\u0935\u0930")) {
+          sanitized.badge = "\u0935\u0940\u0906\u0908\u092A\u0940 \u092A\u093E\u0935\u0930 35% OFF";
+          changed = true;
+        }
+        if (Array.isArray(sanitized.features)) {
+          const nextFeatures = sanitized.features.map(
+            (ft) => typeof ft === "string" ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, "99").replace(/99\s*दैनिक ग्राफिक डाउनलोड्स/gi, "99 \u0926\u0948\u0928\u093F\u0915 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921\u094D\u0938 (99 Cards / Day)") : ft
+          );
+          if (JSON.stringify(nextFeatures) !== JSON.stringify(sanitized.features)) {
+            sanitized.features = nextFeatures;
+            changed = true;
+          }
+        }
+      }
+      return { sanitized, changed };
+    }
     var CentralFirestoreDatabaseService = class {
       constructor(options = {}) {
         this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || "ai-news-maker-app";
@@ -4402,7 +4442,15 @@ var require_firestore_database_service2 = __commonJS({
           const pRes = await this.listDocs("plans_catalog", 50);
           if (pRes.success) {
             this.cache.plans.clear();
-            pRes.documents.forEach((p) => this.cache.plans.set(p.id, p));
+            for (const rawPlan of pRes.documents) {
+              const { sanitized, changed } = sanitizePlanCatalogEntry(rawPlan);
+              this.cache.plans.set(sanitized.id || rawPlan.id, sanitized);
+              if (changed) {
+                const docKey = (sanitized.docId || rawPlan.docId || sanitized.planKey || sanitized.id || "plan").toLowerCase().trim();
+                this.writeDoc("plans_catalog", docKey, sanitized).catch(() => {
+                });
+              }
+            }
           }
           const cRes = await this.listDocs("package_coupons", 50);
           if (cRes.success) {
@@ -4703,8 +4751,15 @@ var require_firestore_database_service2 = __commonJS({
       async saveVideo(videoData) {
         if (!videoData || !videoData.id) return { success: false, error: "Video ID required" };
         const cleanId = String(videoData.id).trim();
+        const safeVideoUrl = typeof videoData.videoUrl === "string" && videoData.videoUrl.startsWith("data:video/") && videoData.videoUrl.length > 2e5 ? "" : videoData.videoUrl;
+        if (!safeVideoUrl) {
+          return { success: false, error: "Video URL missing or inline binary too large for database" };
+        }
+        const safeThumbUrl = typeof videoData.thumbnailUrl === "string" && videoData.thumbnailUrl.startsWith("data:image/") && videoData.thumbnailUrl.length > 35e4 ? "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop" : videoData.thumbnailUrl;
         const payload = {
           ...videoData,
+          videoUrl: safeVideoUrl,
+          thumbnailUrl: safeThumbUrl,
           id: cleanId,
           docId: cleanId,
           updatedAt: Date.now()
@@ -5032,7 +5087,7 @@ var require_firestore_database_service2 = __commonJS({
         } else {
           list = this._loadLocalJson("plans_catalog_database.json", []);
         }
-        return list.sort((a, b) => {
+        return list.map((p) => sanitizePlanCatalogEntry(p).sanitized).sort((a, b) => {
           const orderA = canonicalOrder[(a.id || a.planKey || "").toLowerCase()] || 99;
           const orderB = canonicalOrder[(b.id || b.planKey || "").toLowerCase()] || 99;
           return orderA - orderB;
@@ -6310,7 +6365,8 @@ var require_firestore_database_service2 = __commonJS({
     var centralDb2 = new CentralFirestoreDatabaseService();
     module2.exports = {
       CentralFirestoreDatabaseService,
-      centralDb: centralDb2
+      centralDb: centralDb2,
+      sanitizePlanCatalogEntry
     };
   }
 });
@@ -14293,6 +14349,7 @@ app.use(import_express.default.json({
   }
 }));
 app.use(import_express.default.urlencoded({ extended: true, limit: "100mb" }));
+app.use("/api/admin/videos/upload-chunk", import_express.default.raw({ type: "application/octet-stream", limit: "24mb" }));
 app.use((req, res, next) => {
   if (req.path.startsWith("/api/")) {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -21166,7 +21223,7 @@ app.get("/api/videos", (_req, res) => {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
+app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0905\u0927\u093F\u0915\u0943\u0924 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 \u0939\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u094D\u0930\u092C\u0902\u0927\u093F\u0924 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
@@ -21174,6 +21231,41 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
     const videoData = req.body;
     if (!videoData || !videoData.title || !videoData.videoUrl) {
       return res.status(400).json({ error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0914\u0930 \u0936\u0940\u0930\u094D\u0937\u0915 \u0926\u094B\u0928\u094B\u0902 \u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F \u0939\u0948\u0902\u0964" });
+    }
+    const rawVidUrl = String(videoData.videoUrl || "").trim();
+    if (rawVidUrl.startsWith("data:video/") && rawVidUrl.length > 2e5) {
+      return res.status(413).json({
+        error: "\u0935\u0940\u0921\u093F\u092F\u094B \u092B\u093C\u093E\u0907\u0932 \u0915\u094D\u0932\u093E\u0909\u0921 \u0938\u0930\u094D\u0935\u0930 \u092A\u0930 \u0905\u092A\u0932\u094B\u0921 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0940 (\u0906\u0915\u093E\u0930 \u0938\u0940\u092E\u093E \u092A\u093E\u0930)\u0964 \u0915\u0943\u092A\u092F\u093E \u0935\u0940\u0921\u093F\u092F\u094B \u092B\u093C\u093E\u0907\u0932 \u0926\u094B\u092C\u093E\u0930\u093E \u091A\u0941\u0928\u0915\u0930 \u092A\u0942\u0930\u093E \u0905\u092A\u0932\u094B\u0921 \u0939\u094B\u0928\u0947 \u0926\u0947\u0902\u0964"
+      });
+    }
+    let finalThumbnailUrl = videoData.thumbnailUrl || "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop";
+    if (typeof finalThumbnailUrl === "string" && finalThumbnailUrl.startsWith("data:image/") && finalThumbnailUrl.length > 6e4) {
+      try {
+        const base64Thumb = finalThumbnailUrl.replace(/^data:image\/\w+;base64,/, "");
+        const thumbBuf = Buffer.from(base64Thumb, "base64");
+        const magic = isValidImageMagicBytes(thumbBuf);
+        const tExt = magic.valid ? magic.format || "jpg" : "jpg";
+        const thumbFn = `thumb_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}.${tExt}`;
+        if (cloudStorage) {
+          const tRes = await cloudStorage.saveMedia({
+            buffer: thumbBuf,
+            filename: thumbFn,
+            contentType: tExt === "png" ? "image/png" : "image/jpeg",
+            category: "thumbnails",
+            publicRead: true
+          });
+          if (tRes && tRes.url) finalThumbnailUrl = tRes.url;
+        } else {
+          import_fs2.default.writeFileSync(import_path2.default.join(UPLOAD_THUMBNAILS_DIR, thumbFn), thumbBuf);
+          try {
+            import_fs2.default.writeFileSync(import_path2.default.join(WEB_UPLOAD_THUMBNAILS_DIR, thumbFn), thumbBuf);
+          } catch {
+          }
+          finalThumbnailUrl = `/uploads/thumbnails/${thumbFn}`;
+        }
+      } catch (thumbErr) {
+        console.warn("[Video Upload] Thumbnail inline normalization warning:", thumbErr?.message || thumbErr);
+      }
     }
     const newVideo = {
       id: videoData.id || `vid-admin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -21184,8 +21276,8 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       duration: videoData.duration || "01:30",
       channel: videoData.channel || "\u090F\u0921\u092E\u093F\u0928 \u0935\u093E\u092F\u0930\u0932 \u0921\u0947\u0938\u094D\u0915",
       views: videoData.views || "1K \u0926\u0947\u0916\u093E \u0917\u092F\u093E",
-      videoUrl: videoData.videoUrl,
-      thumbnailUrl: videoData.thumbnailUrl || "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop",
+      videoUrl: rawVidUrl,
+      thumbnailUrl: finalThumbnailUrl,
       category: Array.isArray(videoData.categories) && videoData.categories.length > 0 ? String(videoData.categories[0]).trim() : videoData.category || "\u0935\u093E\u092F\u0930\u0932",
       categories: Array.isArray(videoData.categories) && videoData.categories.length > 0 ? Array.from(new Set(videoData.categories.map((c) => String(c || "").trim()).filter(Boolean))) : [videoData.category || "\u0935\u093E\u092F\u0930\u0932"],
       isBonus: Boolean(videoData.isBonus),
@@ -29565,6 +29657,105 @@ app.post("/api/logo-change-requests/:id/reject", requireAdminMiddleware, (req, r
       request: targetReq,
       message: `\u092F\u0942\u091C\u093C\u0930 ${targetReq.userEmail} \u0915\u093E \u0905\u0928\u0941\u0930\u094B\u0927 \u0905\u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E\u0964`
     });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+var pendingVideoChunkUploads = /* @__PURE__ */ new Map();
+setInterval(() => {
+  const cutoff = Date.now() - 20 * 60 * 1e3;
+  for (const [id, entry] of pendingVideoChunkUploads.entries()) {
+    if (entry.createdAt < cutoff) pendingVideoChunkUploads.delete(id);
+  }
+}, 5 * 60 * 1e3).unref?.();
+app.post("/api/admin/videos/upload-chunk-init", requireAdminMiddleware, (req, res) => {
+  try {
+    const { filename = "video.mp4", contentType = "video/mp4", totalChunks = 1 } = req.body || {};
+    const uploadId = `vid_up_${Date.now()}_${import_crypto2.default.randomBytes(6).toString("hex")}`;
+    pendingVideoChunkUploads.set(uploadId, {
+      filename: String(filename || "video.mp4"),
+      contentType: String(contentType || "video/mp4"),
+      totalChunks: Math.max(1, Number(totalChunks) || 1),
+      chunks: /* @__PURE__ */ new Map(),
+      createdAt: Date.now()
+    });
+    return res.json({ success: true, uploadId });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/admin/videos/upload-chunk", requireAdminMiddleware, (req, res) => {
+  try {
+    const uploadId = String(req.query.uploadId || req.headers["x-upload-id"] || "").trim();
+    const chunkIndex = Number(req.query.chunkIndex ?? req.headers["x-chunk-index"] ?? 0);
+    const session = pendingVideoChunkUploads.get(uploadId);
+    if (!session) {
+      return res.status(404).json({ error: "\u0905\u092A\u0932\u094B\u0921 \u0938\u0924\u094D\u0930 \u0938\u092E\u093E\u092A\u094D\u0924 \u092F\u093E \u0905\u092E\u093E\u0928\u094D\u092F \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0941\u0928\u0903 \u0905\u092A\u0932\u094B\u0921 \u0915\u0930\u0947\u0902\u0964" });
+    }
+    let chunkBuf = null;
+    if (Buffer.isBuffer(req.body)) {
+      chunkBuf = req.body;
+    } else if (req.body && typeof req.body.chunkBase64 === "string") {
+      chunkBuf = Buffer.from(req.body.chunkBase64, "base64");
+    }
+    if (!chunkBuf || chunkBuf.length === 0) {
+      return res.status(400).json({ error: "\u0916\u093E\u0932\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u091A\u0902\u0915 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u0939\u0941\u0906\u0964" });
+    }
+    session.chunks.set(chunkIndex, chunkBuf);
+    return res.json({ success: true, chunkIndex, receivedBytes: chunkBuf.length });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, async (req, res) => {
+  try {
+    const { uploadId } = req.body || {};
+    const session = pendingVideoChunkUploads.get(String(uploadId || "").trim());
+    if (!session) {
+      return res.status(404).json({ error: "\u0905\u092A\u0932\u094B\u0921 \u0938\u0924\u094D\u0930 \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964" });
+    }
+    const orderedBuffers = [];
+    for (let i = 0; i < session.totalChunks; i++) {
+      const part = session.chunks.get(i);
+      if (!part) {
+        pendingVideoChunkUploads.delete(String(uploadId));
+        return res.status(400).json({ error: `\u0935\u0940\u0921\u093F\u092F\u094B \u092D\u093E\u0917 #${i + 1} \u0905\u092A\u0942\u0930\u094D\u0923 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u0941\u0928\u0903 \u0905\u092A\u0932\u094B\u0921 \u0915\u0930\u0947\u0902\u0964` });
+      }
+      orderedBuffers.push(part);
+    }
+    pendingVideoChunkUploads.delete(String(uploadId));
+    const combinedBuffer = Buffer.concat(orderedBuffers);
+    if (combinedBuffer.length > 105 * 1024 * 1024) {
+      return res.status(413).json({ error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0915\u093E \u0906\u0915\u093E\u0930 100MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" });
+    }
+    const fnLower = session.filename.toLowerCase();
+    let ext = "mp4";
+    if (fnLower.endsWith(".webm") || session.contentType.includes("webm")) ext = "webm";
+    else if (fnLower.endsWith(".mov") || session.contentType.includes("quicktime")) ext = "mov";
+    else if (fnLower.endsWith(".m4v")) ext = "m4v";
+    const savedFilename = `video_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}.${ext}`;
+    let videoUrl = `/uploads/videos/${savedFilename}`;
+    if (cloudStorage) {
+      const uploadRes = await cloudStorage.saveMedia({
+        buffer: combinedBuffer,
+        filename: savedFilename,
+        contentType: ext === "webm" ? "video/webm" : "video/mp4",
+        category: "videos",
+        publicRead: true
+      });
+      if (uploadRes && uploadRes.url) {
+        videoUrl = uploadRes.url;
+      }
+    } else {
+      const filePath = import_path2.default.join(UPLOAD_VIDEOS_DIR, savedFilename);
+      const webFilePath = import_path2.default.join(WEB_UPLOAD_VIDEOS_DIR, savedFilename);
+      import_fs2.default.writeFileSync(filePath, combinedBuffer);
+      try {
+        import_fs2.default.writeFileSync(webFilePath, combinedBuffer);
+      } catch {
+      }
+    }
+    return res.json({ success: true, videoUrl, filename: savedFilename, size: combinedBuffer.length });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
@@ -38871,15 +39062,68 @@ function sortPlansByCanonicalOrder(plans) {
     return orderA - orderB;
   });
 }
+function normalizePlanCatalogEntry(plan) {
+  if (!plan || typeof plan !== "object") return { normalized: plan, changed: false };
+  const idL = String(plan.id || "").toLowerCase().trim();
+  const keyL = String(plan.planKey || "").toLowerCase().trim();
+  const isVip = idL === "ultra" || idL === "vip" || idL === "vip_desk" || idL === "enterprise" || keyL === "vip desk" || keyL === "vip" || keyL === "ultra";
+  const expectedMax = isVip ? 99 : idL === "professional" || idL === "pro" || keyL === "pro" ? 50 : idL === "advanced" || idL === "advance" || keyL === "advance" ? 25 : idL === "basic" || keyL === "basic" ? 10 : null;
+  let changed = false;
+  const normalized = { ...plan };
+  const rawMax = Number(normalized.maxGraphicsPerDay ?? normalized.dailyDownloadLimit ?? 0);
+  if (expectedMax !== null && (!Number.isFinite(rawMax) || rawMax <= 0 || rawMax >= 999 || isVip && rawMax !== 99)) {
+    normalized.maxGraphicsPerDay = expectedMax;
+    if ("dailyDownloadLimit" in normalized) normalized.dailyDownloadLimit = expectedMax;
+    changed = true;
+  }
+  if (isVip && normalized.unlimited === true) {
+    normalized.unlimited = false;
+    changed = true;
+  }
+  if (isVip) {
+    const cleanTag = String(normalized.tagline || "").replace(/99999|असीमित डाउनलोड्स/gi, "99 \u0926\u0948\u0928\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921\u094D\u0938");
+    if (cleanTag !== (normalized.tagline || "")) {
+      normalized.tagline = cleanTag;
+      changed = true;
+    }
+    if (String(normalized.badge || "").includes("\u0905\u0938\u0940\u092E\u093F\u0924 \u092A\u093E\u0935\u0930")) {
+      normalized.badge = "\u0935\u0940\u0906\u0908\u092A\u0940 \u092A\u093E\u0935\u0930 35% OFF";
+      changed = true;
+    }
+    if (Array.isArray(normalized.features)) {
+      const nextFeatures = normalized.features.map(
+        (ft) => typeof ft === "string" ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, "99") : ft
+      );
+      if (JSON.stringify(nextFeatures) !== JSON.stringify(normalized.features)) {
+        normalized.features = nextFeatures;
+        changed = true;
+      }
+    }
+  }
+  return { normalized, changed };
+}
 function loadPlansCatalogDatabase() {
   if (centralDb && centralDb.useFirestore && centralDb.isInitialized && centralDb.cache.plans.size >= 4) {
-    return sortPlansByCanonicalOrder(Array.from(centralDb.cache.plans.values()));
+    const sanitizedPlans = [];
+    for (const p of Array.from(centralDb.cache.plans.values())) {
+      const { normalized, changed } = normalizePlanCatalogEntry(p);
+      sanitizedPlans.push(normalized);
+      if (changed) {
+        const docId = (normalized.docId || normalized.planKey || normalized.id || "plan").toLowerCase().trim();
+        centralDb.cache.plans.set(normalized.id || docId, normalized);
+        centralDb.writeDoc("plans_catalog", docId, normalized).catch(() => {
+        });
+      }
+    }
+    return sortPlansByCanonicalOrder(sanitizedPlans);
   }
   try {
     if (import_fs2.default.existsSync(PLANS_CATALOG_DB_FILE)) {
       const data = import_fs2.default.readFileSync(PLANS_CATALOG_DB_FILE, "utf-8");
       const parsed = JSON.parse(data);
-      if (Array.isArray(parsed) && parsed.length >= 4) return sortPlansByCanonicalOrder(parsed);
+      if (Array.isArray(parsed) && parsed.length >= 4) {
+        return sortPlansByCanonicalOrder(parsed.map((p) => normalizePlanCatalogEntry(p).normalized));
+      }
     }
   } catch (e) {
     console.warn("Failed to read plans_catalog_database.json:", e);
@@ -40593,7 +40837,9 @@ app.get("/api/user-download-status", async (req, res) => {
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find((p) => p.id === tier);
     const isVipTier = tier === "ultra" || tier === "vip" || tier === "vip_desk";
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 99 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const fallbackMaxAllowed = isVipTier ? 99 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const rawCatalogMax = planDetail?.maxGraphicsPerDay !== void 0 ? Number(planDetail.maxGraphicsPerDay) : fallbackMaxAllowed;
+    const maxAllowed = !Number.isFinite(rawCatalogMax) || rawCatalogMax <= 0 || rawCatalogMax >= 999 ? fallbackMaxAllowed : rawCatalogMax;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = email;
     const recordKey = `${userKey}_${dateStr}`;
@@ -40794,7 +41040,9 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find((p) => p.id === tier);
     const isVipTier = tier === "ultra" || tier === "vip" || tier === "vip_desk";
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 75 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const fallbackMaxAllowed = isVipTier ? 99 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const rawCatalogMax = planDetail?.maxGraphicsPerDay !== void 0 ? Number(planDetail.maxGraphicsPerDay) : fallbackMaxAllowed;
+    const maxAllowed = !Number.isFinite(rawCatalogMax) || rawCatalogMax <= 0 || rawCatalogMax >= 999 ? fallbackMaxAllowed : rawCatalogMax;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = cleanEmail || req.ip || "anon";
     const currentRecord = dailyDownloadsTracker.get(userKey);
@@ -40984,7 +41232,9 @@ app.post("/api/complete-download-export", async (req, res) => {
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find((p) => p.id === tier);
     const isVipTier = tier === "ultra" || tier === "vip" || tier === "vip_desk";
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 99 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const fallbackMaxAllowed = isVipTier ? 99 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const rawCatalogMax = planDetail?.maxGraphicsPerDay !== void 0 ? Number(planDetail.maxGraphicsPerDay) : fallbackMaxAllowed;
+    const maxAllowed = !Number.isFinite(rawCatalogMax) || rawCatalogMax <= 0 || rawCatalogMax >= 999 ? fallbackMaxAllowed : rawCatalogMax;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = cleanEmail || req.ip || "anon";
     const reqId = downloadRequestId || `req_${userKey}_${cardId || Date.now()}_${dateStr}`;

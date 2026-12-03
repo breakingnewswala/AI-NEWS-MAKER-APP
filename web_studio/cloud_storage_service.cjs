@@ -126,7 +126,7 @@ class CloudStorageService {
               'Content-Type': contentType,
               'Content-Length': buffer.length,
             },
-            timeout: 30000,
+            timeout: 180000,
           },
           (res) => {
             const chunks = [];
@@ -150,7 +150,7 @@ class CloudStorageService {
         uReq.on('error', (err) => reject(err));
         uReq.on('timeout', () => {
           uReq.destroy();
-          reject(new Error('GCS upload timed out after 30000ms'));
+          reject(new Error('GCS upload timed out after 180000ms'));
         });
 
         uReq.write(buffer);

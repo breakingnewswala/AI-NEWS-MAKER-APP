@@ -363,11 +363,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       }, 400);
     };
 
-  // Handle Real Google Login (Google Identity Services / Android Bridge / Secure OAuth)
+  // Handle Real Google Login (Single Clean Picker — Android Bridge / Mobile OAuth2 / Desktop Firebase Popup)
   const handleGoogleLogin = () => {
     if (loading) return;
     setLoading(true);
     setErrorMessage(null);
+
+    try {
+      (window as any).google?.accounts?.id?.cancel?.();
+      (window as any).google?.accounts?.id?.disableAutoSelect?.();
+    } catch {}
 
     // 1. Check Native Android Bridge
     if (typeof window !== 'undefined' && (window as any).AndroidBridge?.signInWithGoogle) {
@@ -379,7 +384,46 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       }
     }
 
-    // 2. Firebase Auth signInWithPopup (Web Popup)
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile|CriOS/i.test(ua);
+    const oAuthClientId = (FIREBASE_CONFIG as any)?.oAuthClientId || '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
+
+    // 2. Mobile Chrome synchronous OAuth 2.0 Account Selector (zero cross-origin storage partitioning loop)
+    if (isMobileBrowser && typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2) {
+      try {
+        const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
+          client_id: oAuthClientId,
+          scope: 'email profile openid',
+          callback: async (tokenResponse: any) => {
+            if (tokenResponse?.access_token) {
+              try {
+                const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                  headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+                });
+                const userData = await res.json();
+                if (userData?.email) {
+                  processGoogleUser(userData.email, userData.name, undefined, tokenResponse.access_token);
+                  return;
+                }
+              } catch (fetchErr) {
+                console.warn('Google userinfo fetch error:', fetchErr);
+              }
+            }
+            setLoading(false);
+          },
+          error_callback: (error: any) => {
+            console.warn('Google auth popup error or closed:', error);
+            setLoading(false);
+          },
+        });
+        tokenClient.requestAccessToken({ prompt: 'select_account' });
+        return;
+      } catch (oauthErr) {
+        console.warn('OAuth initTokenClient error:', oauthErr);
+      }
+    }
+
+    // 3. Single Firebase Auth signInWithPopup (Desktop Chrome primary)
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
@@ -399,96 +443,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             userCredential.user.displayName || undefined,
             idToken
           );
-        }
-      }).catch((firebaseErr: any) => {
-        console.warn('Firebase popup notice:', firebaseErr);
-        if (firebaseErr?.code === 'auth/popup-closed-by-user') {
-          setLoading(false);
           return;
         }
-        // Fallback to GIS below
-        triggerGisFallback();
+        setLoading(false);
+      }).catch((firebaseErr: any) => {
+        console.warn('Firebase popup notice:', firebaseErr);
+        setLoading(false);
+        if (firebaseErr?.code !== 'auth/popup-closed-by-user' && firebaseErr?.code !== 'auth/cancelled-popup-request') {
+          setErrorMessage('Google लॉगिन पॉप-अप पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
+        }
       });
       return;
     } catch (popupErr) {
       console.warn('Firebase auth attempt error:', popupErr);
-    }
-
-    const triggerGisFallback = () => {
-      const oAuthClientId = (FIREBASE_CONFIG as any)?.oAuthClientId || '401033199805-04o13ssp6vnvm498r1fr392qbco6tcva.apps.googleusercontent.com';
-
-      // 3. Google OAuth 2.0 Token Client (Opens Real Google Account Selector Popup)
-      if (typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2) {
-        try {
-          const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
-            client_id: oAuthClientId,
-            scope: 'email profile openid',
-            callback: async (tokenResponse: any) => {
-              if (tokenResponse?.access_token) {
-                try {
-                  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                    headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-                  });
-                  const userData = await res.json();
-                  if (userData?.email) {
-                    processGoogleUser(userData.email, userData.name, undefined, tokenResponse.access_token);
-                    return;
-                  }
-                } catch (fetchErr) {
-                  console.warn('Google userinfo fetch error:', fetchErr);
-                }
-              }
-              setLoading(false);
-            },
-            error_callback: (error: any) => {
-              console.warn('Google auth popup error or closed:', error);
-              setLoading(false);
-            },
-          });
-          tokenClient.requestAccessToken({ prompt: 'select_account' });
-          return;
-        } catch (oauthErr) {
-          console.warn('OAuth initTokenClient error:', oauthErr);
-        }
-      }
-
-      // 4. Check Google Identity Services (GSI) with FedCM disabled for iframes
-      if (typeof window !== 'undefined' && (window as any).google?.accounts?.id) {
-        try {
-          (window as any).google.accounts.id.initialize({
-            client_id: oAuthClientId,
-            use_fedcm_for_prompt: false,
-            auto_select: false,
-            callback: (response: any) => {
-              if (response.credential) {
-                try {
-                  const payloadBase64 = response.credential.split('.')[1];
-                  const decodedJson = atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/'));
-                  const decoded = JSON.parse(decodedJson);
-                  if (decoded?.email) {
-                    processGoogleUser(decoded.email, decoded.name, response.credential);
-                    return;
-                  }
-                } catch (decErr) {
-                  console.warn('JWT decode err:', decErr);
-                }
-              }
-              setLoading(false);
-            },
-          });
-          if (window.self === window.top) {
-            setLoading(false);
-            return;
-          }
-        } catch (gsiErr) {
-          console.warn('GSI prompt error:', gsiErr);
-        }
-      }
-
       setLoading(false);
-    };
-
-    triggerGisFallback();
+      setErrorMessage('Google लॉगिन शुरू नहीं हो सका। कृपया पुनः प्रयास करें।');
+    }
   };
 
   // Handle Sign In

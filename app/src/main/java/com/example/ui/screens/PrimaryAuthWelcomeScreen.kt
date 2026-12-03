@@ -61,6 +61,7 @@ fun PrimaryAuthWelcomeScreen(
     var name by remember { mutableStateOf("") }
     var isSignUp by remember { mutableStateOf(false) }
     var isGoogleSigningIn by remember { mutableStateOf(false) }
+    var channelRulesAgreed by remember { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
 
     val scrollState = rememberScrollState()
@@ -114,11 +115,48 @@ fun PrimaryAuthWelcomeScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Primary Google Sign-In via Jetpack Credential Manager + Firebase Auth
+            // Mandatory Channel Rules Agreement Checkbox before Google Sign-In
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Slate800)
+                    .clickable {
+                        channelRulesAgreed = !channelRulesAgreed
+                        if (channelRulesAgreed) googleError = null
+                    }
+                    .padding(12.dp)
+            ) {
+                Checkbox(
+                    checked = channelRulesAgreed,
+                    onCheckedChange = {
+                        channelRulesAgreed = it
+                        if (it) googleError = null
+                    },
+                    colors = CheckboxDefaults.colors(checkedColor = Amber400, checkmarkColor = Slate900)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "हाँ, मैं इस बात से सहमत हूँ कि मैं केवल अपने अधिकृत चैनल की ही जानकारी, नाम व लोगो का उपयोग करूँगा।",
+                    fontSize = 12.sp,
+                    color = Color.White,
+                    lineHeight = 16.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Primary Google Sign-In via Jetpack Credential Manager + Firebase Auth (Strict Consent Gate)
             OutlinedButton(
                 onClick = {
+                    if (!channelRulesAgreed) {
+                        googleError = "कृपया पहले ऊपर चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।"
+                        return@OutlinedButton
+                    }
+                    if (isGoogleSigningIn) return@OutlinedButton
                     val activity = context as? Activity
                     val clientId = AuthManager.resolveDefaultWebClientId(context)
                     if (activity == null || clientId.isBlank()) {

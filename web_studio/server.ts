@@ -158,6 +158,7 @@ app.use(express.json({
   },
 }));
 app.use(express.urlencoded({ extended: true, limit: "100mb" }));
+app.use('/api/admin/videos/upload-chunk', express.raw({ type: 'application/octet-stream', limit: '24mb' }));
 
 // Ensure all API responses specify UTF-8 charset (Bug A & B)
 app.use((req, res, next) => {
@@ -8807,7 +8808,7 @@ app.get("/api/videos", (_req, res) => {
 });
 
 // 2. POST /api/admin/videos/upload - Admin uploads video to server
-app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
+app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही वीडियो प्रबंधित कर सकते हैं" });
@@ -8816,6 +8817,43 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
     if (!videoData || !videoData.title || !videoData.videoUrl) {
       return res.status(400).json({ error: "वीडियो और शीर्षक दोनों अनिवार्य हैं।" });
     }
+    const rawVidUrl = String(videoData.videoUrl || "").trim();
+    if (rawVidUrl.startsWith("data:video/") && rawVidUrl.length > 200000) {
+      return res.status(413).json({
+        error: "वीडियो फ़ाइल क्लाउड सर्वर पर अपलोड नहीं हो सकी (आकार सीमा पार)। कृपया वीडियो फ़ाइल दोबारा चुनकर पूरा अपलोड होने दें।",
+      });
+    }
+
+    // If thumbnailUrl is an inline base64 data image (> 60KB), persist it to storage first so DB & Firestore never hit 1MB doc limit
+    let finalThumbnailUrl =
+      videoData.thumbnailUrl ||
+      "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop";
+    if (typeof finalThumbnailUrl === "string" && finalThumbnailUrl.startsWith("data:image/") && finalThumbnailUrl.length > 60000) {
+      try {
+        const base64Thumb = finalThumbnailUrl.replace(/^data:image\/\w+;base64,/, "");
+        const thumbBuf = Buffer.from(base64Thumb, "base64");
+        const magic = isValidImageMagicBytes(thumbBuf);
+        const tExt = magic.valid ? (magic.format || "jpg") : "jpg";
+        const thumbFn = `thumb_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${tExt}`;
+        if (cloudStorage) {
+          const tRes = await cloudStorage.saveMedia({
+            buffer: thumbBuf,
+            filename: thumbFn,
+            contentType: tExt === "png" ? "image/png" : "image/jpeg",
+            category: "thumbnails",
+            publicRead: true,
+          });
+          if (tRes && tRes.url) finalThumbnailUrl = tRes.url;
+        } else {
+          fs.writeFileSync(path.join(UPLOAD_THUMBNAILS_DIR, thumbFn), thumbBuf);
+          try { fs.writeFileSync(path.join(WEB_UPLOAD_THUMBNAILS_DIR, thumbFn), thumbBuf); } catch {}
+          finalThumbnailUrl = `/uploads/thumbnails/${thumbFn}`;
+        }
+      } catch (thumbErr: any) {
+        console.warn("[Video Upload] Thumbnail inline normalization warning:", thumbErr?.message || thumbErr);
+      }
+    }
+
     const newVideo: StoredVideoItem = {
       id: videoData.id || `vid-admin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: videoData.title.trim(),
@@ -8825,8 +8863,8 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, (req, res) => {
       duration: videoData.duration || "01:30",
       channel: videoData.channel || "एडमिन वायरल डेस्क",
       views: videoData.views || "1K देखा गया",
-      videoUrl: videoData.videoUrl,
-      thumbnailUrl: videoData.thumbnailUrl || "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop",
+      videoUrl: rawVidUrl,
+      thumbnailUrl: finalThumbnailUrl,
       category: Array.isArray(videoData.categories) && videoData.categories.length > 0
         ? String(videoData.categories[0]).trim()
         : (videoData.category || "वायरल"),
@@ -18753,8 +18791,119 @@ app.post("/api/logo-change-requests/:id/reject", requireAdminMiddleware, (req, r
 });
 
 // ============================================================================
-// ADMIN VIDEO FILE & THUMBNAIL UPLOAD ENDPOINTS
+// ADMIN VIDEO FILE & THUMBNAIL UPLOAD ENDPOINTS (Supports Chunked Binary <=100MB)
 // ============================================================================
+const pendingVideoChunkUploads = new Map<string, {
+  filename: string;
+  contentType: string;
+  totalChunks: number;
+  chunks: Map<number, Buffer>;
+  createdAt: number;
+}>();
+
+// Periodically expire abandoned chunk uploads (> 20 minutes)
+setInterval(() => {
+  const cutoff = Date.now() - 20 * 60 * 1000;
+  for (const [id, entry] of pendingVideoChunkUploads.entries()) {
+    if (entry.createdAt < cutoff) pendingVideoChunkUploads.delete(id);
+  }
+}, 5 * 60 * 1000).unref?.();
+
+app.post("/api/admin/videos/upload-chunk-init", requireAdminMiddleware, (req, res) => {
+  try {
+    const { filename = "video.mp4", contentType = "video/mp4", totalChunks = 1 } = req.body || {};
+    const uploadId = `vid_up_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
+    pendingVideoChunkUploads.set(uploadId, {
+      filename: String(filename || "video.mp4"),
+      contentType: String(contentType || "video/mp4"),
+      totalChunks: Math.max(1, Number(totalChunks) || 1),
+      chunks: new Map(),
+      createdAt: Date.now(),
+    });
+    return res.json({ success: true, uploadId });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/admin/videos/upload-chunk", requireAdminMiddleware, (req, res) => {
+  try {
+    const uploadId = String(req.query.uploadId || req.headers["x-upload-id"] || "").trim();
+    const chunkIndex = Number(req.query.chunkIndex ?? req.headers["x-chunk-index"] ?? 0);
+    const session = pendingVideoChunkUploads.get(uploadId);
+    if (!session) {
+      return res.status(404).json({ error: "अपलोड सत्र समाप्त या अमान्य है। कृपया वीडियो पुनः अपलोड करें।" });
+    }
+    let chunkBuf: Buffer | null = null;
+    if (Buffer.isBuffer(req.body)) {
+      chunkBuf = req.body;
+    } else if (req.body && typeof req.body.chunkBase64 === "string") {
+      chunkBuf = Buffer.from(req.body.chunkBase64, "base64");
+    }
+    if (!chunkBuf || chunkBuf.length === 0) {
+      return res.status(400).json({ error: "खाली वीडियो चंक प्राप्त हुआ।" });
+    }
+    session.chunks.set(chunkIndex, chunkBuf);
+    return res.json({ success: true, chunkIndex, receivedBytes: chunkBuf.length });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, async (req, res) => {
+  try {
+    const { uploadId } = req.body || {};
+    const session = pendingVideoChunkUploads.get(String(uploadId || "").trim());
+    if (!session) {
+      return res.status(404).json({ error: "अपलोड सत्र उपलब्ध नहीं है।" });
+    }
+    const orderedBuffers: Buffer[] = [];
+    for (let i = 0; i < session.totalChunks; i++) {
+      const part = session.chunks.get(i);
+      if (!part) {
+        pendingVideoChunkUploads.delete(String(uploadId));
+        return res.status(400).json({ error: `वीडियो भाग #${i + 1} अपूर्ण है। कृपया पुनः अपलोड करें।` });
+      }
+      orderedBuffers.push(part);
+    }
+    pendingVideoChunkUploads.delete(String(uploadId));
+
+    const combinedBuffer = Buffer.concat(orderedBuffers);
+    if (combinedBuffer.length > 105 * 1024 * 1024) {
+      return res.status(413).json({ error: "वीडियो का आकार 100MB से अधिक नहीं हो सकता।" });
+    }
+
+    const fnLower = session.filename.toLowerCase();
+    let ext = "mp4";
+    if (fnLower.endsWith(".webm") || session.contentType.includes("webm")) ext = "webm";
+    else if (fnLower.endsWith(".mov") || session.contentType.includes("quicktime")) ext = "mov";
+    else if (fnLower.endsWith(".m4v")) ext = "m4v";
+
+    const savedFilename = `video_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
+    let videoUrl = `/uploads/videos/${savedFilename}`;
+    if (cloudStorage) {
+      const uploadRes = await cloudStorage.saveMedia({
+        buffer: combinedBuffer,
+        filename: savedFilename,
+        contentType: ext === "webm" ? "video/webm" : "video/mp4",
+        category: "videos",
+        publicRead: true,
+      });
+      if (uploadRes && uploadRes.url) {
+        videoUrl = uploadRes.url;
+      }
+    } else {
+      const filePath = path.join(UPLOAD_VIDEOS_DIR, savedFilename);
+      const webFilePath = path.join(WEB_UPLOAD_VIDEOS_DIR, savedFilename);
+      fs.writeFileSync(filePath, combinedBuffer);
+      try { fs.writeFileSync(webFilePath, combinedBuffer); } catch {}
+    }
+
+    return res.json({ success: true, videoUrl, filename: savedFilename, size: combinedBuffer.length });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
 
 // 5. POST /api/admin/videos/upload-file - Uploads real video file and saves to /uploads/videos
 app.post("/api/admin/videos/upload-file", requireAdminMiddleware, async (req, res) => {
@@ -30644,15 +30793,72 @@ function sortPlansByCanonicalOrder(plans: any[]): any[] {
   });
 }
 
+function normalizePlanCatalogEntry(plan: any): { normalized: any; changed: boolean } {
+  if (!plan || typeof plan !== 'object') return { normalized: plan, changed: false };
+  const idL = String(plan.id || '').toLowerCase().trim();
+  const keyL = String(plan.planKey || '').toLowerCase().trim();
+  const isVip = idL === 'ultra' || idL === 'vip' || idL === 'vip_desk' || idL === 'enterprise' || keyL === 'vip desk' || keyL === 'vip' || keyL === 'ultra';
+  const expectedMax =
+    isVip ? 99 : (idL === 'professional' || idL === 'pro' || keyL === 'pro') ? 50 : (idL === 'advanced' || idL === 'advance' || keyL === 'advance') ? 25 : (idL === 'basic' || keyL === 'basic') ? 10 : null;
+
+  let changed = false;
+  const normalized = { ...plan };
+  const rawMax = Number(normalized.maxGraphicsPerDay ?? normalized.dailyDownloadLimit ?? 0);
+  if (expectedMax !== null && (!Number.isFinite(rawMax) || rawMax <= 0 || rawMax >= 999 || (isVip && rawMax !== 99))) {
+    normalized.maxGraphicsPerDay = expectedMax;
+    if ('dailyDownloadLimit' in normalized) normalized.dailyDownloadLimit = expectedMax;
+    changed = true;
+  }
+  if (isVip && normalized.unlimited === true) {
+    normalized.unlimited = false;
+    changed = true;
+  }
+  if (isVip) {
+    const cleanTag = String(normalized.tagline || '').replace(/99999|असीमित डाउनलोड्स/gi, '99 दैनिक डाउनलोड्स');
+    if (cleanTag !== (normalized.tagline || '')) {
+      normalized.tagline = cleanTag;
+      changed = true;
+    }
+    if (String(normalized.badge || '').includes('असीमित पावर')) {
+      normalized.badge = 'वीआईपी पावर 35% OFF';
+      changed = true;
+    }
+    if (Array.isArray(normalized.features)) {
+      const nextFeatures = normalized.features.map((ft: any) =>
+        typeof ft === 'string'
+          ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, '99')
+          : ft
+      );
+      if (JSON.stringify(nextFeatures) !== JSON.stringify(normalized.features)) {
+        normalized.features = nextFeatures;
+        changed = true;
+      }
+    }
+  }
+  return { normalized, changed };
+}
+
 function loadPlansCatalogDatabase(): any[] {
   if (centralDb && centralDb.useFirestore && centralDb.isInitialized && centralDb.cache.plans.size >= 4) {
-    return sortPlansByCanonicalOrder(Array.from(centralDb.cache.plans.values()));
+    const sanitizedPlans: any[] = [];
+    for (const p of Array.from(centralDb.cache.plans.values())) {
+      const { normalized, changed } = normalizePlanCatalogEntry(p);
+      sanitizedPlans.push(normalized);
+      if (changed) {
+        const docId = (normalized.docId || normalized.planKey || normalized.id || 'plan').toLowerCase().trim();
+        centralDb.cache.plans.set(normalized.id || docId, normalized);
+        centralDb.writeDoc("plans_catalog", docId, normalized).catch(() => {});
+      }
+    }
+    return sortPlansByCanonicalOrder(sanitizedPlans);
   }
   try {
     if (fs.existsSync(PLANS_CATALOG_DB_FILE)) {
       const data = fs.readFileSync(PLANS_CATALOG_DB_FILE, "utf-8");
       const parsed = JSON.parse(data);
-      if (Array.isArray(parsed) && parsed.length >= 4) return sortPlansByCanonicalOrder(parsed);
+      if (Array.isArray(parsed) && parsed.length >= 4) {
+        return sortPlansByCanonicalOrder(parsed.map((p) => normalizePlanCatalogEntry(p).normalized));
+      }
     }
   } catch (e) {
     console.warn("Failed to read plans_catalog_database.json:", e);
@@ -32663,10 +32869,10 @@ app.get("/api/user-download-status", async (req, res) => {
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find(p => p.id === tier);
     const isVipTier = tier === 'ultra' || tier === 'vip' || tier === 'vip_desk';
-    // Daily graphic limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 99
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== undefined
-      ? planDetail.maxGraphicsPerDay
-      : (isVipTier ? 99 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10);
+    // Daily graphic limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 99 (never 99999 for non-admin users)
+    const fallbackMaxAllowed = isVipTier ? 99 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10;
+    const rawCatalogMax = planDetail?.maxGraphicsPerDay !== undefined ? Number(planDetail.maxGraphicsPerDay) : fallbackMaxAllowed;
+    const maxAllowed = (!Number.isFinite(rawCatalogMax) || rawCatalogMax <= 0 || rawCatalogMax >= 999) ? fallbackMaxAllowed : rawCatalogMax;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = email;
     const recordKey = `${userKey}_${dateStr}`;
@@ -32894,13 +33100,13 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
     }
 
     // 5. Daily download limits per tier (using Asia/Kolkata date)
-    // Daily graphic limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 75
+    // Daily graphic limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 99 (never 99999 for non-admin users)
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find(p => p.id === tier);
     const isVipTier = tier === 'ultra' || tier === 'vip' || tier === 'vip_desk';
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== undefined
-      ? planDetail.maxGraphicsPerDay
-      : (isVipTier ? 75 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10);
+    const fallbackMaxAllowed = isVipTier ? 99 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10;
+    const rawCatalogMax = planDetail?.maxGraphicsPerDay !== undefined ? Number(planDetail.maxGraphicsPerDay) : fallbackMaxAllowed;
+    const maxAllowed = (!Number.isFinite(rawCatalogMax) || rawCatalogMax <= 0 || rawCatalogMax >= 999) ? fallbackMaxAllowed : rawCatalogMax;
 
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = cleanEmail || req.ip || "anon";
@@ -33117,9 +33323,9 @@ app.post("/api/complete-download-export", async (req, res) => {
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find(p => p.id === tier);
     const isVipTier = tier === 'ultra' || tier === 'vip' || tier === 'vip_desk';
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== undefined
-      ? planDetail.maxGraphicsPerDay
-      : (isVipTier ? 99 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10);
+    const fallbackMaxAllowed = isVipTier ? 99 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10;
+    const rawCatalogMax = planDetail?.maxGraphicsPerDay !== undefined ? Number(planDetail.maxGraphicsPerDay) : fallbackMaxAllowed;
+    const maxAllowed = (!Number.isFinite(rawCatalogMax) || rawCatalogMax <= 0 || rawCatalogMax >= 999) ? fallbackMaxAllowed : rawCatalogMax;
 
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = cleanEmail || req.ip || "anon";

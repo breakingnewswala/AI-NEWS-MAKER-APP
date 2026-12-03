@@ -6193,19 +6193,13 @@ export default function App() {
             setVideos((prev) => [newVid, ...prev.filter((v) => v.id !== newVid.id)]);
             try {
               const saved = JSON.parse(localStorage.getItem('app_admin_videos') || '[]');
-              localStorage.setItem('app_admin_videos', JSON.stringify([newVid, ...saved.filter((v: any) => v.id !== newVid.id)]));
-              const adminEmail = currentUser?.email || 'breakingnewswala.com@gmail.com';
-              fetch(`${getApiBaseUrl()}/api/admin/videos/upload`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-admin-key': 'master-admin',
-                  'x-user-role': 'admin',
-                  'x-admin-email': adminEmail,
-                  'x-user-email': adminEmail,
-                },
-                body: JSON.stringify(newVid),
-              }).catch(() => {});
+              const compactVid = {
+                ...newVid,
+                videoUrl: (newVid.videoUrl || '').startsWith('data:video/') ? '' : newVid.videoUrl,
+              };
+              if (compactVid.videoUrl) {
+                localStorage.setItem('app_admin_videos', JSON.stringify([compactVid, ...saved.filter((v: any) => v.id !== newVid.id)].slice(0, 30)));
+              }
             } catch {}
           }}
           onAdminUpdateVideo={(updatedVid) => {

@@ -76,6 +76,7 @@ import {
   getUserSubscription,
   fetchUserDailyDownloadStatus,
   getCachedUserDailyDownloadStatus,
+  sanitizeDailyDownloadStatus,
   isUserActionAllowed,
   UserDailyDownloadStatus,
 } from '../lib/userPlanManager';
@@ -377,9 +378,9 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     const cached = getCachedUserDailyDownloadStatus();
     if (cached) return cached;
     const sub = getUserSubscription();
-    const limit = sub.planKey === 'VIP DESK'
-      ? 75
-      : (sub.planKey === 'PRO' || sub.tier === 'professional' || sub.isTrialActive)
+    const limit = (sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive)
+      ? 99
+      : (sub.planKey === 'PRO' || sub.tier === 'professional')
         ? 50
         : sub.planKey === 'ADVANCE'
           ? 25
@@ -402,9 +403,9 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     ? 'असीमित'
     : (dailyQuotaStatus?.remainingToday !== undefined
         ? dailyQuotaStatus.remainingToday
-        : (getUserSubscription().planKey === 'VIP DESK'
-            ? 75
-            : (getUserSubscription().planKey === 'PRO' || getUserSubscription().tier === 'professional' || getUserSubscription().isTrialActive)
+        : ((getUserSubscription().planKey === 'VIP DESK' || getUserSubscription().tier === 'ultra' || getUserSubscription().isTrialActive)
+            ? 99
+            : (getUserSubscription().planKey === 'PRO' || getUserSubscription().tier === 'professional')
               ? 50
               : getUserSubscription().planKey === 'ADVANCE'
                 ? 25
@@ -1262,7 +1263,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     try {
       const res = await fetch(getApiUrl(`/api/user-download-status?email=${encodeURIComponent(currentUser.email)}`));
       if (res.ok) {
-        const data = await res.json();
+        const rawData = await res.json();
+        const data = sanitizeDailyDownloadStatus(rawData, currentUser.email) || rawData;
         setDownloadStatus(data);
         if (data && typeof data.remainingToday === 'number') {
           setDailyQuotaStatus(data);
@@ -1310,9 +1312,9 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     }
 
     // Check if daily quota is already exhausted before opening studio
-    const defaultMax = sub.planKey === 'VIP DESK'
-      ? 75
-      : (sub.planKey === 'PRO' || sub.tier === 'professional' || sub.isTrialActive)
+    const defaultMax = (sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive)
+      ? 99
+      : (sub.planKey === 'PRO' || sub.tier === 'professional')
         ? 50
         : sub.planKey === 'ADVANCE'
           ? 25

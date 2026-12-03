@@ -91,6 +91,8 @@ class NewsStudioBridge(
     private var lastSavedVideoFile: File? = null
     @Volatile
     private var lastSavedVideoMime: String = "video/mp4"
+    @Volatile
+    private var isGoogleSignInActive: Boolean = false
 
     private val newsCardSchema by lazy {
         Schema.obj(
@@ -204,6 +206,7 @@ class NewsStudioBridge(
     @JavascriptInterface
     fun signInWithGoogle() {
         val activity = context as? Activity ?: return
+        if (isGoogleSignInActive) return
         val clientId = AuthManager.resolveDefaultWebClientId(context)
         if (clientId.isBlank()) {
             Log.e("GoogleAuthBridge", "Google Sign-In configuration missing: default_web_client_id not found")
@@ -218,6 +221,7 @@ class NewsStudioBridge(
             return
         }
 
+        isGoogleSignInActive = true
         activity.runOnUiThread {
             CoroutineScope(Dispatchers.Main).launch {
                 try {
@@ -305,6 +309,8 @@ class NewsStudioBridge(
                         "if (window.onAndroidGoogleSignInError) { window.onAndroidGoogleSignInError($qErr); }",
                         null
                     )
+                } finally {
+                    isGoogleSignInActive = false
                 }
             }
         }

@@ -294,12 +294,57 @@ export interface UserDailyDownloadStatus {
   };
 }
 
+export function sanitizeDailyDownloadStatus(
+  status: UserDailyDownloadStatus | null,
+  email?: string
+): UserDailyDownloadStatus | null {
+  if (!status || typeof status !== 'object') return status;
+  const cleanEmail = (email || '').toLowerCase().trim();
+  let isAdminUser = isUserMasterAdmin(cleanEmail) || isUserRegularAdmin(cleanEmail);
+  if (!isAdminUser && typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem('app_current_user') || localStorage.getItem('reporter_auth_session');
+      if (raw) {
+        const u = JSON.parse(raw);
+        if (isEffectiveAdmin(u)) isAdminUser = true;
+      }
+    } catch {}
+  }
+  if (isAdminUser || status.role === 'admin' || status.plan === 'admin') {
+    return status;
+  }
+  const sub = getUserSubscription(cleanEmail || undefined);
+  const tierFallbackMax =
+    (sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive)
+      ? 99
+      : (sub.planKey === 'PRO' || sub.tier === 'professional')
+        ? 50
+        : sub.planKey === 'ADVANCE'
+          ? 25
+          : 10;
+
+  const sanitizeCount = (n: any) => {
+    const num = Number(n);
+    if (!Number.isFinite(num) || num >= 999) return tierFallbackMax;
+    return num;
+  };
+
+  return {
+    ...status,
+    unlimited: false,
+    maxAllowed: sanitizeCount(status.maxAllowed),
+    dailyQuota: sanitizeCount(status.dailyQuota),
+    remainingToday: sanitizeCount(status.remainingToday),
+    remainingDownloads: sanitizeCount(status.remainingDownloads),
+  };
+}
+
 let cachedDownloadStatus: UserDailyDownloadStatus | null = null;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('ai_news_download_status_updated', (e: any) => {
     if (e?.detail && (e.detail.success || e.detail.allowed)) {
-      cachedDownloadStatus = e.detail;
+      cachedDownloadStatus = sanitizeDailyDownloadStatus(e.detail);
     }
   });
 }
@@ -309,7 +354,8 @@ export async function fetchUserDailyDownloadStatus(email?: string): Promise<User
   try {
     const res = await fetch(getApiUrl(`/api/user-download-status?email=${encodeURIComponent(cleanEmail)}`));
     if (res.ok) {
-      const data = await res.json();
+      const rawData = await res.json();
+      const data = sanitizeDailyDownloadStatus(rawData, cleanEmail);
       if (data && (data.success || data.allowed)) {
         cachedDownloadStatus = data;
         if (typeof window !== 'undefined') {
@@ -352,12 +398,12 @@ export async function fetchUserDailyDownloadStatus(email?: string): Promise<User
 }
 
 export function getCachedUserDailyDownloadStatus(): UserDailyDownloadStatus | null {
-  if (!cachedDownloadStatus && typeof window !== 'undefined') {
+  if (typeof window !== 'undefined') {
     try {
       const uRaw = localStorage.getItem('app_current_user');
       const u = uRaw ? JSON.parse(uRaw) : null;
       const email = (u?.email || '').toLowerCase().trim();
-      if (email) {
+      if (!cachedDownloadStatus && email) {
         const stored = localStorage.getItem(`daily_quota_${email}`);
         if (stored) {
           const parsed = JSON.parse(stored);
@@ -365,6 +411,9 @@ export function getCachedUserDailyDownloadStatus(): UserDailyDownloadStatus | nu
             cachedDownloadStatus = parsed;
           }
         }
+      }
+      if (cachedDownloadStatus) {
+        cachedDownloadStatus = sanitizeDailyDownloadStatus(cachedDownloadStatus, email);
       }
     } catch {}
   }
