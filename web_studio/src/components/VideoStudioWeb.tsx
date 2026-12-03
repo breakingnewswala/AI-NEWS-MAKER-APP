@@ -202,6 +202,7 @@ interface DrawCompositionOptions {
   headlineFontFamily?: string;
   headlineFontSize?: number;
   headlineWordSpacing?: number;
+  headlineLineGap?: number;
   headlineTextColorOverride?: string;
   highlightWords?: string[];
   highlightColor?: string;
@@ -783,10 +784,11 @@ function drawAuthoritativeDynamicVideoFrame(
     const scale = width / 720;
     const activeFont = opts.headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari';
     const userPxBase = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+    const dynLineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * scale));
     let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.88 : 0.96)) * scale);
-    const cleanText = (headline || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
+    const cleanText = (headline || '').replace(/\r\n/g, '\n').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
     let lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor((headW - 12) / (fSize * 0.50))), maxLines);
-    while (fSize > Math.round(14 * scale) && lines.length * fSize * 1.16 > headH - 4) {
+    while (fSize > Math.round(14 * scale) && lines.length * (fSize * 1.12 + dynLineGapPx) > headH - 4) {
       fSize -= 1;
       lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor((headW - 12) / (fSize * 0.50))), maxLines);
     }
@@ -797,12 +799,12 @@ function drawAuthoritativeDynamicVideoFrame(
     const hlWords = opts.highlightWords || [];
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.85)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetX = 1;
-    ctx.shadowOffsetY = 2;
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
 
-    const lineH = Math.round(fSize * 1.16);
+    const lineH = Math.round(fSize * 1.12 + dynLineGapPx);
     const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2;
     const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     lines.forEach((line, idx) => {
@@ -1523,15 +1525,15 @@ function drawVideoCompositionToCanvas(
       ctx.fillStyle = sepGrad;
       ctx.fillRect(Math.round(12 * s), sepY, width - Math.round(24 * s), Math.max(1, Math.round(1.2 * s)));
 
-      // Headline Text (up to 3 lines, vertically centered between crimsonY and sepY)
+      // Headline Text (up to 3 lines, zero shadow, configurable line gap)
       ctx.save();
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.88)';
-      ctx.shadowBlur = Math.round(4 * s);
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
       ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = Math.round(1.5 * s);
+      ctx.shadowOffsetY = 0;
 
       const headlineTopPad = Math.round(6 * s);
       const headlineAvailH = Math.max(Math.round(30 * s), sepY - crimsonY - headlineTopPad - Math.round(3 * s));
@@ -1541,6 +1543,7 @@ function drawVideoCompositionToCanvas(
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       const clampedF1Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+      const f1LineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * (width / 720)));
       const baseF1Size = Math.max(12, Math.round(clampedF1Size * 0.36 * s));
       let fontSize = baseF1Size;
       let lines: string[] = [];
@@ -1549,10 +1552,15 @@ function drawVideoCompositionToCanvas(
       while (fontSize >= Math.round(10.5 * s)) {
         ctx.font = `900 ${fontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
         const wrapped: string[] = [];
-        sourceLines.forEach((p) => {
-          wrapped.push(...wrapDevanagariText(ctx, p, headlineMaxW));
-        });
-        const lineSpacing = Math.round(fontSize * 1.16);
+        if (sourceLines.length > 1) {
+          sourceLines.forEach((p) => {
+            wrapped.push(...wrapDevanagariText(ctx, p, headlineMaxW));
+          });
+        } else {
+          const avgCharW = Math.max(8, fontSize * 0.50);
+          wrapped.push(...wrapBalancedHeadlineLines(sourceLines[0], Math.max(8, Math.floor(headlineMaxW / avgCharW)), 3));
+        }
+        const lineSpacing = Math.round(fontSize * 1.12 + f1LineGapPx);
         const totalBlockH = wrapped.length * lineSpacing;
         const maxLineWidth = wrapped.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
         if (wrapped.length <= 3 && totalBlockH <= headlineAvailH && maxLineWidth <= headlineMaxW + 4) {
@@ -1564,7 +1572,7 @@ function drawVideoCompositionToCanvas(
       }
 
       ctx.font = `900 ${fontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
-      const finalLineSpacing = Math.round(fontSize * 1.16);
+      const finalLineSpacing = Math.round(fontSize * 1.12 + f1LineGapPx);
       const blockH = lines.length * finalLineSpacing;
       const firstCenterY = crimsonY + headlineTopPad + (headlineAvailH - blockH) / 2 + finalLineSpacing / 2;
       const f1WordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * (width / 720)));
@@ -1942,8 +1950,10 @@ function drawVideoCompositionToCanvas(
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.9)';
-      ctx.shadowBlur = Math.round(6 * s720);
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       const clampedF2Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
@@ -1951,11 +1961,14 @@ function drawVideoCompositionToCanvas(
       ctx.font = `bold ${bFontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
       const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
       let bLines: string[] = [];
-      if (rawH.length > 0) {
+      if (rawH.length > 1) {
         rawH.forEach((p) => {
           bLines.push(...wrapDevanagariText(ctx, p, bannerW - Math.round(18 * s720)));
         });
         bLines = bLines.slice(0, 2);
+      } else if (rawH.length === 1) {
+        const approxCharsF2 = Math.max(8, Math.floor((bannerW - Math.round(18 * s720)) / Math.max(8, bFontSize * 0.50)));
+        bLines = wrapBalancedHeadlineLines(rawH[0], approxCharsF2, 2);
       }
 
       if (bLines.length > 0) {
@@ -1970,11 +1983,13 @@ function drawVideoCompositionToCanvas(
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
         const f2WordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * s720));
+        const f2LineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * s720));
         if (bLines.length === 1) {
           drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
         } else {
-          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH * 0.34, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
-          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH * 0.68, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
+          const halfSpan = Math.min(bannerH * 0.25, Math.max(bFontSize * 0.54, (bFontSize * 1.10 + f2LineGapPx) / 2));
+          drawHighlightedHeadlineLine(ctx, bLines[0].trim(), width / 2, bannerY + bannerH / 2 - halfSpan, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
+          drawHighlightedHeadlineLine(ctx, bLines[1].trim(), width / 2, bannerY + bannerH / 2 + halfSpan, baseTxtF2, hlColor, hlWords, bannerW - Math.round(14 * s720), f2WordGapPx);
         }
       }
       ctx.restore();
@@ -2080,7 +2095,12 @@ function drawVideoCompositionToCanvas(
         const hlColor = opts.highlightColor || '#FFE600';
         const hlWords = opts.highlightWords || [];
         const f3WordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * s720));
-        const lineStep = Math.round(hFontSize * 1.18);
+        const f3LineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * s720));
+        const lineStep = Math.round(hFontSize * 1.12 + f3LineGapPx);
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
         headlineLines.forEach((line, idx) => {
           drawHighlightedHeadlineLine(
             ctx,
@@ -2778,6 +2798,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   );
   const [headlineFontSize, setHeadlineFontSize] = useState<number>(72);
   const [headlineWordSpacing, setHeadlineWordSpacing] = useState<number>(4);
+  const [headlineLineGap, setHeadlineLineGap] = useState<number>(4);
   const [headlineTextColor, setHeadlineTextColor] = useState<string>('');
   const [footerStripBgColor, setFooterStripBgColor] = useState<string>('');
   const [footerCompactWidth, setFooterCompactWidth] = useState<boolean>(false);
@@ -3698,6 +3719,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     setWatermarkOffsetX(0);
     setHeadlineTextColor('');
     setHeadlineWordSpacing(4);
+    setHeadlineLineGap(4);
     setFooterCompactWidth(false);
     setPrimaryFrameHasAlphaWindow(false);
     setTaskGifLogo('');
@@ -4191,6 +4213,59 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             <span className="text-cyan-400 font-bold">+4px</span>
             <span>+14px</span>
           </div>
+        </div>
+      </div>
+
+      {/* Line Gap Control (spacing between 2 or 3 headline lines) */}
+      <div className="p-2.5 sm:p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
+        <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-slate-300 font-bold flex-wrap">
+          <span className="flex items-center gap-1.5">
+            <MoveVertical className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>लाइन गैप (2–3 लाइनों के बीच की दूरी):</span>
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setHeadlineLineGap((prev) => Math.max(0, prev - 1))}
+              className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="लाइन गैप कम करें"
+            >
+              -
+            </button>
+            <span className="text-emerald-300 font-mono text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 bg-slate-900 rounded border border-slate-800">
+              +{headlineLineGap}px
+            </span>
+            <button
+              type="button"
+              onClick={() => setHeadlineLineGap((prev) => Math.min(18, prev + 1))}
+              className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
+              title="लाइन गैप बढ़ाएं"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => setHeadlineLineGap(4)}
+              className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[9px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+              title="डिफ़ॉल्ट +4px"
+            >
+              रीसेट
+            </button>
+          </div>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={18}
+          step={1}
+          value={headlineLineGap}
+          onChange={(e) => setHeadlineLineGap(Number(e.target.value))}
+          className="w-full accent-emerald-400 cursor-pointer"
+        />
+        <div className="flex justify-between text-[8px] sm:text-[9px] text-slate-500 font-mono">
+          <span>कम (0px)</span>
+          <span className="text-emerald-400 font-bold">डिफ़ॉल्ट (+4px)</span>
+          <span>ज़्यादा (+18px)</span>
         </div>
       </div>
 
@@ -5427,6 +5502,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         headlineFontFamily,
         headlineFontSize,
         headlineWordSpacing,
+        headlineLineGap,
         highlightWords: headlineHighlightWords,
         highlightColor: headlineHighlightColor,
         showSafeZone,
@@ -6080,6 +6156,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         headlineFontFamily,
         headlineFontSize,
         headlineWordSpacing,
+        headlineLineGap,
         headlineTextColorOverride: headlineTextColor || undefined,
         highlightWords: headlineHighlightWords,
         highlightColor: headlineHighlightColor,
@@ -6104,7 +6181,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           try { primaryVideoTrack?.requestFrame?.(); } catch {}
           return;
         }
-        const cacheTag = `${expHeadlineText}::${headlineWordSpacing}`;
+        const cacheTag = `${expHeadlineText}::${headlineWordSpacing}::${headlineLineGap}`;
         if (cachedOverlayHeadline !== cacheTag) {
           drawVideoCompositionToCanvas(overlayCtx, width, height, buildCompositionOpts(expHeadlineText, 'overlay-only'));
           cachedOverlayHeadline = cacheTag;
@@ -7042,26 +7119,32 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
                   {/* Crimson Header with 3-Line Headline & Sub-Strip */}
                   <div className="w-full shrink-0 bg-gradient-to-b from-[#800707] via-[#5c0505] to-[#3b0303] text-white px-2 pt-2.5 pb-1.5 border-b border-red-900/60 shadow-lg flex flex-col justify-between z-10">
-                    {/* 3-Line Headline */}
+                    {/* 3-Line Headline (auto-balanced & manual Enter-preserving, zero shadow, live line gap) */}
                     <div
-                      className="space-y-0.5 text-center min-h-[54px] flex flex-col justify-center"
-                      style={{ fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif` }}
+                      className="text-center min-h-[54px] flex flex-col justify-center"
+                      style={{
+                        fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif`,
+                        rowGap: `${Math.max(0, Math.round(headlineLineGap * 0.55))}px`,
+                      }}
                     >
-                      {(activeHeadline.split('\n').filter((l) => l.trim().length > 0).length > 0
-                        ? activeHeadline.split('\n').filter((l) => l.trim().length > 0).slice(0, 3)
-                        : ['यहाँ आपकी वीडियो की हेडलाइन्स तीन लाइन में दिखाई देगी']
-                      ).map((line, idx) => {
+                      {(() => {
                         const f1HeadCol = headlineTextColor || '#FFFFFF';
-                        return (
+                        const f1DomMaxChars = Math.max(16, Math.round(30 - Math.max(0, headlineFontSize - 42) * 0.16));
+                        const f1DomLines = wrapBalancedHeadlineLines(
+                          activeHeadline || 'यहाँ आपकी वीडियो की हेडलाइन्स तीन लाइन में दिखाई देगी',
+                          f1DomMaxChars,
+                          3
+                        );
+                        return f1DomLines.map((line, idx) => (
                           <h3
                             key={idx}
-                            className="font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
+                            className="font-black tracking-wide leading-[1.12] break-words"
                             style={{ color: f1HeadCol, fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.38)))}px` }}
                           >
                             {renderHighlightedDomLine(line, f1HeadCol)}
                           </h3>
-                        );
-                      })}
+                        ));
+                      })()}
                     </div>
 
                     {/* Separator Line */}
@@ -7269,26 +7352,32 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         <span className="w-1.5 h-10 bg-amber-500 rounded-xs shadow" />
                       </div>
 
-                      {/* Center Crimson Banner */}
+                      {/* Center Crimson Banner (zero shadow, live line gap, auto-balanced & Enter-preserving) */}
                       <div
-                        className="flex-1 bg-gradient-to-r from-red-800 via-red-600 to-red-800 border-2 border-yellow-400 rounded-md px-3 py-2 shadow-2xl text-center"
-                        style={{ fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif` }}
+                        className="flex-1 bg-gradient-to-r from-red-800 via-red-600 to-red-800 border-2 border-yellow-400 rounded-md px-3 py-2 text-center flex flex-col justify-center"
+                        style={{
+                          fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif`,
+                          rowGap: `${Math.max(0, Math.round(headlineLineGap * 0.55))}px`,
+                        }}
                       >
-                        {(activeHeadline.split('\n').filter((l) => l.trim().length > 0).length > 0
-                          ? activeHeadline.split('\n').filter((l) => l.trim().length > 0).slice(0, 2)
-                          : ['यहाँ आपकी वीडियो की हेडलाइन्स दिखाई देंगी']
-                        ).map((line, idx) => {
+                        {(() => {
                           const f2HeadCol = headlineTextColor || '#FFFFFF';
-                          return (
+                          const f2DomMaxChars = Math.max(14, Math.round(28 - Math.max(0, headlineFontSize - 42) * 0.16));
+                          const f2DomLines = wrapBalancedHeadlineLines(
+                            activeHeadline || 'यहाँ आपकी वीडियो की हेडलाइन्स दिखाई देंगी',
+                            f2DomMaxChars,
+                            2
+                          );
+                          return f2DomLines.map((line, idx) => (
                             <h3
                               key={idx}
-                              className="font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.16] break-words"
+                              className="font-black leading-[1.12] break-words"
                               style={{ color: f2HeadCol, fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
                             >
                               {renderHighlightedDomLine(line, f2HeadCol)}
                             </h3>
-                          );
-                        })}
+                          ));
+                        })()}
                       </div>
 
                       {/* Right Angled Gold Chevrons */}
@@ -7604,7 +7693,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               ? ''
                               : rawDf?.primaryBackgroundAsset
                               ? ''
-                              : 'bg-gradient-to-r from-red-800 via-red-600 to-red-800 border border-yellow-400 shadow-2xl'
+                              : 'bg-gradient-to-r from-red-800 via-red-600 to-red-800 border border-yellow-400'
                           }`}
                           style={{
                             backgroundColor:
@@ -7612,6 +7701,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 ? vConf.headlineBgColor
                                 : undefined,
                             fontFamily: `'${headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari'}', "Noto Sans Devanagari", sans-serif`,
+                            rowGap: `${Math.max(0, Math.round(headlineLineGap * 0.55))}px`,
                           }}
                         >
                           {(() => {
@@ -7632,7 +7722,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             return wrappedDomLines.map((line, idx) => (
                               <h3
                                 key={idx}
-                                className="font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] leading-[1.15] break-words"
+                                className="font-black leading-[1.12] break-words"
                                 style={{ color: baseCol, fontSize: `${domFontPx}px` }}
                               >
                                 {renderHighlightedDomLine(line, baseCol)}
@@ -7791,23 +7881,32 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       </div>
                     )}
 
-                    {/* Red Headline Band */}
+                    {/* Red Headline Band (zero shadow, live line gap, auto-balanced & Enter-preserving) */}
                     <div
-                      className="bg-gradient-to-r from-red-700 via-red-600 to-red-800 text-white px-4 sm:px-6 py-2 border-t border-red-500/40 shadow-xl space-y-0.5"
-                      style={{ fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif` }}
+                      className="bg-gradient-to-r from-red-700 via-red-600 to-red-800 text-white px-4 sm:px-6 py-2 border-t border-red-500/40 flex flex-col"
+                      style={{
+                        fontFamily: `'${headlineFontFamily}', "Noto Sans Devanagari", sans-serif`,
+                        rowGap: `${Math.max(0, Math.round(headlineLineGap * 0.55))}px`,
+                      }}
                     >
-                      {activeHeadline.split('\n').map((line, idx) => {
+                      {(() => {
                         const f3HeadCol = headlineTextColor || '#FFFFFF';
-                        return (
+                        const f3DomMaxChars = Math.max(16, Math.round(30 - Math.max(0, headlineFontSize - 42) * 0.16));
+                        const f3DomLines = wrapBalancedHeadlineLines(
+                          activeHeadline || 'यहाँ आपकी वीडियो की हेडलाइन्स दिखाई देंगी',
+                          f3DomMaxChars,
+                          3
+                        );
+                        return f3DomLines.map((line, idx) => (
                           <h3
                             key={idx}
-                            className="font-black leading-[1.16] drop-shadow-md break-words"
+                            className="font-black leading-[1.12] break-words"
                             style={{ color: f3HeadCol, fontSize: `${Math.max(12, Math.min(34, Math.round(headlineFontSize * 0.42)))}px` }}
                           >
                             {renderHighlightedDomLine(line, f3HeadCol)}
                           </h3>
-                        );
-                      })}
+                        ));
+                      })()}
                       {subHeadline && (
                         <p className="text-[10px] sm:text-[11px] text-amber-200 font-bold pt-0.5 line-clamp-1">
                           {subHeadline}

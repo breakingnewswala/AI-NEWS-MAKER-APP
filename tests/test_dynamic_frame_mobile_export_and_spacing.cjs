@@ -55,7 +55,7 @@ check('Strict layer order & overlayCanvas caching work for Dynamic Video Frames'
     'Dynamic Video Frames must NOT bypass overlayCanvas static layer caching'
   );
   assert(
-    videoStudioSrc.includes('const cacheTag = `${expHeadlineText}::${headlineWordSpacing}`;'),
+    videoStudioSrc.includes('const cacheTag = `${expHeadlineText}::${headlineWordSpacing}'),
     'overlayCanvas cache tag must include headlineWordSpacing'
   );
 });

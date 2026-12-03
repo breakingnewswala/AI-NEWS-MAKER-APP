@@ -57,33 +57,78 @@ export function clampRectToSafeZone(
 }
 
 /**
- * Wraps text into at most `targetLines` (2 or 3) lines with balanced word grouping for Devanagari/Latin text.
+ * Wraps text into at most `targetLines` (2 or 3) lines for Devanagari/Latin text.
+ * - If the user explicitly typed manual line breaks (`\n`), preserves each manual line in place
+ *   (sub-wrapping only if a single manual line overflows `maxCharsPerLine`).
+ * - If single-line prose is supplied without manual `\n`, automatically balances words cleanly across `targetLines`.
  */
 export function wrapBalancedHeadlineLines(text: string, maxCharsPerLine: number, targetLines: 2 | 3 = 3): string[] {
-  const clean = (text || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  const rawInput = String(text || '').replace(/\r\n/g, '\n');
+  if (!rawInput.trim()) return [];
+
+  const wrapSingleSegment = (seg: string, limit: number): string[] => {
+    const cleanSeg = seg.replace(/\s+/g, ' ').trim();
+    if (!cleanSeg) return [];
+    const words = cleanSeg.split(' ');
+    const out: string[] = [];
+    let cur = '';
+    for (const w of words) {
+      const candidate = cur ? `${cur} ${w}` : w;
+      if (candidate.length > limit && cur) {
+        out.push(cur);
+        cur = w;
+      } else {
+        cur = candidate;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
+
+  const explicitLines = rawInput
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  if (explicitLines.length > 1) {
+    const out: string[] = [];
+    for (const line of explicitLines) {
+      if (out.length >= targetLines) break;
+      const pieces = wrapSingleSegment(line, Math.max(8, maxCharsPerLine + 2));
+      for (const piece of pieces) {
+        if (out.length >= targetLines) break;
+        out.push(piece);
+      }
+    }
+    return out.slice(0, targetLines);
+  }
+
+  const clean = explicitLines[0] || '';
   if (!clean) return [];
   const words = clean.split(' ');
-  const lines: string[] = [];
-  let cur = '';
-  for (const w of words) {
-    const candidate = cur ? `${cur} ${w}` : w;
-    if (candidate.length > maxCharsPerLine && cur) {
-      lines.push(cur);
-      cur = w;
-    } else {
-      cur = candidate;
-    }
-  }
-  if (cur) lines.push(cur);
-  if (lines.length <= targetLines) return lines;
-  // Rebalance softly into targetLines when slightly over
+  const rawWrapped = wrapSingleSegment(clean, maxCharsPerLine);
+
+  // Auto-balance evenly when text spans multiple lines so no line looks orphaned
+  const desiredCount = Math.min(targetLines, Math.max(rawWrapped.length, 1));
+  if (desiredCount <= 1) return rawWrapped.slice(0, targetLines);
+
   const totalChars = clean.length;
-  const approxPerLine = Math.max(12, Math.ceil(totalChars / targetLines) + 2);
+  const approxPerLine = Math.max(10, Math.ceil(totalChars / desiredCount));
   const rebalanced: string[] = [];
   let buf = '';
-  for (const w of words) {
+  for (let idx = 0; idx < words.length; idx++) {
+    const w = words[idx];
     const cand = buf ? `${buf} ${w}` : w;
-    if (cand.length > approxPerLine && buf && rebalanced.length < targetLines - 1) {
+    const remainingLines = targetLines - 1 - rebalanced.length;
+    const remainingText = words.slice(idx).join(' ');
+    // Break onto next line once current line approaches target share & leaves reasonable text
+    if (
+      buf &&
+      rebalanced.length < targetLines - 1 &&
+      (cand.length > maxCharsPerLine ||
+        (cand.length >= approxPerLine && remainingText.length >= Math.max(4, approxPerLine * 0.45))) &&
+      remainingLines > 0
+    ) {
       rebalanced.push(buf);
       buf = w;
     } else {

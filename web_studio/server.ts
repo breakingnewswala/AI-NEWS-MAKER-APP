@@ -5849,7 +5849,7 @@ app.get("/api/analytics/feed-summary", (req, res) => {
       if (['vid-1', 'vid-2', 'vid-3', 'vid-4', 'vid-5'].includes(id)) return false;
       if (id.startsWith('demo-') || id.startsWith('sample-') || id.startsWith('dummy-')) return false;
       if (v.videoUrl && typeof v.videoUrl === 'string' && (v.videoUrl.includes('mov_bbb.mp4') || v.videoUrl.includes('sample-videos') || v.videoUrl.includes('commondatastorage.googleapis.com/gtv-videos-bucket'))) return false;
-      if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('राहुल गांधी') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return false;
+      if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return false;
       return true;
     };
 
@@ -5951,7 +5951,7 @@ app.get("/api/admin/analytics/summary", (req, res) => {
       if (['vid-1', 'vid-2', 'vid-3', 'vid-4', 'vid-5'].includes(id)) return false;
       if (id.startsWith('demo-') || id.startsWith('sample-') || id.startsWith('dummy-')) return false;
       if (v.videoUrl && typeof v.videoUrl === 'string' && (v.videoUrl.includes('mov_bbb.mp4') || v.videoUrl.includes('sample-videos') || v.videoUrl.includes('commondatastorage.googleapis.com/gtv-videos-bucket'))) return false;
-      if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('राहुल गांधी') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return false;
+      if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return false;
       return true;
     };
 
@@ -8670,6 +8670,68 @@ function saveDeletedVideoId(id: string): void {
 
 const CURATED_DEFAULT_VIDEOS: StoredVideoItem[] = [];
 
+const MAX_VIDEO_DURATION_SECONDS = 178; // 2 minutes 58 seconds maximum video duration
+
+function parseVideoDurationSec(val: any): number {
+  if (typeof val === "number" && isFinite(val) && val > 0) return val;
+  if (!val) return 0;
+  const s = String(val).trim();
+  const hms = s.match(/^(\d+):(\d{1,2}):(\d{1,2})(?:\.\d+)?$/);
+  if (hms) return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
+  const ms = s.match(/^(\d+):(\d{1,2})(?:\.\d+)?$/);
+  if (ms) return Number(ms[1]) * 60 + Number(ms[2]);
+  const num = Number(s);
+  return isFinite(num) && num > 0 ? num : 0;
+}
+
+function sortAndFilterVideos(videos: StoredVideoItem[], deletedSet: Set<string>): StoredVideoItem[] {
+  const validVideos = (videos || []).filter((v) => {
+    if (!v || !v.id) return false;
+    if (deletedSet.has(v.id)) return false;
+    return true;
+  });
+
+  // Sort newest-first: newest published videos appear at the top
+  validVideos.sort((a, b) => {
+    const timeA = Number(a.createdAt) || 0;
+    const timeB = Number(b.createdAt) || 0;
+    if (timeB !== timeA) return timeB - timeA;
+    return String(b.id).localeCompare(String(a.id));
+  });
+
+  return validVideos;
+}
+
+async function loadVideosDatabaseAsync(forceRemote: boolean = false): Promise<StoredVideoItem[]> {
+  try {
+    let videos: StoredVideoItem[] = [];
+    const deletedSet = loadDeletedVideoIds();
+
+    if (centralDb && centralDb.useFirestore) {
+      const [remoteVideos, ledgerIds] = await Promise.all([
+        centralDb.getVideos({ forceRemote }).catch(() => null),
+        typeof centralDb.getDeletedVideoIds === "function"
+          ? centralDb.getDeletedVideoIds().catch(() => new Set<string>())
+          : Promise.resolve(new Set<string>()),
+      ]);
+      if (ledgerIds && typeof ledgerIds.forEach === "function") {
+        ledgerIds.forEach((id: string) => deletedSet.add(id));
+      }
+      if (Array.isArray(remoteVideos) && remoteVideos.length > 0) {
+        videos = remoteVideos as StoredVideoItem[];
+      }
+    }
+
+    if (videos.length === 0) {
+      return loadVideosDatabase();
+    }
+    return sortAndFilterVideos(videos, deletedSet);
+  } catch (err: any) {
+    console.warn("Async videos fetch fallback:", err?.message || err);
+    return loadVideosDatabase();
+  }
+}
+
 function loadVideosDatabase(): StoredVideoItem[] {
   try {
     let videos: StoredVideoItem[] = [];
@@ -8679,7 +8741,7 @@ function loadVideosDatabase(): StoredVideoItem[] {
       videos = Array.from(centralDb.cache.videos.values()) as StoredVideoItem[];
     }
 
-    // 2. Also check local disk / redundancy files
+    // 2. Also check local disk / redundancy files when Firestore is disabled or unpopulated
     if (videos.length === 0) {
       const locations = resolveAllDatabaseLocations("videos_database.json");
       for (const loc of locations) {
@@ -8698,25 +8760,8 @@ function loadVideosDatabase(): StoredVideoItem[] {
       }
     }
 
-    // Videos remain empty until uploaded
-
     const deletedSet = loadDeletedVideoIds();
-    // Videos are preserved across deployments; do not auto-delete valid videos
-    const validVideos = videos.filter((v) => {
-      if (!v || !v.id) return false;
-      if (deletedSet.has(v.id)) return false;
-      return true;
-    });
-
-    // Sort newest-first: newest published videos appear at the top
-    validVideos.sort((a, b) => {
-      const timeA = Number(a.createdAt) || 0;
-      const timeB = Number(b.createdAt) || 0;
-      if (timeB !== timeA) return timeB - timeA;
-      return String(b.id).localeCompare(String(a.id));
-    });
-
-    return validVideos;
+    return sortAndFilterVideos(videos, deletedSet);
   } catch (err: any) {
     console.error("Error loading videos database:", err.message);
     return [];
@@ -8727,17 +8772,10 @@ function saveVideosDatabase(videos: StoredVideoItem[]): boolean {
   try {
     if (centralDb && centralDb.useFirestore) {
       if (!centralDb.cache.videos) centralDb.cache.videos = new Map();
-      const activeVideoIds = new Set(videos.map(v => v.id));
       for (const v of videos) {
         if (v && v.id) {
           centralDb.cache.videos.set(v.id, v);
           centralDb.saveVideo(v).catch((e: any) => console.warn("[Firestore Video Sync Error]", e.message));
-        }
-      }
-      for (const id of Array.from(centralDb.cache.videos.keys())) {
-        if (!activeVideoIds.has(id)) {
-          centralDb.deleteDoc("videos", id).catch(() => {});
-          centralDb.cache.videos.delete(id);
         }
       }
     }
@@ -8820,9 +8858,12 @@ app.post("/api/admin/home-feed-retention", requireMasterAdminMiddleware, (req, r
 });
 
 // 1. GET /api/videos - Real-time videos for all users & admins
-app.get("/api/videos", (_req, res) => {
+app.get("/api/videos", async (_req, res) => {
   try {
-    const videos = loadVideosDatabase();
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    const videos = await loadVideosDatabaseAsync(false);
     return res.json({ success: true, videos });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -8838,6 +8879,12 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
     const videoData = req.body;
     if (!videoData || !videoData.title || !videoData.videoUrl) {
       return res.status(400).json({ error: "वीडियो और शीर्षक दोनों अनिवार्य हैं।" });
+    }
+    const durSec = parseVideoDurationSec(videoData.durationSeconds ?? videoData.duration);
+    if (durSec > MAX_VIDEO_DURATION_SECONDS + 0.9) {
+      return res.status(400).json({
+        error: "वीडियो की अवधि 2 मिनट 58 सेकंड (178 सेकंड) से अधिक नहीं हो सकती! कृपया 2 मिनट 58 सेकंड से कम की वीडियो अपलोड करें।",
+      });
     }
     const rawVidUrl = String(videoData.videoUrl || "").trim();
     if (rawVidUrl.startsWith("data:video/") && rawVidUrl.length > 200000) {
@@ -8944,7 +8991,13 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
           }
         : undefined,
     };
-    const currentVideos = loadVideosDatabase();
+    const currentVideos = await loadVideosDatabaseAsync(true);
+    if (centralDb && centralDb.useFirestore) {
+      const saveResult = await centralDb.saveVideo(newVideo);
+      if (saveResult && saveResult.success === false) {
+        return res.status(500).json({ error: saveResult.error || "डेटाबेस में वीडियो सहेजने में त्रुटि।" });
+      }
+    }
     // Prepend so users see it immediately in real-time
     const updated = [newVideo, ...currentVideos.filter((v) => v.id !== newVideo.id)];
     saveVideosDatabase(updated);
@@ -8956,14 +9009,14 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
 });
 
 // 3. PUT /api/admin/videos/:id - Admin updates video (title, caption, location, headlines, thumbnail, aspect ratio)
-app.put("/api/admin/videos/:id", (req, res) => {
+app.put("/api/admin/videos/:id", async (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही वीडियो प्रबंधित कर सकते हैं" });
     }
     const videoId = req.params.id;
     const updates = req.body || {};
-    const currentVideos = loadVideosDatabase();
+    const currentVideos = await loadVideosDatabaseAsync(true);
     const idx = currentVideos.findIndex((v) => v.id === videoId);
     if (idx === -1) {
       return res.status(404).json({ error: "वीडियो नहीं मिला।" });
@@ -8997,6 +9050,9 @@ app.put("/api/admin/videos/:id", (req, res) => {
       ...sanitizedUpdates,
       id: videoId, // never overwrite id
     };
+    if (centralDb && centralDb.useFirestore) {
+      await centralDb.saveVideo(currentVideos[idx]).catch(() => {});
+    }
     saveVideosDatabase(currentVideos);
     return res.json({ success: true, video: currentVideos[idx] });
   } catch (err: any) {
@@ -9008,10 +9064,13 @@ app.put("/api/admin/videos/:id", (req, res) => {
 app.delete("/api/admin/videos/:id", requireAdminMiddleware, async (req, res) => {
   try {
     const videoId = req.params.id;
-    saveDeletedVideoId(videoId); // mark permanently deleted
+    saveDeletedVideoId(videoId); // mark permanently deleted locally
     if (centralDb) {
       try {
-        await centralDb.deleteDoc("videos", videoId).catch(() => {});
+        if (typeof centralDb.markVideoDeleted === "function") {
+          await centralDb.markVideoDeleted(videoId).catch(() => {});
+        }
+        await centralDb.deleteVideo(videoId).catch(() => {});
         if (centralDb.cache?.videos) centralDb.cache.videos.delete(videoId);
       } catch {}
     }
@@ -9021,7 +9080,7 @@ app.delete("/api/admin/videos/:id", requireAdminMiddleware, async (req, res) => 
         await adapter.firestoreDeleteDoc("videos", videoId).catch(() => {});
       }
     } catch {}
-    const currentVideos = loadVideosDatabase();
+    const currentVideos = await loadVideosDatabaseAsync(false);
     const toDelete = currentVideos.find((v) => v.id === videoId);
     if (toDelete && cloudStorage) {
       if (toDelete.videoUrl) cloudStorage.deleteMedia({ url: toDelete.videoUrl, category: 'videos' }).catch(() => {});
@@ -18877,6 +18936,24 @@ app.post("/api/admin/videos/upload-chunk", requireAdminMiddleware, (req, res) =>
  * fast-start H.264/AAC MP4 before publishing to Cloud Storage so Mobile & Web playback
  * and Studio export render quickly without stalling on bloated raw camera files.
  */
+class VideoDurationExceededError extends Error {
+  status = 400;
+}
+
+async function probeVideoDurationViaFfmpeg(ffmpegBin: string, inputPath: string): Promise<number> {
+  return await new Promise<number>((resolve) => {
+    execFile(ffmpegBin, ["-i", inputPath], { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }, (_err, _stdout, stderr) => {
+      const m = String(stderr || "").match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
+      if (m) {
+        const secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+        resolve(isFinite(secs) ? secs : 0);
+      } else {
+        resolve(0);
+      }
+    });
+  });
+}
+
 async function compressUploadedVideoBuffer(
   rawBuffer: Buffer,
   origExt: string
@@ -18887,6 +18964,7 @@ async function compressUploadedVideoBuffer(
   compressed: boolean;
   originalSize: number;
   compressedSize: number;
+  durationSeconds?: number;
 }> {
   const originalSize = rawBuffer.length;
   const fallbackContentType = origExt === "webm" ? "video/webm" : "video/mp4";
@@ -18903,6 +18981,14 @@ async function compressUploadedVideoBuffer(
 
   try {
     await fs.promises.writeFile(inPath, rawBuffer);
+    const probedDurationSec = await probeVideoDurationViaFfmpeg(resolvedFfmpegBin, inPath);
+    if (probedDurationSec > MAX_VIDEO_DURATION_SECONDS + 0.9) {
+      throw new VideoDurationExceededError(
+        `वीडियो की अवधि (${Math.floor(probedDurationSec / 60)}m ${Math.round(probedDurationSec % 60)}s) 2 मिनट 58 सेकंड से अधिक है! कृपया 2 मिनट 58 सेकंड से छोटी वीडियो अपलोड करें।`
+      );
+    }
+
+    const presetName = originalSize > 35 * 1024 * 1024 ? "ultrafast" : "veryfast";
     await new Promise<void>((resolve, reject) => {
       const child = execFile(
         resolvedFfmpegBin,
@@ -18915,13 +19001,13 @@ async function compressUploadedVideoBuffer(
           "-c:v",
           "libx264",
           "-preset",
-          "veryfast",
+          presetName,
           "-crf",
           "27",
           "-maxrate",
-          "1600k",
+          "1500k",
           "-bufsize",
-          "3200k",
+          "3000k",
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -18933,10 +19019,10 @@ async function compressUploadedVideoBuffer(
           "-movflags",
           "+faststart",
           "-threads",
-          "1",
+          "2",
           outPath,
         ],
-        { timeout: 120000, maxBuffer: 8 * 1024 * 1024 },
+        { timeout: 240000, maxBuffer: 8 * 1024 * 1024 },
         (err) => {
           if (err) reject(err);
           else resolve();
@@ -18954,9 +19040,22 @@ async function compressUploadedVideoBuffer(
         compressed: true,
         originalSize,
         compressedSize: outBuffer.length,
+        durationSeconds: probedDurationSec || undefined,
       };
     }
+    return {
+      buffer: rawBuffer,
+      ext: origExt || "mp4",
+      contentType: fallbackContentType,
+      compressed: false,
+      originalSize,
+      compressedSize: originalSize,
+      durationSeconds: probedDurationSec || undefined,
+    };
   } catch (compErr: any) {
+    if (compErr instanceof VideoDurationExceededError || compErr?.status === 400) {
+      throw compErr;
+    }
     console.warn("[VideoCompressor] Falling back to raw upload buffer:", compErr?.message || compErr);
   } finally {
     await fs.promises.unlink(inPath).catch(() => {});
@@ -19000,6 +19099,7 @@ async function persistAndCompressAdminVideo(rawBuffer: Buffer, origExt: string) 
     size: optimized.compressedSize,
     originalSize: optimized.originalSize,
     compressed: optimized.compressed,
+    durationSeconds: optimized.durationSeconds,
   };
 }
 
@@ -19022,8 +19122,9 @@ app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, asyn
     pendingVideoChunkUploads.delete(String(uploadId));
 
     const combinedBuffer = Buffer.concat(orderedBuffers);
-    if (combinedBuffer.length > 105 * 1024 * 1024) {
-      return res.status(413).json({ error: "वीडियो का आकार 100MB से अधिक नहीं हो सकता।" });
+    orderedBuffers.length = 0;
+    if (combinedBuffer.length > 132 * 1024 * 1024) {
+      return res.status(413).json({ error: "वीडियो का आकार 125MB से अधिक नहीं हो सकता।" });
     }
 
     const fnLower = session.filename.toLowerCase();
@@ -19035,7 +19136,8 @@ app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, asyn
     const persisted = await persistAndCompressAdminVideo(combinedBuffer, ext);
     return res.json({ success: true, ...persisted });
   } catch (err: any) {
-    return res.status(500).json({ error: cleanErrorMessage(err) });
+    const status = err instanceof VideoDurationExceededError || err?.status === 400 ? 400 : 500;
+    return res.status(status).json({ error: cleanErrorMessage(err) });
   }
 });
 

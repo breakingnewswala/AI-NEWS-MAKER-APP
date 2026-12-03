@@ -581,17 +581,6 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     if (onAdminUpdateVideo) {
       onAdminUpdateVideo(updated);
     }
-    try {
-      fetch(`${getApiBaseUrl()}/api/admin/videos/${vid.id}`, {
-        method: 'PUT',
-        headers: getAdminVideoHeaders(),
-        body: JSON.stringify({
-          isHighlighted: nextIsHighlighted,
-          highlightLabel: updated.highlightLabel,
-          highlightedAt: nextHighlightedAt,
-        }),
-      }).catch(() => {});
-    } catch {}
   };
 
   const handleConfirmDelete = () => {
@@ -806,9 +795,48 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       return;
     }
 
-    if (file.size > 100 * 1024 * 1024) {
-      alert('फाइल साइज़ 100MB से अधिक है। कृपया 100MB से छोटी वीडियो का उपयोग करें।');
+    if (file.size > 125 * 1024 * 1024) {
+      alert('फाइल साइज़ 125MB से अधिक है। कृपया 125MB से छोटी वीडियो का उपयोग करें।');
       return;
+    }
+
+    const probeLocalVideoDurationSeconds = (videoFile: File): Promise<number> => {
+      return new Promise((resolve) => {
+        try {
+          const v = document.createElement('video');
+          v.preload = 'metadata';
+          v.muted = true;
+          const objUrl = URL.createObjectURL(videoFile);
+          let settled = false;
+          const done = (secs: number) => {
+            if (settled) return;
+            settled = true;
+            try { URL.revokeObjectURL(objUrl); } catch {}
+            resolve(secs);
+          };
+          v.onloadedmetadata = () => {
+            const d = v.duration && isFinite(v.duration) ? v.duration : 0;
+            done(d);
+          };
+          v.onerror = () => done(0);
+          v.src = objUrl;
+          setTimeout(() => done(0), 6000);
+        } catch {
+          resolve(0);
+        }
+      });
+    };
+
+    const localDurationSec = await probeLocalVideoDurationSeconds(file);
+    if (localDurationSec > 178.9) {
+      const mins = Math.floor(localDurationSec / 60);
+      const secs = Math.round(localDurationSec % 60);
+      alert(`⛔ वीडियो की अवधि (${mins} मिनट ${secs} सेकंड) 2 मिनट 58 सेकंड से अधिक है! केवल 2 मिनट 58 सेकंड (अंडर 3 मिनट) या उससे कम अवधि के वीडियो ही अपलोड किए जा सकते हैं।`);
+      e.target.value = '';
+      return;
+    }
+    if (localDurationSec > 0) {
+      setAdminDuration(localDurationSec);
     }
 
     setAdminVideoFile(file);
@@ -932,6 +960,9 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         throw new Error('सर्वर से वीडियो लिंक प्राप्त नहीं हुआ');
       }
       setAdminVideoUrl(compData.videoUrl);
+      if (compData.durationSeconds && compData.durationSeconds > 0 && !adminDuration) {
+        setAdminDuration(compData.durationSeconds);
+      }
       if (compData.compressed && compData.originalSize && compData.size) {
         const origMb = (compData.originalSize / (1024 * 1024)).toFixed(1);
         const compMb = (compData.size / (1024 * 1024)).toFixed(1);
@@ -1060,12 +1091,18 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       return;
     }
 
+    const numericDurSec = typeof adminDuration === 'number' ? adminDuration : Number(adminDuration || 0);
+    if (numericDurSec > 178.9) {
+      alert('⛔ वीडियो की अवधि 2 मिनट 58 सेकंड से अधिक है! केवल अंडर 3 मिनट (2m 58s तक) के वीडियो ही पब्लिश किए जा सकते हैं।');
+      return;
+    }
+
     setIsPublishing(true);
 
     const compatibleFrameIds: string[] = [];
 
     const trimmedAdminLocation = adminLocation.trim();
-    const newVideo: VideoFeedItem = {
+    const newVideo: VideoFeedItem & { durationSeconds?: number } = {
       id: `vid-admin-${Date.now()}`,
       title: adminTitle.trim(),
       caption: adminCaption.trim(),
@@ -1074,6 +1111,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       aspectRatio: adminRatio,
       createdAt: Date.now(),
       duration: adminDuration ? formatExactDuration(adminDuration) : '--:--',
+      durationSeconds: numericDurSec > 0 ? Math.round(numericDurSec) : undefined,
       channel: adminChannel || currentUser?.channelName || 'एडमिन वायरल डेस्क',
       views: '1K देखा गया',
       videoUrl: adminVideoUrl.trim(),
@@ -2169,7 +2207,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                       वीडियो तैयार है
                     </span>
                   ) : (
-                    <span className="text-[11px] text-slate-400">अधिकतम 100MB</span>
+                    <span className="text-[11px] text-slate-400">अधिकतम 125MB • 2m 58s</span>
                   )}
                 </div>
 

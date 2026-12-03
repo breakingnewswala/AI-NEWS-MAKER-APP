@@ -4108,7 +4108,7 @@ var require_firestore_database_service2 = __commonJS({
         this.initializationPromise = null;
         this.cacheTtl = {
           news: 60 * 1e3,
-          videos: 60 * 1e3,
+          videos: 15 * 1e3,
           rssSources: 120 * 1e3,
           channels: 120 * 1e3,
           plans: 300 * 1e3,
@@ -4848,6 +4848,42 @@ var require_firestore_database_service2 = __commonJS({
           const filtered = videos.filter((v) => v.id !== cleanId);
           this._saveLocalJson("videos_database.json", filtered);
           return { success: true };
+        }
+      }
+      async getDeletedVideoIds() {
+        if (!this.useFirestore) {
+          return new Set(this._loadLocalJson("deleted_videos_ids.json", []));
+        }
+        try {
+          const read = await this.readDoc("system_config", "deleted_videos_ledger");
+          if (read && read.success && read.data && Array.isArray(read.data.ids)) {
+            return new Set(read.data.ids.map((id) => String(id).trim()).filter(Boolean));
+          }
+        } catch {
+        }
+        return /* @__PURE__ */ new Set();
+      }
+      async markVideoDeleted(videoId) {
+        const cleanId = String(videoId || "").trim();
+        if (!cleanId) return { success: false };
+        if (!this.useFirestore) {
+          const existing = new Set(this._loadLocalJson("deleted_videos_ids.json", []));
+          existing.add(cleanId);
+          this._saveLocalJson("deleted_videos_ids.json", Array.from(existing));
+          return { success: true };
+        }
+        try {
+          const current = await this.getDeletedVideoIds();
+          current.add(cleanId);
+          const idsArray = Array.from(current).slice(-500);
+          await this.writeDoc("system_config", "deleted_videos_ledger", {
+            id: "deleted_videos_ledger",
+            ids: idsArray,
+            updatedAt: Date.now()
+          });
+          return { success: true };
+        } catch (e) {
+          return { success: false, error: e?.message || "delete ledger error" };
         }
       }
       // --- WALLET & REWARDS OPERATIONS ---
@@ -18809,7 +18845,7 @@ app.get("/api/analytics/feed-summary", (req, res) => {
       if (["vid-1", "vid-2", "vid-3", "vid-4", "vid-5"].includes(id)) return false;
       if (id.startsWith("demo-") || id.startsWith("sample-") || id.startsWith("dummy-")) return false;
       if (v.videoUrl && typeof v.videoUrl === "string" && (v.videoUrl.includes("mov_bbb.mp4") || v.videoUrl.includes("sample-videos") || v.videoUrl.includes("commondatastorage.googleapis.com/gtv-videos-bucket"))) return false;
-      if (v.title && (v.title.includes("\u0935\u093F\u0936\u0947\u0937 \u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F") || v.title.includes("\u0930\u093E\u0939\u0941\u0932 \u0917\u093E\u0902\u0927\u0940") || v.title.includes("\u0938\u093E\u092E\u093E\u0928\u094D\u092F User \u0915\u094B \u092F\u0939 Button") || v.title.includes("\u0926\u093F\u0935\u093E\u0932\u0940 \u0938\u0947 \u092A\u0939\u0932\u0947 HERO"))) return false;
+      if (v.title && (v.title.includes("\u0935\u093F\u0936\u0947\u0937 \u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F") || v.title.includes("\u0938\u093E\u092E\u093E\u0928\u094D\u092F User \u0915\u094B \u092F\u0939 Button") || v.title.includes("\u0926\u093F\u0935\u093E\u0932\u0940 \u0938\u0947 \u092A\u0939\u0932\u0947 HERO"))) return false;
       return true;
     };
     const parseNumericStat = (val) => {
@@ -18900,7 +18936,7 @@ app.get("/api/admin/analytics/summary", (req, res) => {
       if (["vid-1", "vid-2", "vid-3", "vid-4", "vid-5"].includes(id)) return false;
       if (id.startsWith("demo-") || id.startsWith("sample-") || id.startsWith("dummy-")) return false;
       if (v.videoUrl && typeof v.videoUrl === "string" && (v.videoUrl.includes("mov_bbb.mp4") || v.videoUrl.includes("sample-videos") || v.videoUrl.includes("commondatastorage.googleapis.com/gtv-videos-bucket"))) return false;
-      if (v.title && (v.title.includes("\u0935\u093F\u0936\u0947\u0937 \u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F") || v.title.includes("\u0930\u093E\u0939\u0941\u0932 \u0917\u093E\u0902\u0927\u0940") || v.title.includes("\u0938\u093E\u092E\u093E\u0928\u094D\u092F User \u0915\u094B \u092F\u0939 Button") || v.title.includes("\u0926\u093F\u0935\u093E\u0932\u0940 \u0938\u0947 \u092A\u0939\u0932\u0947 HERO"))) return false;
+      if (v.title && (v.title.includes("\u0935\u093F\u0936\u0947\u0937 \u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F") || v.title.includes("\u0938\u093E\u092E\u093E\u0928\u094D\u092F User \u0915\u094B \u092F\u0939 Button") || v.title.includes("\u0926\u093F\u0935\u093E\u0932\u0940 \u0938\u0947 \u092A\u0939\u0932\u0947 HERO"))) return false;
       return true;
     };
     const parseNumericStat = (val) => {
@@ -21149,6 +21185,57 @@ function saveDeletedVideoId(id) {
     console.error("Error saving deleted video id:", err.message);
   }
 }
+var MAX_VIDEO_DURATION_SECONDS = 178;
+function parseVideoDurationSec(val) {
+  if (typeof val === "number" && isFinite(val) && val > 0) return val;
+  if (!val) return 0;
+  const s = String(val).trim();
+  const hms = s.match(/^(\d+):(\d{1,2}):(\d{1,2})(?:\.\d+)?$/);
+  if (hms) return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
+  const ms = s.match(/^(\d+):(\d{1,2})(?:\.\d+)?$/);
+  if (ms) return Number(ms[1]) * 60 + Number(ms[2]);
+  const num = Number(s);
+  return isFinite(num) && num > 0 ? num : 0;
+}
+function sortAndFilterVideos(videos, deletedSet) {
+  const validVideos = (videos || []).filter((v) => {
+    if (!v || !v.id) return false;
+    if (deletedSet.has(v.id)) return false;
+    return true;
+  });
+  validVideos.sort((a, b) => {
+    const timeA = Number(a.createdAt) || 0;
+    const timeB = Number(b.createdAt) || 0;
+    if (timeB !== timeA) return timeB - timeA;
+    return String(b.id).localeCompare(String(a.id));
+  });
+  return validVideos;
+}
+async function loadVideosDatabaseAsync(forceRemote = false) {
+  try {
+    let videos = [];
+    const deletedSet = loadDeletedVideoIds();
+    if (centralDb && centralDb.useFirestore) {
+      const [remoteVideos, ledgerIds] = await Promise.all([
+        centralDb.getVideos({ forceRemote }).catch(() => null),
+        typeof centralDb.getDeletedVideoIds === "function" ? centralDb.getDeletedVideoIds().catch(() => /* @__PURE__ */ new Set()) : Promise.resolve(/* @__PURE__ */ new Set())
+      ]);
+      if (ledgerIds && typeof ledgerIds.forEach === "function") {
+        ledgerIds.forEach((id) => deletedSet.add(id));
+      }
+      if (Array.isArray(remoteVideos) && remoteVideos.length > 0) {
+        videos = remoteVideos;
+      }
+    }
+    if (videos.length === 0) {
+      return loadVideosDatabase();
+    }
+    return sortAndFilterVideos(videos, deletedSet);
+  } catch (err) {
+    console.warn("Async videos fetch fallback:", err?.message || err);
+    return loadVideosDatabase();
+  }
+}
 function loadVideosDatabase() {
   try {
     let videos = [];
@@ -21178,18 +21265,7 @@ function loadVideosDatabase() {
       }
     }
     const deletedSet = loadDeletedVideoIds();
-    const validVideos = videos.filter((v) => {
-      if (!v || !v.id) return false;
-      if (deletedSet.has(v.id)) return false;
-      return true;
-    });
-    validVideos.sort((a, b) => {
-      const timeA = Number(a.createdAt) || 0;
-      const timeB = Number(b.createdAt) || 0;
-      if (timeB !== timeA) return timeB - timeA;
-      return String(b.id).localeCompare(String(a.id));
-    });
-    return validVideos;
+    return sortAndFilterVideos(videos, deletedSet);
   } catch (err) {
     console.error("Error loading videos database:", err.message);
     return [];
@@ -21199,18 +21275,10 @@ function saveVideosDatabase(videos) {
   try {
     if (centralDb && centralDb.useFirestore) {
       if (!centralDb.cache.videos) centralDb.cache.videos = /* @__PURE__ */ new Map();
-      const activeVideoIds = new Set(videos.map((v) => v.id));
       for (const v of videos) {
         if (v && v.id) {
           centralDb.cache.videos.set(v.id, v);
           centralDb.saveVideo(v).catch((e) => console.warn("[Firestore Video Sync Error]", e.message));
-        }
-      }
-      for (const id of Array.from(centralDb.cache.videos.keys())) {
-        if (!activeVideoIds.has(id)) {
-          centralDb.deleteDoc("videos", id).catch(() => {
-          });
-          centralDb.cache.videos.delete(id);
         }
       }
     }
@@ -21280,9 +21348,12 @@ app.post("/api/admin/home-feed-retention", requireMasterAdminMiddleware, (req, r
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.get("/api/videos", (_req, res) => {
+app.get("/api/videos", async (_req, res) => {
   try {
-    const videos = loadVideosDatabase();
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    const videos = await loadVideosDatabaseAsync(false);
     return res.json({ success: true, videos });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -21296,6 +21367,12 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
     const videoData = req.body;
     if (!videoData || !videoData.title || !videoData.videoUrl) {
       return res.status(400).json({ error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0914\u0930 \u0936\u0940\u0930\u094D\u0937\u0915 \u0926\u094B\u0928\u094B\u0902 \u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F \u0939\u0948\u0902\u0964" });
+    }
+    const durSec = parseVideoDurationSec(videoData.durationSeconds ?? videoData.duration);
+    if (durSec > MAX_VIDEO_DURATION_SECONDS + 0.9) {
+      return res.status(400).json({
+        error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0915\u0940 \u0905\u0935\u0927\u093F 2 \u092E\u093F\u0928\u091F 58 \u0938\u0947\u0915\u0902\u0921 (178 \u0938\u0947\u0915\u0902\u0921) \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u0940! \u0915\u0943\u092A\u092F\u093E 2 \u092E\u093F\u0928\u091F 58 \u0938\u0947\u0915\u0902\u0921 \u0938\u0947 \u0915\u092E \u0915\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u0905\u092A\u0932\u094B\u0921 \u0915\u0930\u0947\u0902\u0964"
+      });
     }
     const rawVidUrl = String(videoData.videoUrl || "").trim();
     if (rawVidUrl.startsWith("data:video/") && rawVidUrl.length > 2e5) {
@@ -21379,7 +21456,13 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
         bgmVolume: typeof videoData.audioMix.bgmVolume === "number" ? videoData.audioMix.bgmVolume : 0.3
       } : void 0
     };
-    const currentVideos = loadVideosDatabase();
+    const currentVideos = await loadVideosDatabaseAsync(true);
+    if (centralDb && centralDb.useFirestore) {
+      const saveResult = await centralDb.saveVideo(newVideo);
+      if (saveResult && saveResult.success === false) {
+        return res.status(500).json({ error: saveResult.error || "\u0921\u0947\u091F\u093E\u092C\u0947\u0938 \u092E\u0947\u0902 \u0935\u0940\u0921\u093F\u092F\u094B \u0938\u0939\u0947\u091C\u0928\u0947 \u092E\u0947\u0902 \u0924\u094D\u0930\u0941\u091F\u093F\u0964" });
+      }
+    }
     const updated = [newVideo, ...currentVideos.filter((v) => v.id !== newVideo.id)];
     saveVideosDatabase(updated);
     broadcastVideoPublishedNotification(newVideo.id, newVideo.title);
@@ -21388,14 +21471,14 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.put("/api/admin/videos/:id", (req, res) => {
+app.put("/api/admin/videos/:id", async (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0905\u0927\u093F\u0915\u0943\u0924 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 \u0939\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u094D\u0930\u092C\u0902\u0927\u093F\u0924 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
     }
     const videoId = req.params.id;
     const updates = req.body || {};
-    const currentVideos = loadVideosDatabase();
+    const currentVideos = await loadVideosDatabaseAsync(true);
     const idx = currentVideos.findIndex((v) => v.id === videoId);
     if (idx === -1) {
       return res.status(404).json({ error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0928\u0939\u0940\u0902 \u092E\u093F\u0932\u093E\u0964" });
@@ -21427,6 +21510,10 @@ app.put("/api/admin/videos/:id", (req, res) => {
       id: videoId
       // never overwrite id
     };
+    if (centralDb && centralDb.useFirestore) {
+      await centralDb.saveVideo(currentVideos[idx]).catch(() => {
+      });
+    }
     saveVideosDatabase(currentVideos);
     return res.json({ success: true, video: currentVideos[idx] });
   } catch (err) {
@@ -21439,7 +21526,11 @@ app.delete("/api/admin/videos/:id", requireAdminMiddleware, async (req, res) => 
     saveDeletedVideoId(videoId);
     if (centralDb) {
       try {
-        await centralDb.deleteDoc("videos", videoId).catch(() => {
+        if (typeof centralDb.markVideoDeleted === "function") {
+          await centralDb.markVideoDeleted(videoId).catch(() => {
+          });
+        }
+        await centralDb.deleteVideo(videoId).catch(() => {
         });
         if (centralDb.cache?.videos) centralDb.cache.videos.delete(videoId);
       } catch {
@@ -21453,7 +21544,7 @@ app.delete("/api/admin/videos/:id", requireAdminMiddleware, async (req, res) => 
       }
     } catch {
     }
-    const currentVideos = loadVideosDatabase();
+    const currentVideos = await loadVideosDatabaseAsync(false);
     const toDelete = currentVideos.find((v) => v.id === videoId);
     if (toDelete && cloudStorage) {
       if (toDelete.videoUrl) cloudStorage.deleteMedia({ url: toDelete.videoUrl, category: "videos" }).catch(() => {
@@ -29772,6 +29863,25 @@ app.post("/api/admin/videos/upload-chunk", requireAdminMiddleware, (req, res) =>
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
+var VideoDurationExceededError = class extends Error {
+  constructor() {
+    super(...arguments);
+    this.status = 400;
+  }
+};
+async function probeVideoDurationViaFfmpeg(ffmpegBin, inputPath) {
+  return await new Promise((resolve) => {
+    (0, import_child_process.execFile)(ffmpegBin, ["-i", inputPath], { timeout: 15e3, maxBuffer: 2 * 1024 * 1024 }, (_err, _stdout, stderr) => {
+      const m = String(stderr || "").match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
+      if (m) {
+        const secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+        resolve(isFinite(secs) ? secs : 0);
+      } else {
+        resolve(0);
+      }
+    });
+  });
+}
 async function compressUploadedVideoBuffer(rawBuffer, origExt) {
   const originalSize = rawBuffer.length;
   const fallbackContentType = origExt === "webm" ? "video/webm" : "video/mp4";
@@ -29781,6 +29891,13 @@ async function compressUploadedVideoBuffer(rawBuffer, origExt) {
   const outPath = import_path2.default.join(import_os.default.tmpdir(), `${jobToken}_out.mp4`);
   try {
     await import_fs2.default.promises.writeFile(inPath, rawBuffer);
+    const probedDurationSec = await probeVideoDurationViaFfmpeg(resolvedFfmpegBin, inPath);
+    if (probedDurationSec > MAX_VIDEO_DURATION_SECONDS + 0.9) {
+      throw new VideoDurationExceededError(
+        `\u0935\u0940\u0921\u093F\u092F\u094B \u0915\u0940 \u0905\u0935\u0927\u093F (${Math.floor(probedDurationSec / 60)}m ${Math.round(probedDurationSec % 60)}s) 2 \u092E\u093F\u0928\u091F 58 \u0938\u0947\u0915\u0902\u0921 \u0938\u0947 \u0905\u0927\u093F\u0915 \u0939\u0948! \u0915\u0943\u092A\u092F\u093E 2 \u092E\u093F\u0928\u091F 58 \u0938\u0947\u0915\u0902\u0921 \u0938\u0947 \u091B\u094B\u091F\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u0905\u092A\u0932\u094B\u0921 \u0915\u0930\u0947\u0902\u0964`
+      );
+    }
+    const presetName = originalSize > 35 * 1024 * 1024 ? "ultrafast" : "veryfast";
     await new Promise((resolve, reject) => {
       const child = (0, import_child_process.execFile)(
         resolvedFfmpegBin,
@@ -29793,13 +29910,13 @@ async function compressUploadedVideoBuffer(rawBuffer, origExt) {
           "-c:v",
           "libx264",
           "-preset",
-          "veryfast",
+          presetName,
           "-crf",
           "27",
           "-maxrate",
-          "1600k",
+          "1500k",
           "-bufsize",
-          "3200k",
+          "3000k",
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -29811,10 +29928,10 @@ async function compressUploadedVideoBuffer(rawBuffer, origExt) {
           "-movflags",
           "+faststart",
           "-threads",
-          "1",
+          "2",
           outPath
         ],
-        { timeout: 12e4, maxBuffer: 8 * 1024 * 1024 },
+        { timeout: 24e4, maxBuffer: 8 * 1024 * 1024 },
         (err) => {
           if (err) reject(err);
           else resolve();
@@ -29830,10 +29947,23 @@ async function compressUploadedVideoBuffer(rawBuffer, origExt) {
         contentType: "video/mp4",
         compressed: true,
         originalSize,
-        compressedSize: outBuffer.length
+        compressedSize: outBuffer.length,
+        durationSeconds: probedDurationSec || void 0
       };
     }
+    return {
+      buffer: rawBuffer,
+      ext: origExt || "mp4",
+      contentType: fallbackContentType,
+      compressed: false,
+      originalSize,
+      compressedSize: originalSize,
+      durationSeconds: probedDurationSec || void 0
+    };
   } catch (compErr) {
+    if (compErr instanceof VideoDurationExceededError || compErr?.status === 400) {
+      throw compErr;
+    }
     console.warn("[VideoCompressor] Falling back to raw upload buffer:", compErr?.message || compErr);
   } finally {
     await import_fs2.default.promises.unlink(inPath).catch(() => {
@@ -29879,7 +30009,8 @@ async function persistAndCompressAdminVideo(rawBuffer, origExt) {
     filename: savedFilename,
     size: optimized.compressedSize,
     originalSize: optimized.originalSize,
-    compressed: optimized.compressed
+    compressed: optimized.compressed,
+    durationSeconds: optimized.durationSeconds
   };
 }
 app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, async (req, res) => {
@@ -29900,8 +30031,9 @@ app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, asyn
     }
     pendingVideoChunkUploads.delete(String(uploadId));
     const combinedBuffer = Buffer.concat(orderedBuffers);
-    if (combinedBuffer.length > 105 * 1024 * 1024) {
-      return res.status(413).json({ error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0915\u093E \u0906\u0915\u093E\u0930 100MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" });
+    orderedBuffers.length = 0;
+    if (combinedBuffer.length > 132 * 1024 * 1024) {
+      return res.status(413).json({ error: "\u0935\u0940\u0921\u093F\u092F\u094B \u0915\u093E \u0906\u0915\u093E\u0930 125MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" });
     }
     const fnLower = session.filename.toLowerCase();
     let ext = "mp4";
@@ -29911,7 +30043,8 @@ app.post("/api/admin/videos/upload-chunk-complete", requireAdminMiddleware, asyn
     const persisted = await persistAndCompressAdminVideo(combinedBuffer, ext);
     return res.json({ success: true, ...persisted });
   } catch (err) {
-    return res.status(500).json({ error: cleanErrorMessage(err) });
+    const status = err instanceof VideoDurationExceededError || err?.status === 400 ? 400 : 500;
+    return res.status(status).json({ error: cleanErrorMessage(err) });
   }
 });
 app.post("/api/admin/videos/upload-file", requireAdminMiddleware, async (req, res) => {

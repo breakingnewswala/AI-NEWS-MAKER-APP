@@ -31,7 +31,7 @@ import { BrandedNewsLoadingModal, BrandedLoaderMode } from './components/Branded
 const NewsDetailModal = lazyWithRetry(() => import('./components/NewsDetailModal').then((m) => ({ default: m.NewsDetailModal })), 'NewsDetailModal');
 import { AppNotificationModal } from './components/AppNotificationModal';
 import { showAppSuccess, showAppConfirm } from './lib/notificationService';
-import { getApiUrl, getApiBaseUrl, ensureAuthToken, setAuthToken, getAuthHeaders, getAuthToken, isTokenExpired, clearAuthTokens, reauthenticateAdmin } from './lib/apiConfig';
+import { getApiUrl, getApiBaseUrl, ensureAuthToken, setAuthToken, getAuthHeaders, getAdminAuthHeadersAsync, getAuthToken, isTokenExpired, clearAuthTokens, reauthenticateAdmin } from './lib/apiConfig';
 import { UpdateNotificationBanner } from './components/UpdateNotificationBanner';
 import { StepNavigator, scrollToStepById, DEFAULT_STEPS } from './components/StepNavigator';
 import { renderCardToCanvas, generateCardCanvas, downloadCanvas } from './lib/CanvasExporter';
@@ -1237,7 +1237,7 @@ export default function App() {
         if (['vid-1', 'vid-2', 'vid-3', 'vid-4', 'vid-5'].includes(id)) return true;
         if (id.startsWith('demo-') || id.startsWith('sample-') || id.startsWith('dummy-')) return true;
         if (v.videoUrl && typeof v.videoUrl === 'string' && (v.videoUrl.includes('mov_bbb.mp4') || v.videoUrl.includes('sample-videos') || v.videoUrl.includes('commondatastorage.googleapis.com/gtv-videos-bucket'))) return true;
-        if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('राहुल गांधी') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return true;
+        if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return true;
         return false;
       };
 
@@ -1264,12 +1264,12 @@ export default function App() {
         if (['vid-1', 'vid-2', 'vid-3', 'vid-4', 'vid-5'].includes(id)) return true;
         if (id.startsWith('demo-') || id.startsWith('sample-') || id.startsWith('dummy-')) return true;
         if (v.videoUrl && typeof v.videoUrl === 'string' && (v.videoUrl.includes('mov_bbb.mp4') || v.videoUrl.includes('sample-videos') || v.videoUrl.includes('commondatastorage.googleapis.com/gtv-videos-bucket'))) return true;
-        if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('राहुल गांधी') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return true;
+        if (v.title && (v.title.includes('विशेष ग्राउंड रिपोर्ट') || v.title.includes('सामान्य User को यह Button') || v.title.includes('दिवाली से पहले HERO'))) return true;
         return false;
       };
 
       const baseUrl = getApiBaseUrl();
-      const res = await fetch(`${baseUrl}/api/videos`);
+      const res = await fetch(`${baseUrl}/api/videos?_t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.videos)) {
@@ -6202,25 +6202,25 @@ export default function App() {
               }
             } catch {}
           }}
-          onAdminUpdateVideo={(updatedVid) => {
+          onAdminUpdateVideo={async (updatedVid) => {
             setVideos((prev) => prev.map((v) => (v.id === updatedVid.id ? updatedVid : v)));
             try {
-              const adminEmail = currentUser?.email || 'breakingnewswala.com@gmail.com';
-              fetch(`${getApiBaseUrl()}/api/admin/videos/${encodeURIComponent(updatedVid.id)}`, {
+              const adminHeaders = await getAdminAuthHeadersAsync();
+              const res = await fetch(`${getApiBaseUrl()}/api/admin/videos/${encodeURIComponent(updatedVid.id)}`, {
                 method: 'PUT',
                 headers: {
+                  ...adminHeaders,
                   'Content-Type': 'application/json',
-                  'x-admin-key': 'master-admin',
-                  'x-user-role': 'admin',
-                  'x-admin-email': adminEmail,
-                  'x-user-email': adminEmail,
                 },
                 body: JSON.stringify(updatedVid),
-              }).catch(() => {});
+              });
+              if (res.ok && typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('ai_video_feed_refresh_needed'));
+              }
             } catch {}
           }}
-          onAdminDeleteVideo={(videoId) => {
-            // Permanently delete video - will NEVER reappear
+          onAdminDeleteVideo={async (videoId) => {
+            // Permanently delete video - persists both locally and on Firestore backend
             setVideos((prev) => prev.filter((v) => v.id !== videoId));
             try {
               const deletedRaw = localStorage.getItem('app_deleted_video_ids');
@@ -6232,17 +6232,17 @@ export default function App() {
               const currentSaved = JSON.parse(localStorage.getItem('app_admin_videos') || '[]');
               localStorage.setItem('app_admin_videos', JSON.stringify(currentSaved.filter((v: any) => v.id !== videoId)));
 
-              const adminEmail = currentUser?.email || 'breakingnewswala.com@gmail.com';
-              fetch(`${getApiBaseUrl()}/api/admin/videos/${encodeURIComponent(videoId)}`, {
+              const adminHeaders = await getAdminAuthHeadersAsync();
+              const res = await fetch(`${getApiBaseUrl()}/api/admin/videos/${encodeURIComponent(videoId)}`, {
                 method: 'DELETE',
-                headers: {
-                  'x-admin-key': 'master-admin',
-                  'x-user-role': 'admin',
-                  'x-admin-email': adminEmail,
-                  'x-user-email': adminEmail,
-                },
-              }).catch(() => {});
-            } catch {}
+                headers: adminHeaders,
+              });
+              if (!res.ok) {
+                console.warn('Server video delete returned non-OK:', res.status);
+              }
+            } catch (delErr) {
+              console.warn('Video delete sync warning:', delErr);
+            }
           }}
           onNavigateToTab={navigateToTab}
         />
