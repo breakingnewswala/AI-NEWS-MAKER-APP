@@ -328,9 +328,9 @@ export async function fetchUserDailyDownloadStatus(email?: string): Promise<User
   }
 
   const sub = getUserSubscription(cleanEmail);
-  const max = sub.planKey === 'VIP DESK'
-    ? 75
-    : (sub.planKey === 'PRO' || sub.tier === 'professional' || sub.isTrialActive)
+  const max = (sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive)
+    ? 99
+    : (sub.planKey === 'PRO' || sub.tier === 'professional')
       ? 50
       : sub.planKey === 'ADVANCE'
         ? 25
@@ -411,8 +411,8 @@ export async function fetchUserDailyVideoStatus(email?: string, userId?: string)
   }
 
   const sub = getUserSubscription(cleanEmail);
-  const isVip = sub.planKey === 'VIP DESK' || sub.tier === 'ultra';
-  const defaultLimit = isVip ? 30 : (sub.tier === 'professional' || sub.isTrialActive || sub.planKey === 'PRO') ? 15 : (sub.tier === 'advanced' || sub.planKey === 'ADVANCE') ? 7 : 3;
+  const isVip = sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive;
+  const defaultLimit = isVip ? 30 : (sub.tier === 'professional' || sub.planKey === 'PRO') ? 15 : (sub.tier === 'advanced' || sub.planKey === 'ADVANCE') ? 7 : 3;
   const fallback: UserDailyVideoStatus = {
     success: true,
     unlimited: false,
@@ -1228,18 +1228,21 @@ export function assignCustomHeaderFooterToUser(
 // ==========================================
 // 4. USER SUBSCRIPTION RETRIEVAL
 // ==========================================
+export const TRIAL_DURATION_DAYS = 3;
+export const TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000;
+
 export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo {
   if (typeof window === 'undefined') {
     const isScripterSupport = (targetEmail || '').toLowerCase().trim() === 'support.scripter@gmail.com';
     return {
-      tier: isScripterSupport ? 'professional' : 'advanced',
-      planName: isScripterSupport ? 'TRIAL' : 'ADVANCED',
+      tier: 'ultra',
+      planName: isScripterSupport ? 'TRIAL' : 'VIP DESK',
       trialStartedAt: Date.now(),
-      trialEndsAt: isScripterSupport ? new Date(2026, 11, 1, 23, 59, 59, 999).getTime() : Date.now() + 7 * 24 * 60 * 60 * 1000,
+      trialEndsAt: isScripterSupport ? new Date(2026, 11, 1, 23, 59, 59, 999).getTime() : Date.now() + TRIAL_DURATION_MS,
       isTrialActive: true,
       isTrialExpired: false,
       isPlanExpired: false,
-      daysRemaining: 7,
+      daysRemaining: TRIAL_DURATION_DAYS,
       isMobileLocked: false,
       isBlocked: false,
     };
@@ -1371,15 +1374,15 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
         // Do NOT fall back to global expired keys if parsed timestamp is in the past while user is active
         const isGlobalExpired = parsed ? parsed <= now : true;
         const isTrialOnly = !isUpgradedPlan;
-        const maxTrialEnd = startTime + 7 * 24 * 60 * 60 * 1000;
+        const maxTrialEnd = startTime + TRIAL_DURATION_MS;
         let computed: number;
         if (parsed && !isGlobalExpired && !isTrialOnly && parsed <= startTime + (planDetail.durationDays || 30) * 24 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000) {
           computed = parsed;
-        } else if (parsed && !isGlobalExpired && isTrialOnly && parsed <= maxTrialEnd + 24 * 60 * 60 * 1000) {
+        } else if (parsed && !isGlobalExpired && isTrialOnly && parsed <= maxTrialEnd + 60 * 60 * 1000) {
           computed = parsed;
         } else {
-          // Strict 7-day trial duration for non-upgraded trial users (do NOT use 30-day catalog basic duration)
-          const days = isTrialOnly ? 7 : (planDetail.durationDays || 7);
+          // Strict 3-day trial duration for non-upgraded trial users (do NOT use 30-day catalog basic duration)
+          const days = isTrialOnly ? TRIAL_DURATION_DAYS : (planDetail.durationDays || TRIAL_DURATION_DAYS);
           const targetDate = new Date(startTime + days * 24 * 60 * 60 * 1000);
           if (!isTrialOnly) {
             targetDate.setHours(23, 59, 59, 999);
@@ -1453,19 +1456,19 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
     };
   }
 
-  const maxAllowedTrialEnd = startTime + 7 * 24 * 60 * 60 * 1000;
+  const maxAllowedTrialEnd = startTime + TRIAL_DURATION_MS;
   const effectiveTrialEnd = expiresAt > maxAllowedTrialEnd ? maxAllowedTrialEnd : expiresAt;
   const msRemaining = Math.max(0, effectiveTrialEnd - now);
   const isExpired = msRemaining <= 0;
-  const daysRemaining = isExpired ? 0 : Math.min(7, Math.max(1, Math.ceil(msRemaining / (24 * 60 * 60 * 1000))));
+  const daysRemaining = isExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.max(1, Math.ceil(msRemaining / (24 * 60 * 60 * 1000))));
   const hoursRemaining = isExpired ? 0 : Math.floor((msRemaining % (24 * 3600 * 1000)) / (3600 * 1000));
   const minutesRemaining = isExpired ? 0 : Math.floor((msRemaining % (3600 * 1000)) / (60 * 1000));
 
   const hasPaidPlan = false;
   const isTrialActive = !isExpired;
 
-  // Trial users enjoy Pro-tier capabilities during the 7-day trial period, while label is strictly TRIAL
-  const effectiveTier: UserPlanTier = isTrialActive ? 'professional' : 'basic';
+  // Trial users enjoy full VIP DESK capabilities during the 3-day trial period, while label is strictly TRIAL
+  const effectiveTier: UserPlanTier = isTrialActive ? 'ultra' : 'basic';
   const effectivePlanName: PlanKeyName = isTrialActive ? 'TRIAL' : 'BASIC';
 
   const userScopedMobile = activeEmail ? localStorage.getItem(`user_primary_mobile_${activeEmail.toLowerCase().trim()}`) : null;
@@ -1500,7 +1503,7 @@ export function setUserPlanTier(newTier: UserPlanTier, durationDays?: number): v
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEY_TIER, newTier);
     const plan = getPlanDetail(newTier);
-    const days = durationDays || plan.durationDays || (newTier === 'ultra' ? 365 : newTier === 'professional' ? 90 : newTier === 'advanced' ? 30 : 7);
+    const days = durationDays || plan.durationDays || (newTier === 'ultra' ? 365 : newTier === 'professional' ? 90 : newTier === 'advanced' ? 30 : TRIAL_DURATION_DAYS);
     const expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
     localStorage.setItem('ai_news_maker_plan_expires_at', expiresAt.toString());
 
@@ -1660,14 +1663,14 @@ export function savePrimaryMobileNumber(phone: string, email?: string): boolean 
   return false;
 }
 
-// Activate 7-Day Free Trial (Trial Plan = VIP DESK as per MASTER SPECIFICATION Rule 32)
+// Activate 3-Day Free Trial (Trial Plan = VIP DESK, ₹6,499 Value)
 export function activateFreeTrial(): UserSubscriptionInfo {
   if (typeof window !== 'undefined') {
     const existingStart = localStorage.getItem(STORAGE_KEY_TRIAL_START);
     const existingExpiry = localStorage.getItem('ai_news_maker_plan_expires_at');
     if (!existingStart || !existingExpiry) {
       const now = Date.now();
-      const expiry = now + 7 * 24 * 60 * 60 * 1000;
+      const expiry = now + TRIAL_DURATION_MS;
       localStorage.setItem(STORAGE_KEY_TIER, 'ultra');
       localStorage.setItem('ai_news_maker_is_trial', 'true');
       localStorage.setItem(STORAGE_KEY_TRIAL_START, now.toString());
@@ -2672,7 +2675,7 @@ export function isUserActionAllowed(
     return { allowed: false, reason: 'आपका खाता व्यवस्थापक (Admin) द्वारा ब्लॉक कर दिया गया है। सहायता डेस्क से संपर्क करें।' };
   }
   if (sub.tier === 'basic' && (sub.isTrialExpired || (sub.daysRemaining !== undefined && sub.daysRemaining <= 0))) {
-    return { allowed: false, reason: 'आपका 7-दिवसीय फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान चुनें।' };
+    return { allowed: false, reason: 'आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान चुनें।' };
   }
   if (sub.isLocked) {
     return { allowed: false, reason: 'आपका खाता लॉक है।' };

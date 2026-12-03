@@ -144,7 +144,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
             </h2>
             <div className="space-y-2 text-slate-300">
               <p>
-                प्लेटफॉर्म विभिन्न सदस्यता प्लान्स (Basic 7-Day Free Trial, Advance, Professional, VIP Desk) प्रदान करता है। प्रत्येक प्लान की विशेषताएं, वैधता और शुल्क प्लान्स अनुभाग में स्पष्ट रूप से प्रदर्शित हैं।
+                प्लेटफॉर्म विभिन्न सदस्यता प्लान्स (3-Day VIP DESK Free Trial, Basic, Advance, Professional, VIP Desk) प्रदान करता है। प्रत्येक प्लान की विशेषताएं, वैधता और शुल्क प्लान्स अनुभाग में स्पष्ट रूप से प्रदर्शित हैं।
               </p>
               <ul className="list-disc list-inside space-y-1 pl-2">
                 <li><strong>तत्काल डिजिटल एक्टिवेशन:</strong> भुगतान या प्रोमो कोड रिडेम्पशन के तुरंत बाद सेवाएं सक्रिय कर दी जाती हैं।</li>

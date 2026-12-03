@@ -202,7 +202,7 @@ ${card.summary || ''}
               <div className="bg-red-950/80 border-2 border-red-600/80 rounded-2xl p-4 text-red-200 text-xs shadow-xl flex items-start gap-3 animate-in fade-in">
                 <Lock className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <div className="font-black text-sm text-white">7-Day Free Trial समाप्त हो चुका है</div>
+                  <div className="font-black text-sm text-white">3-Day Free Trial (VIP DESK) समाप्त हो चुका है</div>
                   <p className="text-red-300/90 leading-relaxed">
                     कार्ड डाउनलोड, इमेज कॉपी व कैप्शन की सुविधा वर्तमान में निष्क्रिय है। ग्राफिक्स बनाने व प्रीव्यू करने की सुविधा खुली है। डाउनलोड व कैप्शन जारी रखने के लिए कृपया अपनी प्रोफाइल में जाकर मेंबरशिप प्लान चुनें।
                   </p>

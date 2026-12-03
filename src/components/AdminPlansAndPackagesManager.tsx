@@ -2977,7 +2977,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     onChange={(e) => setNewPromoDurationDays(Number(e.target.value))}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-hidden focus:border-amber-500 cursor-pointer font-medium"
                   >
-                    <option value={7}>7 दिन (फ्री ट्रायल)</option>
+                    <option value={3}>3 दिन (VIP DESK फ्री ट्रायल)</option>
+                    <option value={7}>7 दिन</option>
                     <option value={30}>30 दिन (1 माह)</option>
                     <option value={90}>90 दिन (3 माह)</option>
                     <option value={180}>180 दिन (6 माह)</option>
@@ -3944,7 +3945,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   )}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  सभी पंजीकृत Google व रिपोर्टर खाते, 7-दिवसीय ट्रायल स्थिति, सक्रिय/ब्लॉक स्थिति व पूर्ण खाता नियंत्रण।
+                  सभी पंजीकृत Google व रिपोर्टर खाते, 3-दिवसीय VIP DESK ट्रायल स्थिति, सक्रिय/ब्लॉक स्थिति व पूर्ण खाता नियंत्रण।
                 </p>
               </div>
 
@@ -4108,7 +4109,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         <div>
                           <span className="text-slate-500">दैनिक कोटा: </span>
                           <span className="font-mono text-amber-300 font-bold">
-                            {u.tier === 'ultra' ? '75/दिन' : u.tier === 'professional' ? '40/दिन' : u.tier === 'advanced' ? '25/दिन' : '10/दिन'}
+                            {u.tier === 'ultra' ? '99/दिन' : u.tier === 'professional' ? '50/दिन' : u.tier === 'advanced' ? '25/दिन' : '10/दिन'}
                           </span>
                         </div>
                       </div>
@@ -4217,7 +4218,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         const isBlocked = Boolean(u.isBlocked);
                         const isExpired = Boolean(u.isTrialExpired || (u.tier === 'basic' && u.daysRemaining !== undefined && u.daysRemaining <= 0));
                         const trialStart = u.trialStartedAt || u.createdAt || u.activatedAt;
-                        const trialEnds = u.trialEndsAt || (trialStart ? trialStart + 7 * 24 * 3600 * 1000 : 0);
+                        const maxTrialEnds = trialStart ? trialStart + 3 * 24 * 3600 * 1000 : 0;
+                        const trialEnds = u.trialEndsAt && maxTrialEnds ? Math.min(u.trialEndsAt, maxTrialEnds) : (u.trialEndsAt || maxTrialEnds);
                         const linkedSubs = adminAllSubUsers.filter((s) => s.primaryEmail?.toLowerCase().trim() === u.email?.toLowerCase().trim());
                         const isMasterEmail = u.email && (u.email.toLowerCase().trim() === 'breakingnewswala.com@gmail.com' || u.email.toLowerCase().trim() === 'breakingnewsvala.com@gmail.com');
                         const displayName = isMasterEmail ? 'मुख्य संपादक' : (u.name || u.fullName || u.username || 'यूज़र');

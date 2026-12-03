@@ -12,8 +12,9 @@ import {
   Video,
   Film,
   Music,
-  Maximize2,
-  Tv,
+  MapPin,
+  Layout,
+  ShieldAlert,
   Lightbulb,
   Tag,
 } from 'lucide-react';
@@ -47,116 +48,160 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
   const graphicSteps = [
     {
       step: 1,
-      title: 'होम फ़ीड से खबर चुनें या फ़िल्टर करें',
-      icon: <Layers className="w-4 h-4 text-amber-300" />,
-      stepBg: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-      badge: 'होम फ़ीड',
-      badgeColor: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+      title: '1. एआई टूल्स (AI Tools) — खबर विश्लेषण व कैप्शन',
+      icon: <Sparkles className="w-4 h-4 text-purple-300" />,
+      stepBg: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+      badge: 'स्टेप 1 • AI टूल्स',
+      badgeColor: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
       description:
-        'होम स्क्रीन पर देश, राजनीति, राज्य, खेल, व्यापार व क्राइम श्रेणियों में ताज़ा खबरें देखें और मनपसंद खबर चुनें।',
-      tips: 'अपनी पसंद की श्रेणी चुनकर ज़रूरी खबरें तुरंत ढूंढ सकते हैं।',
+        'खबर का वेब लिंक (URL) डालें या प्रेस नोट पेस्ट करें। होम फ़ीड से "खबर से ग्राफिक बनाएँ" चुनने पर AI तुरंत 5 संतुलित हेडलाइन, कीवर्ड्स व कैप्शन तैयार करता है।',
+      tips: 'पहले से स्वीकृत खबरों पर बिना अतिरिक्त कॉइन खर्च के तुरंत हेडलाइन विकल्प मिल जाते हैं।',
     },
     {
       step: 2,
-      title: '"खबर से ग्राफिक बनाएँ" बटन दबाएँ',
-      icon: <Sparkles className="w-4 h-4 text-orange-300" />,
-      stepBg: 'bg-orange-500/20 text-orange-300 border-orange-500/40',
-      badge: 'एआई स्टूडियो',
-      badgeColor: 'bg-orange-500/15 text-orange-300 border-orange-500/35',
+      title: '2. टेम्पलेट्स (Templates) — 4:5 न्यूज़ फ्रेम चुनें',
+      icon: <Layers className="w-4 h-4 text-amber-300" />,
+      stepBg: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+      badge: 'स्टेप 2 • टेम्पलेट्स',
+      badgeColor: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
       description:
-        'बटन दबाते ही एआई न्यूज़ मेकर का स्मार्ट लोडर खबर का विश्लेषण करता है और 5 संतुलित हेडलाइन विकल्प तुरंत तैयार करता है।',
-      tips: 'यदि खबर पहले से स्वीकृत है, तो बिना अतिरिक्त कॉइन खर्च के तुरंत हेडलाइन मिल जाती हैं।',
+        'ब्रेकिंग, रेगुलर, स्पेशल, सुपर ब्रेकिंग व पैकेज श्रेणियों में से अपनी खबर के अनुकूल 4:5 या 1:1 ग्राफिक फ्रेम चुनें।',
+      tips: 'आप अपने प्लान के अनुसार अनलॉक फ्रेम्स और VIP DESK स्पेशल फ्रेम्स प्रीव्यू कर सकते हैं।',
     },
     {
       step: 3,
-      title: '5 संतुलित एआई हेडलाइन में से सर्वश्रेष्ठ चुनें',
-      icon: <Type className="w-4 h-4 text-rose-300" />,
-      stepBg: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-      badge: '5 हेडलाइन विकल्प',
-      badgeColor: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+      title: '3. हेडलाइन (Headline) — शीर्षक, फ़ॉन्ट व शब्द हाइलाइट',
+      icon: <Type className="w-4 h-4 text-yellow-300" />,
+      stepBg: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
+      badge: 'स्टेप 3 • हेडलाइन',
+      badgeColor: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/35',
       description:
-        'रेडियो बटन से अलग-अलग पत्रकारिता कोणों में से अपनी पसंदीदा हेडलाइन चुनें और आवश्यकतानुसार संपादित करें।',
-      tips: 'हर हेडलाइन में शब्द और अक्षर संख्या लाइव दिखती है ताकि कार्ड एकदम संतुलित रहे।',
+        'AI की 5 हेडलाइन में से चुनें या स्वयं संपादित करें। पसंदीदा हिंदी फ़ॉन्ट (Poppins, Hind, Khand, Baloo 2 आदि), साइज व [yellow]शब्द[/yellow] हाइलाइट रंग चुनें।',
+      tips: 'लाइव शब्द/अक्षर गिनती और Safe Zone के साथ हेडलाइन बिल्कुल संतुलित रहती है।',
     },
     {
       step: 4,
-      title: 'फोटो समीक्षा, अतिरिक्त फोटो व कटआउट जोड़ें',
+      title: '4. फोटो & वॉटरमार्क (Photo & Watermark)',
       icon: <ImageIcon className="w-4 h-4 text-sky-300" />,
       stepBg: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
-      badge: 'मल्टी-फोटो ग्रिड',
+      badge: 'स्टेप 4 • मल्टी-फोटो',
       badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
       description:
-        'खबर की फोटो रखें या गैलरी से 3 अतिरिक्त फोटो जोड़कर 1, 2, 3 या 4 फोटो ग्रिड बनाएँ। पारदर्शी लीडर कटआउट भी जोड़ सकते हैं।',
-      tips: 'फोटो को टच करके ज़ूम और पोजीशन आसानी से सेट की जा सकती है।',
+        '1, 2 (50-50), 1 फोटो + सर्कल, 3 या 4 फोटो ग्रिड लेआउट चुनें। AI जनरेटेड / प्रतीकात्मक फोटो टैग व चैनल वॉटरमार्क आसानी से सेट करें।',
+      tips: 'टच व स्लाइडर से हर फोटो का ज़ूम, क्रॉप और पोजीशन तुरंत सेट किया जा सकता है।',
     },
     {
       step: 5,
-      title: 'लोकेशन, चैनल ब्रांडिंग व फुल एचडी डाउनलोड',
+      title: '5. स्थान & दिनांक (Location & Date)',
+      icon: <MapPin className="w-4 h-4 text-rose-300" />,
+      stepBg: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+      badge: 'स्टेप 5 • लोकेशन',
+      badgeColor: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+      description:
+        'अपना जिला/शहर दर्ज करें, 12 स्टाइलिश लोकेशन बैज में से चुनें, बैज व टेक्स्ट का साइज घटाएँ-बढ़ाएँ और आवश्यकतानुसार दिनांक टॉगल करें।',
+      tips: 'साफ मैप-पिन आइकन के साथ आपका शहर बैज के भीतर एकदम सटीक फिट होता है।',
+    },
+    {
+      step: 6,
+      title: '6. हेडर & फुटर (Header & Footer) — चैनल ब्रांडिंग',
+      icon: <Layout className="w-4 h-4 text-cyan-300" />,
+      stepBg: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+      badge: 'स्टेप 6 • ब्रांडिंग',
+      badgeColor: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
+      description:
+        'आपका चैनल लोगो, सोशल मीडिया हैंडल्स, वेबसाइट व WhatsApp नंबर प्रोफ़ाइल से स्वतः सिंक रहते हैं; फुटर बैकग्राउंड व टेक्स्ट कलर कस्टमाइज़ करें।',
+      tips: 'कस्टम फ्रेम चुनने पर मास्टर ब्रांडिंग व WhatsApp नंबर प्रति-कार्ड नियंत्रित किया जा सकता है।',
+    },
+    {
+      step: 7,
+      title: '7. डाउनलोड & कैप्शन (Download & Caption)',
       icon: <Download className="w-4 h-4 text-emerald-300" />,
       stepBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-      badge: 'फुल एचडी एक्सपोर्ट',
+      badge: 'स्टेप 7 • एक्सपोर्ट',
       badgeColor: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
       description:
-        'अपना जिला या स्थान दर्ज करें। आपका चैनल लोगो, हेडर, फुटर और सोशल हैंडल अपने आप जुड़ जाएँगे — एक टैप में एचडी कार्ड सेव करें।',
-      tips: 'तैयार कैप्शन को एक क्लिक में कॉपी करके व्हाट्सएप, इंस्टाग्राम या फेसबुक पर तुरंत शेयर करें।',
+        'विस्तृत, बुलेट या संक्षिप्त कैप्शन एक क्लिक में कॉपी करें और अल्ट्रा-HD / 4K क्वालिटी (1080×1350) में ग्राफिक डाउनलोड या 9:16 सोशल स्टोरी बनाएँ।',
+      tips: 'सभी 7 चरण पूर्ण होते ही डाउनलोड बटन ग्रीन होकर तुरंत हाई-रेज़ोल्यूशन JPG सेव करता है।',
     },
   ];
 
   const videoSteps = [
     {
       step: 1,
-      title: 'वीडियो व रील्स सेक्शन से वीडियो चुनें',
+      title: '1. वीडियो व फ्रेम्स (Videos & Frames)',
       icon: <Film className="w-4 h-4 text-rose-300" />,
       stepBg: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-      badge: 'वीडियो फ़ीड',
+      badge: 'स्टेप 1 • वीडियो व रेश्यो',
       badgeColor: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
       description:
-        'नीचे या ऊपर मेन्यू में "वीडियो व रील्स" टैब खोलें। ब्रेकिंग हाईलाइट्स, ट्रेंडिंग बाइट्स और ग्राउंड रिपोर्ट्स को सीधे प्ले करके देखें।',
-      tips: 'बोनस वीडियो देखने और बनाने पर आपको अतिरिक्त रिवॉर्ड कॉइन्स भी मिलते हैं।',
+        'रील्स फ़ीड से "इस वीडियो को बनाएँ" दबाएँ या गैलरी से MP4 अपलोड करें। 9:16 रील्स या 16:9/4:5 अनुपात और उपयुक्त ब्रेकिंग न्यूज़ फ्रेम चुनें।',
+      tips: 'Quick Video Mode से तेज़ी से और Studio Mode से एडवांस्ड कस्टमाइज़ेशन के साथ वीडियो बनाएँ।',
     },
     {
       step: 2,
-      title: '"इस वीडियो को बनाएँ" से वीडियो स्टूडियो खोलें',
-      icon: <Video className="w-4 h-4 text-amber-300" />,
+      title: '2. संगीत व ऑडियो (Music & Audio)',
+      icon: <Music className="w-4 h-4 text-amber-300" />,
       stepBg: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-      badge: 'वीडियो स्टूडियो',
+      badge: 'स्टेप 2 • ऑडियो मिक्स',
       badgeColor: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
       description:
-        'पसंदीदा वीडियो कार्ड पर "इस वीडियो को बनाएँ" दबाएँ। वीडियो तुरंत स्टूडियो में खुल जाएगा जहाँ आप अपनी चैनल ब्रांडिंग जोड़ सकते हैं।',
-      tips: 'आप अपने फ़ोन की गैलरी से भी कस्टम MP4 वीडियो अपलोड करके न्यूज़ वीडियो बना सकते हैं।',
+        'मूल वीडियो आवाज़ रखें, म्यूट करें या न्यूज़ म्यूज़िक लाइब्रेरी से ब्रेकिंग/ड्रामेटिक बैकग्राउंड म्यूज़िक व कस्टम ऑडियो जोड़ें।',
+      tips: 'बोनस वीडियो बनाने पर आपके वॉलेट में अतिरिक्त रिवॉर्ड कॉइन भी जुड़ते हैं।',
     },
     {
       step: 3,
-      title: 'सही आस्पेक्ट रेश्यो चुनें (9:16, 16:9, 1:1)',
-      icon: <Maximize2 className="w-4 h-4 text-sky-300" />,
-      stepBg: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
-      badge: 'सोशल रेश्यो',
-      badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+      title: '3. हेडलाइन व लाइव टिकर (Headline & Ticker)',
+      icon: <Type className="w-4 h-4 text-yellow-300" />,
+      stepBg: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
+      badge: 'स्टेप 3 • हेडलाइन',
+      badgeColor: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/35',
       description:
-        'इंस्टाग्राम रील्स व शॉर्ट्स के लिए 9:16 वर्टिकल, यूट्यूब के लिए 16:9 लैंडस्केप या फेसबुक के लिए 1:1 / 4:5 रेश्यो चुनें।',
-      tips: 'रेश्यो बदलते ही न्यूज़ फ्रेम, हेडलाइन और टिकर अपने आप सही माप में सेट हो जाते हैं।',
+        'संतुलित हेडलाइन चुनें या लिखें, शब्दों को अलग-अलग रंगों में हाइलाइट करें, फ़ॉन्ट स्टाइल बदलें और हेडलाइन साइज 72px–80px तक एडजस्ट करें।',
+      tips: 'Safe Zone ऑन रखकर जांच लें कि आपकी हेडलाइन बॉर्डर के भीतर स्पष्ट दिख रही है।',
     },
     {
       step: 4,
-      title: 'टीवी न्यूज़ फ्रेम, ब्रेकिंग टिकर व लोगो जोड़ें',
-      icon: <Tv className="w-4 h-4 text-yellow-300" />,
-      stepBg: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
-      badge: 'टीवी फ्रेम्स',
-      badgeColor: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/35',
+      title: '4. लोकेशन (Location Badge)',
+      icon: <MapPin className="w-4 h-4 text-sky-300" />,
+      stepBg: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+      badge: 'स्टेप 4 • स्थान बैज',
+      badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
       description:
-        'सुपर ब्रेकिंग लाल पट्टी, चैनल हेडर, चलता लाइव टिकर, जिला लोकेशन और अपना चैनल लोगो वीडियो पर पेशेवर अंदाज़ में लगाएँ।',
-      tips: 'हेडलाइन को 2 या 3 लाइनों में अपनी सुविधा के अनुसार तुरंत संपादित किया जा सकता है।',
+        'जिला/शहर लिखें, प्लान के अनुसार पिन-स्टाइल लोकेशन बैज चुनें, तथा बैज साइज व टेक्स्ट साइज स्लाइडर से लाइव प्रीव्यू के अनुरूप सेट करें।',
+      tips: 'प्रीव्यू स्क्रीन और फाइनल एक्सपोर्ट वीडियो दोनों में लोकेशन बैज 1:1 एक जैसा दिखता है।',
     },
     {
       step: 5,
-      title: 'बैकग्राउंड म्यूज़िक जोड़ें और सीधे डाउनलोड करें',
-      icon: <Music className="w-4 h-4 text-emerald-300" />,
+      title: '5. लोगो व ब्रांडिंग (Logo & Branding)',
+      icon: <Layout className="w-4 h-4 text-purple-300" />,
+      stepBg: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+      badge: 'स्टेप 5 • चैनल लोगो',
+      badgeColor: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
+      description:
+        'प्रोफ़ाइल का चैनल लोगो (या केवल इस वीडियो हेतु GIF लोगो), लोगो साइज, वेबसाइट, सोशल हैंडल, WhatsApp नंबर और हेडर/फुटर पट्टी का रंग चुनें।',
+      tips: 'प्रोफ़ाइल के कोर नियमों के अनुसार आपकी पूरी ब्रांडिंग हर फ्रेम पर सुरक्षित रहती है।',
+    },
+    {
+      step: 6,
+      title: '6. वॉटरमार्क व पोजिशनिंग (Watermark)',
+      icon: <ShieldAlert className="w-4 h-4 text-cyan-300" />,
+      stepBg: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+      badge: 'स्टेप 6 • सुरक्षा चिह्न',
+      badgeColor: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
+      description:
+        'वीडियो कंटेंट की सुरक्षा के लिए टेक्स्ट या लोगो/इमेज वॉटरमार्क चालू करें और उसकी पोजीशन, आकार व पारदर्शिता (Opacity) सेट करें।',
+      tips: 'प्रीव्यू कैनवास पर वॉटरमार्क की सटीक स्थिति फाइनल रेंडर्ड MP4 से हूबहू मेल खाती है।',
+    },
+    {
+      step: 7,
+      title: '7. डाउनलोड व कैप्शन (Download & Caption)',
+      icon: <Download className="w-4 h-4 text-emerald-300" />,
       stepBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-      badge: 'ऑडियो व डाउनलोड',
+      badge: 'स्टेप 7 • फुल HD MP4',
       badgeColor: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
       description:
-        'न्यूज़ बीट्स या ब्रेकिंग म्यूज़िक जोड़कर अंतिम स्टेप में वीडियो रेंडर करें और सीधे मोबाइल गैलरी में सेव या शेयर करें।',
-      tips: 'रेंडर से पहले प्रीव्यू स्क्रीन पर पूरा लुक जांच लें और कैप्शन एक क्लिक में कॉपी करें।',
+        'पूर्वावलोकन प्ले करके ऑडियो व लेआउट जांचें, तैयार सोशल मीडिया कैप्शन कॉपी करें और फुल HD / 4K वीडियो सीधे डाउनलोड व शेयर करें।',
+      tips: 'एक बार रेंडर होने के बाद आप "पुनः सेव करें" बटन से वीडियो दोबारा बिना प्रतीक्षा डाउनलोड कर सकते हैं।',
     },
   ];
 
@@ -181,7 +226,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5 truncate">
-                सरल 5 स्टेप्स में फोटो व वीडियो न्यूज़ बनाना सीखें
+                सरल 7 स्टेप्स में फोटो व वीडियो न्यूज़ बनाना सीखें
               </p>
             </div>
           </div>
@@ -242,7 +287,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
               <strong className={activeGuideTab === 'graphic' ? 'text-amber-300' : 'text-rose-300'}>
                 {activeGuideTab === 'graphic' ? '📸 फोटो न्यूज़ स्टूडियो:' : '🎬 वीडियो न्यूज़ स्टूडियो:'}
               </strong>{' '}
-              नीचे दिए गए 5 आसान चरणों का पालन करें।
+              नीचे दिए गए 7 आसान चरणों का पालन करें।
             </div>
             <span
               className={`text-[11px] font-black px-2.5 py-1 rounded-full border whitespace-nowrap shrink-0 ${
@@ -251,7 +296,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                   : 'text-rose-300 bg-rose-500/15 border-rose-400/35'
               }`}
             >
-              5 सरल स्टेप्स
+              7 सरल स्टेप्स
             </span>
           </div>
 

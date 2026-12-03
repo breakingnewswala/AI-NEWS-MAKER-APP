@@ -138,27 +138,27 @@ export function getRegenCoinCostForPlan(plan: string, role?: string): number {
 
 /**
  * 2B. DAILY GRAPHIC DOWNLOAD LIMIT MATRIX
- * Mandated Limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 75
+ * Mandated Limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 99
  */
 export const DAILY_GRAPHIC_DOWNLOAD_LIMITS: Record<string, number> = {
   BASIC: 10,
   ADVANCE: 25,
   PRO: 50,
-  VIP_DESK: 75,
-  VIP: 75,
+  VIP_DESK: 99,
+  VIP: 99,
   basic: 10,
   advance: 25,
   pro: 50,
-  ultra: 75,
-  vip_desk: 75,
-  vip: 75,
+  ultra: 99,
+  vip_desk: 99,
+  vip: 99,
 };
 
 export function getDailyGraphicDownloadLimitForPlan(plan: string): number {
   const p = (plan || 'basic').toLowerCase().trim();
-  if (p.includes('vip') || p.includes('ultra')) return 75;
-  if (p.includes('pro') || p.includes('professional') || p.includes('trial')) return 50;
-  if (p.includes('advanc')) return 50 >= 25 ? 25 : 25;
+  if (p.includes('vip') || p.includes('ultra') || p.includes('trial')) return 99;
+  if (p.includes('pro') || p.includes('professional')) return 50;
+  if (p.includes('advanc')) return 25;
   return 10;
 }
 
@@ -185,10 +185,10 @@ export const DAILY_VIDEO_CREATION_LIMITS: Record<string, number> = {
 
 export function getDailyVideoLimitForPlan(plan: string): { limit: number; displayLabel: string; isUnlimitedDisplay: boolean } {
   const p = (plan || 'basic').toLowerCase().trim();
-  if (p.includes('vip') || p.includes('ultra') || p.includes('enterprise') || p.includes('desk')) {
+  if (p.includes('vip') || p.includes('ultra') || p.includes('enterprise') || p.includes('desk') || p.includes('trial')) {
     return { limit: 30, displayLabel: '30 वीडियो/दिन', isUnlimitedDisplay: false };
   }
-  if (p.includes('pro') || p.includes('trial')) {
+  if (p.includes('pro')) {
     return { limit: 15, displayLabel: '15 वीडियो/दिन', isUnlimitedDisplay: false };
   }
   if (p.includes('advance')) {

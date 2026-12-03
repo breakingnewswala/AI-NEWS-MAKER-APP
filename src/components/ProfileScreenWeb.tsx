@@ -2295,7 +2295,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         </span>
                       </h3>
                       <p className="text-xs text-slate-400">
-                        बेसिक में 7 दिन फ्री ट्रायल व मास्टर ब्रांडिंग, एडवांस/प्रो में 1080p फुल एचडी व अधिक डाउनलोड्स
+                        नए अकाउंट में 3 दिन का VIP DESK फ्री ट्रायल (₹6,499 मूल्य) — नियमित सदस्यता से 99 कार्ड्स व 4K क्वालिटी पाएँ
                       </p>
                     </div>
                   </div>
@@ -2304,7 +2304,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                   <div className="px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-300 flex items-center gap-2">
                     <span>वर्तमान प्लान:</span>
                     <span className="text-amber-400 font-black">
-                      {subscription.isTrialActive || subscription.isProTrial ? 'ट्रायल पीरियड (7-Day Trial)' : activePlanDetail.nameHi}
+                      {subscription.isTrialActive || subscription.isProTrial ? 'ट्रायल पीरियड (3-Day VIP DESK Trial)' : activePlanDetail.nameHi}
                     </span>
                   </div>
                 </div>
@@ -2320,10 +2320,10 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       </div>
                       <div>
                         <div className="text-xs font-black text-amber-300 uppercase">
-                          ट्रायल पीरियड (7-Day Free Trial) — {subscription.daysRemaining} दिन शेष
+                          ट्रायल पीरियड (3-Day Free Trial — VIP DESK) — {subscription.daysRemaining} दिन शेष
                         </div>
                         <div className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                          आप वर्तमान में <strong>7-दिवसीय फ्री ट्रायल पीरियड</strong> पर हैं। आपको इन 7 दिनों के लिए <strong>प्रो यूज़र्स (PRO Plan - ₹4,199/माह मूल्य)</strong> की सभी एडवांस्ड व प्रीमियम सुविधाएँ (1080p Full HD, बिना किसी वाटरमार्क, सभी 7 कैटेगरीज के फ्रेम्स) निःशुल्क दी जा रही हैं। 7 दिन बाद सेवा को जारी रखने के लिए नीचे दिए गए पैकेज परचेस करें।
+                          आप वर्तमान में <strong className="text-white">3-दिवसीय फ्री ट्रायल पीरियड</strong> पर हैं। आपको इन 3 दिनों के लिए <strong className="text-amber-300">VIP DESK सब्सक्रिप्शन (₹6,499/माह मूल्य)</strong> की सभी प्रीमियम सुविधाएँ (99 कार्ड/दिन, 30 वीडियो/दिन, 4K Ultra HD, कस्टम फ़ॉन्ट अपलोड, बिना किसी वॉटरमार्क, सभी VIP फ्रेम्स) बिल्कुल निःशुल्क दी जा रही हैं। 3 दिन बाद सेवा जारी रखने के लिए नीचे दिए गए पैकेज परचेस करें।
                         </div>
                       </div>
                     </div>
@@ -2336,7 +2336,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       </div>
                       <div>
                         <div className="text-xs font-black text-amber-300 uppercase">
-                          बेसिक यूजर: 7 दिन का फ्री ट्रायल सक्रिय ({subscription.daysRemaining} दिन शेष)
+                          {subscription.isTrialExpired ? '3-दिन VIP DESK फ्री ट्रायल समाप्त' : `बेसिक यूजर: 3 दिन VIP DESK ट्रायल सक्रिय (${subscription.daysRemaining} दिन शेष)`}
                         </div>
                         <div className="text-xs text-slate-300 mt-0.5">
                           बेसिक प्लान में आपके द्वारा बनाए गए सभी ग्राफिक पर <b>मास्टर ब्रांडिंग अनिवार्य</b> रहेगी। 1080p Full HD व अधिक डाउनलोड सीमा के लिए कृपया नीचे दिए गए किसी भी प्लान में अपग्रेड करें।
@@ -3790,7 +3790,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                   ? 'एडमिन डैशबोर्ड, प्लान्स व पैकेज मैनेजर, टेम्पलेट कंट्रोल व RSS फीड्स'
                   : subscription.hasActivePaidPlan || subscription.tier !== 'basic'
                   ? `प्रोफाइल विवरण, ${subscription.planName} सक्रिय प्लान व चैनल सेटिंग्स`
-                  : 'प्रोफाइल विवरण, 7-Day Free Trial Basic व प्रोमो कोड रिडीम'}
+                  : 'प्रोफाइल विवरण, 3-Day VIP DESK Trial (₹6,499 मूल्य) व प्रोमो कोड रिडीम'}
               </p>
             </div>
           </div>
@@ -3925,7 +3925,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         : 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
                     }`}>
                       <Crown className="w-3 h-3" />
-                      <span>{subscription.isTrialActive || subscription.isProTrial ? 'ट्रायल पीरियड (7-Day Trial)' : (subscription.isTrialExpired ? 'ट्रायल समाप्त' : activePlanDetail.nameHi)}</span>
+                      <span>{subscription.isTrialActive || subscription.isProTrial ? 'ट्रायल पीरियड (3-Day VIP DESK)' : (subscription.isTrialExpired ? 'ट्रायल समाप्त' : activePlanDetail.nameHi)}</span>
                     </span>
                   </div>
 
@@ -3974,7 +3974,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                 </div>
               </div>
 
-              {/* 7-DAY FREE TRIAL / ACTIVE PLAN BOX (Replaced Right Side Mobile Badge) */}
+              {/* 3-DAY FREE TRIAL (VIP DESK) / ACTIVE PLAN BOX (Replaced Right Side Mobile Badge) */}
               <div className="flex items-center justify-center sm:justify-end gap-2.5 w-full sm:w-auto mt-2 sm:mt-0">
                 <div className="w-full sm:w-72 bg-slate-950 border-2 border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col gap-2.5 relative overflow-hidden transition-colors">
                   <div className="absolute -right-6 -top-6 w-20 h-20 bg-amber-500/10 rounded-full blur-xl pointer-events-none" />
@@ -3986,21 +3986,21 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       <div className="flex flex-col">
                         <span className="text-xs sm:text-sm font-black text-amber-300">
                           {subscription.isTrialActive || subscription.isProTrial
-                            ? 'ट्रायल पीरियड'
+                            ? 'ट्रायल (VIP DESK)'
                             : subscription.isTrialExpired
                             ? 'ट्रायल समाप्त'
                             : subscription.hasActivePaidPlan || subscription.tier !== 'basic'
                             ? `${subscription.planName} प्लान`
-                            : 'ट्रायल पीरियड'}
+                            : 'ट्रायल (VIP DESK)'}
                         </span>
                         <span className="text-[10px] text-slate-400 font-bold">
                           {subscription.isTrialActive || subscription.isProTrial
-                            ? '7-Day Free Trial'
+                            ? '3-Day Free Trial (₹6,499 Value)'
                             : subscription.isTrialExpired
-                            ? '7-Day Free Trial (Expired)'
+                            ? '3-Day Free Trial (Expired)'
                             : subscription.hasActivePaidPlan || subscription.tier !== 'basic'
                             ? 'Active Paid Plan'
-                            : '7-Day Free Trial'}
+                            : '3-Day Free Trial (₹6,499 Value)'}
                         </span>
                       </div>
                     </div>
@@ -4059,7 +4059,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         <span className="font-mono font-bold text-amber-300 text-right">
                           {dailyQuotaStatus?.unlimited
                             ? 'असीमित (Admin)'
-                            : `${dailyQuotaStatus?.dailyQuota ?? (subscription.planKey === 'VIP DESK' ? 99 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक / दिन`}
+                            : `${dailyQuotaStatus?.dailyQuota ?? ((subscription.planKey === 'VIP DESK' || subscription.tier === 'ultra' || subscription.isTrialActive) ? 99 : subscription.planKey === 'PRO' ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक / दिन`}
                         </span>
                       </div>
 
@@ -4070,7 +4070,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                             ? 'असीमित डाउनलोड'
                             : !subscription.hasActivePaidPlan && subscription.isTrialExpired
                             ? '0 ग्राफिक (ट्रायल समाप्त)'
-                            : `${dailyQuotaStatus?.remainingToday ?? (subscription.planKey === 'VIP DESK' ? 99 : (subscription.planKey === 'PRO' || subscription.isTrialActive) ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक बाकी`}
+                            : `${dailyQuotaStatus?.remainingToday ?? ((subscription.planKey === 'VIP DESK' || subscription.tier === 'ultra' || subscription.isTrialActive) ? 99 : subscription.planKey === 'PRO' ? 50 : subscription.planKey === 'ADVANCE' ? 25 : 10)} ग्राफिक बाकी`}
                         </span>
                       </div>
 
@@ -4171,13 +4171,13 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       मेंबरशिप प्लान व अपग्रेड
                     </span>
                     <p className="text-xs text-slate-400 truncate mt-0.5">
-                      वर्तमान प्लान, 7-डे फ्री ट्रायल, प्रोमो कोड रिडीम व अपग्रेड
+                      वर्तमान प्लान, 3-डे VIP DESK ट्रायल, प्रोमो कोड व अपग्रेड
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
                   <span className="px-2.5 py-1 bg-slate-950 text-amber-300 text-xs font-mono font-bold rounded-lg border border-slate-800">
-                    {subscription.isTrialActive || subscription.isProTrial ? 'ट्रायल पीरियड (7-Day Trial)' : (subscription.isTrialExpired ? 'ट्रायल समाप्त' : activePlanDetail.nameHi)}
+                    {subscription.isTrialActive || subscription.isProTrial ? 'ट्रायल (3-Day VIP DESK)' : (subscription.isTrialExpired ? 'ट्रायल समाप्त' : activePlanDetail.nameHi)}
                   </span>
                   <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${normalUserTab === 'membership' ? 'rotate-180 text-amber-400' : ''}`} />
                 </div>

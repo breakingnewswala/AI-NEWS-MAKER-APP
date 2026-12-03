@@ -130,7 +130,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     };
   }, [currentUser?.email, currentUser?.userId]);
 
-  const remainingVideoQuota = videoQuotaStatus?.remainingToday ?? (isVipDesk ? 30 : (userSub?.tier === 'professional' || userSub?.isTrialActive) ? 15 : userSub?.tier === 'advanced' ? 7 : 3);
+  const remainingVideoQuota = videoQuotaStatus?.remainingToday ?? ((isVipDesk || userSub?.isTrialActive) ? 30 : userSub?.tier === 'professional' ? 15 : userSub?.tier === 'advanced' ? 7 : 3);
 
   // Wallet Coin Balance for Authenticated Users (Real-time sync)
   const [walletCoins, setWalletCoins] = useState<number | null>(() => {

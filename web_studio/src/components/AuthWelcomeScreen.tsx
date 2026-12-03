@@ -1924,10 +1924,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       return;
     }
 
-    // Mandatory Checkbox: 7-Day Free Trial & Terms Acceptance (Step 2)
+    // Mandatory Checkbox: 3-Day Free Trial & Terms Acceptance (Step 2)
     if (!acceptedTerms) {
       setSetupWizardStep(2);
-      setStep2ErrorMsg('⚠️ आगे बढ़ने के लिए 7-दिवसीय फ्री ट्रायल व नियम-शर्तें (Terms) स्वीकार करना अनिवार्य है।');
+      setStep2ErrorMsg('⚠️ आगे बढ़ने के लिए 3-दिवसीय VIP DESK फ्री ट्रायल व नियम-शर्तें (Terms) स्वीकार करना अनिवार्य है।');
       return;
     }
 
@@ -2654,36 +2654,36 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     </span>
                   </div>
 
-                  {/* 7-Day Free Trial (PRO User Features) Card */}
+                  {/* 3-Day Free Trial (VIP DESK Features - ₹6,499 Value) Card */}
                   <div className="p-3 bg-gradient-to-br from-amber-500/15 to-yellow-600/15 border border-amber-500/50 rounded-2xl space-y-1.5 shadow-inner">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                         <Crown className="w-4 h-4 text-amber-400" />
-                        <span>7-Day Free Trial</span>
+                        <span>3-Day Free Trial</span>
                       </span>
-                      <span className="px-2 py-0.5 bg-amber-400 text-slate-950 text-[9px] font-black rounded-md">
-                        PRO सक्रिय
+                      <span className="px-2 py-0.5 bg-amber-400 text-slate-950 text-[9px] font-black rounded-md whitespace-nowrap">
+                        VIP DESK सक्रिय
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-300 leading-snug">
-                      7 दिन तक <strong>PRO फीचर्स (₹4,199/माह मूल्य)</strong> का निःशुल्क लाभ:
+                      3 दिन तक <strong className="text-amber-300">VIP DESK सब्सक्रिप्शन (₹6,499/माह मूल्य)</strong> का निःशुल्क लाभ:
                     </p>
                     <ul className="text-[10.5px] text-slate-300 space-y-1 pt-0.5">
                       <li className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>50+ प्रीमियम फ्रेम्स (22 बेसिक + एडवांस्ड)</span>
+                        <span>99 दैनिक कार्ड + 30 वीडियो/दिन व VIP DESK फ्रेम्स</span>
                       </li>
                       <li className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>1080p Full HD एक्सपोर्ट (ज़ीरो वाटरमार्क)</span>
+                        <span>4K Ultra HD एक्सपोर्ट (100% वॉटरमार्क रहित)</span>
                       </li>
                       <li className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>स्मार्ट AI हेडलाइन जनरेटर व ऑटो-फिल</span>
+                        <span>कस्टम फ़ॉन्ट अपलोड व कलर कस्टमाइज़ेशन</span>
                       </li>
                       <li className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>सोशल मीडिया स्टोरी व रील्स एक्सपोर्टर</span>
+                        <span>सोशल मीडिया स्टोरी (9:16) व रील्स एक्सपोर्टर</span>
                       </li>
                       <li className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -2691,7 +2691,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       </li>
                       <li className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>सुरक्षित क्लाउड स्टोरेज व ड्राफ्ट बैकअप</span>
+                        <span>सुरक्षित क्लाउड स्टोरेज व 24x7 VIP सपोर्ट</span>
                       </li>
                     </ul>
                   </div>
@@ -2774,19 +2774,19 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
                 {/* Mobile-Only Horizontal Scrollable Benefit Cards (Swipeable Carousel) */}
                 <div className="lg:hidden flex overflow-x-auto gap-2.5 pb-1 pt-0.5 scrollbar-none snap-x -mx-1 px-1">
-                  {/* Card 1: 7-Day PRO Trial */}
-                  <div className="min-w-[240px] max-w-[260px] p-2.5 bg-gradient-to-br from-amber-500/15 via-slate-900 to-yellow-600/15 border border-amber-500/50 rounded-2xl shrink-0 snap-start space-y-1 shadow-md">
-                    <div className="flex items-center justify-between">
+                  {/* Card 1: 3-Day VIP DESK Trial */}
+                  <div className="min-w-[248px] max-w-[270px] p-2.5 bg-gradient-to-br from-amber-500/15 via-slate-900 to-yellow-600/15 border border-amber-500/50 rounded-2xl shrink-0 snap-start space-y-1 shadow-md">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="text-[11px] font-black text-amber-300 flex items-center gap-1">
                         <Crown className="w-3.5 h-3.5 text-amber-400" />
-                        <span>7-Day Free Trial</span>
+                        <span>3-Day Free Trial</span>
                       </span>
-                      <span className="px-1.5 py-0.2 bg-amber-400 text-slate-950 text-[9px] font-black rounded">
-                        PRO सक्रिय
+                      <span className="px-1.5 py-0.5 bg-amber-400 text-slate-950 text-[9px] font-black rounded whitespace-nowrap">
+                        VIP DESK सक्रिय
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      ₹4,199/माह मूल्य के <strong>PRO फीचर्स</strong> 7 दिन मुफ़्त (50+ फ्रेम्स, 1080p Full HD)।
+                      ₹6,499/माह मूल्य का <strong className="text-amber-300">VIP DESK सब्सक्रिप्शन</strong> 3 दिन मुफ़्त (99 कार्ड, 4K एक्सपोर्ट, सभी VIP फ्रेम्स)।
                     </p>
                   </div>
 
@@ -3713,12 +3713,12 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                 </div>
               </div>
 
-              {/* SECTION F: MANDATORY 7-DAY FREE TRIAL & TERMS ACCEPTANCE CHECKBOX (Step 2) */}
+              {/* SECTION F: MANDATORY 3-DAY VIP DESK FREE TRIAL & TERMS ACCEPTANCE CHECKBOX (Step 2) */}
               <div className="p-3 sm:p-3.5 bg-slate-950/90 rounded-xl border border-amber-500/40 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-slate-800">
                   <span className="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>7-दिवसीय फ्री ट्रायल व सेवा नियम *</span>
+                    <span>3-दिवसीय VIP DESK फ्री ट्रायल व सेवा नियम *</span>
                   </span>
                   <span className="text-[10px] text-amber-400 font-bold bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/40 shrink-0">
                     अनिवार्य
@@ -3735,7 +3735,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   />
                   <div className="text-xs text-slate-200 leading-snug">
                     <span className="font-bold text-white">
-                      मुझे 7-दिवसीय फ्री ट्रायल (PRO फीचर्स ₹4,199/माह मूल्य) स्वीकार हैं एवं मैंने{' '}
+                      मुझे 3-दिवसीय फ्री ट्रायल (VIP DESK सब्सक्रिप्शन ₹6,499/माह मूल्य) स्वीकार है एवं मैंने{' '}
                       <button
                         type="button"
                         onClick={() => setLegalModalTab('terms')}

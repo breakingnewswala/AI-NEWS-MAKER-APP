@@ -16334,6 +16334,8 @@ function getInitialRichNewsPosts() {
 }
 var EXACT_THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1e3;
 var THREE_DAYS_MS = EXACT_THREE_DAYS_MS;
+var TRIAL_DURATION_DAYS = 3;
+var TRIAL_DURATION_MS = EXACT_THREE_DAYS_MS;
 var FOUR_DAYS_MS = 4 * 24 * 60 * 60 * 1e3;
 var SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1e3;
 var HOME_FEED_RETENTION_FILE = import_path2.default.join(process.cwd(), "home_feed_retention_config.json");
@@ -20164,10 +20166,13 @@ function computeTrialFields(u, now = Date.now()) {
       hasActivePaidPlan: true
     };
   }
-  const trialEnds = u.trialEndsAt || (u.trialStartedAt || u.createdAt || now) + SEVEN_DAYS_MS;
+  const trialStart = u.trialStartedAt || u.createdAt || now;
+  const maxAllowedTrialEnds = trialStart + TRIAL_DURATION_MS;
+  const rawTrialEnds = u.trialEndsAt || maxAllowedTrialEnds;
+  const trialEnds = Math.min(rawTrialEnds, maxAllowedTrialEnds);
   const msRemaining = trialEnds - now;
   const isExpired = msRemaining <= 0;
-  const daysRemaining = isExpired ? 0 : Math.ceil(msRemaining / (24 * 3600 * 1e3));
+  const daysRemaining = isExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(msRemaining / (24 * 3600 * 1e3)));
   const hoursRemaining = isExpired ? 0 : Math.floor(Math.max(0, msRemaining) % (24 * 3600 * 1e3) / (3600 * 1e3));
   const minutesRemaining = isExpired ? 0 : Math.floor(Math.max(0, msRemaining) % (3600 * 1e3) / (60 * 1e3));
   return {
@@ -20232,12 +20237,14 @@ function checkUserAccess(userEmailOrUid) {
     };
   }
   if (match.tier === "basic") {
-    const trialEnds = match.trialEndsAt || (match.trialStartedAt || match.createdAt) + SEVEN_DAYS_MS;
+    const startTs = match.trialStartedAt || match.createdAt || Date.now();
+    const maxEnds = startTs + TRIAL_DURATION_MS;
+    const trialEnds = Math.min(match.trialEndsAt || maxEnds, maxEnds);
     if (Date.now() >= trialEnds) {
       return {
         allowed: false,
         status: 403,
-        error: "\u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0906\u0917\u0947 \u0909\u092A\u092F\u094B\u0917 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0932\u093E\u0928 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964",
+        error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0906\u0917\u0947 \u0909\u092A\u092F\u094B\u0917 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0932\u093E\u0928 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964",
         trialExpired: true
       };
     }
@@ -20347,7 +20354,8 @@ function registerOrUpdateUserAuthoritative(userPayload) {
   if (idx >= 0) {
     const existing = users[idx];
     const preservedTrialStart = existing.trialStartedAt || existing.createdAt || now;
-    const preservedTrialEnds = existing.trialEndsAt || preservedTrialStart + SEVEN_DAYS_MS;
+    const maxPreservedEnds = preservedTrialStart + TRIAL_DURATION_MS;
+    const preservedTrialEnds = Math.min(existing.trialEndsAt || maxPreservedEnds, maxPreservedEnds);
     const safeUsername = rawReqUser || existing.username || (cleanEmail === "admin.ainewsmaker@gmail.com" ? "AI News Maker" : isBreakingNewsWala ? "breakingnewswala" : cleanGenerateUsername(void 0, userPayload.fullName || userPayload.name, existing.username));
     const safeIncomingLogo = userPayload.channelLogoUrl || existing.channelLogoUrl || "";
     const safeIncomingLogoPng = userPayload.channelLogoPngUrl || existing.channelLogoPngUrl || existing.channelLogoUrl || userPayload.channelLogoUrl || "";
@@ -20432,10 +20440,11 @@ function registerOrUpdateUserAuthoritative(userPayload) {
     const cleanPhone = (userPayload.mobileNumber || userPayload.mobile || userPayload.whatsappNumber || "").toString().replace(/\D/g, "").slice(-10);
     const existingLedger = cleanEmail && ledger[cleanEmail] || (cleanPhone.length === 10 ? ledger[`phone_${cleanPhone}`] : null);
     let newTrialStart = now;
-    let newTrialEnds = now + SEVEN_DAYS_MS;
+    let newTrialEnds = now + TRIAL_DURATION_MS;
     if (existingLedger && existingLedger.trialStartedAt) {
       newTrialStart = existingLedger.trialStartedAt;
-      newTrialEnds = existingLedger.trialEndsAt || newTrialStart + SEVEN_DAYS_MS;
+      const maxLedgerEnds = newTrialStart + TRIAL_DURATION_MS;
+      newTrialEnds = Math.min(existingLedger.trialEndsAt || maxLedgerEnds, maxLedgerEnds);
     } else {
       recordTrialLedger(cleanEmail, cleanPhone, newTrialStart, newTrialEnds);
     }
@@ -20670,7 +20679,7 @@ function reconcileAllUsers() {
           isBlocked: false,
           createdAt: p.updatedAt || Date.now(),
           trialStartedAt: p.updatedAt || Date.now(),
-          trialEndsAt: (p.updatedAt || Date.now()) + SEVEN_DAYS_MS,
+          trialEndsAt: (p.updatedAt || Date.now()) + TRIAL_DURATION_MS,
           lastLoginAt: p.updatedAt || Date.now()
         });
       }
@@ -20834,35 +20843,17 @@ function runTrialExpirationAndNotificationCheck() {
   const newNotifs = [];
   for (const u of users) {
     if (isProtectedAdminAccount(u.email) || u.tier !== "basic") continue;
-    const trialEnds = u.trialEndsAt || (u.trialStartedAt || u.createdAt) + SEVEN_DAYS_MS;
-    const threeDaysBeforeMs = trialEnds - 3 * 24 * 60 * 60 * 1e3;
-    if (now >= threeDaysBeforeMs && now < trialEnds && !u.trialDay5Notified) {
-      const userDay5Id = `notif_day5_user_${u.userId}_${trialEnds}`;
-      if (!existingIds.has(userDay5Id)) {
-        newNotifs.push({
-          id: userDay5Id,
-          title: "\u23F3 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932: 3 \u0926\u093F\u0928 \u0936\u0947\u0937 (Day 5)",
-          message: `\u0928\u092E\u0938\u094D\u0924\u0947 ${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}, \u0906\u092A\u0915\u0947 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 (PRO \u092B\u0940\u091A\u0930\u094D\u0938 \u20B9999/\u092E\u093E\u0939 \u092E\u0942\u0932\u094D\u092F) \u0915\u0947 \u0915\u0947\u0935\u0932 3 \u0926\u093F\u0928 \u0936\u0947\u0937 \u0939\u0948\u0902\u0964 \u0905\u092A\u0928\u0947 \u091A\u0948\u0928\u0932 \u0915\u093E \u0928\u093F\u0930\u094D\u092C\u093E\u0927 \u0938\u0902\u091A\u093E\u0932\u0928 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u092A\u0948\u0915\u0947\u091C \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964`,
-          time: "\u0905\u092D\u0940",
-          timestamp: now,
-          unread: true,
-          type: "plan",
-          targetUserEmail: u.email,
-          linkTab: "profile"
-        });
-        existingIds.add(userDay5Id);
-      }
-      u.trialDay5Notified = true;
-      updatedUsers = true;
-    }
+    const trialStartTs = u.trialStartedAt || u.createdAt || now;
+    const maxEnds = trialStartTs + TRIAL_DURATION_MS;
+    const trialEnds = Math.min(u.trialEndsAt || maxEnds, maxEnds);
     const twoDaysBeforeMs = trialEnds - 2 * 24 * 60 * 60 * 1e3;
     if (now >= twoDaysBeforeMs && now < trialEnds && !u.trialDay6WaReminded) {
-      const userDay6Id = `notif_day6_user_${u.userId}_${trialEnds}`;
-      if (!existingIds.has(userDay6Id)) {
+      const userDay2Id = `notif_day2_user_${u.userId}_${trialEnds}`;
+      if (!existingIds.has(userDay2Id)) {
         newNotifs.push({
-          id: userDay6Id,
-          title: "\u26A0\uFE0F 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932: \u0915\u0947\u0935\u0932 2 \u0926\u093F\u0928 \u0936\u0947\u0937 (Day 6)",
-          message: `\u0928\u092E\u0938\u094D\u0924\u0947 ${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}, \u0906\u092A\u0915\u0947 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0915\u0947 \u0915\u0947\u0935\u0932 2 \u0926\u093F\u0928 \u0936\u0947\u0937 \u0939\u0948\u0902\u0964 \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0935 \u090F\u0906\u0908 \u091F\u0942\u0932\u094D\u0938 \u0938\u0915\u094D\u0930\u093F\u092F \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u092A\u0948\u0915\u0947\u091C \u091A\u0941\u0928\u0947\u0902\u0964`,
+          id: userDay2Id,
+          title: "\u23F3 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932: 2 \u0926\u093F\u0928 \u0936\u0947\u0937",
+          message: `\u0928\u092E\u0938\u094D\u0924\u0947 ${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}, \u0906\u092A\u0915\u0947 3-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 (VIP DESK \u092B\u0940\u091A\u0930\u094D\u0938 \u20B96,499/\u092E\u093E\u0939 \u092E\u0942\u0932\u094D\u092F) \u0915\u0947 \u0905\u092C \u0915\u0947\u0935\u0932 2 \u0926\u093F\u0928 \u0936\u0947\u0937 \u0939\u0948\u0902\u0964 \u0905\u092A\u0928\u0947 \u091A\u0948\u0928\u0932 \u0915\u093E \u0928\u093F\u0930\u094D\u092C\u093E\u0927 \u0938\u0902\u091A\u093E\u0932\u0928 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u092A\u0948\u0915\u0947\u091C \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964`,
           time: "\u0905\u092D\u0940",
           timestamp: now,
           unread: true,
@@ -20870,25 +20861,26 @@ function runTrialExpirationAndNotificationCheck() {
           targetUserEmail: u.email,
           linkTab: "profile"
         });
-        existingIds.add(userDay6Id);
+        existingIds.add(userDay2Id);
       }
       const rawPhone = u.whatsappNumber || u.mobile || u.mobileNumber;
       if (rawPhone && typeof waIntegration?.sendWhatsAppText === "function") {
         const waId = normalizeToWaId(rawPhone);
         if (waId) {
-          const waMsg = `*AI News Maker - \u091F\u094D\u0930\u093E\u092F\u0932 \u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930 (Day 6)* \u23F3
+          const waMsg = `*AI News Maker - \u091F\u094D\u0930\u093E\u092F\u0932 \u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930 (Day 2)* \u23F3
 
 \u0928\u092E\u0938\u094D\u0924\u0947 *${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}*,
-\u0906\u092A\u0915\u0947 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 (PRO \u092A\u094D\u0932\u093E\u0928 - \u20B9999/\u092E\u093E\u0939 \u0935\u0948\u0932\u094D\u092F\u0942) \u0915\u0947 \u0905\u092C \u0915\u0947\u0935\u0932 *2 \u0926\u093F\u0928 \u0936\u0947\u0937* \u0939\u0948\u0902\u0964
+\u0906\u092A\u0915\u0947 3-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 (*VIP DESK* \u092A\u094D\u0932\u093E\u0928 - \u20B96,499/\u092E\u093E\u0939 \u0935\u0948\u0932\u094D\u092F\u0942) \u0915\u0947 \u0905\u092C \u0915\u0947\u0935\u0932 *2 \u0926\u093F\u0928 \u0936\u0947\u0937* \u0939\u0948\u0902\u0964
 
-\u0905\u092A\u0928\u0947 \u091A\u0948\u0928\u0932 \u0915\u093E \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B, AI \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u0914\u0930 \u0935\u0940\u0921\u093F\u092F\u094B \u0915\u094D\u0930\u093F\u090F\u0936\u0928 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0938\u092E\u092F \u0930\u0939\u0924\u0947 \u0905\u092A\u0928\u093E \u092A\u0948\u0915\u0947\u091C \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964
+\u0905\u092A\u0928\u0947 \u091A\u0948\u0928\u0932 \u0915\u093E \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B, AI \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u0914\u0930 4K \u0935\u0940\u0921\u093F\u092F\u094B \u0915\u094D\u0930\u093F\u090F\u0936\u0928 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0938\u092E\u092F \u0930\u0939\u0924\u0947 \u0905\u092A\u0928\u093E \u092A\u0948\u0915\u0947\u091C \u091A\u0941\u0928\u0947\u0902\u0964
 
 \u{1F449} *\u092A\u0948\u0915\u0947\u091C \u0926\u0947\u0916\u0928\u0947 \u0935 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F:* https://www.ainewsmaker.online/profile
 
 _AI News Maker \u0938\u092A\u094B\u0930\u094D\u091F \u091F\u0940\u092E_`;
-          waIntegration.sendWhatsAppText(waId, waMsg).catch((err) => console.warn("[WhatsApp:TrialReminderDay6] send failed:", err));
+          waIntegration.sendWhatsAppText(waId, waMsg).catch((err) => console.warn("[WhatsApp:TrialReminderDay2] send failed:", err));
         }
       }
+      u.trialDay5Notified = true;
       u.trialDay6WaReminded = true;
       updatedUsers = true;
     }
@@ -20907,8 +20899,8 @@ _AI News Maker \u0938\u092A\u094B\u0930\u094D\u091F \u091F\u0940\u092E_`;
       if (!existingIds.has(userWarnId)) {
         newNotifs.push({
           id: userWarnId,
-          title: "\u26A0\uFE0F 24 \u0918\u0902\u091F\u0947 \u092E\u0947\u0902 \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u0930\u0939\u093E \u0939\u0948 (Day 7)",
-          message: `\u0928\u092E\u0938\u094D\u0924\u0947 ${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}, \u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0915\u0932 (${expiryDateStr}) \u0915\u094B \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091C\u093E\u090F\u0917\u093E\u0964 \u0928\u093F\u0930\u094D\u092C\u093E\u0927 \u0938\u0947\u0935\u093E\u0913\u0902 \u0915\u0947 \u0932\u093F\u090F \u0905\u092A\u0928\u093E \u092A\u094D\u0932\u093E\u0928 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964`,
+          title: "\u26A0\uFE0F 24 \u0918\u0902\u091F\u0947 \u092E\u0947\u0902 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u0930\u0939\u093E \u0939\u0948 (Day 3)",
+          message: `\u0928\u092E\u0938\u094D\u0924\u0947 ${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}, \u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 (\u20B96,499/\u092E\u093E\u0939 \u092E\u0942\u0932\u094D\u092F) \u0915\u0932 (${expiryDateStr}) \u0915\u094B \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091C\u093E\u090F\u0917\u093E\u0964 \u0928\u093F\u0930\u094D\u092C\u093E\u0927 \u0938\u0947\u0935\u093E\u0913\u0902 \u0915\u0947 \u0932\u093F\u090F \u0905\u092A\u0928\u093E \u092A\u094D\u0932\u093E\u0928 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964`,
           time: "\u0905\u092D\u0940",
           timestamp: now,
           unread: true,
@@ -20922,7 +20914,7 @@ _AI News Maker \u0938\u092A\u094B\u0930\u094D\u091F \u091F\u0940\u092E_`;
         newNotifs.push({
           id: adminWarnId,
           title: `\u{1F514} \u091F\u094D\u0930\u093E\u092F\u0932 \u091A\u0947\u0924\u093E\u0935\u0928\u0940: ${u.name || u.email}`,
-          message: `\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E '${u.name || ""}' (${u.email}) \u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 24 \u0918\u0902\u091F\u0947 \u092E\u0947\u0902 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B\u0928\u0947 \u0935\u093E\u0932\u093E \u0939\u0948\u0964 \u0938\u092E\u093E\u092A\u094D\u0924\u093F \u0938\u092E\u092F: ${expiryDateStr}\u0964`,
+          message: `\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E '${u.name || ""}' (${u.email}) \u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 24 \u0918\u0902\u091F\u0947 \u092E\u0947\u0902 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B\u0928\u0947 \u0935\u093E\u0932\u093E \u0939\u0948\u0964 \u0938\u092E\u093E\u092A\u094D\u0924\u093F \u0938\u092E\u092F: ${expiryDateStr}\u0964`,
           time: "\u0905\u092D\u0940",
           timestamp: now,
           unread: true,
@@ -20937,17 +20929,17 @@ _AI News Maker \u0938\u092A\u094B\u0930\u094D\u091F \u091F\u0940\u092E_`;
         if (rawPhone && typeof waIntegration?.sendWhatsAppText === "function") {
           const waId = normalizeToWaId(rawPhone);
           if (waId) {
-            const waMsg = `*\u0905\u0902\u0924\u093F\u092E \u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930: AI News Maker 7-Day Free Trial (Day 7)* \u{1F6A8}
+            const waMsg = `*\u0905\u0902\u0924\u093F\u092E \u0930\u093F\u092E\u093E\u0907\u0902\u0921\u0930: AI News Maker 3-Day Free Trial (Day 3 - \u0905\u0902\u0924\u093F\u092E \u0926\u093F\u0928)* \u{1F6A8}
 
 \u0928\u092E\u0938\u094D\u0924\u0947 *${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}*,
-\u0906\u091C \u0906\u092A\u0915\u0947 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0915\u093E *\u0905\u0902\u0924\u093F\u092E \u0926\u093F\u0928* \u0939\u0948\u0964 \u0906\u091C \u0930\u093E\u0924 12 \u092C\u091C\u0947 \u0915\u0947 \u092C\u093E\u0926 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u090F\u0935\u0902 AI \u091F\u0942\u0932\u094D\u0938 \u0932\u0949\u0915 \u0939\u094B \u091C\u093E\u090F\u0902\u0917\u0947\u0964
+\u0906\u091C \u0906\u092A\u0915\u0947 3-\u0926\u093F\u0935\u0938\u0940\u092F *VIP DESK (\u20B96,499/\u092E\u093E\u0939 \u092E\u0942\u0932\u094D\u092F)* \u092B\u093C\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0915\u093E *\u0905\u0902\u0924\u093F\u092E \u0926\u093F\u0928* \u0939\u0948\u0964 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924\u093F \u0915\u0947 \u092C\u093E\u0926 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u090F\u0935\u0902 AI \u091F\u0942\u0932\u094D\u0938 \u0932\u0949\u0915 \u0939\u094B \u091C\u093E\u090F\u0902\u0917\u0947\u0964
 
 \u0905\u092A\u0928\u0940 \u0938\u0947\u0935\u093E\u0913\u0902 \u0915\u094B \u092C\u093F\u0928\u093E \u0915\u093F\u0938\u0940 \u0930\u0941\u0915\u093E\u0935\u091F \u0915\u0947 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0939\u0947\u0924\u0941 \u0905\u092D\u0940 \u0905\u092A\u0928\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u0915\u094D\u0930\u093F\u092F \u0915\u0930\u0947\u0902:
 
 \u{1F449} *\u0924\u0941\u0930\u0902\u0924 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902:* https://www.ainewsmaker.online/profile
 
 _AI News Maker \u0938\u092A\u094B\u0930\u094D\u091F \u091F\u0940\u092E_`;
-            waIntegration.sendWhatsAppText(waId, waMsg).catch((err) => console.warn("[WhatsApp:TrialReminderDay7] send failed:", err));
+            waIntegration.sendWhatsAppText(waId, waMsg).catch((err) => console.warn("[WhatsApp:TrialReminderDay3] send failed:", err));
           }
         }
         u.trialDay7WaReminded = true;
@@ -20961,8 +20953,8 @@ _AI News Maker \u0938\u092A\u094B\u0930\u094D\u091F \u091F\u0940\u092E_`;
       if (!existingIds.has(userExpId)) {
         newNotifs.push({
           id: userExpId,
-          title: "\u{1F512} 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u0917\u092F\u093E \u0939\u0948",
-          message: `\u0928\u092E\u0938\u094D\u0924\u0947 ${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}, \u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0935 \u090F\u0906\u0908 \u091F\u0942\u0932\u094D\u0938 \u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u090F \u0917\u090F \u0939\u0948\u0902\u0964 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0932\u093E\u0928 \u091A\u0941\u0928\u0947\u0902\u0964`,
+          title: "\u{1F512} 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u0917\u092F\u093E \u0939\u0948",
+          message: `\u0928\u092E\u0938\u094D\u0924\u0947 ${u.name || "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E"}, \u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0935 \u090F\u0906\u0908 \u091F\u0942\u0932\u094D\u0938 \u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u090F \u0917\u090F \u0939\u0948\u0902\u0964 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0932\u093E\u0928 \u091A\u0941\u0928\u0947\u0902\u0964`,
           time: "\u0905\u092D\u0940",
           timestamp: now,
           unread: true,
@@ -20976,7 +20968,7 @@ _AI News Maker \u0938\u092A\u094B\u0930\u094D\u091F \u091F\u0940\u092E_`;
         newNotifs.push({
           id: adminExpId,
           title: `\u{1F6AB} \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924: ${u.name || u.email}`,
-          message: `\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E '${u.name || ""}' (${u.email}) \u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948 \u0914\u0930 \u092A\u094D\u0932\u093E\u0928-\u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 \u0938\u0941\u0935\u093F\u0927\u093E\u090F\u0902 \u0932\u0949\u0915 \u0915\u0930 \u0926\u0940 \u0917\u0908 \u0939\u0948\u0902\u0964`,
+          message: `\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E '${u.name || ""}' (${u.email}) \u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948 \u0914\u0930 \u092A\u094D\u0932\u093E\u0928-\u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 \u0938\u0941\u0935\u093F\u0927\u093E\u090F\u0902 \u0932\u0949\u0915 \u0915\u0930 \u0926\u0940 \u0917\u0908 \u0939\u0948\u0902\u0964`,
           time: "\u0905\u092D\u0940",
           timestamp: now,
           unread: true,
@@ -21853,20 +21845,21 @@ app.get("/api/user-subscription", async (req, res) => {
       const clientTrialEnds = Number(req.query.trialEndsAt || 0);
       const clientCreatedAt = Number(req.query.createdAt || 0);
       const fallbackStart = clientCreatedAt > 0 ? clientCreatedAt : now;
-      const fallbackEnds = clientTrialEnds > 0 ? clientTrialEnds : fallbackStart + SEVEN_DAYS_MS;
+      const maxFallbackEnds = fallbackStart + TRIAL_DURATION_MS;
+      const fallbackEnds = clientTrialEnds > 0 ? Math.min(clientTrialEnds, maxFallbackEnds) : maxFallbackEnds;
       const fallbackRemainingMs = fallbackEnds - now;
       const fallbackExpired = fallbackRemainingMs <= 0;
       return res.json({
         success: true,
         isAuthoritativeMatch: false,
         subscription: {
-          tier: "basic",
-          planName: "BASIC",
+          tier: fallbackExpired ? "basic" : "ultra",
+          planName: fallbackExpired ? "BASIC" : "VIP DESK",
           trialStartedAt: fallbackStart,
           trialEndsAt: fallbackEnds,
           isTrialActive: !fallbackExpired,
           isTrialExpired: fallbackExpired,
-          daysRemaining: fallbackExpired ? 0 : Math.ceil(fallbackRemainingMs / (24 * 3600 * 1e3)),
+          daysRemaining: fallbackExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(fallbackRemainingMs / (24 * 3600 * 1e3))),
           hoursRemaining: fallbackExpired ? 0 : Math.floor(Math.max(0, fallbackRemainingMs) % (24 * 3600 * 1e3) / (3600 * 1e3)),
           minutesRemaining: fallbackExpired ? 0 : Math.floor(Math.max(0, fallbackRemainingMs) % (3600 * 1e3) / (60 * 1e3)),
           hasActivePaidPlan: false,
@@ -21895,7 +21888,7 @@ app.get("/api/user-subscription", async (req, res) => {
         tier: match.tier || "basic",
         planName: match.tier === "advanced" || match.tier === "advance" ? "ADVANCE" : match.tier === "pro" || match.tier === "professional" ? "PRO" : match.tier === "ultra" || match.tier === "vip" ? "VIP DESK" : match.planName || "BASIC",
         trialStartedAt: match.trialStartedAt || match.createdAt,
-        trialEndsAt: match.trialEndsAt || (match.trialStartedAt || match.createdAt ? (match.trialStartedAt || match.createdAt) + SEVEN_DAYS_MS : void 0),
+        trialEndsAt: match.trialStartedAt || match.createdAt ? Math.min(match.trialEndsAt || (match.trialStartedAt || match.createdAt) + TRIAL_DURATION_MS, (match.trialStartedAt || match.createdAt) + TRIAL_DURATION_MS) : match.trialEndsAt,
         isTrialActive: trialFields.isTrialActive,
         isTrialExpired: trialFields.isTrialExpired,
         daysRemaining: trialFields.daysRemaining,
@@ -30351,7 +30344,7 @@ app.post("/api/admin/update-user", requireAdminMiddleware, (req, res) => {
     const isRemovingSubscription = Boolean(updates.removeSubscription);
     const isUpgradedTier = !isRemovingSubscription && updates.tier && updates.tier !== "basic";
     const effectivePlanName = isRemovingSubscription ? "BASIC" : isUpgradedTier ? updates.planName || (updates.tier === "ultra" ? "VIP DESK" : updates.tier === "advanced" ? "ADVANCE" : updates.tier === "professional" ? "PRO" : updates.tier.toUpperCase()) : updates.tier === "basic" ? "BASIC" : updates.planName || (idx >= 0 ? users[idx].planName : "BASIC");
-    const calculatedExpiresAt = isRemovingSubscription ? now - 1e3 : isUpgradedTier ? updates.expiresAt || (idx >= 0 && users[idx].expiresAt && users[idx].expiresAt > now ? users[idx].expiresAt : now + 365 * 864e5) : updates.expiresAt !== void 0 ? updates.expiresAt : idx >= 0 ? users[idx].expiresAt : now + SEVEN_DAYS_MS;
+    const calculatedExpiresAt = isRemovingSubscription ? now - 1e3 : isUpgradedTier ? updates.expiresAt || (idx >= 0 && users[idx].expiresAt && users[idx].expiresAt > now ? users[idx].expiresAt : now + 365 * 864e5) : updates.expiresAt !== void 0 ? updates.expiresAt : idx >= 0 ? users[idx].expiresAt : now + TRIAL_DURATION_MS;
     if (idx >= 0) {
       users[idx] = {
         ...users[idx],
@@ -39338,12 +39331,13 @@ app.post("/api/cashfree/create-order", async (req, res) => {
           "vip desk": 4,
           enterprise: 4
         };
-        const currentRank = tierRank[currentTier] || 1;
+        const hasPaidPlan = Boolean(existingUser.hasActivePaidPlan);
+        const currentRank = hasPaidPlan ? tierRank[currentTier] || 1 : 0;
         const targetRank = tierRank[targetId] || 1;
-        if (targetRank < currentRank) {
+        if (hasPaidPlan && targetRank < currentRank) {
           return res.status(400).json({ error: "\u0921\u093E\u0909\u0928\u0917\u094D\u0930\u0947\u0921 \u0938\u0902\u092D\u0935 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u0906\u092A \u0915\u0947\u0935\u0932 \u0909\u091A\u094D\u091A\u0924\u0930 \u092A\u094D\u0932\u093E\u0928 \u092E\u0947\u0902 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
         }
-        if (targetRank > currentRank && existingUser.hasActivePaidPlan) {
+        if (hasPaidPlan && targetRank > currentRank) {
           const now = Date.now();
           const expiresAt = existingUser.expiresAt ? Number(existingUser.expiresAt) : 0;
           const remainingMs = Math.max(0, expiresAt - now);
@@ -39550,6 +39544,7 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
           status: "PAID",
           orderId,
           planId: "GRAPHIC_PACK_20_7D",
+          isGraphicPack: true,
           amount: 99,
           message: "\u20B999 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092A\u0948\u0915 (20 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093F\u0915, 7 \u0926\u093F\u0928 \u0935\u0948\u0927\u0924\u093E) \u0938\u092B\u0932\u0924\u093E\u092A\u0942\u0930\u094D\u0935\u0915 \u0905\u0928\u0932\u0949\u0915 \u0939\u094B \u0917\u092F\u093E!"
         });
@@ -39609,6 +39604,7 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
           status: "PAID",
           orderId,
           planId: rawPlanKey,
+          isCoinPack: true,
           amount: inrAmount,
           coinsAdded: coinAmount,
           newBalance: currentBalance,
@@ -40025,8 +40021,8 @@ function saveDailyGraphicCreationsDatabase(data) {
 }
 function getDailyGraphicLimitForTier(tier = "basic") {
   const clean = (tier || "basic").toLowerCase().trim();
-  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise")) return 75;
-  if (clean.includes("pro") || clean.includes("professional") || clean.includes("trial")) return 50;
+  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise") || clean.includes("trial")) return 99;
+  if (clean.includes("pro") || clean.includes("professional")) return 50;
   if (clean.includes("advance") || clean.includes("advanced")) return 25;
   return 10;
 }
@@ -40061,11 +40057,14 @@ async function resolveUserAndTrialStatus(cleanEmail, cleanUserId = "", fallbackH
   if (targetUser) {
     trialFields = computeTrialFields(targetUser, now);
   } else if (fallbackHints && (Number(fallbackHints.trialEndsAt || 0) > 0 || Number(fallbackHints.createdAt || 0) > 0)) {
-    const ends = Number(fallbackHints.trialEndsAt || 0) || Number(fallbackHints.createdAt || 0) + SEVEN_DAYS_MS;
+    const startTs = Number(fallbackHints.createdAt || 0) || now;
+    const maxEnds = startTs + TRIAL_DURATION_MS;
+    const rawEnds = Number(fallbackHints.trialEndsAt || 0);
+    const ends = rawEnds > 0 ? Math.min(rawEnds, maxEnds) : maxEnds;
     const msRem = ends - now;
     const isExp = msRem <= 0;
     trialFields = {
-      daysRemaining: isExp ? 0 : Math.ceil(msRem / (24 * 3600 * 1e3)),
+      daysRemaining: isExp ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(msRem / (24 * 3600 * 1e3))),
       hoursRemaining: isExp ? 0 : Math.floor(Math.max(0, msRem) % (24 * 3600 * 1e3) / (3600 * 1e3)),
       minutesRemaining: isExp ? 0 : Math.floor(Math.max(0, msRem) % (3600 * 1e3) / (60 * 1e3)),
       isTrialActive: !isExp,
@@ -40123,12 +40122,12 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "\u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u091A\u0941\u0928\u0947\u0902 \u0935 \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+        error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u091A\u0941\u0928\u0947\u0902 \u0935 \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
       });
     }
     let tier = targetUser?.tier || "basic";
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const dailyLimit = getDailyGraphicLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
@@ -40244,7 +40243,7 @@ app.get("/api/user/graphic-creation-quota", async (req, res) => {
     }
     let tier = targetUser?.tier || "basic";
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const isTrialExpired = Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const dailyLimit = getDailyGraphicLimitForTier(tier);
@@ -40291,10 +40290,10 @@ function saveDailyVideoCreationsDatabase(data) {
 }
 function getDailyVideoLimitForTier(tier = "basic") {
   const clean = (tier || "basic").toLowerCase().trim();
-  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise")) {
+  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise") || clean.includes("trial")) {
     return { limit: 30, displayLimit: "30", isUnlimitedDisplay: false };
   }
-  if (clean.includes("pro") || clean.includes("professional") || clean.includes("trial")) {
+  if (clean.includes("pro") || clean.includes("professional")) {
     return { limit: 15, displayLimit: "15", isUnlimitedDisplay: false };
   }
   if (clean.includes("advance") || clean.includes("advanced")) {
@@ -40329,12 +40328,12 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "\u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0935\u0940\u0921\u093F\u092F\u094B \u092C\u0928\u093E\u0928\u0947 \u0935 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+        error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0935\u0940\u0921\u093F\u092F\u094B \u092C\u0928\u093E\u0928\u0947 \u0935 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
       });
     }
     let tier = targetUser?.tier || (isMaster ? "ultra" : "basic");
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const videoRule = getDailyVideoLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
@@ -40435,7 +40434,7 @@ app.get("/api/user/video-creation-quota", async (req, res) => {
     const isMaster = isAuthorizedMasterAdmin(req) || isProtectedAdminAccount(cleanEmail) || userRole === "admin" || userRole === "superadmin";
     let tier = targetUser?.tier || (isMaster ? "ultra" : "basic");
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const isTrialExpired = !isMaster && Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const videoRule = getDailyVideoLimitForTier(tier);
@@ -40588,13 +40587,13 @@ app.get("/api/user-download-status", async (req, res) => {
     const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(email);
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const isTrialExpired = Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find((p) => p.id === tier);
     const isVipTier = tier === "ultra" || tier === "vip" || tier === "vip_desk";
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 75 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 99 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = email;
     const recordKey = `${userKey}_${dateStr}`;
@@ -40696,7 +40695,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
         allowed: false,
         trialExpired: true,
         requiresUpgrade: true,
-        error: "\u0906\u092A\u0915\u093E 7-\u0926\u093F\u0935\u0938\u0940\u092F \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0938\u0947\u0935\u093E\u090F\u0902 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+        error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0938\u0947\u0935\u093E\u090F\u0902 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
       });
     }
     if (isBonus) {
@@ -40720,7 +40719,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
     }
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const hasScheduled = Boolean(headlineScheduleMode === "scheduled" || hasScheduledHeadlines);
     if (hasScheduled) {
@@ -40980,12 +40979,12 @@ app.post("/api/complete-download-export", async (req, res) => {
     const { targetUser: matchedUser, trialFields: completeTrialFields } = await resolveUserAndTrialStatus(cleanEmail);
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (completeTrialFields && completeTrialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find((p) => p.id === tier);
     const isVipTier = tier === "ultra" || tier === "vip" || tier === "vip_desk";
-    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 75 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
+    const maxAllowed = planDetail?.maxGraphicsPerDay !== void 0 ? planDetail.maxGraphicsPerDay : isVipTier ? 99 : tier === "professional" || tier === "pro" ? 50 : tier === "advanced" ? 25 : 10;
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = cleanEmail || req.ip || "anon";
     const reqId = downloadRequestId || `req_${userKey}_${cardId || Date.now()}_${dateStr}`;

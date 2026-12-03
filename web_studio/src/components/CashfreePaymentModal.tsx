@@ -326,9 +326,9 @@ export const CashfreePaymentModal: React.FC<CashfreePaymentModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[999999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-[999999] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto overscroll-contain animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-lg bg-gradient-to-b from-slate-900 via-slate-950 to-black border-2 border-amber-500/60 rounded-3xl p-5 sm:p-7 text-left shadow-2xl shadow-amber-500/20 space-y-5 animate-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-gradient-to-b from-slate-900 via-slate-950 to-black border-2 border-amber-500/60 rounded-3xl p-4 sm:p-7 text-left shadow-2xl shadow-amber-500/20 space-y-4 sm:space-y-5 animate-in zoom-in-95 duration-200">
         
         {/* Top close button */}
         <button

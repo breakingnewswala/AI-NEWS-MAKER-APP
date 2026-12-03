@@ -761,7 +761,7 @@ fun ProfileAndPlanTabContent(
             }
         }
 
-        // 7-Day Free Trial Basic Status Banner
+        // 3-Day Free Trial (VIP DESK - ₹6,499 Value) Status Banner
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -774,14 +774,14 @@ fun ProfileAndPlanTabContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("🎁", fontSize = 22.sp)
+                        Text("👑", fontSize = 22.sp)
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "7-Day Free Trial Basic",
+                                    text = "3-Day Free Trial (VIP DESK)",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Black,
                                     color = Color.White,
@@ -795,7 +795,7 @@ fun ProfileAndPlanTabContent(
                                     border = androidx.compose.foundation.BorderStroke(0.5.dp, Color(0xFF10B981))
                                 ) {
                                     Text(
-                                        text = "7 दिन फ्री",
+                                        text = "3 दिन VIP फ्री",
                                         fontSize = 8.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF34D399),
@@ -805,7 +805,7 @@ fun ProfileAndPlanTabContent(
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "सभी 50+ रेडी फ्रेम्स, AI हेडलाइन्स और न्यूज़ ग्राफिक्स का निःशुल्क लाभ उठाएं।",
+                                text = "₹6,499/माह मूल्य का VIP DESK सब्सक्रिप्शन 3 दिन मुफ़्त — 99 कार्ड/दिन, 30 वीडियो/दिन, 4K एक्सपोर्ट और सभी VIP फ्रेम्स।",
                                 fontSize = 10.5.sp,
                                 color = Slate300,
                                 lineHeight = 14.sp
@@ -816,14 +816,14 @@ fun ProfileAndPlanTabContent(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
-                        onClick = { onActivatePlan("trial") },
+                        onClick = { onActivatePlan("ultra") },
                         colors = ButtonDefaults.buttonColors(containerColor = Amber500),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Slate950, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("7-Day Free Trial Basic के साथ Activate करें", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Slate950)
+                        Text("VIP DESK (₹6,499) सब्सक्रिप्शन देखें", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Slate950)
                     }
                 }
             }
@@ -958,7 +958,7 @@ fun ProfileAndPlanTabContent(
                         "कस्टम फ्रेम पर मास्टर ब्रांडिंग OFF सुविधा"
                     ),
                     Triple("ultra", "वीआईपी डेस्क (VIP DESK)", "₹6,499 / माह") to listOf(
-                        "75 दैनिक ग्राफिक व 30 वीडियो प्रतिदिन",
+                        "99 दैनिक ग्राफिक व 30 वीडियो प्रतिदिन",
                         "4K अल्ट्रा HD एक्सपोर्ट व कस्टम फ़ॉन्ट अपलोड",
                         "VIP DESK विशेष प्रीमियम फ्रेम्स",
                         "24x7 समर्पित वीआईपी सपोर्ट (Cashfree Payments)"

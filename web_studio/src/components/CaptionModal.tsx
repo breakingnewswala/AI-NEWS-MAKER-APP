@@ -171,7 +171,7 @@ export const CaptionModal: React.FC<CaptionModalProps> = ({
                 <div className="bg-red-950/80 border border-red-700/80 rounded-xl p-3 text-red-200 text-xs flex items-center gap-2.5 shadow-md">
                   <Lock className="w-4 h-4 text-red-400 shrink-0" />
                   <span>
-                    <strong>7-Day Free Trial समाप्त:</strong> कैप्शन कॉपी की सुविधा निष्क्रिय है। कृपया प्रोफाइल में जाकर प्लान अपग्रेड करें।
+                    <strong>3-Day Free Trial समाप्त:</strong> कैप्शन कॉपी की सुविधा निष्क्रिय है। कृपया प्रोफाइल में जाकर प्लान अपग्रेड करें।
                   </span>
                 </div>
               )}
@@ -225,7 +225,7 @@ export const CaptionModal: React.FC<CaptionModalProps> = ({
                 <div className="bg-red-950/80 border border-red-700/80 rounded-xl p-3 text-red-200 text-xs flex items-center gap-2.5 shadow-md">
                   <Lock className="w-4 h-4 text-red-400 shrink-0" />
                   <span>
-                    <strong>7-Day Free Trial समाप्त:</strong> कैप्शन कॉपी व AI जनरेशन की सुविधा निष्क्रिय है। कृपया प्रोफाइल में जाकर प्लान अपग्रेड करें।
+                    <strong>3-Day Free Trial समाप्त:</strong> कैप्शन कॉपी व AI जनरेशन की सुविधा निष्क्रिय है। कृपया प्रोफाइल में जाकर प्लान अपग्रेड करें।
                   </span>
                 </div>
               )}

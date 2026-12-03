@@ -1635,6 +1635,22 @@ export default function App() {
         }, 250);
       }
     } catch {}
+
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const planParam = params.get('plan');
+      if (planParam && ['basic', 'advanced', 'advance', 'professional', 'pro', 'ultra', 'vip', 'vip_desk', 'trial'].includes(planParam.toLowerCase())) {
+        setAppTab('profile');
+        if (planParam.toLowerCase() !== 'trial') {
+          setTimeout(() => {
+            setShowPackagePurchaseModal(true);
+          }, 200);
+        }
+        params.delete('plan');
+        const nextQs = params.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}${window.location.hash || ''}`);
+      }
+    } catch {}
   }, [currentUser?.email, currentUser?.role]);
 
   // Verify returning Cashfree redirect checkouts (?cf_order_id=...) cleanly across Web and Android WebView
@@ -1673,10 +1689,15 @@ export default function App() {
       .then((verifyData) => {
         cleanParamsUrl();
         if (verifyData?.success && verifyData?.status === 'PAID') {
-          if (verifyData.tier) {
-            setUserPlanTier(verifyData.tier as any);
-          } else if (verifyData.planId && !String(verifyData.planId).startsWith('coin') && verifyData.planId !== 'GRAPHIC_PACK_20_7D') {
-            setUserPlanTier(verifyData.planId as any);
+          const pidLower = String(verifyData.planId || '').toLowerCase();
+          const isCoinOrder = Boolean(verifyData.isCoinPack || verifyData.coinsAdded || ['starter', 'supersaver', 'megapro'].includes(pidLower) || pidLower.includes('coin'));
+          const isGraphicOrder = Boolean(verifyData.isGraphicPack || verifyData.planId === 'GRAPHIC_PACK_20_7D');
+          if (!isCoinOrder && !isGraphicOrder) {
+            if (verifyData.tier) {
+              setUserPlanTier(verifyData.tier as any);
+            } else if (verifyData.planId) {
+              setUserPlanTier(verifyData.planId as any);
+            }
           }
           if (targetEmail) {
             fetchAuthoritativeSubscription(targetEmail).catch(() => {});
@@ -1684,6 +1705,7 @@ export default function App() {
           window.dispatchEvent(new CustomEvent('ai_news_plans_updated'));
           window.dispatchEvent(new CustomEvent('template_plans_updated'));
           window.dispatchEvent(new CustomEvent('ai_news_wallet_updated'));
+          window.dispatchEvent(new CustomEvent('wallet_balance_updated'));
           showAppSuccess(verifyData.message || 'भुगतान सफलतापूर्वक सत्यापित और सक्रिय हो गया है!', 'भुगतान सफल');
         }
       })
@@ -2356,7 +2378,7 @@ export default function App() {
     };
     const handleExpired = () => {
       setUserSubscription((prev) => ({ ...prev, isTrialExpired: true, daysRemaining: 0 }));
-      showToast('🔒 7-दिवसीय फ्री ट्रायल समाप्त हो गया है');
+      showToast('🔒 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो गया है');
     };
 
     const handleOpenAdminLogin = () => {

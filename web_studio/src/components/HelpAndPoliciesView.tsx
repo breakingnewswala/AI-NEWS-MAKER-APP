@@ -34,7 +34,7 @@ export const HelpAndPoliciesView: React.FC<HelpAndPoliciesViewProps> = ({ isComp
 
   const faqs = [
     {
-      q: 'क्या मैं 7-Day Free Trial के बाद प्लान बदल सकता हूँ?',
+      q: 'क्या मैं 3-Day Free Trial (VIP DESK) के बाद प्लान बदल सकता हूँ?',
       a: 'हाँ, आप कभी भी बेसिक, एडवांस, प्रो या वीआईपी डेस्क में अपग्रेड कर सकते हैं। प्रोमो कोड से भी अतिरिक्त वैधता रिडीम की जा सकती है।',
     },
     {
@@ -211,7 +211,7 @@ export const HelpAndPoliciesView: React.FC<HelpAndPoliciesViewProps> = ({ isComp
               <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1.5">
                 <span className="font-bold text-white block">1. मेंबरशिप टियर्स और सुविधाएं:</span>
                 <p className="text-xs text-slate-300">
-                  • <strong>बेसिक (Basic):</strong> 7-Day Free Trial, वॉटरमार्क सहित ग्राफिक स्टूडियो।<br />
+                  • <strong>बेसिक (Basic):</strong> नए अकाउंट पर 3-Day VIP DESK Free Trial (₹6,499 मूल्य), ट्रायल बाद स्टैंडर्ड बेसिक/अपग्रेड।<br />
                   • <strong>एडवांस (Advance):</strong> नो वॉटरमार्क, 1080p एचडी एक्सपोर्ट।<br />
                   • <strong>प्रो (Professional):</strong> वीडियो न्यूज़ स्टूडियो अनलॉक, कस्टम हेडर/फुटर।<br />
                   • <strong>वीआईपी डेस्क (VIP Desk):</strong> 4K एक्सपोर्ट, प्राथमिकता AI और VIP न्यूज़ फ्रेम्स।

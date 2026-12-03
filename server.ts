@@ -2801,6 +2801,8 @@ function getInitialRichNewsPosts(): StoredNewsPost[] {
 // 3-Day Auto Retention Rule (Module 10): 72 hours (3 days) from authoritative publication timestamp
 const EXACT_THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = EXACT_THREE_DAYS_MS;
+const TRIAL_DURATION_DAYS = 3;
+const TRIAL_DURATION_MS = EXACT_THREE_DAYS_MS;
 const FOUR_DAYS_MS = 4 * 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -7620,10 +7622,13 @@ function computeTrialFields(u: AuthoritativeUser, now = Date.now()) {
     };
   }
 
-  const trialEnds = u.trialEndsAt || ((u.trialStartedAt || u.createdAt || now) + SEVEN_DAYS_MS);
+  const trialStart = u.trialStartedAt || u.createdAt || now;
+  const maxAllowedTrialEnds = trialStart + TRIAL_DURATION_MS;
+  const rawTrialEnds = u.trialEndsAt || maxAllowedTrialEnds;
+  const trialEnds = Math.min(rawTrialEnds, maxAllowedTrialEnds);
   const msRemaining = trialEnds - now;
   const isExpired = msRemaining <= 0;
-  const daysRemaining = isExpired ? 0 : Math.ceil(msRemaining / (24 * 3600 * 1000));
+  const daysRemaining = isExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(msRemaining / (24 * 3600 * 1000)));
   const hoursRemaining = isExpired ? 0 : Math.floor((Math.max(0, msRemaining) % (24 * 3600 * 1000)) / (3600 * 1000));
   const minutesRemaining = isExpired ? 0 : Math.floor((Math.max(0, msRemaining) % (3600 * 1000)) / (60 * 1000));
 
@@ -7701,12 +7706,14 @@ function checkUserAccess(userEmailOrUid?: string): { allowed: boolean; status?: 
   }
 
   if (match.tier === 'basic') {
-    const trialEnds = match.trialEndsAt || ((match.trialStartedAt || match.createdAt) + SEVEN_DAYS_MS);
+    const startTs = match.trialStartedAt || match.createdAt || Date.now();
+    const maxEnds = startTs + TRIAL_DURATION_MS;
+    const trialEnds = Math.min(match.trialEndsAt || maxEnds, maxEnds);
     if (Date.now() >= trialEnds) {
       return {
         allowed: false,
         status: 403,
-        error: "आपका 7-दिवसीय फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान अपग्रेड करें।",
+        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान अपग्रेड करें।",
         trialExpired: true
       };
     }
@@ -7831,7 +7838,8 @@ function registerOrUpdateUserAuthoritative(userPayload: any): AuthoritativeUser 
   if (idx >= 0) {
     const existing = users[idx];
     const preservedTrialStart = existing.trialStartedAt || existing.createdAt || now;
-    const preservedTrialEnds = existing.trialEndsAt || (preservedTrialStart + SEVEN_DAYS_MS);
+    const maxPreservedEnds = preservedTrialStart + TRIAL_DURATION_MS;
+    const preservedTrialEnds = Math.min(existing.trialEndsAt || maxPreservedEnds, maxPreservedEnds);
 
     const safeUsername = rawReqUser || existing.username || (cleanEmail === 'admin.ainewsmaker@gmail.com'
       ? 'AI News Maker'
@@ -7927,12 +7935,13 @@ function registerOrUpdateUserAuthoritative(userPayload: any): AuthoritativeUser 
     const existingLedger = (cleanEmail && ledger[cleanEmail]) || (cleanPhone.length === 10 ? ledger[`phone_${cleanPhone}`] : null);
 
     let newTrialStart = now;
-    let newTrialEnds = now + SEVEN_DAYS_MS;
+    let newTrialEnds = now + TRIAL_DURATION_MS;
 
     if (existingLedger && existingLedger.trialStartedAt) {
-      // Identity already registered before: strictly preserve original timeline (prevents repeat trial on account recreation)
+      // Identity already registered before: strictly preserve original timeline capped at 3-day trial
       newTrialStart = existingLedger.trialStartedAt;
-      newTrialEnds = existingLedger.trialEndsAt || (newTrialStart + SEVEN_DAYS_MS);
+      const maxLedgerEnds = newTrialStart + TRIAL_DURATION_MS;
+      newTrialEnds = Math.min(existingLedger.trialEndsAt || maxLedgerEnds, maxLedgerEnds);
     } else {
       recordTrialLedger(cleanEmail, cleanPhone, newTrialStart, newTrialEnds);
     }
@@ -8214,7 +8223,7 @@ function reconcileAllUsers() {
           isBlocked: false,
           createdAt: p.updatedAt || Date.now(),
           trialStartedAt: p.updatedAt || Date.now(),
-          trialEndsAt: (p.updatedAt || Date.now()) + SEVEN_DAYS_MS,
+          trialEndsAt: (p.updatedAt || Date.now()) + TRIAL_DURATION_MS,
           lastLoginAt: p.updatedAt || Date.now(),
         });
       }
@@ -8394,39 +8403,19 @@ function runTrialExpirationAndNotificationCheck() {
 
   for (const u of users) {
     if (isProtectedAdminAccount(u.email) || u.tier !== 'basic') continue;
-    const trialEnds = u.trialEndsAt || ((u.trialStartedAt || u.createdAt) + SEVEN_DAYS_MS);
+    const trialStartTs = u.trialStartedAt || u.createdAt || now;
+    const maxEnds = trialStartTs + TRIAL_DURATION_MS;
+    const trialEnds = Math.min(u.trialEndsAt || maxEnds, maxEnds);
 
-    // 1. Day 5: 3 Days remaining warning notification
-    const threeDaysBeforeMs = trialEnds - 3 * 24 * 60 * 60 * 1000;
-    if (now >= threeDaysBeforeMs && now < trialEnds && !u.trialDay5Notified) {
-      const userDay5Id = `notif_day5_user_${u.userId}_${trialEnds}`;
-      if (!existingIds.has(userDay5Id)) {
-        newNotifs.push({
-          id: userDay5Id,
-          title: "⏳ 7-दिवसीय फ़्री ट्रायल: 3 दिन शेष (Day 5)",
-          message: `नमस्ते ${u.name || 'उपयोगकर्ता'}, आपके 7-दिवसीय फ़्री ट्रायल (PRO फीचर्स ₹999/माह मूल्य) के केवल 3 दिन शेष हैं। अपने चैनल का निर्बाध संचालन जारी रखने के लिए पैकेज अपग्रेड करें।`,
-          time: "अभी",
-          timestamp: now,
-          unread: true,
-          type: "plan",
-          targetUserEmail: u.email,
-          linkTab: "profile"
-        });
-        existingIds.add(userDay5Id);
-      }
-      u.trialDay5Notified = true;
-      updatedUsers = true;
-    }
-
-    // 2. Day 6: 2 Days remaining warning & WhatsApp reminder
+    // 1. Day 1/2: 2 Days remaining warning notification (for 3-day trial)
     const twoDaysBeforeMs = trialEnds - 2 * 24 * 60 * 60 * 1000;
     if (now >= twoDaysBeforeMs && now < trialEnds && !u.trialDay6WaReminded) {
-      const userDay6Id = `notif_day6_user_${u.userId}_${trialEnds}`;
-      if (!existingIds.has(userDay6Id)) {
+      const userDay2Id = `notif_day2_user_${u.userId}_${trialEnds}`;
+      if (!existingIds.has(userDay2Id)) {
         newNotifs.push({
-          id: userDay6Id,
-          title: "⚠️ 7-दिवसीय फ़्री ट्रायल: केवल 2 दिन शेष (Day 6)",
-          message: `नमस्ते ${u.name || 'उपयोगकर्ता'}, आपके 7-दिवसीय फ़्री ट्रायल के केवल 2 दिन शेष हैं। स्टूडियो व एआई टूल्स सक्रिय रखने के लिए पैकेज चुनें।`,
+          id: userDay2Id,
+          title: "⏳ 3-दिवसीय VIP DESK फ़्री ट्रायल: 2 दिन शेष",
+          message: `नमस्ते ${u.name || 'उपयोगकर्ता'}, आपके 3-दिवसीय फ़्री ट्रायल (VIP DESK फीचर्स ₹6,499/माह मूल्य) के अब केवल 2 दिन शेष हैं। अपने चैनल का निर्बाध संचालन जारी रखने के लिए पैकेज अपग्रेड करें।`,
           time: "अभी",
           timestamp: now,
           unread: true,
@@ -8434,24 +8423,25 @@ function runTrialExpirationAndNotificationCheck() {
           targetUserEmail: u.email,
           linkTab: "profile"
         });
-        existingIds.add(userDay6Id);
+        existingIds.add(userDay2Id);
       }
 
-      // WhatsApp Reminder on Day 6
+      // WhatsApp Reminder on Day 2
       const rawPhone = u.whatsappNumber || u.mobile || u.mobileNumber;
       if (rawPhone && typeof waIntegration?.sendWhatsAppText === 'function') {
         const waId = normalizeToWaId(rawPhone);
         if (waId) {
-          const waMsg = `*AI News Maker - ट्रायल रिमाइंडर (Day 6)* ⏳\n\nनमस्ते *${u.name || 'उपयोगकर्ता'}*,\nआपके 7-दिवसीय फ़्री ट्रायल (PRO प्लान - ₹999/माह वैल्यू) के अब केवल *2 दिन शेष* हैं।\n\nअपने चैनल का न्यूज़ स्टूडियो, AI ग्राफ़िक और वीडियो क्रिएशन जारी रखने के लिए समय रहते अपना पैकेज अपग्रेड करें।\n\n👉 *पैकेज देखने व अपग्रेड करने के लिए:* https://www.ainewsmaker.online/profile\n\n_AI News Maker सपोर्ट टीम_`;
-          waIntegration.sendWhatsAppText(waId, waMsg).catch((err: any) => console.warn('[WhatsApp:TrialReminderDay6] send failed:', err));
+          const waMsg = `*AI News Maker - ट्रायल रिमाइंडर (Day 2)* ⏳\n\nनमस्ते *${u.name || 'उपयोगकर्ता'}*,\nआपके 3-दिवसीय फ़्री ट्रायल (*VIP DESK* प्लान - ₹6,499/माह वैल्यू) के अब केवल *2 दिन शेष* हैं।\n\nअपने चैनल का न्यूज़ स्टूडियो, AI ग्राफ़िक और 4K वीडियो क्रिएशन जारी रखने के लिए समय रहते अपना पैकेज चुनें।\n\n👉 *पैकेज देखने व अपग्रेड करने के लिए:* https://www.ainewsmaker.online/profile\n\n_AI News Maker सपोर्ट टीम_`;
+          waIntegration.sendWhatsAppText(waId, waMsg).catch((err: any) => console.warn('[WhatsApp:TrialReminderDay2] send failed:', err));
         }
       }
 
+      u.trialDay5Notified = true;
       u.trialDay6WaReminded = true;
       updatedUsers = true;
     }
 
-    // 3. Day 7: 24 hours remaining warning & final WhatsApp reminder
+    // 2. Day 3: 24 hours remaining warning & final WhatsApp reminder
     const oneDayBeforeMs = trialEnds - 24 * 60 * 60 * 1000;
     if (now >= oneDayBeforeMs && now < trialEnds && !u.trialWarningNotified) {
       const userWarnId = `notif_warn_user_${u.userId}_${trialEnds}`;
@@ -8468,8 +8458,8 @@ function runTrialExpirationAndNotificationCheck() {
       if (!existingIds.has(userWarnId)) {
         newNotifs.push({
           id: userWarnId,
-          title: "⚠️ 24 घंटे में फ्री ट्रायल समाप्त हो रहा है (Day 7)",
-          message: `नमस्ते ${u.name || 'उपयोगकर्ता'}, आपका 7-दिवसीय फ्री ट्रायल कल (${expiryDateStr}) को समाप्त हो जाएगा। निर्बाध सेवाओं के लिए अपना प्लान अपग्रेड करें।`,
+          title: "⚠️ 24 घंटे में 3-दिवसीय VIP DESK ट्रायल समाप्त हो रहा है (Day 3)",
+          message: `नमस्ते ${u.name || 'उपयोगकर्ता'}, आपका 3-दिवसीय VIP DESK फ्री ट्रायल (₹6,499/माह मूल्य) कल (${expiryDateStr}) को समाप्त हो जाएगा। निर्बाध सेवाओं के लिए अपना प्लान अपग्रेड करें।`,
           time: "अभी",
           timestamp: now,
           unread: true,
@@ -8484,7 +8474,7 @@ function runTrialExpirationAndNotificationCheck() {
         newNotifs.push({
           id: adminWarnId,
           title: `🔔 ट्रायल चेतावनी: ${u.name || u.email}`,
-          message: `उपयोगकर्ता '${u.name || ''}' (${u.email}) का 7-दिवसीय फ्री ट्रायल 24 घंटे में समाप्त होने वाला है। समाप्ति समय: ${expiryDateStr}।`,
+          message: `उपयोगकर्ता '${u.name || ''}' (${u.email}) का 3-दिवसीय VIP DESK फ्री ट्रायल 24 घंटे में समाप्त होने वाला है। समाप्ति समय: ${expiryDateStr}।`,
           time: "अभी",
           timestamp: now,
           unread: true,
@@ -8495,14 +8485,14 @@ function runTrialExpirationAndNotificationCheck() {
         existingIds.add(adminWarnId);
       }
 
-      // WhatsApp Reminder on Day 7
+      // WhatsApp Reminder on Day 3
       if (!u.trialDay7WaReminded) {
         const rawPhone = u.whatsappNumber || u.mobile || u.mobileNumber;
         if (rawPhone && typeof waIntegration?.sendWhatsAppText === 'function') {
           const waId = normalizeToWaId(rawPhone);
           if (waId) {
-            const waMsg = `*अंतिम रिमाइंडर: AI News Maker 7-Day Free Trial (Day 7)* 🚨\n\nनमस्ते *${u.name || 'उपयोगकर्ता'}*,\nआज आपके 7-दिवसीय फ़्री ट्रायल का *अंतिम दिन* है। आज रात 12 बजे के बाद ग्राफ़िक डाउनलोड एवं AI टूल्स लॉक हो जाएंगे।\n\nअपनी सेवाओं को बिना किसी रुकावट के जारी रखने हेतु अभी अपना पैकेज सक्रिय करें:\n\n👉 *तुरंत अपग्रेड करें:* https://www.ainewsmaker.online/profile\n\n_AI News Maker सपोर्ट टीम_`;
-            waIntegration.sendWhatsAppText(waId, waMsg).catch((err: any) => console.warn('[WhatsApp:TrialReminderDay7] send failed:', err));
+            const waMsg = `*अंतिम रिमाइंडर: AI News Maker 3-Day Free Trial (Day 3 - अंतिम दिन)* 🚨\n\nनमस्ते *${u.name || 'उपयोगकर्ता'}*,\nआज आपके 3-दिवसीय *VIP DESK (₹6,499/माह मूल्य)* फ़्री ट्रायल का *अंतिम दिन* है। ट्रायल समाप्ति के बाद ग्राफ़िक डाउनलोड एवं AI टूल्स लॉक हो जाएंगे।\n\nअपनी सेवाओं को बिना किसी रुकावट के जारी रखने हेतु अभी अपना पैकेज सक्रिय करें:\n\n👉 *तुरंत अपग्रेड करें:* https://www.ainewsmaker.online/profile\n\n_AI News Maker सपोर्ट टीम_`;
+            waIntegration.sendWhatsAppText(waId, waMsg).catch((err: any) => console.warn('[WhatsApp:TrialReminderDay3] send failed:', err));
           }
         }
         u.trialDay7WaReminded = true;
@@ -8512,7 +8502,7 @@ function runTrialExpirationAndNotificationCheck() {
       updatedUsers = true;
     }
 
-    // 2. Trial expired
+    // 3. Trial expired
     if (now >= trialEnds && !u.trialExpiredNotified) {
       const userExpId = `notif_exp_user_${u.userId}_${trialEnds}`;
       const adminExpId = `notif_exp_admin_${u.userId}_${trialEnds}`;
@@ -8520,8 +8510,8 @@ function runTrialExpirationAndNotificationCheck() {
       if (!existingIds.has(userExpId)) {
         newNotifs.push({
           id: userExpId,
-          title: "🔒 7-दिवसीय फ्री ट्रायल समाप्त हो गया है",
-          message: `नमस्ते ${u.name || 'उपयोगकर्ता'}, आपका 7-दिवसीय फ्री ट्रायल समाप्त हो चुका है। ग्राफिक डाउनलोड व एआई टूल्स लॉक कर दिए गए हैं। जारी रखने के लिए प्लान चुनें।`,
+          title: "🔒 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो गया है",
+          message: `नमस्ते ${u.name || 'उपयोगकर्ता'}, आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। ग्राफिक डाउनलोड व एआई टूल्स लॉक कर दिए गए हैं। जारी रखने के लिए प्लान चुनें।`,
           time: "अभी",
           timestamp: now,
           unread: true,
@@ -8536,7 +8526,7 @@ function runTrialExpirationAndNotificationCheck() {
         newNotifs.push({
           id: adminExpId,
           title: `🚫 ट्रायल समाप्त: ${u.name || u.email}`,
-          message: `उपयोगकर्ता '${u.name || ''}' (${u.email}) का 7-दिवसीय फ्री ट्रायल समाप्त हो चुका है और प्लान-प्रतिबंधित सुविधाएं लॉक कर दी गई हैं।`,
+          message: `उपयोगकर्ता '${u.name || ''}' (${u.email}) का 3-दिवसीय फ्री ट्रायल समाप्त हो चुका है और प्लान-प्रतिबंधित सुविधाएं लॉक कर दी गई हैं।`,
           time: "अभी",
           timestamp: now,
           unread: true,
@@ -9598,20 +9588,21 @@ app.get("/api/user-subscription", async (req, res) => {
       const clientTrialEnds = Number(req.query.trialEndsAt || 0);
       const clientCreatedAt = Number(req.query.createdAt || 0);
       const fallbackStart = clientCreatedAt > 0 ? clientCreatedAt : now;
-      const fallbackEnds = clientTrialEnds > 0 ? clientTrialEnds : (fallbackStart + SEVEN_DAYS_MS);
+      const maxFallbackEnds = fallbackStart + TRIAL_DURATION_MS;
+      const fallbackEnds = clientTrialEnds > 0 ? Math.min(clientTrialEnds, maxFallbackEnds) : maxFallbackEnds;
       const fallbackRemainingMs = fallbackEnds - now;
       const fallbackExpired = fallbackRemainingMs <= 0;
       return res.json({
         success: true,
         isAuthoritativeMatch: false,
         subscription: {
-          tier: 'basic',
-          planName: 'BASIC',
+          tier: fallbackExpired ? 'basic' : 'ultra',
+          planName: fallbackExpired ? 'BASIC' : 'VIP DESK',
           trialStartedAt: fallbackStart,
           trialEndsAt: fallbackEnds,
           isTrialActive: !fallbackExpired,
           isTrialExpired: fallbackExpired,
-          daysRemaining: fallbackExpired ? 0 : Math.ceil(fallbackRemainingMs / (24 * 3600 * 1000)),
+          daysRemaining: fallbackExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(fallbackRemainingMs / (24 * 3600 * 1000))),
           hoursRemaining: fallbackExpired ? 0 : Math.floor((Math.max(0, fallbackRemainingMs) % (24 * 3600 * 1000)) / (3600 * 1000)),
           minutesRemaining: fallbackExpired ? 0 : Math.floor((Math.max(0, fallbackRemainingMs) % (3600 * 1000)) / (60 * 1000)),
           hasActivePaidPlan: false,
@@ -9639,7 +9630,9 @@ app.get("/api/user-subscription", async (req, res) => {
         tier: match.tier || 'basic',
         planName: (match.tier === 'advanced' || match.tier === 'advance') ? 'ADVANCE' : (match.tier === 'pro' || match.tier === 'professional') ? 'PRO' : (match.tier === 'ultra' || match.tier === 'vip') ? 'VIP DESK' : (match.planName || 'BASIC'),
         trialStartedAt: match.trialStartedAt || match.createdAt,
-        trialEndsAt: match.trialEndsAt || ((match.trialStartedAt || match.createdAt) ? ((match.trialStartedAt || match.createdAt) + SEVEN_DAYS_MS) : undefined),
+        trialEndsAt: (match.trialStartedAt || match.createdAt)
+          ? Math.min(match.trialEndsAt || ((match.trialStartedAt || match.createdAt) + TRIAL_DURATION_MS), (match.trialStartedAt || match.createdAt) + TRIAL_DURATION_MS)
+          : match.trialEndsAt,
         isTrialActive: trialFields.isTrialActive,
         isTrialExpired: trialFields.isTrialExpired,
         daysRemaining: trialFields.daysRemaining,
@@ -19687,7 +19680,7 @@ app.post("/api/admin/update-user", requireAdminMiddleware, (req, res) => {
       ? (now - 1000)
       : isUpgradedTier
       ? (updates.expiresAt || (idx >= 0 && users[idx].expiresAt && users[idx].expiresAt > now ? users[idx].expiresAt : (now + 365 * 86400000)))
-      : (updates.expiresAt !== undefined ? updates.expiresAt : (idx >= 0 ? users[idx].expiresAt : (now + SEVEN_DAYS_MS)));
+      : (updates.expiresAt !== undefined ? updates.expiresAt : (idx >= 0 ? users[idx].expiresAt : (now + TRIAL_DURATION_MS)));
 
     if (idx >= 0) {
       users[idx] = {
@@ -31152,15 +31145,17 @@ app.post("/api/cashfree/create-order", async (req, res) => {
         const tierRank: Record<string, number> = {
           basic: 1, starter: 1, advance: 2, advanced: 2, pro: 3, professional: 3, ultra: 4, vip: 4, "vip desk": 4, enterprise: 4,
         };
-        const currentRank = tierRank[currentTier] || 1;
+        const hasPaidPlan = Boolean(existingUser.hasActivePaidPlan);
+        // Active or expired free-trial users (even with VIP DESK trial privileges) can subscribe to any paid tier
+        const currentRank = hasPaidPlan ? (tierRank[currentTier] || 1) : 0;
         const targetRank = tierRank[targetId] || 1;
 
-        if (targetRank < currentRank) {
+        if (hasPaidPlan && targetRank < currentRank) {
           return res.status(400).json({ error: "डाउनग्रेड संभव नहीं है। आप केवल उच्चतर प्लान में अपग्रेड कर सकते हैं।" });
         }
 
         // Server-side upgrade proration adjustment
-        if (targetRank > currentRank && existingUser.hasActivePaidPlan) {
+        if (hasPaidPlan && targetRank > currentRank) {
           const now = Date.now();
           const expiresAt = existingUser.expiresAt ? Number(existingUser.expiresAt) : 0;
           const remainingMs = Math.max(0, expiresAt - now);
@@ -31394,6 +31389,7 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
           status: "PAID",
           orderId,
           planId: "GRAPHIC_PACK_20_7D",
+          isGraphicPack: true,
           amount: 99,
           message: "₹99 ग्राफिक पैक (20 अतिरिक्त ग्राफिक, 7 दिन वैधता) सफलतापूर्वक अनलॉक हो गया!",
         });
@@ -31458,6 +31454,7 @@ app.post("/api/cashfree/verify-order", async (req, res) => {
           status: "PAID",
           orderId,
           planId: rawPlanKey,
+          isCoinPack: true,
           amount: inrAmount,
           coinsAdded: coinAmount,
           newBalance: currentBalance,
@@ -31928,8 +31925,8 @@ function saveDailyGraphicCreationsDatabase(data: Record<string, Record<string, {
 
 function getDailyGraphicLimitForTier(tier = "basic"): number {
   const clean = (tier || "basic").toLowerCase().trim();
-  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise")) return 75;
-  if (clean.includes("pro") || clean.includes("professional") || clean.includes("trial")) return 50;
+  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise") || clean.includes("trial")) return 99;
+  if (clean.includes("pro") || clean.includes("professional")) return 50;
   if (clean.includes("advance") || clean.includes("advanced")) return 25;
   return 10;
 }
@@ -31969,11 +31966,14 @@ async function resolveUserAndTrialStatus(
   if (targetUser) {
     trialFields = computeTrialFields(targetUser, now);
   } else if (fallbackHints && (Number(fallbackHints.trialEndsAt || 0) > 0 || Number(fallbackHints.createdAt || 0) > 0)) {
-    const ends = Number(fallbackHints.trialEndsAt || 0) || (Number(fallbackHints.createdAt || 0) + SEVEN_DAYS_MS);
+    const startTs = Number(fallbackHints.createdAt || 0) || now;
+    const maxEnds = startTs + TRIAL_DURATION_MS;
+    const rawEnds = Number(fallbackHints.trialEndsAt || 0);
+    const ends = rawEnds > 0 ? Math.min(rawEnds, maxEnds) : maxEnds;
     const msRem = ends - now;
     const isExp = msRem <= 0;
     trialFields = {
-      daysRemaining: isExp ? 0 : Math.ceil(msRem / (24 * 3600 * 1000)),
+      daysRemaining: isExp ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(msRem / (24 * 3600 * 1000))),
       hoursRemaining: isExp ? 0 : Math.floor((Math.max(0, msRem) % (24 * 3600 * 1000)) / (3600 * 1000)),
       minutesRemaining: isExp ? 0 : Math.floor((Math.max(0, msRem) % (3600 * 1000)) / (60 * 1000)),
       isTrialActive: !isExp,
@@ -32037,13 +32037,13 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "आपका 7-दिवसीय फ्री ट्रायल समाप्त हो चुका है। ग्राफिक बनाने के लिए कृपया कोई पैकेज चुनें व सब्सक्राइब करें।",
+        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। ग्राफिक बनाने के लिए कृपया कोई पैकेज चुनें व सब्सक्राइब करें।",
       });
     }
 
     let tier = targetUser?.tier || "basic";
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const dailyLimit = getDailyGraphicLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
@@ -32173,7 +32173,7 @@ app.get("/api/user/graphic-creation-quota", async (req, res) => {
 
     let tier = targetUser?.tier || "basic";
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const isTrialExpired = Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const dailyLimit = getDailyGraphicLimitForTier(tier);
@@ -32227,10 +32227,10 @@ function saveDailyVideoCreationsDatabase(data: Record<string, Record<string, { c
 
 function getDailyVideoLimitForTier(tier = "basic"): { limit: number; displayLimit: string; isUnlimitedDisplay: boolean } {
   const clean = (tier || "basic").toLowerCase().trim();
-  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise")) {
+  if (clean.includes("vip") || clean.includes("ultra") || clean.includes("desk") || clean.includes("enterprise") || clean.includes("trial")) {
     return { limit: 30, displayLimit: "30", isUnlimitedDisplay: false };
   }
-  if (clean.includes("pro") || clean.includes("professional") || clean.includes("trial")) {
+  if (clean.includes("pro") || clean.includes("professional")) {
     return { limit: 15, displayLimit: "15", isUnlimitedDisplay: false };
   }
   if (clean.includes("advance") || clean.includes("advanced")) {
@@ -32270,13 +32270,13 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "आपका 7-दिवसीय फ्री ट्रायल समाप्त हो चुका है। वीडियो बनाने व डाउनलोड करने के लिए कृपया कोई पैकेज सब्सक्राइब करें।",
+        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। वीडियो बनाने व डाउनलोड करने के लिए कृपया कोई पैकेज सब्सक्राइब करें।",
       });
     }
 
     let tier = targetUser?.tier || (isMaster ? "ultra" : "basic");
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const videoRule = getDailyVideoLimitForTier(tier);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
@@ -32392,7 +32392,7 @@ app.get("/api/user/video-creation-quota", async (req, res) => {
 
     let tier = targetUser?.tier || (isMaster ? "ultra" : "basic");
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const isTrialExpired = !isMaster && Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const videoRule = getDailyVideoLimitForTier(tier);
@@ -32657,16 +32657,16 @@ app.get("/api/user-download-status", async (req, res) => {
     const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(email);
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const isTrialExpired = Boolean(trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired);
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find(p => p.id === tier);
     const isVipTier = tier === 'ultra' || tier === 'vip' || tier === 'vip_desk';
-    // Daily graphic limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 75
+    // Daily graphic limits: BASIC: 10, ADVANCE: 25, PRO: 50, VIP DESK: 99
     const maxAllowed = planDetail?.maxGraphicsPerDay !== undefined
       ? planDetail.maxGraphicsPerDay
-      : (isVipTier ? 75 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10);
+      : (isVipTier ? 99 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10);
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = email;
     const recordKey = `${userKey}_${dateStr}`;
@@ -32780,7 +32780,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
         allowed: false,
         trialExpired: true,
         requiresUpgrade: true,
-        error: "आपका 7-दिवसीय फ्री ट्रायल समाप्त हो चुका है। सेवाएं जारी रखने के लिए कृपया पैकेज सब्सक्राइब करें।",
+        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। सेवाएं जारी रखने के लिए कृपया पैकेज सब्सक्राइब करें।",
       });
     }
 
@@ -32808,7 +32808,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
     // 3. User tier
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
 
     // 3.1 Verify Headline Scheduling Entitlement (Part 5)
@@ -33112,14 +33112,14 @@ app.post("/api/complete-download-export", async (req, res) => {
     const { targetUser: matchedUser, trialFields: completeTrialFields } = await resolveUserAndTrialStatus(cleanEmail);
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (completeTrialFields && completeTrialFields.isTrialActive && tier === "basic") {
-      tier = "professional";
+      tier = "ultra";
     }
     const catalog = loadPlansCatalogDatabase();
     const planDetail = catalog.find(p => p.id === tier);
     const isVipTier = tier === 'ultra' || tier === 'vip' || tier === 'vip_desk';
     const maxAllowed = planDetail?.maxGraphicsPerDay !== undefined
       ? planDetail.maxGraphicsPerDay
-      : (isVipTier ? 75 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10);
+      : (isVipTier ? 99 : (tier === 'professional' || tier === 'pro') ? 50 : tier === 'advanced' ? 25 : 10);
 
     const { dateStr } = getAsiaKolkataDateAndExpiry();
     const userKey = cleanEmail || req.ip || "anon";

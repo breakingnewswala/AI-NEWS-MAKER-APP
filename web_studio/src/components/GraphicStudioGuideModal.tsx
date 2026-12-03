@@ -88,64 +88,64 @@ export const GraphicStudioGuideModal: React.FC<GraphicStudioGuideModalProps> = (
     },
   ];
 
-  // Canonical Video Studio 7 Steps
+  // Canonical Video Studio 7 Steps (Synced with VideoStudioWeb 7 Steps)
   const videoGuideSteps = [
     {
       step: 1,
       icon: Video,
       color: 'text-red-400',
-      title: 'स्टेप 1 — वीडियो स्रोत (Upload / Source)',
-      desc: 'अपने मोबाइल या कंप्यूटर से रॉ न्यूज़ वीडियो (MP4/MOV) अपलोड करें या लाइब्रेरी से क्लिप चुनें।',
+      title: 'स्टेप 1 — वीडियो व फ्रेम्स (Videos & Frames)',
+      desc: 'रील्स लाइब्रेरी से वीडियो चुनें या मोबाइल/कंप्यूटर से MP4/MOV अपलोड करें। 9:16 रील्स या 16:9/4:5 ब्रेकिंग न्यूज़ फ्रेम चुनें।',
     },
     {
       step: 2,
-      icon: Sliders,
+      icon: Music,
       color: 'text-amber-400',
-      title: 'स्टेप 2 — आस्पेक्ट रेशियो व फ्रेम (Frame & Ratio)',
-      desc: 'इंस्टाग्राम रील्स/यूट्यूब शॉर्ट्स के लिए 9:16 वर्टिकल या टीवी न्यूज़ के लिए 16:9 लैंडस्केप ब्रेकिंग फ्रेम चुनें।',
+      title: 'स्टेप 2 — संगीत व ऑडियो (Music & Audio)',
+      desc: 'वीडियो की मूल आवाज़ (Original Audio) रखें या न्यूज़ रूम म्यूज़िक लाइब्रेरी से ब्रेकिंग बैकग्राउंड म्यूज़िक जोड़ें।',
     },
     {
       step: 3,
       icon: Type,
       color: 'text-yellow-400',
-      title: 'स्टेप 3 — हेडलाइन व टिकर (Headline & Live Ticker)',
-      desc: 'स्क्रीन पर चमकने वाली मुख्य वीडियो ब्रेकिंग हेडलाइन दर्ज करें और नीचे चलने वाले लाइव टिकर टेक्स्ट को कस्टमाइज़ करें।',
+      title: 'स्टेप 3 — हेडलाइन (Headline)',
+      desc: 'ब्रेकिंग हेडलाइन चुनें या लिखें, पसंदीदा हिंदी फ़ॉन्ट व शब्द हाइलाइट कलर चुनें तथा साइज (72px–80px) एडजस्ट करें।',
     },
     {
       step: 4,
-      icon: ShieldAlert,
+      icon: MapPin,
       color: 'text-sky-400',
-      title: 'स्टेप 4 — चैनल लोगो व वॉटरमार्क (Logo & Watermark)',
-      desc: 'वीडियो के ऊपरी कोने में ट्रांसपेरेंट PNG चैनल लोगो लगाएं और कॉपीराइट सुरक्षा के लिए हल्का वॉटरमार्क जोड़ें।',
+      title: 'स्टेप 4 — लोकेशन (Location Badge)',
+      desc: 'खबर का जिला/शहर लिखें और पिन-स्टाइल लोकेशन बैज चुनकर बैज व टेक्स्ट का साइज प्रीव्यू के अनुरूप सेट करें।',
     },
     {
       step: 5,
-      icon: Music,
-      color: 'text-emerald-400',
-      title: 'स्टेप 5 — ऑडियो व बैकग्राउंड म्यूजिक (Audio & BG Music)',
-      desc: 'न्यूज़ वीडियो की मूल आवाज़ का स्तर तय करें और न्यूज़ रूम म्यूजिक लाइब्रेरी से रोमांचक ब्रेकिंग बैकग्राउंड म्यूजिक जोड़ें।',
+      icon: Layout,
+      color: 'text-purple-400',
+      title: 'स्टेप 5 — लोगो व ब्रांडिंग (Logo & Branding)',
+      desc: 'चैनल लोगो साइज (या अस्थायी GIF लोगो), सोशल मीडिया हैंडल्स, वेबसाइट, WhatsApp नंबर और फुटर पट्टी का रंग चुनें।',
     },
     {
       step: 6,
-      icon: Eye,
-      color: 'text-purple-400',
-      title: 'स्टेप 6 — लाइव पूर्वावलोकन (Live Preview)',
-      desc: 'वीडियो को रेंडर करने से पहले प्ले करके लाइव देखें कि टेक्स्ट, लोगो, टिकर और ऑडियो सटीक तालमेल में हैं या नहीं।',
+      icon: ShieldAlert,
+      color: 'text-cyan-400',
+      title: 'स्टेप 6 — वॉटरमार्क (Watermark)',
+      desc: 'कॉपीराइट सुरक्षा के लिए टेक्स्ट या लोगो वॉटरमार्क चालू करें और उसकी पोजीशन, साइज व अपारदर्शिता (Opacity) सेट करें।',
     },
     {
       step: 7,
       icon: Film,
-      color: 'text-blue-400',
-      title: 'स्टेप 7 — रेंडर व एक्सपोर्ट (Render & Export)',
-      desc: 'क्लाउड या ब्राउज़र इंजन द्वारा हाई क्वालिटी MP4 वीडियो तैयार करें और सीधे सोशल मीडिया (YouTube/Instagram/FB) पर साझा करें।',
+      color: 'text-emerald-400',
+      title: 'स्टेप 7 — डाउनलोड व कैप्शन (Download & Caption)',
+      desc: 'लाइव पूर्वावलोकन जांचकर सोशल कैप्शन कॉपी करें और फुल HD / 4K क्वालिटी MP4 वीडियो सीधे गैलरी में सेव व शेयर करें।',
     },
   ];
 
   const currentSteps = activeGuideTab === 'graphic' ? graphicGuideSteps : videoGuideSteps;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
