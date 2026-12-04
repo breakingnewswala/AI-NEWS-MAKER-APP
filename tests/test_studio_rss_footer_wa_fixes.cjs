@@ -170,8 +170,9 @@ console.log('🧪 Running Studio, RSS, Footer, Mobile UI & WhatsApp Regression S
   const appSrc = read('src/App.tsx');
   assert(
     vipBubbleSrc.includes("activeTab === 'studio' ? 'bottom-32' : 'bottom-20'") &&
-      appSrc.includes('activeTab={activeTab}'),
-    'AdminVipSupportBubble must clear sticky bottom studio navigation on mobile viewports'
+      appSrc.includes('activeTab={currentTab}') &&
+      !appSrc.includes('activeTab={activeTab}'),
+    'AdminVipSupportBubble must clear sticky bottom studio navigation on mobile viewports using currentTab'
   );
   console.log('✅ Test 6 Passed: Video Studio Balance, Newsroom 2-Line Label & Mobile UI Overlap Fixes');
 }
