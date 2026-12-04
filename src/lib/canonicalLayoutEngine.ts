@@ -517,6 +517,93 @@ export function resolveEffectiveHeadline(headline?: string, formattedHeadline?: 
   return formattedHeadline || headline || CANONICAL_INSTRUCTIONAL_HEADLINE;
 }
 
+export function balanceTokensIntoLines<T extends { text: string }>(
+  tokens: T[],
+  widths: number[],
+  spaceW: number,
+  maxW: number,
+  targetLineCount?: number
+): T[][] {
+  const n = tokens.length;
+  if (n === 0) return [];
+  if (n === 1) return [tokens];
+
+  // First compute greedy line count so we never add unnecessary extra lines
+  const greedyLines: T[][] = [];
+  let curLine: T[] = [];
+  let curWidth = 0;
+  for (let i = 0; i < n; i++) {
+    const w = widths[i];
+    const needed = curLine.length === 0 ? w : curWidth + spaceW + w;
+    if (needed > maxW && curLine.length > 0) {
+      greedyLines.push(curLine);
+      curLine = [tokens[i]];
+      curWidth = w;
+    } else {
+      curLine.push(tokens[i]);
+      curWidth = needed;
+    }
+  }
+  if (curLine.length > 0) greedyLines.push(curLine);
+
+  const lineCount = targetLineCount && targetLineCount >= greedyLines.length
+    ? Math.min(n, targetLineCount)
+    : greedyLines.length;
+
+  if (lineCount <= 1 || lineCount > 5) return greedyLines;
+
+  // Prefix sums of token widths to compute exact line width O(1)
+  const prefix = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + widths[i];
+  const segmentWidth = (i: number, j: number) =>
+    (prefix[j] - prefix[i]) + Math.max(0, j - i - 1) * spaceW;
+
+  const totalTextWidth = segmentWidth(0, n);
+  const idealW = Math.min(maxW, (totalTextWidth - (lineCount - 1) * spaceW) / lineCount);
+
+  // DP[k][i] = min cost to split tokens[0..i-1] into k valid lines
+  const INF = 1e15;
+  const dp: number[][] = Array.from({ length: lineCount + 1 }, () => new Array(n + 1).fill(INF));
+  const prev: number[][] = Array.from({ length: lineCount + 1 }, () => new Array(n + 1).fill(-1));
+  dp[0][0] = 0;
+
+  for (let k = 1; k <= lineCount; k++) {
+    for (let end = k; end <= n; end++) {
+      for (let start = k - 1; start < end; start++) {
+        if (dp[k - 1][start] >= INF) continue;
+        const w = segmentWidth(start, end);
+        const wordCount = end - start;
+        // Allow single-token lines even if wider than maxW so DP never fails
+        if (w > maxW && wordCount > 1) continue;
+        const diff = idealW - w;
+        // Penalize short single-word orphan lines heavily (especially on the final line)
+        const orphanPenalty = wordCount === 1 ? (k === lineCount ? 250000 : 80000) : 0;
+        // Slight penalty for extreme unevenness
+        const cost = dp[k - 1][start] + diff * diff + orphanPenalty;
+        if (cost < dp[k][end]) {
+          dp[k][end] = cost;
+          prev[k][end] = start;
+        }
+      }
+    }
+  }
+
+  if (dp[lineCount][n] >= INF) {
+    return greedyLines;
+  }
+
+  // Reconstruct balanced lines
+  const result: T[][] = new Array(lineCount);
+  let cursor = n;
+  for (let k = lineCount; k >= 1; k--) {
+    const start = prev[k][cursor];
+    if (start < 0) return greedyLines;
+    result[k - 1] = tokens.slice(start, cursor);
+    cursor = start;
+  }
+  return result;
+}
+
 /**
  * The Canonical Headline Layout Calculation
  * 
@@ -648,24 +735,11 @@ export function computeCanonicalHeadlineLayout(options: HeadlineLayoutOptions): 
         break;
       }
     } else {
-      // Single continuous headline: auto-wrap tokens inside maxW
+      // Single continuous headline: balance tokens cleanly inside maxW (no orphan 1-2 word last line)
       const allTokens = parseHeadlineTokens(rawHeadline, effectiveHighlightWords);
-      let curLine: WordToken[] = [];
-      let curWidth = 0;
-
-      for (const token of allTokens) {
-        const w = measureTextWidth(token.text, fontFam, s, '900', options.ctx);
-        const needed = curLine.length === 0 ? w : curWidth + spaceW + w;
-        if (needed > maxW && curLine.length > 0) {
-          lines.push(curLine);
-          curLine = [token];
-          curWidth = w;
-        } else {
-          curLine.push(token);
-          curWidth = needed;
-        }
-      }
-      if (curLine.length > 0) lines.push(curLine);
+      const tokenWidths = allTokens.map((t) => measureTextWidth(t.text, fontFam, s, '900', options.ctx));
+      const balancedLines = balanceTokensIntoLines(allTokens, tokenWidths, spaceW, maxW);
+      lines.push(...balancedLines);
 
       const totalH = lines.length * lineH;
       if (lines.length <= maxLines && totalH <= maxH) {
@@ -728,23 +802,8 @@ export function computeCanonicalHeadlineLayout(options: HeadlineLayoutOptions): 
       const lineH = Math.round(s * 1.30);
       const spaceW = measureTextWidth(' ', fontFam, s, '900', options.ctx);
       const allTokens = parseHeadlineTokens(rawHeadline, effectiveHighlightWords);
-      const lines: WordToken[][] = [];
-      let curLine: WordToken[] = [];
-      let curWidth = 0;
-
-      for (const token of allTokens) {
-        const w = measureTextWidth(token.text, fontFam, s, '900', options.ctx);
-        const needed = curLine.length === 0 ? w : curWidth + spaceW + w;
-        if (needed > maxW && curLine.length > 0) {
-          lines.push(curLine);
-          curLine = [token];
-          curWidth = w;
-        } else {
-          curLine.push(token);
-          curWidth = needed;
-        }
-      }
-      if (curLine.length > 0) lines.push(curLine);
+      const tokenWidths = allTokens.map((t) => measureTextWidth(t.text, fontFam, s, '900', options.ctx));
+      const lines = balanceTokensIntoLines(allTokens, tokenWidths, spaceW, maxW);
       const totalH = lines.length * lineH;
       if (lines.length <= maxLines && totalH <= maxH) {
         bestFontSize = s;

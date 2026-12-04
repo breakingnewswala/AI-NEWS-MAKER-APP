@@ -248,7 +248,8 @@
     "type": "location_badge",
     "category": "metallic",
     "styleKey": "metallic_badge",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><path d='M34 12.5 C24 12.5 16.5 19.8 16.5 29.5 C16.5 41.8 34 59.5 34 59.5 C34 59.5 51.5 41.8 51.5 29.5 C51.5 19.8 44 12.5 34 12.5 Z' fill='%23DC2626' stroke='%230F172A' stroke-width='1.6'/><circle cx='34' cy='28.5' r='5.8' fill='%23FFFFFF'/><line x1='60' y1='14' x2='60' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
+    "theme": "light",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23F1F5F9'/><stop offset='50%' stop-color='%23E2E8F0'/><stop offset='100%' stop-color='%23CBD5E1'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23metalGrad)' stroke='%23334155' stroke-width='2.5'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23DC2626' stroke='%230F172A' stroke-width='1.5'/><circle cx='34' cy='28.5' r='5.8' fill='%23FFFFFF'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23475569' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 19,
@@ -315,6 +316,118 @@
       "fontSize": 48,
       "fontWeight": "bold",
       "textColor": "#FEF08A",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.055,
+      "centerMinPct": 0.765
+    }
+  },
+  {
+    "id": "loc_style_crisp_white_crimson",
+    "name": "Crisp White & Crimson Pin (क्रिस्प व्हाइट पिन)",
+    "type": "location_badge",
+    "category": "light",
+    "styleKey": "crisp_white",
+    "theme": "light",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='cwcGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23FFFFFF'/><stop offset='100%' stop-color='%23F8FAFC'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='32' fill='url(%23cwcGrad)' stroke='%23DC2626' stroke-width='2.8'/><path d='M35 12 C24.8 12 17.5 19.5 17.5 29.5 C17.5 42 35 60 35 60 C35 60 52.5 42 52.5 29.5 C52.5 19.5 45.2 12 35 12 Z' fill='%23DC2626' stroke='%23991B1B' stroke-width='1.2'/><circle cx='35' cy='28.5' r='5.8' fill='%23FFFFFF'/><line x1='60' y1='15' x2='60' y2='57' stroke='%23FCA5A5' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#0F172A",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.055,
+      "centerMinPct": 0.765
+    }
+  },
+  {
+    "id": "loc_style_ivory_gold_editorial",
+    "name": "Ivory & Gold Editorial Pin (आइवरी गोल्ड पिन)",
+    "type": "location_badge",
+    "category": "editorial",
+    "styleKey": "ivory_gold",
+    "theme": "light",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='igGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23FFFBEB'/><stop offset='100%' stop-color='%23FEF3C7'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='14' fill='url(%23igGrad)' stroke='%23D97706' stroke-width='2.5'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23B91C1C' stroke='%23D97706' stroke-width='1.5'/><circle cx='34' cy='28.5' r='5.8' fill='%23FFFBEB'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23D97706' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#1E293B",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.045,
+      "centerMinPct": 0.775
+    }
+  },
+  {
+    "id": "loc_style_royal_sapphire_gold",
+    "name": "Royal Sapphire Gold Pin (सैफायर गोल्ड पिन)",
+    "type": "location_badge",
+    "category": "premium",
+    "styleKey": "royal_sapphire",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='rsgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%231E1B4B'/><stop offset='50%' stop-color='%23312E81'/><stop offset='100%' stop-color='%231E3A8A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='14' fill='url(%23rsgGrad)' stroke='%23FDE047' stroke-width='2.5'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23FDE047' stroke='%23FFFFFF' stroke-width='1.3'/><circle cx='34' cy='28.5' r='5.8' fill='%231E1B4B'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FDE047' stroke-opacity='0.8' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.045,
+      "centerMinPct": 0.775
+    }
+  },
+  {
+    "id": "loc_style_emerald_broadcast_pill",
+    "name": "Emerald Broadcast Pin (एमराल्ड ब्रॉडकास्ट पिन)",
+    "type": "location_badge",
+    "category": "broadcast",
+    "styleKey": "emerald_broadcast",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='ebpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23064E3B'/><stop offset='60%' stop-color='%23047857'/><stop offset='100%' stop-color='%23065F46'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='32' fill='url(%23ebpGrad)' stroke='%23A7F3D0' stroke-width='2.4'/><path d='M35 12 C24.8 12 17.5 19.5 17.5 29.5 C17.5 42 35 60 35 60 C35 60 52.5 42 52.5 29.5 C52.5 19.5 45.2 12 35 12 Z' fill='%23FACC15' stroke='%23064E3B' stroke-width='1.4'/><circle cx='35' cy='28.5' r='5.8' fill='%23064E3B'/><line x1='60' y1='15' x2='60' y2='57' stroke='%23A7F3D0' stroke-opacity='0.8' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
       "textAlign": "center"
     },
     "sliceConfig": {
@@ -601,7 +714,7 @@
     "name": "ताजा अपडेट — विवरण में देखें (Ruby Live Pulse)",
     "category": "breaking",
     "type": "callout_png",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='lpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23991B1B'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23lpGrad)' stroke='%23FEF08A' stroke-width='2.5'/><circle cx='40' cy='36' r='12' fill='%23EF4444' stroke='%23FFFFFF' stroke-width='2'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FFFFFF'>ताजा अपडेट — विवरण में देखें</text><circle cx='440' cy='36' r='16' fill='%23FEF08A'/><polygon points='436,28 446,36 436,44' fill='%23991B1B'/></svg>",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='lpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23991B1B'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23lpGrad)' stroke='%23FEF08A' stroke-width='2.5'/><polygon points='42,18 30,38 40,38 35,54 52,32 42,32' fill='%23FEF08A'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FFFFFF'>ताजा अपडेट — विवरण में देखें</text><polygon points='436,28 448,36 436,44' fill='%23FEF08A'/></svg>",
     "enabled": true,
     "allowedPlans": [
       "BASIC",
@@ -625,6 +738,54 @@
     ],
     "createdAt": 1794350000000,
     "updatedAt": 1794350000000
+  },
+  {
+    "id": "callout_breaking_news_banner",
+    "name": "ब्रेकिंग न्यूज़ कॉलआउट (Breaking News)",
+    "category": "breaking",
+    "type": "callout_png",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bnGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23991B1B'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bnGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='42,18 30,38 40,38 35,54 52,32 42,32' fill='%23FACC15'/><text x='68' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FFFFFF'>ब्रेकिंग न्यूज़ • BREAKING NEWS</text><polygon points='436,26 450,36 436,46' fill='%23FACC15'/></svg>",
+    "enabled": true,
+    "allowedPlans": [
+      "BASIC",
+      "ADVANCED",
+      "PRO",
+      "VIP DESK"
+    ],
+    "createdAt": 1796400000000,
+    "updatedAt": 1796400000000
+  },
+  {
+    "id": "callout_badi_khabar_badge",
+    "name": "बड़ी खबर कॉलआउट (Badi Khabar)",
+    "category": "breaking",
+    "type": "callout_png",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bkGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%237C2D12'/><stop offset='50%' stop-color='%23EA580C'/><stop offset='100%' stop-color='%23DC2626'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bkGrad)' stroke='%23FEF08A' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FEF08A'/><text x='68' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FFFFFF'>बड़ी खबर • पूरी जानकारी विवरण में पढ़ें</text><polygon points='436,26 450,36 436,46' fill='%23FEF08A'/></svg>",
+    "enabled": true,
+    "allowedPlans": [
+      "BASIC",
+      "ADVANCED",
+      "PRO",
+      "VIP DESK"
+    ],
+    "createdAt": 1796400000000,
+    "updatedAt": 1796400000000
+  },
+  {
+    "id": "callout_big_breaking_flash",
+    "name": "बिग ब्रेकिंग फ्लैश (Big Breaking)",
+    "category": "breaking",
+    "type": "callout_png",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bbfGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%230F172A'/><stop offset='40%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bbfGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='42,18 30,38 40,38 35,54 52,32 42,32' fill='%23FACC15'/><text x='68' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FDE047'>बिग ब्रेकिंग • BIG BREAKING ALERT</text><polygon points='436,26 450,36 436,46' fill='%23FACC15'/></svg>",
+    "enabled": true,
+    "allowedPlans": [
+      "BASIC",
+      "ADVANCED",
+      "PRO",
+      "VIP DESK"
+    ],
+    "createdAt": 1796400000000,
+    "updatedAt": 1796400000000
   },
   {
     "id": "suvichar_bg_sunrise_gold",

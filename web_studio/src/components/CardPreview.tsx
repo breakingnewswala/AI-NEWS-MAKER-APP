@@ -10,7 +10,13 @@ import { getEffectiveSpeaker, cleanHeadlineText } from '../lib/speakerUtils';
 import { getFormattedHindiDate } from '../lib/dateUtils';
 import { shouldShowAppWatermark } from '../lib/userPlanManager';
 import { getApiUrl } from '../lib/apiConfig';
-import { getDynamicFrameById, normalizeDynamicFrame, getAssetLibraryItemById, getDefaultAssetLibrariesFallback } from '../lib/dynamicFramesManager';
+import {
+  getDynamicFrameById,
+  normalizeDynamicFrame,
+  getAssetLibraryItemById,
+  getDefaultAssetLibrariesFallback,
+  resolveLocationBadgeContrastColor,
+} from '../lib/dynamicFramesManager';
 import { resolveEffectivePhotoSlots } from '../types/dynamicFrame';
 import { formatCleanLocationText, calculateDynamicLocationMetrics, toSafeSvgDataUrl } from '../lib/locationUtils';
 import {
@@ -1896,10 +1902,14 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 const fallbackBadgeItem = getAssetLibraryItemById('loc_style_classic_ribbon_pin') || getAssetLibraryItemById('loc_style_split_duotone');
                 const effectiveBadgeAsset = badgeAsset || fallbackBadgeItem?.url;
                 const effectiveSliceConfig = badgeItem?.sliceConfig || fallbackBadgeItem?.sliceConfig || df.sliceConfig || df.headerConfig?.sliceConfig;
-                const locColor = card.locationTextColor || df.headerConfig.locationTextColor || '#FFFFFF';
                 const styleMode = df.headerConfig?.locationBadgeAssetId || df.locationBadgeAssetId || df.headerConfig?.locationStyle;
                 const isDarkChip = styleMode === 'loc_style_compact_chip' || styleMode === 'compact_chip' || styleMode === 'box';
                 const locBgColor = card.locationBgColor || df.headerConfig.locationBgColor || (isDarkChip ? '#18181B' : '#DC2626');
+                const locColor = resolveLocationBadgeContrastColor(
+                  badgeItem || fallbackBadgeItem,
+                  locBgColor,
+                  card.locationTextColor || df.headerConfig.locationTextColor
+                );
                 const locBorderRadius = df.headerConfig.locationStyle === 'box' ? '6px' : '9999px';
 
                 const dynamicLoc = calculateDynamicLocationMetrics({
@@ -2222,32 +2232,54 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
               })()}
 
-              {/* Permanent Theme Footer */}
-              <div
-                className="absolute bottom-0 inset-x-0 pointer-events-auto"
-                style={{
-                  height: `${(df.footerConfig?.footerHeightRatio || 0.08) * 100}%`,
-                  width: `${card.footerWidthPct || df.footerConfig?.footerWidthPct || 100}%`,
-                  left: `${(100 - (card.footerWidthPct || df.footerConfig?.footerWidthPct || 100)) / 2}%`,
-                }}
-              >
-                <FooterGraphic
-                  socialHandle={card.socialHandle}
-                  channelName={card.channelNameEn || card.channelNameHi || card.brandName}
-                  whatsappNumber={card.whatsappNumber}
-                  customFooterPng={getActiveFooterPng(card)}
-                  websiteUrl={card.websiteUrl}
-                  showWebsite={card.showWebsite}
-                  showMobileNumber={card.showMobileNumber}
-                  activeSocialIcons={card.activeSocialIcons}
-                  footerBgColor={df.footerConfig?.footerBgColor || card.footerBgColor}
-                  footerTextColor={df.footerConfig?.footerTextColor || card.footerTextColor}
-                  footerIconStyle={card.footerIconStyle}
-                  showMasterBranding={card.showMasterBranding}
-                  footerConfig={card.customFooterConfig || (df as any)?.footerConfig}
-                  previewScale={previewScale}
-                />
-              </div>
+              {/* Permanent Theme Footer (PNG Footer Transparent Mode & Custom Footer Exclusivity) */}
+              {(() => {
+                const isPngFooterMode =
+                  df.footerMode === 'png_footer' ||
+                  df.footerConfig?.footerMode === 'png_footer' ||
+                  df.footerConfig?.isTransparentBg === true;
+                const isCustomFooterMode =
+                  df.footerMode === 'custom_footer' ||
+                  df.footerConfig?.footerMode === 'custom_footer' ||
+                  Boolean((df as any).customFooterId);
+                const resolvedFooterPng = isPngFooterMode
+                  ? (df.footerConfig?.customFooterPngUrl || df.customFooterPngUrl || getActiveFooterPng(card))
+                  : isCustomFooterMode
+                  ? undefined
+                  : getActiveFooterPng(card);
+                const resolvedFooterConfig = isPngFooterMode
+                  ? { ...(df.footerConfig || {}), footerMode: 'png_footer' as const, isTransparentBg: true, footerBgColor: 'transparent' }
+                  : isCustomFooterMode
+                  ? (df as any)?.footerConfig || card.customFooterConfig
+                  : (card.customFooterConfig || (df as any)?.footerConfig);
+                return (
+                  <div
+                    className="absolute bottom-0 inset-x-0 pointer-events-auto"
+                    style={{
+                      height: `${(df.footerConfig?.footerHeightRatio || 0.08) * 100}%`,
+                      width: `${card.footerWidthPct || df.footerConfig?.footerWidthPct || 100}%`,
+                      left: `${(100 - (card.footerWidthPct || df.footerConfig?.footerWidthPct || 100)) / 2}%`,
+                    }}
+                  >
+                    <FooterGraphic
+                      socialHandle={card.socialHandle}
+                      channelName={card.channelNameEn || card.channelNameHi || card.brandName}
+                      whatsappNumber={card.whatsappNumber}
+                      customFooterPng={resolvedFooterPng}
+                      websiteUrl={card.websiteUrl}
+                      showWebsite={card.showWebsite}
+                      showMobileNumber={card.showMobileNumber}
+                      activeSocialIcons={card.activeSocialIcons}
+                      footerBgColor={isPngFooterMode ? 'transparent' : (df.footerConfig?.footerBgColor || card.footerBgColor)}
+                      footerTextColor={df.footerConfig?.footerTextColor || card.footerTextColor}
+                      footerIconStyle={(df.footerConfig as any)?.footerIconStyle || card.footerIconStyle}
+                      showMasterBranding={card.showMasterBranding}
+                      footerConfig={resolvedFooterConfig}
+                      previewScale={previewScale}
+                    />
+                  </div>
+                );
+              })()}
             </div>
           );
         })()
@@ -2358,7 +2390,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   cleanLoc={cleanLoc}
                   badgeAsset={toSafeSvgDataUrl(badgeAsset) || badgeAsset}
                   sliceConfig={badgeItemObj?.sliceConfig}
-                  locColor={card.locationTextColor || '#FFFFFF'}
+                  locColor={resolveLocationBadgeContrastColor(badgeItemObj, card.locationBgColor || '#DC2626', card.locationTextColor)}
                   locBgColor={card.locationBgColor || '#DC2626'}
                   fontFamily={card.locationFont || 'Baloo 2'}
                   fontSize={dynamicLoc.fontSize}
@@ -2429,7 +2461,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 <span
                   className="font-bold tracking-normal whitespace-nowrap leading-none text-center"
                   style={{
-                    color: card.locationTextColor || '#090A0E',
+                    color: resolveLocationBadgeContrastColor(null, card.locationBgColor || '#FFFFFF', card.locationTextColor || '#090A0E'),
                     fontSize: `${scaledFontSize}px`,
                     fontFamily: card.locationFont ? `"${card.locationFont}", "Noto Sans Devanagari", sans-serif` : undefined,
                   }}

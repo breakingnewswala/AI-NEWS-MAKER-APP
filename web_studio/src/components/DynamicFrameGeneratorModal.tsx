@@ -910,8 +910,13 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [locationBadgeLibrary, setLocationBadgeLibrary] = useState<any[]>(FALLBACK_LOCATION_BADGES);
   const [calloutLibrary, setCalloutLibrary] = useState<any[]>(FALLBACK_CALLOUTS);
   const [customFootersLibrary, setCustomFootersLibrary] = useState<any[]>([]);
-  const [footerMode, setFooterMode] = useState<'branding' | 'custom_footer'>(
-    initialFrame?.footerMode || (initialFrame?.customFooterId ? 'custom_footer' : 'branding')
+  const [footerMode, setFooterMode] = useState<'branding' | 'custom_footer' | 'png_footer'>(
+    initialFrame?.footerMode ||
+    initialFrame?.footerConfig?.footerMode ||
+    (initialFrame?.customFooterPngUrl || initialFrame?.footerConfig?.customFooterPngUrl ? 'png_footer' : initialFrame?.customFooterId ? 'custom_footer' : 'branding')
+  );
+  const [pngFooterUrl, setPngFooterUrl] = useState<string>(
+    initialFrame?.customFooterPngUrl || initialFrame?.footerConfig?.customFooterPngUrl || ''
   );
   const [selectedCustomFooterId, setSelectedCustomFooterId] = useState<string>(
     initialFrame?.customFooterId || ''
@@ -1237,10 +1242,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const bannedFooterColor = bannedFooterColors[0] || '';
 
   const isFooterColorConflict = useMemo(() => {
-    if (!primaryFooterColor || bannedFooterColors.length === 0) return false;
+    if (footerMode !== 'branding' || !primaryFooterColor || bannedFooterColors.length === 0) return false;
     const pClean = primaryFooterColor.trim().toLowerCase();
     return bannedFooterColors.some((c) => c.trim().toLowerCase() === pClean);
-  }, [primaryFooterColor, bannedFooterColors]);
+  }, [footerMode, primaryFooterColor, bannedFooterColors]);
 
   // Ribbon
   const [ribbonConfig, setRibbonConfig] = useState<RibbonConfig>(
@@ -2740,8 +2745,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       const fx = Math.round((w - fw) / 2);
       const fy = h - fh;
 
-      let footerBg = primaryFooterColor || footerConfig.primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF';
-      if (bannedFooterColor && footerBg.trim().toLowerCase() === bannedFooterColor.trim().toLowerCase()) {
+      let footerBg = footerMode === 'png_footer'
+        ? 'transparent'
+        : (primaryFooterColor || footerConfig.primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF');
+      if (footerMode === 'branding' && bannedFooterColor && footerBg.trim().toLowerCase() === bannedFooterColor.trim().toLowerCase()) {
         footerBg = '#0B1329';
       }
 
@@ -2755,8 +2762,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         isLightBg = lum >= 0.5;
       }
       const footerTextColor = footerConfig.footerTextColor || (isLightBg ? '#0A0A0A' : '#FFFFFF');
+      const footerIconStyle = (footerConfig as any).footerIconStyle || 'color';
 
-      // Master Admin Sample Footer with Authentic Circular Social Icons
+      // Master Admin Sample Footer (PNG Footer Transparent Mode vs Branding Bar)
       await drawThemeFooterBar(
         ctx,
         w,
@@ -2764,14 +2772,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         fh,
         '@breakingnewswala',
         '+91 96698 02408',
-        undefined,
+        footerMode === 'png_footer' && pngFooterUrl ? pngFooterUrl : undefined,
         'breakingnewswala.com',
         ['youtube', 'facebook', 'instagram', 'twitter'],
         true,
         footerBg,
         footerTextColor,
-        'color',
-        true
+        footerIconStyle,
+        true,
+        footerMode === 'png_footer' ? { ...footerConfig, footerMode: 'png_footer', isTransparentBg: true, footerBgColor: 'transparent' } : footerConfig
       );
 
       // Trigger direct download (Part 7: Supports both JPG and lossless PNG)
@@ -3228,11 +3237,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       primaryBackgroundMode: 'image',
       primaryBackgroundHex,
       previewImageUrl: primaryBackgroundAsset || sampleImage,
-      primaryFooterColor,
-      bannedFooterColor: bannedFooterColors[0] || '',
-      bannedFooterColors,
+      primaryFooterColor: footerMode === 'png_footer' ? 'transparent' : primaryFooterColor,
+      bannedFooterColor: footerMode === 'branding' ? (bannedFooterColors[0] || '') : '',
+      bannedFooterColors: footerMode === 'branding' ? bannedFooterColors : [],
       footerMode,
       customFooterId: footerMode === 'custom_footer' ? selectedCustomFooterId : undefined,
+      customFooterPngUrl: footerMode === 'png_footer' ? (pngFooterUrl || undefined) : undefined,
       isTestFrame: keepAsTestFrame,
       approvalStatus: keepAsTestFrame ? 'PENDING_TEST' : 'APPROVED',
       designCategory: designCategory || (isVideo ? 'Regular Frame' : 'TEST_FRAMES'),
@@ -3259,9 +3269,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       footerConfig: {
         ...footerConfig,
         enforcePermanentFooter: true,
-        primaryFooterColor,
-        bannedFooterColor,
-        footerBgColor: primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF',
+        footerMode,
+        isTransparentBg: footerMode === 'png_footer',
+        customFooterPngUrl: footerMode === 'png_footer' ? (pngFooterUrl || undefined) : undefined,
+        primaryFooterColor: footerMode === 'png_footer' ? 'transparent' : primaryFooterColor,
+        bannedFooterColor: footerMode === 'branding' ? bannedFooterColor : '',
+        footerBgColor: footerMode === 'png_footer' ? 'transparent' : (primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF'),
       },
       photoSlots: isVideo ? [] : photoSlots,
       photoLayoutVariants: isVideo ? [] : layoutVariants,
@@ -4867,18 +4880,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   </div>
                 )}
 
-                {/* Mode A vs Mode B Mutual Exclusivity Switcher (Part 10 & 11) */}
-                <div className="flex flex-col sm:flex-row rounded-xl bg-slate-900 p-1 border border-slate-800 gap-1">
+                {/* Mode A vs Mode B vs Mode C (PNG Footer) Mutual Exclusivity Switcher */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 rounded-xl bg-slate-900 p-1 border border-slate-800 gap-1">
                   <button
                     type="button"
                     onClick={() => setFooterMode('branding')}
-                    className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                    className={`py-2 px-3 text-xs font-bold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
                       footerMode === 'branding'
                         ? 'bg-amber-500 text-slate-950 font-black shadow'
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    <span>Mode A: फुटर ब्रांडिंग एवं बैकग्राउंड</span>
+                    <span>Mode A: ब्रांडिंग कलर</span>
                     {footerMode === 'branding' && <Check className="w-3.5 h-3.5" />}
                   </button>
                   <button
@@ -4893,24 +4906,102 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       }
                       setFooterMode('custom_footer');
                     }}
-                    className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                    className={`py-2 px-3 text-xs font-bold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
                       footerMode === 'custom_footer'
                         ? 'bg-amber-500 text-slate-950 font-black shadow'
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    <span>Mode B: कस्टम फ़ुटर (Custom Footer)</span>
+                    <span>Mode B: कस्टम फ़ुटर</span>
                     {!isProOrVipUser ? (
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-950 text-red-300 border border-red-800">
-                        🔒 Pro/VIP Only
+                        🔒 Pro/VIP
                       </span>
                     ) : footerMode === 'custom_footer' ? (
                       <Check className="w-3.5 h-3.5" />
                     ) : null}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setFooterMode('png_footer')}
+                    className={`py-2 px-3 text-xs font-bold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      footerMode === 'png_footer'
+                        ? 'bg-amber-500 text-slate-950 font-black shadow'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <span>Mode C: PNG फ़ुटर (बिना BG)</span>
+                    {footerMode === 'png_footer' && <Check className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
 
-                {footerMode === 'custom_footer' ? (
+                {footerMode === 'png_footer' ? (
+                  <div className="p-3 bg-slate-900/80 border border-amber-500/40 rounded-xl space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <label className="text-[11px] font-bold text-amber-300 block">
+                          डायरेक्ट PNG फ़ुटर (पारदर्शी बैकग्राउंड / बिना BG कलर)
+                        </label>
+                        <p className="text-[10px] text-slate-400">
+                          PNG फ़ुटर चुनने पर बैकग्राउंड में कोई सॉलिड कलर नहीं लगेगा — सीधा PNG फ़ुटर और स्थायी डिफ़ॉल्ट आइकन/टेक्स्ट रंग लागू होंगे।
+                        </p>
+                      </div>
+                      <span className="text-[9px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold shrink-0">
+                        PNG Mode
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-3 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-lg cursor-pointer inline-flex items-center gap-1.5">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{pngFooterUrl ? 'PNG फ़ुटर बदलें' : 'PNG फ़ुटर अपलोड करें'}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/webp,image/svg+xml"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = (ev) => {
+                              if (ev.target?.result) {
+                                const dataUrl = String(ev.target.result);
+                                setPngFooterUrl(dataUrl);
+                                setFooterConfig((prev) => ({
+                                  ...prev,
+                                  footerMode: 'png_footer',
+                                  isTransparentBg: true,
+                                  footerBgColor: 'transparent',
+                                  customFooterPngUrl: dataUrl,
+                                }));
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                      {pngFooterUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPngFooterUrl('');
+                            setFooterConfig((prev) => ({
+                              ...prev,
+                              customFooterPngUrl: undefined,
+                            }));
+                          }}
+                          className="px-2.5 py-2 bg-red-950/80 border border-red-700/60 text-red-200 hover:text-white rounded-lg text-xs font-bold cursor-pointer"
+                        >
+                          हटाएं
+                        </button>
+                      )}
+                    </div>
+                    {pngFooterUrl && (
+                      <div className="p-2 bg-slate-950 rounded-lg border border-slate-800 flex items-center justify-center">
+                        <img src={pngFooterUrl} alt="PNG Footer Preview" className="max-h-14 w-auto object-contain" />
+                      </div>
+                    )}
+                  </div>
+                ) : footerMode === 'custom_footer' ? (
                   <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-xl space-y-3">
                     <div className="flex items-center justify-between">
                       <label className="text-[11px] font-bold text-amber-300 block">
@@ -5098,7 +5189,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
                   <div>
                     <label className="text-[11px] font-bold text-slate-300 block mb-1">फुटर चौड़ाई (%)</label>
                     <input
@@ -5111,7 +5202,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-300 block mb-1">टेक्स्ट रंग</label>
+                    <label className="text-[11px] font-bold text-slate-300 block mb-1">स्थायी डिफ़ॉल्ट टेक्स्ट रंग</label>
                     <div className="flex items-center gap-2">
                       <input
                         type="color"
@@ -5125,6 +5216,30 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         onChange={(e) => setFooterConfig({ ...footerConfig, footerTextColor: e.target.value })}
                         className="px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs w-28 uppercase"
                       />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-300 block mb-1">स्थायी आइकन रंग / स्टाइल</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: 'color', label: 'ब्रांड (रंगीन)' },
+                        { id: 'white', label: 'सफेद (Light)' },
+                        { id: 'black', label: 'गहरा (Dark)' },
+                        { id: 'auto', label: 'ऑटो (Auto)' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setFooterConfig({ ...footerConfig, footerIconStyle: opt.id as any })}
+                          className={`px-2 py-1.5 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
+                            (footerConfig.footerIconStyle || 'color') === opt.id
+                              ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -8106,6 +8221,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                               src={calloutAsset}
                               alt="Story Callout"
                               className="max-h-full max-w-full object-contain"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).style.display = 'none';
+                              }}
                             />
                           ) : (
                             <div
@@ -8150,8 +8268,11 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       const fRatio = footerConfig.footerHeightRatio || (selectedRatio === '4:5' ? 0.08 : 0.065);
                       const fHeightPct = fRatio * 100;
                       const fWidthPct = footerConfig.footerWidthPct || 100;
-                      let fBg = primaryFooterColor || footerConfig.primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF';
-                      if (bannedFooterColor && fBg.trim().toLowerCase() === bannedFooterColor.trim().toLowerCase()) {
+                      const isPngFooter = footerMode === 'png_footer';
+                      let fBg = isPngFooter
+                        ? 'transparent'
+                        : (primaryFooterColor || footerConfig.primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF');
+                      if (footerMode === 'branding' && bannedFooterColor && fBg.trim().toLowerCase() === bannedFooterColor.trim().toLowerCase()) {
                         fBg = '#0B1329';
                       }
                       const hexClean = fBg.replace('#', '').trim();
@@ -8168,6 +8289,22 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       const fLeft = isVid ? `${footerRect.x}%` : `${(100 - fWidthPct) / 2}%`;
                       const fW = isVid ? `${footerRect.width}%` : `${fWidthPct}%`;
                       const fH = isVid ? `${footerRect.height}%` : `${fHeightPct}%`;
+                      if (isPngFooter && pngFooterUrl) {
+                        return (
+                          <div
+                            className="absolute flex items-center justify-center pointer-events-none select-none overflow-hidden"
+                            style={{
+                              zIndex: 50,
+                              top: fTop,
+                              left: fLeft,
+                              width: fW,
+                              height: fH,
+                            }}
+                          >
+                            <img src={pngFooterUrl} alt="PNG Footer" className="w-full h-full object-contain" />
+                          </div>
+                        );
+                      }
                       return (
                         <div
                           className="absolute flex items-center justify-between px-2 text-[7px] font-bold pointer-events-none select-none border-t border-white/20"

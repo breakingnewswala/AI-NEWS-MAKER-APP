@@ -8624,9 +8624,49 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     }
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
+      const errCode = result?.error?.code;
       const errorMsg = result?.error?.message || `WhatsApp API request failed (${response.status})`;
       console.error(`[WhatsApp:Outbound] WHATSAPP_API_ERROR: HTTP ${response.status} - ${errorMsg}`);
-      if (response.status === 401 || result?.error?.code === 190) {
+      if (errCode === 131070 || String(errorMsg).includes("131070") || String(errorMsg).toLowerCase().includes("controlling this thread")) {
+        try {
+          console.warn(`[WhatsApp:Handover] Attempting automatic take_thread_control for ${maskedTo} via ${phoneNumberId}...`);
+          const handoverResp = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/take_thread_control`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              recipient: to,
+              metadata: "ai_news_maker_primary_alert_recovery"
+            })
+          });
+          if (handoverResp.ok) {
+            const retryResp = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                messaging_product: "whatsapp",
+                recipient_type: "individual",
+                to,
+                type: "text",
+                text: { preview_url: false, body: String(body).slice(0, 4e3) }
+              })
+            });
+            const retryResult = await retryResp.json().catch(() => ({}));
+            if (retryResp.ok) {
+              console.log(`[WhatsApp:Outbound] Recovered via take_thread_control! messageId=${retryResult?.messages?.[0]?.id || "unknown"}`);
+              return retryResult;
+            }
+          }
+        } catch (handoverErr) {
+          console.warn(`[WhatsApp:Handover] take_thread_control attempt failed:`, handoverErr?.message || handoverErr);
+        }
+      }
+      if (response.status === 401 || errCode === 190) {
         console.error(`[WhatsApp:Outbound] CRITICAL_AUTH_FAILURE: Meta Access Token is expired or invalid (Code 190). Update Secret Manager WHATSAPP_ACCESS_TOKEN with a permanent System User Token.`);
       }
       throw new Error(`WHATSAPP_API_ERROR: ${errorMsg}`);
@@ -23502,8 +23542,20 @@ function isValidNewsImage(url) {
     /sponsor[_-]banner/i
   ];
   if (AD_PATTERNS.some((p) => p.test(clean))) return false;
+  const PLACEHOLDER_PATTERNS = [
+    /\/default-img\//i,
+    /\/grey-\d+x\d+/i,
+    /[/_-]grey[/_-]?placeholder/i,
+    /lh-logo-desk/i,
+    /seher-icon/i,
+    /ggl-prefed/i,
+    /no[-_]?image/i,
+    /spacer\./i,
+    /blank\./i
+  ];
+  if (PLACEHOLDER_PATTERNS.some((p) => p.test(clean))) return false;
+  const isEditorialPhotoUnderLogoFolder = /\/\d{3,4}x\d{3,4}\/logo\/[^/]{8,}\.(?:jpe?g|png|webp|avif)/i.test(clean) || /\/lh-img\/smart\/.*\/logo\/[^/]{8,}/i.test(clean);
   const invalidKeywords = [
-    "logo",
     "favicon",
     "avatar",
     "pixel",
@@ -23519,7 +23571,13 @@ function isValidNewsImage(url) {
     "/themes/",
     "/static/images/logo"
   ];
-  return !invalidKeywords.some((kw) => clean.includes(kw));
+  if (invalidKeywords.some((kw) => clean.includes(kw))) return false;
+  if (!isEditorialPhotoUnderLogoFolder) {
+    if (/(?:^|[/_-])(?:site|brand|channel|nav|header|footer|lh)[_-]?logo\b/i.test(clean) || /\/logo\.(?:png|jpe?g|webp|svg|gif)(?:\?|$)/i.test(clean)) {
+      return false;
+    }
+  }
+  return true;
 }
 async function extractBestNewsImage(itemXml, rawDesc, articleUrl, fallbackCategory) {
   const mediaMatches = itemXml.matchAll(/<media:content[^>]+url=["']([^"']+)["'][^>]*>/gi);
@@ -23559,11 +23617,19 @@ async function extractBestNewsImage(itemXml, rawDesc, articleUrl, fallbackCatego
   }
   if (articleUrl && articleUrl.startsWith("http")) {
     try {
+      const originRef = (() => {
+        try {
+          return new URL(articleUrl).origin + "/";
+        } catch {
+          return articleUrl;
+        }
+      })();
       const resp = await fetch(articleUrl, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
           "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-          "Accept-Language": "hi,en-US;q=0.9,en;q=0.8"
+          "Accept-Language": "hi,en-US;q=0.9,en;q=0.8",
+          "Referer": originRef
         },
         redirect: "follow",
         signal: AbortSignal.timeout(6e3)
@@ -24147,14 +24213,16 @@ function isLikelyNewsArticleHref(resolvedHref, baseUrl) {
 }
 function extractImageFromHtmlSnippet(snippet, baseUrl) {
   if (!snippet) return "";
-  const imgRegex = /<img[^>]+(?:data-src|data-original|data-lazy-src|src)=["']([^"']+)["']/i;
-  const m = snippet.match(imgRegex);
-  if (m && m[1] && !m[1].startsWith("data:image/svg") && !m[1].includes("placeholder")) {
-    const resolved = resolveUrl(m[1].trim().replace(/&amp;/g, "&"), baseUrl);
-    if (resolved && isValidNewsImage(resolved)) return resolved;
+  const isLazyPlaceholder = (u) => !u || u.startsWith("data:image/svg") || u.includes("placeholder") || u.includes("default-img") || /\/grey-\d+x\d+/i.test(u);
+  const imgRegex = /<img[^>]+(?:data-src|data-original|data-lazy-src|src)=["']([^"']+)["']/gi;
+  for (const m of snippet.matchAll(imgRegex)) {
+    if (m[1] && !isLazyPlaceholder(m[1])) {
+      const resolved = resolveUrl(m[1].trim().replace(/&amp;/g, "&"), baseUrl);
+      if (resolved && isValidNewsImage(resolved)) return resolved;
+    }
   }
   const srcSetM = snippet.match(/<(?:source|img)[^>]+(?:data-srcset|srcset)=["']([^"'\s,]+)/i);
-  if (srcSetM && srcSetM[1] && !srcSetM[1].startsWith("data:image/svg")) {
+  if (srcSetM && srcSetM[1] && !isLazyPlaceholder(srcSetM[1])) {
     const resolved = resolveUrl(srcSetM[1].trim().replace(/&amp;/g, "&"), baseUrl);
     if (resolved && isValidNewsImage(resolved)) return resolved;
   }
@@ -25107,6 +25175,17 @@ async function refreshGeneratedWebRssFeed(feedId, targetWebUrl, channelName, cat
   if (!targetWebUrl || isPrivateOrInternalUrl(targetWebUrl)) return null;
   const scraped = await scrapeDeepArticlesFromWebPage(targetWebUrl, category || "\u0926\u0947\u0936", channelName || "Web Feed", preloadedHtml, 60);
   if (scraped.items.length === 0) return null;
+  const missingImgItems = scraped.items.filter((it) => !it.imageUrl || !isValidNewsImage(it.imageUrl)).slice(0, 15);
+  if (missingImgItems.length > 0) {
+    await Promise.allSettled(
+      missingImgItems.map(async (it) => {
+        const fetchedImg = await extractBestNewsImage("", "", it.link, category || "\u0926\u0947\u0936").catch(() => "");
+        if (fetchedImg && isValidNewsImage(fetchedImg)) {
+          it.imageUrl = fetchedImg;
+        }
+      })
+    );
+  }
   const finalTitle = channelName || scraped.channelTitle || "Web Feed";
   const finalCategory = category || "\u0926\u0947\u0936";
   const xmlContent = buildWebRssXml(finalTitle, targetWebUrl, finalCategory, scraped.items);
@@ -28073,19 +28152,14 @@ app.post("/api/dynamic-frames", requireMasterAdminMiddleware, async (req, res) =
     const approvalStatus = payload.approvalStatus || (isTestFrame ? "PENDING_TEST" : "APPROVED");
     const publicationStatus = isTestFrame ? "draft" : payload.publicationStatus || "published";
     const designCategory = payload.designCategory || (isTestFrame ? "TEST_FRAMES" : payload.aspectRatio === "9:16" ? "Story Frames" : "Regular Frames");
+    const effectiveFooterMode = payload.footerMode || payload.footerConfig?.footerMode || "branding";
     const bannedColor = payload.footerConfig?.bannedFooterColor || payload.bannedFooterColor;
     const footerBg = payload.footerConfig?.footerBgColor || payload.footerBgColor;
-    const footerText = payload.footerConfig?.footerTextColor || payload.footerTextColor;
-    if (bannedColor) {
+    if (bannedColor && effectiveFooterMode === "branding" && footerBg && footerBg !== "transparent") {
       const cleanBanned = String(bannedColor).trim().toLowerCase();
-      if (footerBg && cleanBanned === String(footerBg).trim().toLowerCase()) {
+      if (cleanBanned === String(footerBg).trim().toLowerCase()) {
         return res.status(400).json({
           error: `\u092B\u0942\u091F\u0930 \u092C\u0948\u0915\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0915\u0932\u0930 '${footerBg}' \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 (Banned) \u0915\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0926\u0942\u0938\u0930\u093E \u0930\u0902\u0917 \u091A\u0941\u0928\u0947\u0902\u0964`
-        });
-      }
-      if (footerText && cleanBanned === String(footerText).trim().toLowerCase()) {
-        return res.status(400).json({
-          error: `\u092B\u0942\u091F\u0930 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0915\u0932\u0930 '${footerText}' \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 (Banned) \u0915\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0926\u0942\u0938\u0930\u093E \u0930\u0902\u0917 \u091A\u0941\u0928\u0947\u0902\u0964`
         });
       }
     }
@@ -28212,19 +28286,14 @@ app.put("/api/dynamic-frames/:id", requireMasterAdminMiddleware, async (req, res
     } else if (!updatedFrame.publicationStatus) {
       updatedFrame.publicationStatus = updatedFrame.isTestFrame ? "draft" : "published";
     }
+    const effectiveFooterMode = updatedFrame.footerMode || updatedFrame.footerConfig?.footerMode || "branding";
     const bannedColor = payload.footerConfig?.bannedFooterColor || payload.bannedFooterColor || existing?.footerConfig?.bannedFooterColor || existing?.bannedFooterColor;
     const footerBg = payload.footerConfig?.footerBgColor || payload.footerBgColor || updatedFrame.footerConfig?.footerBgColor;
-    const footerText = payload.footerConfig?.footerTextColor || payload.footerTextColor || updatedFrame.footerConfig?.footerTextColor;
-    if (bannedColor) {
+    if (bannedColor && effectiveFooterMode === "branding" && footerBg && footerBg !== "transparent") {
       const cleanBanned = String(bannedColor).trim().toLowerCase();
-      if (footerBg && cleanBanned === String(footerBg).trim().toLowerCase()) {
+      if (cleanBanned === String(footerBg).trim().toLowerCase()) {
         return res.status(400).json({
           error: `\u092B\u0942\u091F\u0930 \u092C\u0948\u0915\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0915\u0932\u0930 '${footerBg}' \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 (Banned) \u0915\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0926\u0942\u0938\u0930\u093E \u0930\u0902\u0917 \u091A\u0941\u0928\u0947\u0902\u0964`
-        });
-      }
-      if (footerText && cleanBanned === String(footerText).trim().toLowerCase()) {
-        return res.status(400).json({
-          error: `\u092B\u0942\u091F\u0930 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0915\u0932\u0930 '${footerText}' \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 (Banned) \u0915\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0926\u0942\u0938\u0930\u093E \u0930\u0902\u0917 \u091A\u0941\u0928\u0947\u0902\u0964`
         });
       }
     }
@@ -41260,21 +41329,14 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
       const dynamicFrames = await loadDynamicFramesDatabaseAsync();
       const df = dynamicFrames.find((f) => f.id === card.frameDesign);
       const bannedColor = df?.footerConfig?.bannedFooterColor || df?.bannedFooterColor;
-      if (bannedColor) {
+      const dfFooterMode = df?.footerMode || df?.footerConfig?.footerMode || "branding";
+      if (bannedColor && dfFooterMode === "branding") {
         const cleanBanned = String(bannedColor).trim().toLowerCase();
         const cardBg = card.footerBgColor ? String(card.footerBgColor).trim().toLowerCase() : "";
-        const cardText = card.footerTextColor ? String(card.footerTextColor).trim().toLowerCase() : "";
-        if (cardBg && cleanBanned === cardBg) {
+        if (cardBg && cardBg !== "transparent" && cleanBanned === cardBg) {
           return res.status(400).json({
             allowed: false,
             error: `\u092B\u0942\u091F\u0930 \u092C\u0948\u0915\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0915\u0932\u0930 '${card.footerBgColor}' \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 (Banned) \u0915\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0926\u0942\u0938\u0930\u093E \u0930\u0902\u0917 \u091A\u0941\u0928\u0947\u0902\u0964`,
-            bannedFooterColorViolation: true
-          });
-        }
-        if (cardText && cleanBanned === cardText) {
-          return res.status(400).json({
-            allowed: false,
-            error: `\u092B\u0942\u091F\u0930 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0915\u0932\u0930 '${card.footerTextColor}' \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u0924\u093F\u092C\u0902\u0927\u093F\u0924 (Banned) \u0915\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0926\u0942\u0938\u0930\u093E \u0930\u0902\u0917 \u091A\u0941\u0928\u0947\u0902\u0964`,
             bannedFooterColorViolation: true
           });
         }

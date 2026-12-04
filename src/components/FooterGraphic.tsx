@@ -70,15 +70,19 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
     setFooterImgError(false);
   }, [customFooterPng]);
 
-  const effectiveBgColor = footerConfig?.footerBgColor || footerBgColor || '#FFFFFF';
+  const isTransparentMode =
+    footerConfig?.isTransparentBg === true ||
+    footerConfig?.footerMode === 'png_footer' ||
+    footerBgColor === 'transparent';
+  const effectiveBgColor = isTransparentMode ? 'transparent' : (footerConfig?.footerBgColor || footerBgColor || '#FFFFFF');
   const effectiveCustomTextColor = footerConfig?.footerTextColor || footerTextColor;
 
-  // If user provided custom Footer.png file, render it directly (with fallback to branding layout if image is broken)
+  // If user provided custom Footer.png file or PNG Footer mode, render it directly without opaque solid fill when transparent
   if (customFooterPng && !footerImgError) {
     return (
       <div
         className="h-full w-full select-none overflow-hidden flex items-center justify-center"
-        style={{ backgroundColor: effectiveBgColor }}
+        style={isTransparentMode ? undefined : { backgroundColor: effectiveBgColor }}
       >
         <img
           src={customFooterPng}

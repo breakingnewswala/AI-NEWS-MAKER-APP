@@ -11315,13 +11315,38 @@ function isValidNewsImage(url: string): boolean {
   ];
   if (AD_PATTERNS.some((p) => p.test(clean))) return false;
 
-  // Exclude non-news graphic elements (logos, tracking pixels, avatars, spinners)
+  // Exclude known grey/default lazy placeholders (e.g. Live Hindustan grey-212x159.jpg)
+  const PLACEHOLDER_PATTERNS = [
+    /\/default-img\//i,
+    /\/grey-\d+x\d+/i,
+    /[/_-]grey[/_-]?placeholder/i,
+    /lh-logo-desk/i,
+    /seher-icon/i,
+    /ggl-prefed/i,
+    /no[-_]?image/i,
+    /spacer\./i,
+    /blank\./i,
+  ];
+  if (PLACEHOLDER_PATTERNS.some((p) => p.test(clean))) return false;
+
+  // Exclude non-news graphic elements (actual site brand logos, tracking pixels, avatars, spinners)
+  // Note: Allow editorial article hero photos served under watermarked CDN folders like /1600x900/logo/<article>.jpg (Live Hindustan)
+  const isEditorialPhotoUnderLogoFolder = /\/\d{3,4}x\d{3,4}\/logo\/[^/]{8,}\.(?:jpe?g|png|webp|avif)/i.test(clean) ||
+    /\/lh-img\/smart\/.*\/logo\/[^/]{8,}/i.test(clean);
+
   const invalidKeywords = [
-    "logo", "favicon", "avatar", "pixel", "1x1", "tracking", "analytics",
+    "favicon", "avatar", "pixel", "1x1", "tracking", "analytics",
     "default_thumb", "spinner", "loader", "loading", "widget", "wp-content/themes",
     "/themes/", "/static/images/logo"
   ];
-  return !invalidKeywords.some((kw) => clean.includes(kw));
+  if (invalidKeywords.some((kw) => clean.includes(kw))) return false;
+
+  if (!isEditorialPhotoUnderLogoFolder) {
+    if (/(?:^|[/_-])(?:site|brand|channel|nav|header|footer|lh)[_-]?logo\b/i.test(clean) || /\/logo\.(?:png|jpe?g|webp|svg|gif)(?:\?|$)/i.test(clean)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 async function extractBestNewsImage(
@@ -11378,11 +11403,15 @@ async function extractBestNewsImage(
   // 4, 5, 6, 7. Fetch actual webpage for og:image, twitter:image, JSON-LD, article main image
   if (articleUrl && articleUrl.startsWith("http")) {
     try {
+      const originRef = (() => {
+        try { return new URL(articleUrl).origin + "/"; } catch { return articleUrl; }
+      })();
       const resp = await fetch(articleUrl, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
           "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
           "Accept-Language": "hi,en-US;q=0.9,en;q=0.8",
+          "Referer": originRef,
         },
         redirect: "follow",
         signal: AbortSignal.timeout(6000),
@@ -12037,14 +12066,22 @@ function isLikelyNewsArticleHref(resolvedHref: string, baseUrl: string): boolean
 
 function extractImageFromHtmlSnippet(snippet: string, baseUrl: string): string {
   if (!snippet) return "";
-  const imgRegex = /<img[^>]+(?:data-src|data-original|data-lazy-src|src)=["']([^"']+)["']/i;
-  const m = snippet.match(imgRegex);
-  if (m && m[1] && !m[1].startsWith("data:image/svg") && !m[1].includes("placeholder")) {
-    const resolved = resolveUrl(m[1].trim().replace(/&amp;/g, "&"), baseUrl);
-    if (resolved && isValidNewsImage(resolved)) return resolved;
+  const isLazyPlaceholder = (u: string) =>
+    !u ||
+    u.startsWith("data:image/svg") ||
+    u.includes("placeholder") ||
+    u.includes("default-img") ||
+    /\/grey-\d+x\d+/i.test(u);
+
+  const imgRegex = /<img[^>]+(?:data-src|data-original|data-lazy-src|src)=["']([^"']+)["']/gi;
+  for (const m of snippet.matchAll(imgRegex)) {
+    if (m[1] && !isLazyPlaceholder(m[1])) {
+      const resolved = resolveUrl(m[1].trim().replace(/&amp;/g, "&"), baseUrl);
+      if (resolved && isValidNewsImage(resolved)) return resolved;
+    }
   }
   const srcSetM = snippet.match(/<(?:source|img)[^>]+(?:data-srcset|srcset)=["']([^"'\s,]+)/i);
-  if (srcSetM && srcSetM[1] && !srcSetM[1].startsWith("data:image/svg")) {
+  if (srcSetM && srcSetM[1] && !isLazyPlaceholder(srcSetM[1])) {
     const resolved = resolveUrl(srcSetM[1].trim().replace(/&amp;/g, "&"), baseUrl);
     if (resolved && isValidNewsImage(resolved)) return resolved;
   }
@@ -13220,6 +13257,18 @@ async function refreshGeneratedWebRssFeed(
   if (!targetWebUrl || isPrivateOrInternalUrl(targetWebUrl)) return null;
   const scraped = await scrapeDeepArticlesFromWebPage(targetWebUrl, category || "देश", channelName || "Web Feed", preloadedHtml, 60);
   if (scraped.items.length === 0) return null;
+  // Enrich articles lacking a valid thumbnail (e.g. Live Hindustan listing grey placeholders) via og:image
+  const missingImgItems = scraped.items.filter((it) => !it.imageUrl || !isValidNewsImage(it.imageUrl)).slice(0, 15);
+  if (missingImgItems.length > 0) {
+    await Promise.allSettled(
+      missingImgItems.map(async (it) => {
+        const fetchedImg = await extractBestNewsImage("", "", it.link, category || "देश").catch(() => "");
+        if (fetchedImg && isValidNewsImage(fetchedImg)) {
+          it.imageUrl = fetchedImg;
+        }
+      })
+    );
+  }
   const finalTitle = channelName || scraped.channelTitle || "Web Feed";
   const finalCategory = category || "देश";
   const xmlContent = buildWebRssXml(finalTitle, targetWebUrl, finalCategory, scraped.items);
@@ -16760,21 +16809,16 @@ app.post("/api/dynamic-frames", requireMasterAdminMiddleware, async (req, res) =
     const publicationStatus = isTestFrame ? "draft" : (payload.publicationStatus || "published");
     const designCategory = payload.designCategory || (isTestFrame ? "TEST_FRAMES" : (payload.aspectRatio === "9:16" ? "Story Frames" : "Regular Frames"));
 
-    // Validate Banned Footer Color
+    // Validate Banned Footer Background Color (ONLY in branding mode; never block black #000000 text or PNG Footer mode)
+    const effectiveFooterMode = payload.footerMode || payload.footerConfig?.footerMode || 'branding';
     const bannedColor = payload.footerConfig?.bannedFooterColor || payload.bannedFooterColor;
     const footerBg = payload.footerConfig?.footerBgColor || payload.footerBgColor;
-    const footerText = payload.footerConfig?.footerTextColor || payload.footerTextColor;
 
-    if (bannedColor) {
+    if (bannedColor && effectiveFooterMode === 'branding' && footerBg && footerBg !== 'transparent') {
       const cleanBanned = String(bannedColor).trim().toLowerCase();
-      if (footerBg && cleanBanned === String(footerBg).trim().toLowerCase()) {
+      if (cleanBanned === String(footerBg).trim().toLowerCase()) {
         return res.status(400).json({
           error: `फूटर बैकग्राउंड कलर '${footerBg}' मास्टर एडमिन द्वारा प्रतिबंधित (Banned) किया गया है। कृपया दूसरा रंग चुनें।`
-        });
-      }
-      if (footerText && cleanBanned === String(footerText).trim().toLowerCase()) {
-        return res.status(400).json({
-          error: `फूटर टेक्स्ट कलर '${footerText}' मास्टर एडमिन द्वारा प्रतिबंधित (Banned) किया गया है। कृपया दूसरा रंग चुनें।`
         });
       }
     }
@@ -16917,7 +16961,8 @@ app.put("/api/dynamic-frames/:id", requireMasterAdminMiddleware, async (req, res
       updatedFrame.publicationStatus = updatedFrame.isTestFrame ? 'draft' : 'published';
     }
 
-    // 4. Validate Banned Footer Color
+    // 4. Validate Banned Footer Background Color (ONLY in branding mode; never falsely block #000000 footer text or PNG footer)
+    const effectiveFooterMode = updatedFrame.footerMode || updatedFrame.footerConfig?.footerMode || 'branding';
     const bannedColor = (
       payload.footerConfig?.bannedFooterColor ||
       payload.bannedFooterColor ||
@@ -16925,18 +16970,12 @@ app.put("/api/dynamic-frames/:id", requireMasterAdminMiddleware, async (req, res
       existing?.bannedFooterColor
     );
     const footerBg = payload.footerConfig?.footerBgColor || payload.footerBgColor || updatedFrame.footerConfig?.footerBgColor;
-    const footerText = payload.footerConfig?.footerTextColor || payload.footerTextColor || updatedFrame.footerConfig?.footerTextColor;
 
-    if (bannedColor) {
+    if (bannedColor && effectiveFooterMode === 'branding' && footerBg && footerBg !== 'transparent') {
       const cleanBanned = String(bannedColor).trim().toLowerCase();
-      if (footerBg && cleanBanned === String(footerBg).trim().toLowerCase()) {
+      if (cleanBanned === String(footerBg).trim().toLowerCase()) {
         return res.status(400).json({
           error: `फूटर बैकग्राउंड कलर '${footerBg}' मास्टर एडमिन द्वारा प्रतिबंधित (Banned) किया गया है। कृपया दूसरा रंग चुनें।`
-        });
-      }
-      if (footerText && cleanBanned === String(footerText).trim().toLowerCase()) {
-        return res.status(400).json({
-          error: `फूटर टेक्स्ट कलर '${footerText}' मास्टर एडमिन द्वारा प्रतिबंधित (Banned) किया गया है। कृपया दूसरा रंग चुनें।`
         });
       }
     }
@@ -33268,21 +33307,14 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
       const dynamicFrames = await loadDynamicFramesDatabaseAsync();
       const df = dynamicFrames.find((f) => f.id === card.frameDesign);
       const bannedColor = df?.footerConfig?.bannedFooterColor || (df as any)?.bannedFooterColor;
-      if (bannedColor) {
+      const dfFooterMode = df?.footerMode || df?.footerConfig?.footerMode || 'branding';
+      if (bannedColor && dfFooterMode === 'branding') {
         const cleanBanned = String(bannedColor).trim().toLowerCase();
         const cardBg = card.footerBgColor ? String(card.footerBgColor).trim().toLowerCase() : "";
-        const cardText = card.footerTextColor ? String(card.footerTextColor).trim().toLowerCase() : "";
-        if (cardBg && cleanBanned === cardBg) {
+        if (cardBg && cardBg !== 'transparent' && cleanBanned === cardBg) {
           return res.status(400).json({
             allowed: false,
             error: `फूटर बैकग्राउंड कलर '${card.footerBgColor}' मास्टर एडमिन द्वारा प्रतिबंधित (Banned) किया गया है। कृपया दूसरा रंग चुनें।`,
-            bannedFooterColorViolation: true,
-          });
-        }
-        if (cardText && cleanBanned === cardText) {
-          return res.status(400).json({
-            allowed: false,
-            error: `फूटर टेक्स्ट कलर '${card.footerTextColor}' मास्टर एडमिन द्वारा प्रतिबंधित (Banned) किया गया है। कृपया दूसरा रंग चुनें।`,
             bannedFooterColorViolation: true,
           });
         }

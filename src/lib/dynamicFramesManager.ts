@@ -33,6 +33,85 @@ const STORAGE_KEY_STORY_PREF = 'ai_news_user_story_pref_v1';
  * PRO = 3
  * VIP DESK = 4
  */
+const DARK_LOCATION_BADGE_IDS = new Set([
+  'loc_style_glassmorphism_pill',
+  'loc_style_3d_bevel_plate',
+  'loc_style_minimal_tag',
+  'loc_style_dark_neon_outline',
+  'loc_style_dual_tone_split',
+  'loc_style_vintage_stamp',
+  'loc_style_modern_floating_capsule',
+  'loc_style_compact_chip',
+  'loc_style_elegant_outline_pill',
+  'loc_style_royal_sapphire_gold',
+  'loc_style_emerald_broadcast_pill',
+  'loc_style_classic_ribbon_pin',
+  'loc_style_gradient_flare',
+]);
+
+const LIGHT_LOCATION_BADGE_IDS = new Set([
+  'loc_style_metallic_badge',
+  'loc_style_crisp_white_crimson',
+  'loc_style_ivory_gold_editorial',
+]);
+
+function getHexColorLuminance(hex?: string | null): number | null {
+  if (!hex || typeof hex !== 'string') return null;
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16) / 255;
+    const g = parseInt(clean[1] + clean[1], 16) / 255;
+    const b = parseInt(clean[2] + clean[2], 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.substring(0, 2), 16) / 255;
+    const g = parseInt(clean.substring(2, 4), 16) / 255;
+    const b = parseInt(clean.substring(4, 6), 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  return null;
+}
+
+/**
+ * Guarantees legible contrast on location badges:
+ * - Dark-themed badge -> crisp light text (white / light yellow / sky)
+ * - Light-themed badge -> crisp dark text (#0F172A / #1E293B)
+ */
+export function resolveLocationBadgeContrastColor(
+  badge?: Partial<AssetLibraryItem> | null,
+  bgColor?: string | null,
+  candidateTextColor?: string | null
+): string {
+  const explicitTheme = badge?.theme;
+  const badgeId = String(badge?.id || '');
+  const isKnownDark = explicitTheme === 'dark' || DARK_LOCATION_BADGE_IDS.has(badgeId);
+  const isKnownLight = explicitTheme === 'light' || LIGHT_LOCATION_BADGE_IDS.has(badgeId);
+  const bgLum = getHexColorLuminance(bgColor);
+
+  const isDarkSurface = isKnownDark || (!isKnownLight && bgLum !== null && bgLum < 0.48);
+  const isLightSurface = isKnownLight || (!isKnownDark && bgLum !== null && bgLum >= 0.58);
+
+  const candidate = (candidateTextColor || badge?.typographyConfig?.textColor || '').trim();
+  const candLum = getHexColorLuminance(candidate);
+
+  if (isDarkSurface) {
+    if (candidate && (candLum === null || candLum >= 0.45)) return candidate;
+    const badgeDefault = badge?.typographyConfig?.textColor;
+    if (badgeDefault && (getHexColorLuminance(badgeDefault) ?? 1) >= 0.45) return badgeDefault;
+    return '#FFFFFF';
+  }
+
+  if (isLightSurface) {
+    if (candidate && candLum !== null && candLum < 0.35) return candidate;
+    const badgeDefault = badge?.typographyConfig?.textColor;
+    if (badgeDefault && (getHexColorLuminance(badgeDefault) ?? 0) < 0.35) return badgeDefault;
+    return '#0F172A';
+  }
+
+  return candidate || '#FFFFFF';
+}
+
 export const DYNAMIC_PLAN_WEIGHTS: Record<DynamicPlanTier, number> = {
   BASIC: 1,
   ADVANCED: 2,
@@ -406,7 +485,8 @@ export function normalizeDynamicFrame(raw: any): DynamicFrameTemplate {
     bannedFooterColors: Array.isArray(raw.bannedFooterColors)
       ? raw.bannedFooterColors
       : (raw.bannedFooterColor ? [raw.bannedFooterColor] : []),
-    footerMode: raw.footerMode || (raw.customFooterId ? 'custom_footer' : 'branding'),
+    footerMode: raw.footerMode || (raw.customFooterPngUrl || raw.footerConfig?.customFooterPngUrl ? 'png_footer' : raw.customFooterId ? 'custom_footer' : 'branding'),
+    customFooterPngUrl: raw.customFooterPngUrl || raw.footerConfig?.customFooterPngUrl,
     defaultLocationBadgeId: raw.defaultLocationBadgeId || badgeAssetId,
     allowedLocationBadgeIds: raw.allowedLocationBadgeIds,
     locationBadgeEnabled: raw.locationBadgeEnabled ?? (headerConfig.showLocation !== false),
@@ -772,7 +852,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "ribbon",
     "styleKey": "classic_ribbon",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='crpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='70%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23crpGrad)' stroke='%23FACC15' stroke-width='2.5'/><path d='M34 12 C23.5 12 16 19.5 16 29.5 C16 42 34 60 34 60 C34 60 52 42 52 29.5 C52 19.5 44.5 12 34 12 Z' fill='%23FACC15' stroke='%237F1D1D' stroke-width='1.5'/><circle cx='34' cy='28.5' r='6.2' fill='%23991B1B'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FACC15' stroke-width='2'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='crpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23E11D48'/><stop offset='60%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='14' fill='url(%23crpGrad)' stroke='%23FACC15' stroke-width='2.5'/><rect x='6' y='7' width='348' height='58' rx='11' fill='none' stroke='%23FFFFFF' stroke-opacity='0.22' stroke-width='1'/><path d='M34 11.5 C23.5 11.5 16 19.2 16 29.2 C16 42.2 34 60.5 34 60.5 C34 60.5 52 42.2 52 29.2 C52 19.2 44.5 11.5 34 11.5 Z' fill='%23FACC15' stroke='%237F1D1D' stroke-width='1.6'/><circle cx='34' cy='28.2' r='6.2' fill='%23991B1B'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FACC15' stroke-opacity='0.85' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -799,7 +880,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "modern",
     "styleKey": "glass_pill",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%230F172A' fill-opacity='0.94' stroke='%2306B6D4' stroke-width='2.5'/><path d='M35 12.5 C24.8 12.5 17.5 19.8 17.5 29.5 C17.5 41.8 35 59.5 35 59.5 C35 59.5 52.5 41.8 52.5 29.5 C52.5 19.8 45.2 12.5 35 12.5 Z' fill='%2306B6D4' stroke='%23ECFEFF' stroke-width='1.2'/><circle cx='35' cy='28.5' r='6' fill='%230F172A'/><line x1='60' y1='16' x2='60' y2='56' stroke='%2306B6D4' stroke-width='1.5' stroke-dasharray='3 3'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='gpGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%230F172A'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='32' fill='url(%23gpGrad)' fill-opacity='0.96' stroke='%2338BDF8' stroke-width='2.5'/><rect x='7' y='8' width='346' height='56' rx='28' fill='none' stroke='%23FFFFFF' stroke-opacity='0.14' stroke-width='1'/><path d='M35 12 C24.8 12 17.5 19.5 17.5 29.5 C17.5 42 35 60 35 60 C35 60 52.5 42 52.5 29.5 C52.5 19.5 45.2 12 35 12 Z' fill='%2322D3EE' stroke='%23ECFEFF' stroke-width='1.4'/><circle cx='35' cy='28.5' r='6' fill='%230F172A'/><line x1='60' y1='16' x2='60' y2='56' stroke='%2338BDF8' stroke-opacity='0.8' stroke-width='1.8'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -811,7 +893,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "fontFamily": "Mukta",
       "fontSize": 48,
       "fontWeight": "bold",
-      "textColor": "#38BDF8",
+      "textColor": "#F0F9FF",
       "textAlign": "center"
     },
     "sliceConfig": {
@@ -826,7 +908,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "3d",
     "styleKey": "3d_bevel",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='bevelGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23334155'/><stop offset='50%' stop-color='%231E293B'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23bevelGrad)' stroke='%2364748B' stroke-width='3'/><path d='M34 12.5 C24 12.5 16.5 19.8 16.5 29.5 C16.5 41.8 34 59.5 34 59.5 C34 59.5 51.5 41.8 51.5 29.5 C51.5 19.8 44 12.5 34 12.5 Z' fill='%23EF4444' stroke='%23F8FAFC' stroke-width='1.8'/><circle cx='34' cy='28.5' r='6' fill='%23FFFFFF'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23F59E0B' stroke-width='2.5'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='bevelGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23334155'/><stop offset='50%' stop-color='%231E293B'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23bevelGrad)' stroke='%23F59E0B' stroke-width='2.5'/><rect x='6' y='7' width='348' height='58' rx='9' fill='none' stroke='%2394A3B8' stroke-opacity='0.35' stroke-width='1.2'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23EF4444' stroke='%23FFFFFF' stroke-width='1.8'/><circle cx='34' cy='28.5' r='6' fill='%23FFFFFF'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23F59E0B' stroke-width='2.2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -853,7 +936,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "minimal",
     "styleKey": "minimal_tag",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='5' width='354' height='62' rx='8' fill='%230B0F19' fill-opacity='0.96' stroke='%23E2E8F0' stroke-width='2'/><path d='M33 13 C23.2 13 16 20 16 29.5 C16 41.5 33 59 33 59 C33 59 50 41.5 50 29.5 C50 20 42.8 13 33 13 Z' fill='%23FFFFFF' stroke='%23EF4444' stroke-width='1.5'/><circle cx='33' cy='28.5' r='5.8' fill='%23EF4444'/><line x1='57' y1='16' x2='57' y2='56' stroke='%23475569' stroke-width='1.5'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='5' width='354' height='62' rx='10' fill='%230B0F19' fill-opacity='0.96' stroke='%23E2E8F0' stroke-width='2.2'/><path d='M33 12.5 C23.2 12.5 16 19.8 16 29.5 C16 41.8 33 59.5 33 59.5 C33 59.5 50 41.8 50 29.5 C50 19.8 42.8 12.5 33 12.5 Z' fill='%23EF4444' stroke='%23FFFFFF' stroke-width='1.5'/><circle cx='33' cy='28.5' r='5.8' fill='%23FFFFFF'/><line x1='57' y1='16' x2='57' y2='56' stroke='%2364748B' stroke-width='1.8'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 20,
@@ -880,7 +964,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "vibrant",
     "styleKey": "gradient_flare",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='flareGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23EA580C'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='16' fill='url(%23flareGrad)' stroke='%23FED7AA' stroke-width='2'/><path d='M34 12.5 C24 12.5 16.5 19.8 16.5 29.5 C16.5 41.8 34 59.5 34 59.5 C34 59.5 51.5 41.8 51.5 29.5 C51.5 19.8 44 12.5 34 12.5 Z' fill='%23FFF7ED' stroke='%239A3412' stroke-width='1.4'/><circle cx='34' cy='28.5' r='6' fill='%23EA580C'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FED7AA' stroke-width='2'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='flareGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23EA580C'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='18' fill='url(%23flareGrad)' stroke='%23FED7AA' stroke-width='2.2'/><rect x='6' y='7' width='348' height='58' rx='15' fill='none' stroke='%23FFFFFF' stroke-opacity='0.22' stroke-width='1'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23FFF7ED' stroke='%239A3412' stroke-width='1.5'/><circle cx='34' cy='28.5' r='6' fill='%23EA580C'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FED7AA' stroke-opacity='0.85' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -907,7 +992,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "neon",
     "styleKey": "dark_neon",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='14' fill='%23050811' fill-opacity='0.96' stroke='%2322D3EE' stroke-width='3'/><path d='M33.5 12.5 C23.5 12.5 16 19.8 16 29.5 C16 41.8 33.5 59.5 33.5 59.5 C33.5 59.5 51 41.8 51 29.5 C51 19.8 43.5 12.5 33.5 12.5 Z' fill='%2322D3EE' stroke='%23ECFEFF' stroke-width='1.2'/><circle cx='33.5' cy='28.5' r='5.8' fill='%23050811'/><line x1='58' y1='14' x2='58' y2='58' stroke='%2322D3EE' stroke-width='2'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='14' fill='%23050811' fill-opacity='0.96' stroke='%2322D3EE' stroke-width='3'/><path d='M33.5 12 C23.5 12 16 19.5 16 29.5 C16 42 33.5 60 33.5 60 C33.5 60 51 42 51 29.5 C51 19.5 43.5 12 33.5 12 Z' fill='%2322D3EE' stroke='%23ECFEFF' stroke-width='1.4'/><circle cx='33.5' cy='28.5' r='5.8' fill='%23050811'/><line x1='58' y1='14' x2='58' y2='58' stroke='%2322D3EE' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -919,7 +1005,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "fontFamily": "Mukta",
       "fontSize": 48,
       "fontWeight": "bold",
-      "textColor": "#22D3EE",
+      "textColor": "#E0F2FE",
       "textAlign": "center"
     },
     "sliceConfig": {
@@ -934,7 +1020,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "dualtone",
     "styleKey": "dual_tone",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='12' fill='%231E3A8A' stroke='%23FACC15' stroke-width='2'/><path d='M3 16 C3 9.4 8.4 4 15 4 L64 4 L52 68 L15 68 C8.4 68 3 62.6 3 56 Z' fill='%23DC2626'/><path d='M31 12.5 C21.5 12.5 14 19.8 14 29.5 C14 41.8 31 59.5 31 59.5 C31 59.5 48 41.8 48 29.5 C48 19.8 40.5 12.5 31 12.5 Z' fill='%23FACC15' stroke='%237F1D1D' stroke-width='1.2'/><circle cx='31' cy='28.5' r='5.8' fill='%23DC2626'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='dtsGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%231E3A8A'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23dtsGrad)' stroke='%23FACC15' stroke-width='2.2'/><path d='M3 16 C3 9.4 8.4 4 15 4 L64 4 L52 68 L15 68 C8.4 68 3 62.6 3 56 Z' fill='%23DC2626'/><path d='M31 12 C21.5 12 14 19.5 14 29.5 C14 42 31 60 31 60 C31 60 48 42 48 29.5 C48 19.5 40.5 12 31 12 Z' fill='%23FACC15' stroke='%23FFFFFF' stroke-width='1.4'/><circle cx='31' cy='28.5' r='5.8' fill='%23DC2626'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -961,7 +1048,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "vintage",
     "styleKey": "vintage_stamp",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='6' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2' stroke-dasharray='6 3'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FBBF24' stroke-width='1'/><path d='M34.5 13 C25 13 18 20 18 29.5 C18 41.2 34.5 58 34.5 58 C34.5 58 51 41.2 51 29.5 C51 20 44 13 34.5 13 Z' fill='%23FBBF24' stroke='%23450A0A' stroke-width='1.2'/><circle cx='34.5' cy='28.5' r='5.8' fill='%23450A0A'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FBBF24' stroke-width='1.5'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='4' y='5' width='352' height='62' rx='8' fill='%23450A0A' stroke='%23FBBF24' stroke-width='2.2'/><rect x='10' y='11' width='340' height='50' rx='4' fill='none' stroke='%23FDE68A' stroke-opacity='0.55' stroke-width='1.2'/><path d='M34.5 12.5 C25 12.5 18 19.8 18 29.5 C18 41.5 34.5 58.5 34.5 58.5 C34.5 58.5 51 41.5 51 29.5 C51 19.8 44 12.5 34.5 12.5 Z' fill='%23FBBF24' stroke='%23450A0A' stroke-width='1.2'/><circle cx='34.5' cy='28.5' r='5.8' fill='%23450A0A'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FBBF24' stroke-width='1.8'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -973,7 +1061,7 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "fontFamily": "Mukta",
       "fontSize": 48,
       "fontWeight": "bold",
-      "textColor": "#FDE68A",
+      "textColor": "#FEF3C7",
       "textAlign": "center"
     },
     "sliceConfig": {
@@ -988,7 +1076,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "modern",
     "styleKey": "floating_capsule",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23111827' stroke='%2310B981' stroke-width='2.5'/><path d='M35 12.5 C24.8 12.5 17.5 19.8 17.5 29.5 C17.5 41.8 35 59.5 35 59.5 C35 59.5 52.5 41.8 52.5 29.5 C52.5 19.8 45.2 12.5 35 12.5 Z' fill='%2310B981' stroke='%23FFFFFF' stroke-width='1.2'/><circle cx='35' cy='28.5' r='5.8' fill='%23111827'/><line x1='60' y1='16' x2='60' y2='56' stroke='%2310B981' stroke-width='2'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='mfcGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23111827'/><stop offset='100%' stop-color='%23064E3B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='32' fill='url(%23mfcGrad)' stroke='%2310B981' stroke-width='2.5'/><path d='M35 12 C24.8 12 17.5 19.5 17.5 29.5 C17.5 42 35 60 35 60 C35 60 52.5 42 52.5 29.5 C52.5 19.5 45.2 12 35 12 Z' fill='%2310B981' stroke='%23FFFFFF' stroke-width='1.4'/><circle cx='35' cy='28.5' r='5.8' fill='%23111827'/><line x1='60' y1='16' x2='60' y2='56' stroke='%2310B981' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -1015,7 +1104,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "metallic",
     "styleKey": "metallic_badge",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23CBD5E1'/><stop offset='50%' stop-color='%2394A3B8'/><stop offset='100%' stop-color='%2364748B'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='10' fill='url(%23metalGrad)' stroke='%23F1F5F9' stroke-width='2.5'/><path d='M34 12.5 C24 12.5 16.5 19.8 16.5 29.5 C16.5 41.8 34 59.5 34 59.5 C34 59.5 51.5 41.8 51.5 29.5 C51.5 19.8 44 12.5 34 12.5 Z' fill='%23DC2626' stroke='%230F172A' stroke-width='1.6'/><circle cx='34' cy='28.5' r='5.8' fill='%23FFFFFF'/><line x1='60' y1='14' x2='60' y2='58' stroke='%230F172A' stroke-width='2'/></svg>",
+    "theme": "light",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='metalGrad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23F1F5F9'/><stop offset='50%' stop-color='%23E2E8F0'/><stop offset='100%' stop-color='%23CBD5E1'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='12' fill='url(%23metalGrad)' stroke='%23334155' stroke-width='2.5'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23DC2626' stroke='%230F172A' stroke-width='1.5'/><circle cx='34' cy='28.5' r='5.8' fill='%23FFFFFF'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23475569' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -1042,7 +1132,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "compact",
     "styleKey": "compact_chip",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='6' fill='%2318181B' stroke='%23FFFFFF' stroke-width='2.5'/><path d='M33 13.5 C23.2 13.5 16 20.5 16 29.8 C16 41.5 33 58.5 33 58.5 C33 58.5 50 41.5 50 29.8 C50 20.5 42.8 13.5 33 13.5 Z' fill='%23EF4444' stroke='%23FFFFFF' stroke-width='1.5'/><circle cx='33' cy='29' r='5.6' fill='%23FFFFFF'/><line x1='57' y1='14' x2='57' y2='58' stroke='%23FFFFFF' stroke-width='1.5' stroke-opacity='0.65'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='6' width='354' height='60' rx='8' fill='%2318181B' stroke='%23FFFFFF' stroke-width='2.5'/><path d='M33 13 C23.2 13 16 20 16 29.5 C16 41.5 33 59 33 59 C33 59 50 41.5 50 29.5 C50 20 42.8 13 33 13 Z' fill='%23EF4444' stroke='%23FFFFFF' stroke-width='1.5'/><circle cx='33' cy='28.5' r='5.6' fill='%23FFFFFF'/><line x1='57' y1='14' x2='57' y2='58' stroke='%23FFFFFF' stroke-width='1.6' stroke-opacity='0.7'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 20,
@@ -1069,7 +1160,8 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "type": "location_badge",
     "category": "elegant",
     "styleKey": "elegant_pill",
-    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><rect x='3' y='4' width='354' height='64' rx='32' fill='%23172554' stroke='%23EAB308' stroke-width='2.5'/><path d='M35 12.5 C24.8 12.5 17.5 19.8 17.5 29.5 C17.5 41.8 35 59.5 35 59.5 C35 59.5 52.5 41.8 52.5 29.5 C52.5 19.8 45.2 12.5 35 12.5 Z' fill='%23EAB308' stroke='%23FEF08A' stroke-width='1.2'/><circle cx='35' cy='28.5' r='5.8' fill='%23172554'/><line x1='60' y1='16' x2='60' y2='56' stroke='%23EAB308' stroke-width='2'/></svg>",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='eopGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23172554'/><stop offset='100%' stop-color='%231E3A8A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='32' fill='url(%23eopGrad)' stroke='%23EAB308' stroke-width='2.5'/><path d='M35 12 C24.8 12 17.5 19.5 17.5 29.5 C17.5 42 35 60 35 60 C35 60 52.5 42 52.5 29.5 C52.5 19.5 45.2 12 35 12 Z' fill='%23EAB308' stroke='%23FEF08A' stroke-width='1.4'/><circle cx='35' cy='28.5' r='5.8' fill='%23172554'/><line x1='60' y1='16' x2='60' y2='56' stroke='%23EAB308' stroke-width='2'/></svg>",
     "enabled": true,
     "textRegion": {
       "x": 22,
@@ -1089,6 +1181,151 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
       "rightWidthPct": 0.055,
       "centerMinPct": 0.765
     }
+  },
+  {
+    "id": "loc_style_crisp_white_crimson",
+    "name": "Crisp White & Crimson Pin (क्रिस्प व्हाइट पिन)",
+    "type": "location_badge",
+    "category": "light",
+    "styleKey": "crisp_white",
+    "theme": "light",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='cwcGrad' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23FFFFFF'/><stop offset='100%' stop-color='%23F8FAFC'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='32' fill='url(%23cwcGrad)' stroke='%23DC2626' stroke-width='2.8'/><path d='M35 12 C24.8 12 17.5 19.5 17.5 29.5 C17.5 42 35 60 35 60 C35 60 52.5 42 52.5 29.5 C52.5 19.5 45.2 12 35 12 Z' fill='%23DC2626' stroke='%23991B1B' stroke-width='1.2'/><circle cx='35' cy='28.5' r='5.8' fill='%23FFFFFF'/><line x1='60' y1='15' x2='60' y2='57' stroke='%23FCA5A5' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#0F172A",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.055,
+      "centerMinPct": 0.765
+    }
+  },
+  {
+    "id": "loc_style_ivory_gold_editorial",
+    "name": "Ivory & Gold Editorial Pin (आइवरी गोल्ड पिन)",
+    "type": "location_badge",
+    "category": "editorial",
+    "styleKey": "ivory_gold",
+    "theme": "light",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='igGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23FFFBEB'/><stop offset='100%' stop-color='%23FEF3C7'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='14' fill='url(%23igGrad)' stroke='%23D97706' stroke-width='2.5'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23B91C1C' stroke='%23D97706' stroke-width='1.5'/><circle cx='34' cy='28.5' r='5.8' fill='%23FFFBEB'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23D97706' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#1E293B",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.045,
+      "centerMinPct": 0.775
+    }
+  },
+  {
+    "id": "loc_style_royal_sapphire_gold",
+    "name": "Royal Sapphire Gold Pin (सैफायर गोल्ड पिन)",
+    "type": "location_badge",
+    "category": "premium",
+    "styleKey": "royal_sapphire",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='rsgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%231E1B4B'/><stop offset='50%' stop-color='%23312E81'/><stop offset='100%' stop-color='%231E3A8A'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='14' fill='url(%23rsgGrad)' stroke='%23FDE047' stroke-width='2.5'/><path d='M34 12 C24 12 16.5 19.5 16.5 29.5 C16.5 42 34 60 34 60 C34 60 51.5 42 51.5 29.5 C51.5 19.5 44 12 34 12 Z' fill='%23FDE047' stroke='%23FFFFFF' stroke-width='1.3'/><circle cx='34' cy='28.5' r='5.8' fill='%231E1B4B'/><line x1='60' y1='14' x2='60' y2='58' stroke='%23FDE047' stroke-opacity='0.8' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.045,
+      "centerMinPct": 0.775
+    }
+  },
+  {
+    "id": "loc_style_emerald_broadcast_pill",
+    "name": "Emerald Broadcast Pin (एमराल्ड ब्रॉडकास्ट पिन)",
+    "type": "location_badge",
+    "category": "broadcast",
+    "styleKey": "emerald_broadcast",
+    "theme": "dark",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'><defs><linearGradient id='ebpGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23064E3B'/><stop offset='60%' stop-color='%23047857'/><stop offset='100%' stop-color='%23065F46'/></linearGradient></defs><rect x='3' y='4' width='354' height='64' rx='32' fill='url(%23ebpGrad)' stroke='%23A7F3D0' stroke-width='2.4'/><path d='M35 12 C24.8 12 17.5 19.5 17.5 29.5 C17.5 42 35 60 35 60 C35 60 52.5 42 52.5 29.5 C52.5 19.5 45.2 12 35 12 Z' fill='%23FACC15' stroke='%23064E3B' stroke-width='1.4'/><circle cx='35' cy='28.5' r='5.8' fill='%23064E3B'/><line x1='60' y1='15' x2='60' y2='57' stroke='%23A7F3D0' stroke-opacity='0.8' stroke-width='2'/></svg>",
+    "enabled": true,
+    "textRegion": {
+      "x": 22,
+      "y": 15,
+      "width": 74,
+      "height": 70
+    },
+    "typographyConfig": {
+      "fontFamily": "Mukta",
+      "fontSize": 48,
+      "fontWeight": "bold",
+      "textColor": "#FFFFFF",
+      "textAlign": "center"
+    },
+    "sliceConfig": {
+      "leftWidthPct": 0.18,
+      "rightWidthPct": 0.055,
+      "centerMinPct": 0.765
+    }
+  },
+  {
+    "id": "callout_breaking_news_banner",
+    "name": "ब्रेकिंग न्यूज़ कॉलआउट (Breaking News)",
+    "category": "breaking",
+    "type": "callout_png",
+    "allowedPlans": ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bnGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23991B1B'/><stop offset='50%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%237F1D1D'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bnGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='42,18 30,38 40,38 35,54 52,32 42,32' fill='%23FACC15'/><text x='68' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FFFFFF'>ब्रेकिंग न्यूज़ • BREAKING NEWS</text><polygon points='436,26 450,36 436,46' fill='%23FACC15'/></svg>",
+    "enabled": true,
+    "createdAt": 1796400000000,
+    "updatedAt": 1796400000000
+  },
+  {
+    "id": "callout_badi_khabar_badge",
+    "name": "बड़ी खबर कॉलआउट (Badi Khabar)",
+    "category": "breaking",
+    "type": "callout_png",
+    "allowedPlans": ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bkGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%237C2D12'/><stop offset='50%' stop-color='%23EA580C'/><stop offset='100%' stop-color='%23DC2626'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bkGrad)' stroke='%23FEF08A' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FEF08A'/><text x='68' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FFFFFF'>बड़ी खबर • पूरी जानकारी विवरण में पढ़ें</text><polygon points='436,26 450,36 436,46' fill='%23FEF08A'/></svg>",
+    "enabled": true,
+    "createdAt": 1796400000000,
+    "updatedAt": 1796400000000
+  },
+  {
+    "id": "callout_big_breaking_flash",
+    "name": "बिग ब्रेकिंग फ्लैश (Big Breaking)",
+    "category": "breaking",
+    "type": "callout_png",
+    "allowedPlans": ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bbfGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%230F172A'/><stop offset='40%' stop-color='%23B91C1C'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bbfGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='42,18 30,38 40,38 35,54 52,32 42,32' fill='%23FACC15'/><text x='68' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='21' fill='%23FDE047'>बिग ब्रेकिंग • BIG BREAKING ALERT</text><polygon points='436,26 450,36 436,46' fill='%23FACC15'/></svg>",
+    "enabled": true,
+    "createdAt": 1796400000000,
+    "updatedAt": 1796400000000
   },
   {
     "id": "callout_bully_forward_story",

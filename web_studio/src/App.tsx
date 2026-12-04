@@ -6737,6 +6737,7 @@ export default function App() {
       {isAdminUser && (
         <AdminVipSupportBubble
           currentUser={currentUser}
+          activeTab={activeTab}
           onOpenInNewsroom={(conversationId) => {
             navigateToTab('newsroom');
             setTimeout(() => {

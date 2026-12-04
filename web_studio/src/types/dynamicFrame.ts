@@ -249,6 +249,7 @@ export interface AssetLibraryItem {
     color?: string;
     weight?: string | number;
   };
+  theme?: 'dark' | 'light';
   footerConfig?: CustomFooterConfig;
   allowedPlans?: DynamicPlanTier[];
 }
@@ -568,14 +569,16 @@ export interface FooterConfig {
   enforcePermanentFooter: boolean; // Always true to protect AI News Maker footer
   footerBgColor?: string;
   footerTextColor?: string;
-  footerIconStyle?: 'color' | 'dark' | 'neutral';
+  footerIconStyle?: 'color' | 'dark' | 'neutral' | 'white' | 'black' | 'auto';
   footerWidthPct?: number; // 70% to 100% (default 100%)
   footerAlignment?: 'center' | 'left' | 'right';
   footerInset?: number; // Inset %
   primaryFooterColor?: string; // Default footer background color for users
   bannedFooterColor?: string; // Banned footer color that users can never select
   bannedFooterColors?: string[]; // Multiple banned footer colors for template (Part 12)
-  footerMode?: 'branding' | 'custom_footer'; // Mutually exclusive Mode A vs Mode B (Part 10)
+  footerMode?: 'branding' | 'custom_footer' | 'png_footer'; // Mutually exclusive Mode A vs Mode B vs PNG Footer Mode
+  customFooterPngUrl?: string; // Direct transparent PNG footer asset when footerMode === 'png_footer'
+  isTransparentBg?: boolean; // Skips solid background rectangle behind PNG footer
   separatorStyle?: 'solid' | 'dotted' | 'dashed' | 'none';
   separatorThickness?: number;
   separatorColor?: string;
@@ -691,7 +694,8 @@ export interface DynamicFrameTemplate {
   primaryFooterColor?: string;
   bannedFooterColor?: string;
   bannedFooterColors?: string[];
-  footerMode?: 'branding' | 'custom_footer';
+  footerMode?: 'branding' | 'custom_footer' | 'png_footer';
+  customFooterPngUrl?: string;
 
   // Layout lock state (Part 8)
   isLayoutLocked?: boolean;

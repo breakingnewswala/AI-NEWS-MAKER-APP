@@ -3651,8 +3651,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-3 shadow-lg group-hover:scale-105 transition-transform">
         <Film className="w-6 h-6 sm:w-7 sm:h-7" />
       </div>
-      <p className="text-xs sm:text-sm font-bold text-amber-300 max-w-xs leading-relaxed">
-        वीडियो न्यूज़ स्टूडियो के स्टेप 1 में जाकर पहले अपने कंप्यूटर या फोन से वीडियो चुनें।
+      <p className="text-xs sm:text-sm font-bold text-amber-300 max-w-sm leading-relaxed text-center">
+        <span className="block">वीडियो न्यूज़ स्टूडियो में स्टेप 1 में जाकर पहले</span>
+        <span className="block">अपने कंप्यूटर या फोन से वीडियो चुनें।</span>
       </p>
       <span className="mt-2 text-[10px] sm:text-[11px] text-neutral-400 bg-neutral-800/80 px-2.5 py-1 rounded-full border border-neutral-700/60 font-medium">
         📁 वीडियो चुनने के लिए यहाँ क्लिक करें (Step 1)
@@ -3987,30 +3988,30 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   // Shared DOM Helper: Photo News Studio Footer Content synced 1:1 with user profile
   const renderPhotoStyleFooterContent = (textColor?: string) => (
     <div
-      className="w-full flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap text-[9.5px] sm:text-[10px] font-bold"
+      className="w-full px-1.5 sm:px-2 flex items-center justify-center gap-1 sm:gap-2 overflow-hidden whitespace-nowrap text-[8px] sm:text-[10px] font-bold"
       style={textColor ? { color: textColor } : undefined}
     >
-      <div className="flex items-center gap-1 shrink-0">
-        {renderOriginalSocialIconsRow('w-3.5 h-3.5')}
+      <div className="flex items-center gap-0.5 sm:gap-1 min-w-0 shrink">
+        {renderOriginalSocialIconsRow('w-3 h-3 sm:w-3.5 sm:h-3.5')}
         {socialHandle && socialHandle.trim() && (
-          <span className="font-extrabold truncate max-w-[95px]">{socialHandle.trim()}</span>
+          <span className="font-extrabold truncate max-w-[76px] sm:max-w-[100px]">{socialHandle.trim()}</span>
         )}
       </div>
       {showWebsite !== false && websiteUrl && websiteUrl.trim() && (
         <>
-          <span className="opacity-50">|</span>
-          <span className="flex items-center gap-1 shrink-0 truncate max-w-[125px]">
-            <img src={getSocialIconSrc('website')} alt="Web" className="w-3.5 h-3.5 object-contain shrink-0" />
+          <span className="opacity-50 shrink-0">|</span>
+          <span className="flex items-center gap-0.5 sm:gap-1 min-w-0 shrink truncate max-w-[92px] sm:max-w-[125px]">
+            <img src={getSocialIconSrc('website')} alt="Web" className="w-3 h-3 sm:w-3.5 sm:h-3.5 object-contain shrink-0" />
             <span className="truncate">{websiteUrl.trim()}</span>
           </span>
         </>
       )}
       {showWhatsapp !== false && showMobileNumber !== false && mobileNumber && mobileNumber.trim() && (
         <>
-          <span className="opacity-50">|</span>
-          <span className="flex items-center gap-1 shrink-0 truncate max-w-[105px]">
-            <img src={getSocialIconSrc('whatsapp')} alt="WhatsApp" className="w-3.5 h-3.5 object-contain shrink-0" />
-            <span className="truncate">{mobileNumber.trim()}</span>
+          <span className="opacity-50 shrink-0">|</span>
+          <span className="flex items-center gap-0.5 sm:gap-1 shrink-0 whitespace-nowrap">
+            <img src={getSocialIconSrc('whatsapp')} alt="WhatsApp" className="w-3 h-3 sm:w-3.5 sm:h-3.5 object-contain shrink-0" />
+            <span>{mobileNumber.trim()}</span>
           </span>
         </>
       )}
@@ -7688,7 +7689,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         }}
                       >
                         <div
-                          className={`w-full h-full rounded-lg px-1 py-0.5 flex flex-col justify-center text-center overflow-hidden ${
+                          className={`w-full h-full rounded-lg px-2 py-1.5 flex flex-col justify-center text-center overflow-hidden ${
                             vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
                               ? ''
                               : rawDf?.primaryBackgroundAsset
@@ -7701,20 +7702,28 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 ? vConf.headlineBgColor
                                 : undefined,
                             fontFamily: `'${headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari'}', "Noto Sans Devanagari", sans-serif`,
-                            rowGap: `${Math.max(0, Math.round(headlineLineGap * 0.55))}px`,
+                            rowGap: `${Math.max(1, Math.round(headlineLineGap * 0.5))}px`,
                           }}
                         >
                           {(() => {
-                            const domFontPx = Math.max(
-                              12,
-                              Math.min(36, Math.round(headlineFontSize * (maxHeadLines === 3 ? 0.39 : 0.44)))
+                            const isDefaultPlaceholder = !activeHeadline || !activeHeadline.trim();
+                            const displayHeadlineText = isDefaultPlaceholder
+                              ? 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी'
+                              : activeHeadline;
+                            const isCompactMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+                            const rawScale = maxHeadLines === 3 ? (isCompactMobile ? 0.28 : 0.36) : (isCompactMobile ? 0.32 : 0.41);
+                            let domFontPx = Math.max(
+                              11,
+                              Math.min(isCompactMobile ? 22 : 34, Math.round(headlineFontSize * rawScale))
                             );
-                            const domMaxChars = Math.max(
-                              14,
-                              Math.round((maxHeadLines === 3 ? 28 : 26) - Math.max(0, headlineFontSize - 42) * 0.16)
-                            );
+                            if (isDefaultPlaceholder && isCompactMobile) {
+                              domFontPx = Math.min(domFontPx, 17);
+                            }
+                            const domMaxChars = isDefaultPlaceholder
+                              ? (maxHeadLines === 3 ? 20 : 24)
+                              : Math.max(14, Math.round((maxHeadLines === 3 ? 26 : 24) - Math.max(0, headlineFontSize - 42) * 0.14));
                             const wrappedDomLines = wrapBalancedHeadlineLines(
-                              activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                              displayHeadlineText,
                               domMaxChars,
                               maxHeadLines
                             );
@@ -7722,7 +7731,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             return wrappedDomLines.map((line, idx) => (
                               <h3
                                 key={idx}
-                                className="font-black leading-[1.12] break-words"
+                                className="font-black leading-[1.24] py-[1px] break-words"
                                 style={{ color: baseCol, fontSize: `${domFontPx}px` }}
                               >
                                 {renderHighlightedDomLine(line, baseCol)}

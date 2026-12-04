@@ -2406,9 +2406,52 @@ export function registerWhatsAppIntegration(
 
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
+      const errCode = (result as any)?.error?.code;
       const errorMsg = (result as any)?.error?.message || `WhatsApp API request failed (${response.status})`;
       console.error(`[WhatsApp:Outbound] WHATSAPP_API_ERROR: HTTP ${response.status} - ${errorMsg}`);
-      if (response.status === 401 || (result as any)?.error?.code === 190) {
+
+      // Recovery for Handover Protocol Error #131070 ("Message failed to send because another app is controlling this thread now")
+      if (errCode === 131070 || String(errorMsg).includes("131070") || String(errorMsg).toLowerCase().includes("controlling this thread")) {
+        try {
+          console.warn(`[WhatsApp:Handover] Attempting automatic take_thread_control for ${maskedTo} via ${phoneNumberId}...`);
+          const handoverResp = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/take_thread_control`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              recipient: to,
+              metadata: "ai_news_maker_primary_alert_recovery",
+            }),
+          });
+          if (handoverResp.ok) {
+            const retryResp = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                messaging_product: "whatsapp",
+                recipient_type: "individual",
+                to,
+                type: "text",
+                text: { preview_url: false, body: String(body).slice(0, 4000) },
+              }),
+            });
+            const retryResult = await retryResp.json().catch(() => ({}));
+            if (retryResp.ok) {
+              console.log(`[WhatsApp:Outbound] Recovered via take_thread_control! messageId=${retryResult?.messages?.[0]?.id || "unknown"}`);
+              return retryResult;
+            }
+          }
+        } catch (handoverErr: any) {
+          console.warn(`[WhatsApp:Handover] take_thread_control attempt failed:`, handoverErr?.message || handoverErr);
+        }
+      }
+
+      if (response.status === 401 || errCode === 190) {
         console.error(`[WhatsApp:Outbound] CRITICAL_AUTH_FAILURE: Meta Access Token is expired or invalid (Code 190). Update Secret Manager WHATSAPP_ACCESS_TOKEN with a permanent System User Token.`);
       }
       throw new Error(`WHATSAPP_API_ERROR: ${errorMsg}`);

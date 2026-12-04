@@ -16,11 +16,13 @@ import { getApiUrl, getAuthHeaders } from '../lib/apiConfig';
 
 interface AdminVipSupportBubbleProps {
   currentUser?: any;
+  activeTab?: string;
   onOpenInNewsroom?: (conversationId?: string) => void;
 }
 
 export const AdminVipSupportBubble: React.FC<AdminVipSupportBubbleProps> = ({
   currentUser,
+  activeTab,
   onOpenInNewsroom,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -218,7 +220,7 @@ export const AdminVipSupportBubble: React.FC<AdminVipSupportBubbleProps> = ({
           if (!isOpen) fetchSupportSummary(false);
         }}
         aria-label="VIP व PRO WhatsApp सपोर्ट क्विक चैट खोलें"
-        className={`fixed bottom-20 sm:bottom-5 right-3 sm:right-5 z-[90] flex items-center gap-2 px-3.5 py-2.5 rounded-full shadow-2xl border transition-all active:scale-95 cursor-pointer ${
+        className={`fixed ${activeTab === 'studio' ? 'bottom-32' : 'bottom-20'} sm:bottom-5 right-3 sm:right-5 z-[90] flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-full shadow-2xl border transition-all active:scale-95 cursor-pointer ${
           unreadCount > 0
             ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-amber-500 text-white border-amber-300/70 ring-4 ring-emerald-500/25'
             : 'bg-slate-900/95 hover:bg-slate-800 text-emerald-300 border-emerald-500/50 backdrop-blur-md'
@@ -241,7 +243,7 @@ export const AdminVipSupportBubble: React.FC<AdminVipSupportBubbleProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="WhatsApp VIP & PRO Quick Support Chat"
-          className="fixed bottom-32 sm:bottom-20 right-3 sm:right-5 z-[95] w-[calc(100vw-1.5rem)] sm:w-[410px] max-h-[72vh] flex flex-col bg-slate-950 border border-emerald-500/50 rounded-2xl shadow-2xl overflow-hidden overscroll-contain"
+          className={`fixed ${activeTab === 'studio' ? 'bottom-44' : 'bottom-32'} sm:bottom-20 right-3 sm:right-5 z-[95] w-[calc(100vw-1.5rem)] sm:w-[410px] max-h-[68vh] sm:max-h-[72vh] flex flex-col bg-slate-950 border border-emerald-500/50 rounded-2xl shadow-2xl overflow-hidden overscroll-contain`}
         >
           {/* Drawer Header */}
           <div className="px-3.5 py-2.5 bg-gradient-to-r from-slate-900 via-emerald-950/60 to-slate-900 border-b border-slate-800 flex items-center justify-between gap-2">

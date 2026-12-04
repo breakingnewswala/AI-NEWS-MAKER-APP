@@ -12,6 +12,7 @@ import {
   validateCardBeforeDownload,
   WordToken,
   resolveEffectiveHeadline,
+  balanceTokensIntoLines,
 } from './canonicalLayoutEngine';
 import {
   drawOriginalHeader,
@@ -22,7 +23,12 @@ import {
 import { getSocialIconSrc, SOCIAL_ICONS_DATA } from './socialIconsData';
 import { getCustomFooterSocialSvgDataUrl, resolveCustomFooterIconTone } from './customFooterSvgIcons';
 import { getApiUrl } from './apiConfig';
-import { getDynamicFrameById, normalizeDynamicFrame, getAssetLibraryItemById } from './dynamicFramesManager';
+import {
+  getDynamicFrameById,
+  normalizeDynamicFrame,
+  getAssetLibraryItemById,
+  resolveLocationBadgeContrastColor,
+} from './dynamicFramesManager';
 import { formatCleanLocationText, toSafeSvgDataUrl } from './locationUtils';
 import { DynamicFrame, resolveEffectivePhotoSlots } from '../types/dynamicFrame';
 import { getBasicNewsTheme, isBasicNewsTheme } from './basicNewsThemes';
@@ -499,9 +505,9 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
       }
     }
   } else {
-    // Auto-fit headline font size dynamically so entire headline fits cleanly in 3 lines without ellipsis
+    // Auto-fit headline font size dynamically so entire headline fits cleanly in 3 balanced lines
     for (let s = targetFontSize; s >= minAllowedFontSize; s -= 2) {
-      const testLines = getHeadlineLines(ctx, rawHeadline, card.highlightWords, maxHeadlineWidth, s, 0);
+      const testLines = getHeadlineLines(ctx, rawHeadline, card.highlightWords, maxHeadlineWidth, s, 0, selectedFontFamily);
       if (testLines.length <= 3 || s <= minAllowedFontSize) {
         targetFontSize = s;
         break;
@@ -514,7 +520,7 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
     const quoteAreaAvailableH = height - footerBarHeight - Math.round(height * 0.50);
     for (let s = targetFontSize; s >= 36; s -= 2) {
       const testLineH = Math.round(s * 1.34);
-      const testLines = getHeadlineLines(ctx, rawHeadline, card.highlightWords, maxHeadlineWidth, s);
+      const testLines = getHeadlineLines(ctx, rawHeadline, card.highlightWords, maxHeadlineWidth, s, 3, selectedFontFamily);
       const testH = testLines.length * testLineH;
       // 42 (top badge) + 18 (gap) + testH + 18 (gap) + 42 (bottom badge) + 24 (gap) + 42 (speaker) = total
       const totalBlockH = 42 + 18 + testH + 18 + 42 + 24 + 42;
@@ -533,7 +539,9 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
     effectiveHeadlineText,
     card.highlightWords,
     maxHeadlineWidth,
-    headlineFontSize
+    headlineFontSize,
+    isQuote || isSuperBreaking ? 4 : 3,
+    selectedFontFamily
   );
   const totalHeadlineHeight = headlineLines.length * headlineLineHeight;
 
@@ -2168,7 +2176,11 @@ async function drawAuthoritativeDynamicFrameCanvas(
           const typo = df.headerConfig.typographyConfig;
           const baseLocFont = card.locationFontSize ?? typo?.fontSize ?? df.headerConfig.locationFontSize ?? 19;
           let fontSize = Math.max(13, Math.min(Math.round(bh * 0.62), Math.round(baseLocFont * (width / 1080) * Math.max(0.82, Math.min(1.18, badgeScaleFactor)))));
-          let locColor = card.locationTextColor || df.headerConfig.locationTextColor || typo?.color || '#FFFFFF';
+          let locColor = resolveLocationBadgeContrastColor(
+            badgeItem,
+            card.locationBgColor || df.headerConfig.locationBgColor,
+            card.locationTextColor || df.headerConfig.locationTextColor || typo?.color
+          );
           const cleanLocText = formatCleanLocationText(card.location || '');
           const locFontName = card.locationFont || typo?.fontFamily || 'Baloo 2';
           ctx.font = `${typo?.weight || 800} ${fontSize}px "${locFontName}", "Noto Sans Devanagari", sans-serif`;
@@ -2248,7 +2260,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.lineWidth = isDarkBadge ? 2 : 1.5;
       ctx.stroke();
 
-      const locColor = card.locationTextColor || df.headerConfig.locationTextColor || '#FFFFFF';
+      const fallbackLocBg = isDarkBadge && !card.locationBgColor && !df.headerConfig?.locationBgColor ? '#18181B' : (card.locationBgColor || df.headerConfig.locationBgColor || '#DC2626');
+      const locColor = resolveLocationBadgeContrastColor(
+        badgeItem,
+        fallbackLocBg,
+        card.locationTextColor || df.headerConfig.locationTextColor
+      );
       const showPin = df.headerConfig.locationShowIcon !== false;
       const pinHeadR = Math.round(bh * 0.22);
       const gap = showPin ? 7 : 0;
@@ -2326,6 +2343,39 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.shadowBlur = 4;
     ctx.fillText(card.dateStr || getFormattedHindiDate(), 0, 0);
     ctx.restore();
+  }
+
+  // 4.6 BREAKING NEWS RIBBON (100% Preview-to-Export Parity for dynamic frames with Breaking News callout/ribbon enabled)
+  if (df.ribbonConfig?.enabled || (card.showBreakingRibbon === true && (df.ribbonConfig?.customRibbonUrl || card.customBreakingRibbonPng))) {
+    const ribbonUrl = card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl || '/assets/breaking_news_ribbon.svg';
+    const rRect = df.ribbonConfig?.rect || { x: 15, y: 60, width: 70, height: 8 };
+    const rx = (rRect.x / 100) * width;
+    const ry = (rRect.y / 100) * height;
+    const rw = (rRect.width / 100) * width;
+    const rh = (rRect.height / 100) * height;
+    const rRot = df.ribbonConfig?.rotation || 0;
+    try {
+      const rImg = await loadImage(toSafeSvgDataUrl(ribbonUrl) || ribbonUrl);
+      if (rImg && rImg.naturalWidth > 1 && rImg.naturalHeight > 1) {
+        const scale = Math.min(rw / rImg.naturalWidth, rh / rImg.naturalHeight);
+        const drawW = Math.round(rImg.naturalWidth * scale);
+        const drawH = Math.round(rImg.naturalHeight * scale);
+        const drawX = Math.round(rx + (rw - drawW) / 2);
+        const drawY = Math.round(ry + (rh - drawH) / 2);
+        ctx.save();
+        ctx.translate(drawX + drawW / 2, drawY + drawH / 2);
+        if (rRot !== 0) {
+          ctx.rotate((rRot * Math.PI) / 180);
+        }
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+        ctx.drawImage(rImg, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      }
+    } catch (e) {
+      console.warn('Dynamic frame breaking ribbon export warning:', e);
+    }
   }
 
   // 5. FULL STORY CALLOUT
@@ -2576,7 +2626,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
       aspectRatio: card.aspectRatio || df.aspectRatio || '4:5',
       customBounds: { x: hx + 15, y: hy, width: paddedHw, height: hh },
       customMaxLines: (textSlot.maxLines || 4), // customMaxLines: 4 fallback
-      userFontSize: card.headlineFontSize,
+      userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
       alignment: align as any,
       ctx,
     });
@@ -2637,10 +2687,35 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.restore();
   }
 
-  // 7. PERMANENT THEME FOOTER
+  // 7. PERMANENT THEME FOOTER (Respecting PNG Footer Transparent Mode & Custom Footer Exclusivity)
   const footerH = Math.round((df.footerConfig?.footerHeightRatio || 0.08) * height);
-  const activeFooter = getActiveFooterPng(card);
-  if (card.showMasterBranding !== false || Boolean(activeFooter)) {
+  const isPngFooterMode =
+    df.footerMode === 'png_footer' ||
+    df.footerConfig?.footerMode === 'png_footer' ||
+    df.footerConfig?.isTransparentBg === true;
+  const isCustomFooterMode =
+    df.footerMode === 'custom_footer' ||
+    df.footerConfig?.footerMode === 'custom_footer' ||
+    Boolean((df as any).customFooterId);
+  const activeFooter = isPngFooterMode
+    ? (df.footerConfig?.customFooterPngUrl || df.customFooterPngUrl || getActiveFooterPng(card))
+    : isCustomFooterMode
+    ? undefined
+    : getActiveFooterPng(card);
+  const resolvedFooterConfig = isPngFooterMode
+    ? { ...(df.footerConfig || {}), footerMode: 'png_footer', footerBgColor: 'transparent', isTransparentBg: true }
+    : isCustomFooterMode
+    ? ((df as any).footerConfig || card.customFooterConfig)
+    : (card.customFooterConfig || (df as any).footerConfig);
+  const resolvedFooterBg = isPngFooterMode
+    ? 'transparent'
+    : ((df as any).footerBrandingConfig?.footerBgColor || df.footerConfig?.footerBgColor || card.footerBgColor || '#FFFFFF');
+  const resolvedFooterText =
+    (df as any).footerBrandingConfig?.footerTextColor || df.footerConfig?.footerTextColor || card.footerTextColor || '#000000';
+  const resolvedFooterIconStyle =
+    (df.footerConfig as any)?.footerIconStyle || card.footerIconStyle || 'color';
+
+  if (card.showMasterBranding !== false || Boolean(activeFooter) || isCustomFooterMode) {
     await drawThemeFooterBar(
       ctx,
       width,
@@ -2652,10 +2727,11 @@ async function drawAuthoritativeDynamicFrameCanvas(
       card.websiteUrl,
       card.activeSocialIcons,
       card.showMobileNumber,
-      (df as any).footerBrandingConfig?.footerBgColor || df.footerConfig?.footerBgColor || card.footerBgColor || '#FFFFFF',
-      (df as any).footerBrandingConfig?.footerTextColor || df.footerConfig?.footerTextColor || card.footerTextColor || '#000000',
-      card.footerIconStyle || 'color',
-      card.showWebsite
+      resolvedFooterBg,
+      resolvedFooterText,
+      resolvedFooterIconStyle,
+      card.showWebsite,
+      resolvedFooterConfig
     );
   }
 
@@ -3370,7 +3446,7 @@ async function drawGraphic001Canvas(
           fontFamily: fontFam,
           templateId: 'graphic_001',
           aspectRatio: card.aspectRatio,
-          userFontSize: card.headlineFontSize,
+          userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
           ctx,
         });
 
@@ -3936,7 +4012,7 @@ async function drawGraphic002Canvas(
       fontFamily: fontFam,
       templateId: 'graphic_002',
       aspectRatio: card.aspectRatio,
-      userFontSize: card.headlineFontSize,
+      userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
       ctx,
     });
 
@@ -4323,7 +4399,7 @@ async function drawGraphic003Canvas(
       fontFamily: fontFam,
       templateId: 'graphic_003',
       aspectRatio: card.aspectRatio,
-      userFontSize: card.headlineFontSize,
+      userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
       ctx,
     });
 
@@ -4511,7 +4587,7 @@ async function drawGraphic004Canvas(
       fontFamily: fontFam,
       templateId: 'graphic_004',
       aspectRatio: card.aspectRatio,
-      userFontSize: card.headlineFontSize,
+      userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
       ctx,
     });
 
@@ -7308,10 +7384,11 @@ function getHeadlineLines(
   highlightWords: string[],
   maxWidth: number,
   fontSize: number,
-  maxLines: number = 3
+  maxLines: number = 3,
+  fontFamily: string = 'Baloo 2'
 ): WordToken[][] {
   ctx.save();
-  ctx.font = `900 ${fontSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+  ctx.font = `900 ${fontSize}px "${fontFamily}", "Noto Sans Devanagari", sans-serif`;
 
   const parseTokensFromChunk = (chunk: string): WordToken[] => {
     const tokens: WordToken[] = [];
@@ -7384,25 +7461,11 @@ function getHeadlineLines(
       }
     }
   } else {
-    // Single block of text: wrap automatically based on maxWidth
+    // Single block of text: distribute tokens cleanly & symmetrically across lines (no 1-2 word orphan line)
     const allTokens = parseTokensFromChunk(rawText);
-    let currentLine: WordToken[] = [];
-    let currentLineWidth = 0;
-
-    for (const token of allTokens) {
-      const wordWidth = ctx.measureText(token.text).width;
-      if (currentLineWidth + wordWidth > maxWidth && currentLine.length > 0) {
-        lines.push(currentLine);
-        currentLine = [token];
-        currentLineWidth = wordWidth + spaceWidth;
-      } else {
-        currentLine.push(token);
-        currentLineWidth += wordWidth + spaceWidth;
-      }
-    }
-    if (currentLine.length > 0) {
-      lines.push(currentLine);
-    }
+    const widths = allTokens.map((t) => ctx.measureText(t.text).width);
+    const balanced = balanceTokensIntoLines(allTokens, widths, spaceWidth, maxWidth);
+    lines.push(...balanced);
   }
 
   // Cap lines cleanly without dumping excess words onto the final line
@@ -7743,17 +7806,21 @@ export async function drawThemeFooterBar(
   customFooterConfig?: any
 ) {
   const barY = height - barH;
-  const bgColor = customFooterConfig?.footerBgColor || footerBgColor || '#FFFFFF';
+  const bgColor = customFooterConfig?.isTransparentBg || customFooterConfig?.footerMode === 'png_footer'
+    ? 'transparent'
+    : (customFooterConfig?.footerBgColor || footerBgColor || '#FFFFFF');
 
-  // If user uploaded custom Footer.png, draw it directly over the footer background
+  // If user uploaded custom Footer.png or PNG Footer Mode, draw directly without painting a solid rectangle when transparent
   if (customFooterPng) {
     try {
       const footerImg = await loadImage(customFooterPng);
       const footerAspect = footerImg.width / footerImg.height;
       const drawH = width / footerAspect;
       ctx.save();
-      ctx.fillStyle = bgColor;
-      ctx.fillRect(0, barY, width, barH);
+      if (bgColor && bgColor !== 'transparent' && customFooterConfig?.isTransparentBg !== true) {
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, barY, width, barH);
+      }
       ctx.drawImage(footerImg, 0, height - drawH, width, drawH);
       ctx.restore();
       return;

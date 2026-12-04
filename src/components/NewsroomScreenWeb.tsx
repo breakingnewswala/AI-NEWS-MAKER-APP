@@ -996,13 +996,18 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
 
             {/* Raw Text Textarea */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                <span>
-                  {scriptMode === 'social'
-                    ? 'प्रेस नोट या सोशल मीडिया पोस्ट हेतु कच्ची खबर दर्ज करें:'
-                    : 'प्रेस नोट / रॉ टेक्स्ट / बयान दर्ज करें:'}
-                </span>
-                <div className="flex items-center gap-2">
+              <div className="text-xs font-bold text-slate-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+                <label className="leading-snug">
+                  {scriptMode === 'social' ? (
+                    <>
+                      <span className="block">प्रेस नोट या सोशल मीडिया पोस्ट</span>
+                      <span className="block">हेतु कच्ची खबर दर्ज करें:</span>
+                    </>
+                  ) : (
+                    'प्रेस नोट / रॉ टेक्स्ट / बयान दर्ज करें:'
+                  )}
+                </label>
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                   <VoiceInputButton
                     onTranscript={(spoken) => {
                       setRawScriptText((prev) => (prev ? `${prev.trim()} ${spoken}` : spoken));
@@ -1012,7 +1017,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                   />
                   <span className="text-[11px] text-slate-500">{rawScriptText.length} वर्ण</span>
                 </div>
-              </label>
+              </div>
               <textarea
                 value={rawScriptText}
                 onChange={(e) => setRawScriptText(e.target.value)}

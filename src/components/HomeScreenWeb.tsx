@@ -2134,13 +2134,23 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const isValidNewsThumbnail = (url: string | null | undefined): boolean => {
     if (!url || typeof url !== 'string') return false;
     const clean = url.trim().toLowerCase();
-    if (!clean.startsWith('http://') && !clean.startsWith('https://') && !clean.startsWith('/assets/')) return false;
+    if (
+      !clean.startsWith('http://') &&
+      !clean.startsWith('https://') &&
+      !clean.startsWith('/assets/') &&
+      !clean.startsWith('/uploads/') &&
+      !clean.startsWith('data:image/')
+    ) {
+      return false;
+    }
     if (
       clean.includes('photo-1585829365295-ab7cd400c167') ||
       clean.includes('placeholder_news_search_16x9') ||
       clean.includes('typewriter') ||
       clean.includes('olympia') ||
-      clean.includes('sample_news_bus')
+      clean.includes('sample_news_bus') ||
+      clean.includes('/default-img/') ||
+      /\/grey-\d+x\d+/i.test(clean)
     ) {
       return false;
     }
@@ -2155,8 +2165,11 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
   // Thumbnail resolver supporting Source, Default, and Manual (fallback to supplied Internet Photo Search asset)
   const getPostThumbnail = (post: NewsFeedPost) => {
-    if (post.imageSource === 'manual' && isValidNewsThumbnail(post.manualThumbnailUrl)) {
+    if (isValidNewsThumbnail(post.manualThumbnailUrl) && (post.imageSource === 'manual' || !isValidNewsThumbnail(post.imageUrl))) {
       return post.manualThumbnailUrl!;
+    }
+    if (post.imageSource === 'manual' && isValidNewsThumbnail(post.imageUrl)) {
+      return post.imageUrl!;
     }
     if (isValidNewsThumbnail(post.imageUrl)) {
       return post.imageUrl!;
@@ -3252,28 +3265,12 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       </div>
                     </div>
 
-                    {/* Meta info (duplicate time & location removed beneath highlighted card per Module L) */}
-                    {(canModerate || post.sourceUrl) && (
+                    {/* Meta info (Channel badge only; Approve CTA belongs cleanly in lower action row) */}
+                    {canModerate && (
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mb-1.5 flex-wrap">
-                        {canModerate && (
-                          <span className="text-slate-400 font-medium truncate max-w-[45%]">
-                            [चैनल: {cleanViewerChannel(post.sourceChannel)}]
-                          </span>
-                        )}
-                        {canModerate && (post.id.startsWith('rss-') || post.id.startsWith('web-')) && !isRssPostApproved(post, approvedRssIds) && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleOpenApprovalModal(post);
-                            }}
-                            className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold rounded flex items-center gap-1 transition cursor-pointer shrink-0 shadow animate-pulse"
-                            title="इस RSS खबर को स्वीकृत करें"
-                          >
-                            <Check className="w-3 h-3" />
-                            <span>स्वीकृत करें</span>
-                          </button>
-                        )}
+                        <span className="text-slate-400 font-medium truncate max-w-[85%]">
+                          [चैनल: {cleanViewerChannel(post.sourceChannel)}]
+                        </span>
                       </div>
                     )}
 
@@ -3356,6 +3353,20 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       <span className="text-[10px] text-emerald-400 font-bold text-center bg-emerald-950/60 border border-emerald-500/30 rounded py-0.5 px-1">
                         ✓ इस खबर का ग्राफिक बनाया जा चुका है
                       </span>
+                    )}
+                    {canModerate && (post.id.startsWith('rss-') || post.id.startsWith('web-')) && !isRssPostApproved(post, approvedRssIds) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenApprovalModal(post);
+                        }}
+                        className="w-full py-1.5 px-3 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        title="इस RSS खबर को स्वीकृत कर होम फ़ीड पर प्रकाशित करें"
+                      >
+                        <Check className="w-3.5 h-3.5 text-white" />
+                        <span>स्वीकृत करें व प्रकाशित करें</span>
+                      </button>
                     )}
                     <div className="flex items-center gap-2">
                       {/* खबर से ग्राफिक बनाएं / कॉइन अनलॉक */}
@@ -3797,24 +3808,6 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         />
                         <span>Select</span>
                       </label>
-
-
-
-                      {/* RSS/Web Approval Button if pending */}
-                      {(post.id.startsWith('rss-') || post.id.startsWith('web-')) && !isRssPostApproved(post, approvedRssIds) && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenApprovalModal(post);
-                          }}
-                          className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black rounded-lg flex items-center gap-1 transition cursor-pointer shadow animate-pulse"
-                          title="इस RSS खबर को स्वीकृत करें और पाठकों के होम फ़ीड पर प्रकाशित करें"
-                        >
-                          <Check className="w-3 h-3 text-white" />
-                          <span>स्वीकृत करें</span>
-                        </button>
-                      )}
                     </div>
                   )}
 
@@ -3979,8 +3972,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                     </div>
                   </div>
 
-                  {/* Dedicated Action Button for Pending RSS in Admin View */}
-                  {canModerate && post.id.startsWith('rss-') && !isRssPostApproved(post, approvedRssIds) && (
+                  {/* Dedicated Action Button for Pending RSS/Web in Admin View (Bottom Action Position) */}
+                  {canModerate && (post.id.startsWith('rss-') || post.id.startsWith('web-')) && !isRssPostApproved(post, approvedRssIds) && (
                     <div className="px-4 pb-2 flex items-center gap-2">
                       <button
                         type="button"
@@ -4366,27 +4359,30 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (editingPost) {
-                  if (editingPost.imageSource === 'manual' && editingPost.manualThumbnailUrl && editingPost.manualThumbnailUrl.trim()) {
-                    const photos = editingPost.additionalPhotos || (editingPost.additionalImages ? editingPost.additionalImages.map((i: any) => i.imageUrl) : []);
-                    if (!photos || photos.length === 0) {
-                      showAppWarning('मैनुअल थंबनेल अपलोड करने पर कम से कम एक अतिरिक्त फोटो अपलोड करना अनिवार्य है।', 'फोटो अनिवार्य');
-                      return;
-                    }
-                  }
+                  const hasManualThumb = editingPost.imageSource === 'manual' && Boolean(editingPost.manualThumbnailUrl && editingPost.manualThumbnailUrl.trim());
+                  const postToSave: NewsFeedPost = hasManualThumb
+                    ? {
+                        ...editingPost,
+                        imageSource: 'manual',
+                        imageUrl: editingPost.manualThumbnailUrl!.trim(),
+                        thumbnail: editingPost.manualThumbnailUrl!.trim(),
+                        image: editingPost.manualThumbnailUrl!.trim(),
+                      }
+                    : editingPost;
                   try {
-                    await fetch(getApiUrl(`/api/admin/approve-news/${encodeURIComponent(editingPost.id)}`), {
+                    await fetch(getApiUrl(`/api/admin/approve-news/${encodeURIComponent(postToSave.id)}`), {
                       method: 'POST',
                       headers: getAuthHeaders(),
-                      body: JSON.stringify(editingPost),
+                      body: JSON.stringify(postToSave),
                     }).catch(() => {});
-                    await fetch(getApiUrl(`/api/news-posts/${encodeURIComponent(editingPost.id)}`), {
+                    await fetch(getApiUrl(`/api/news-posts/${encodeURIComponent(postToSave.id)}`), {
                       method: 'PUT',
                       headers: getAuthHeaders(),
-                      body: JSON.stringify(editingPost),
+                      body: JSON.stringify(postToSave),
                     }).catch(() => {});
                   } catch {}
                   if (onEditNews) {
-                    onEditNews(editingPost);
+                    onEditNews(postToSave);
                   }
                 }
                 setEditingPost(null);
@@ -4581,6 +4577,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                                   ...editingPost,
                                   imageSource: 'manual',
                                   manualThumbnailUrl: String(ev.target.result),
+                                  imageUrl: String(ev.target.result),
+                                  thumbnail: String(ev.target.result),
                                 });
                               }
                             };
@@ -5089,13 +5087,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                   type="button"
                   onClick={async () => {
                     if (!editingPost) return;
-                    if (editingPost.imageSource === 'manual' && editingPost.manualThumbnailUrl && editingPost.manualThumbnailUrl.trim()) {
-                      const photos = editingPost.additionalPhotos || (editingPost.additionalImages ? editingPost.additionalImages.map((i: any) => i.imageUrl) : []);
-                      if (!photos || photos.length === 0) {
-                        showAppWarning('मैनुअल थंबनेल अपलोड करने पर कम से कम एक अतिरिक्त फोटो अपलोड करना अनिवार्य है।', 'फोटो अनिवार्य');
-                        return;
-                      }
-                    }
+                    const resolvedManualImg =
+                      editingPost.imageSource === 'manual' && editingPost.manualThumbnailUrl?.trim()
+                        ? editingPost.manualThumbnailUrl.trim()
+                        : (editingPost.imageUrl || editingPost.image);
                     try {
                       const headlineList = (editingPost.approvedHeadlines && editingPost.approvedHeadlines.length > 0)
                         ? editingPost.approvedHeadlines
@@ -5126,7 +5121,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                           sourceChannel: editingPost.sourceChannel || '',
                           location: editingPost.location || '',
                           category: editingPost.categoryName || editingPost.category || '',
-                          imageUrl: editingPost.imageSource === 'manual' ? (editingPost.manualThumbnailUrl || editingPost.imageUrl || editingPost.image) : (editingPost.imageUrl || editingPost.image),
+                          imageUrl: resolvedManualImg,
                           additionalPhotos: editingPost.additionalPhotos || [],
                           manualThumbnailUrl: editingPost.manualThumbnailUrl || '',
                           additionalImages: editingPost.additionalImages || [],

@@ -88,6 +88,7 @@ import {
   normalizeDynamicFrame,
   getDefaultAssetLibrariesFallback,
   getAssetLibraryItemById,
+  resolveLocationBadgeContrastColor,
 } from '../lib/dynamicFramesManager';
 const DynamicFrameGeneratorModal = React.lazy(() => import('./DynamicFrameGeneratorModal').then((m) => ({ default: m.DynamicFrameGeneratorModal })));
 import { ErrorBoundary } from './ErrorBoundary';
@@ -551,8 +552,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     if (!card.customCalloutAssetUrl && defaultCalloutAsset) {
       updates.customCalloutAssetUrl = defaultCalloutAsset;
     }
-    if (activeDf.fullStoryCalloutConfig?.enabled !== false || activeDf.calloutAssetId || defaultCalloutAsset) {
+    if (activeDf.fullStoryCalloutConfig?.enabled || activeDf.ribbonConfig?.enabled || activeDf.calloutAssetId || defaultCalloutAsset) {
       updates.showCallout = true;
+      if (activeDf.ribbonConfig?.enabled) {
+        updates.showBreakingRibbon = true;
+      }
       if (activeDf.fullStoryCalloutConfig?.text && (!card.calloutTag || card.calloutTag === 'पूरी खबर विवरण नीचे पढ़ें' || card.calloutTag === 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें')) {
         updates.calloutTag = activeDf.fullStoryCalloutConfig.text;
       }
@@ -617,7 +621,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       .then((r) => r.json())
       .then((d) => {
         if (d.success && Array.isArray(d.items)) {
-          setLibraryCallouts(d.items.filter((it: any) => it.enabled !== false));
+          const fallbackItems = getDefaultAssetLibrariesFallback('callout_png');
+          const apiItems = d.items.filter((it: any) => it.enabled !== false);
+          const apiIds = new Set(apiItems.map((it: any) => it.id));
+          setLibraryCallouts([...apiItems, ...fallbackItems.filter((fb: any) => !apiIds.has(fb.id))]);
         }
       })
       .catch(() => {});
@@ -630,7 +637,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       .then((r) => r.json())
       .then((d) => {
         if (d.success && Array.isArray(d.items)) {
-          setLibraryLocationBadges(d.items.filter((it: any) => it.enabled !== false));
+          const fallbackBadges = getDefaultAssetLibrariesFallback('location_badge');
+          const apiBadges = d.items.filter((it: any) => it.enabled !== false);
+          const apiIds = new Set(apiBadges.map((it: any) => it.id));
+          setLibraryLocationBadges([...apiBadges, ...fallbackBadges.filter((fb: any) => !apiIds.has(fb.id))]);
         }
       })
       .catch(() => {});
@@ -2116,11 +2126,20 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           }
 
                           const locBadgeId = match?.locationBadgeAssetId || match?.headerConfig?.locationBadgeAssetId || 'loc_style_split_duotone';
+                          const locBadgeObj = getAssetLibraryItemById(locBadgeId);
                           updates.selectedLocationBadgeId = locBadgeId;
-                          const locAsset = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl || getAssetLibraryItemById(locBadgeId)?.url;
+                          const locAsset = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl || locBadgeObj?.url;
                           updates.customLocationBadgeUrl = locAsset || undefined;
-                          updates.locationTextColor = match?.headerConfig?.locationTextColor || '#FFFFFF';
-                          updates.locationBgColor = match?.headerConfig?.locationBgColor || '#DC2626';
+                          const resolvedLocBg = match?.headerConfig?.locationBgColor || '#DC2626';
+                          updates.locationBgColor = resolvedLocBg;
+                          updates.locationTextColor = resolveLocationBadgeContrastColor(
+                            locBadgeObj,
+                            resolvedLocBg,
+                            match?.headerConfig?.locationTextColor
+                          );
+                          if (match?.ribbonConfig?.enabled) {
+                            updates.showBreakingRibbon = true;
+                          }
                           if (match?.headerConfig?.showLocation !== undefined) {
                             updates.showLocation = match.headerConfig.showLocation !== false;
                           }
@@ -2421,11 +2440,20 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           }
 
                           const locBadgeId = match?.locationBadgeAssetId || match?.headerConfig?.locationBadgeAssetId || 'loc_style_split_duotone';
+                          const locBadgeObj = getAssetLibraryItemById(locBadgeId);
                           updates.selectedLocationBadgeId = locBadgeId;
-                          const locAsset = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl || getAssetLibraryItemById(locBadgeId)?.url;
+                          const locAsset = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl || locBadgeObj?.url;
                           updates.customLocationBadgeUrl = locAsset || undefined;
-                          updates.locationTextColor = match?.headerConfig?.locationTextColor || '#FFFFFF';
-                          updates.locationBgColor = match?.headerConfig?.locationBgColor || '#DC2626';
+                          const resolvedLocBg = match?.headerConfig?.locationBgColor || '#DC2626';
+                          updates.locationBgColor = resolvedLocBg;
+                          updates.locationTextColor = resolveLocationBadgeContrastColor(
+                            locBadgeObj,
+                            resolvedLocBg,
+                            match?.headerConfig?.locationTextColor
+                          );
+                          if (match?.ribbonConfig?.enabled) {
+                            updates.showBreakingRibbon = true;
+                          }
                           if (match?.headerConfig?.showLocation !== undefined) {
                             updates.showLocation = match.headerConfig.showLocation !== false;
                           }
@@ -5279,7 +5307,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           onChange({
                             selectedLocationBadgeId: badge.id,
                             customLocationBadgeUrl: badge.url || badge.assetUrl,
-                            locationTextColor: badge.typographyConfig?.textColor || '#FFFFFF',
+                            locationTextColor: resolveLocationBadgeContrastColor(badge, card.locationBgColor, badge.typographyConfig?.textColor),
                             locationBadgeConfig: badge,
                             showLocation: true,
                           });
@@ -5964,15 +5992,19 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </span>
             {(() => {
               const isFrameCalloutSupported = Boolean(
-                currentDynamicFrame &&
                 card.frameDesign !== 'graphic_001' &&
-                (currentDynamicFrame.storyCalloutSupported !== false) &&
-                (currentDynamicFrame.fullStoryCalloutConfig?.enabled || (currentDynamicFrame as any).storyCalloutSupported)
+                (
+                  currentDynamicFrame?.fullStoryCalloutConfig?.enabled ||
+                  currentDynamicFrame?.ribbonConfig?.enabled ||
+                  (currentDynamicFrame as any)?.storyCalloutSupported ||
+                  card.frameDesign === 'jacket-breaking-red'
+                ) &&
+                currentDynamicFrame?.storyCalloutSupported !== false
               );
               const isCalloutExplicitlyOn = Boolean(
                 isFrameCalloutSupported && (
                   card.showCallout === true ||
-                  (card.showCallout !== false && currentDynamicFrame?.fullStoryCalloutConfig?.enabled)
+                  (card.showCallout !== false && (currentDynamicFrame?.fullStoryCalloutConfig?.enabled || currentDynamicFrame?.ribbonConfig?.enabled))
                 )
               );
               return (
@@ -5998,22 +6030,25 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             })()}
           </div>
           <p className="text-[11px] text-neutral-400 leading-relaxed">
-            'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें' कॉलआउट का डिज़ाइन व साइज सेट करें। डिफ़ॉल्ट रूप से यह बंद (OFF) रहता है।
+            बाएं से दाएं स्क्रॉल करके स्टोरी / ब्रेकिंग कॉलआउट का डिज़ाइन व साइज सेट करें। कॉलआउट या ब्रेकिंग फ्रेम्स में यह स्वतः सक्रिय रहता है:
           </p>
 
           {Boolean(
             card.frameDesign !== 'graphic_001' &&
             currentDynamicFrame?.storyCalloutSupported !== false &&
-            (card.showCallout === true || (card.showCallout !== false && currentDynamicFrame?.fullStoryCalloutConfig?.enabled))
+            (
+              card.showCallout === true ||
+              (card.showCallout !== false && (currentDynamicFrame?.fullStoryCalloutConfig?.enabled || currentDynamicFrame?.ribbonConfig?.enabled || card.frameDesign === 'jacket-breaking-red'))
+            )
           ) && (
             <div className="space-y-3 pt-2 border-t border-neutral-800 animate-in fade-in duration-150">
               {/* Category Filter Pills */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
                 {[
                   { id: 'all', label: 'सब (All)' },
+                  { id: 'breaking', label: 'ब्रेकिंग / बड़ी खबर' },
                   { id: 'general', label: 'सामान्य' },
                   { id: 'special', label: 'स्पेशल (VIP)' },
-                  { id: 'breaking', label: 'ब्रेकिंग' },
                 ].map((cat) => {
                   const isCatActive = calloutCategoryFilter === cat.id;
                   return (
@@ -6033,9 +6068,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 })}
               </div>
 
-              {/* Callouts Grid - Styled Badges with Role-Based Permissions */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
-                {/* Library Callouts (Red badges, Blue badges, Ribbons) */}
+              {/* Callouts Single-Row Left-to-Right Horizontal Strip */}
+              <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-thin pt-1">
+                {/* Library Callouts (Red badges, Blue badges, Breaking News, Ribbons) */}
                 {libraryCallouts
                   .filter((lc) => {
                     if (calloutCategoryFilter === 'all') return true;
@@ -6046,11 +6081,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     const isSelected = card.customCalloutAssetUrl === (lc.url || lc.assetUrl) ||
                       card.selectedCalloutId === lc.id ||
                       (!card.customCalloutAssetUrl && !card.selectedCalloutId && lc.id === (currentDynamicFrame?.fullStoryCalloutConfig?.calloutAssetId || currentDynamicFrame?.calloutAssetId || 'callout_story_live_update'));
-                    const planHierarchy: Record<string, number> = { BASIC: 1, ADVANCED: 2, PRO: 3, PROFESSIONAL: 3, 'VIP DESK': 4, VIP: 4, ULTRA: 4 };
                     const userTierRank = effectiveAdmin ? 99 : (effectiveTier === 'ultra' ? 4 : (effectiveTier === 'professional' ? 3 : (effectiveTier === 'advanced' ? 2 : 1)));
                     const itemAllowedPlans = Array.isArray(lc.allowedPlans) ? lc.allowedPlans.map((p: string) => p.toUpperCase()) : ['BASIC', 'ADVANCED', 'PRO', 'VIP DESK'];
                     const userPlanUpper = (effectiveTier || 'BASIC').toUpperCase();
-                    const canChangeCallout = effectiveAdmin || userTierRank >= 3 || itemAllowedPlans.includes(userPlanUpper);
+                    const isBreakingCalloutOnBreakingFrame =
+                      String(lc.category || '').toLowerCase() === 'breaking' &&
+                      Boolean(currentDynamicFrame?.fullStoryCalloutConfig?.enabled || currentDynamicFrame?.ribbonConfig?.enabled || card.showCallout);
+                    const canChangeCallout = effectiveAdmin || userTierRank >= 3 || itemAllowedPlans.includes(userPlanUpper) || isBreakingCalloutOnBreakingFrame;
 
                     return (
                       <button
@@ -6063,7 +6100,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           }
                           onChange({ customCalloutAssetUrl: lc.url || lc.assetUrl, selectedCalloutId: lc.id, showCallout: true });
                         }}
-                        className={`p-2 rounded-xl text-left border transition-all cursor-pointer flex flex-col gap-1.5 relative ${
+                        className={`p-2 rounded-xl text-left border transition-all cursor-pointer flex flex-col gap-1.5 shrink-0 w-44 sm:w-48 relative ${
                           isSelected
                             ? 'bg-amber-950/60 border-amber-400 ring-2 ring-amber-400/50 shadow-md'
                             : canChangeCallout
