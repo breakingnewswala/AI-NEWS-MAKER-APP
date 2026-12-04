@@ -640,6 +640,20 @@ export default function App() {
   const [activeBreakingIndex, setActiveBreakingIndex] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
+  const currentTabRef = useRef<AppTab>(currentTab);
+  const isAdminUserRef = useRef<boolean>(false);
+  const isTaskOverlayOpenRef = useRef<boolean>(false);
+
+  const canShowBreakingPopupOnHome = (): boolean => {
+    if (currentTabRef.current !== 'home') return false;
+    if (isAdminUserRef.current) return false;
+    if (isTaskOverlayOpenRef.current) return false;
+    if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) {
+      return false;
+    }
+    return true;
+  };
+
   const breakingNewsAlert = breakingNewsAlerts.length > 0
     ? (breakingNewsAlerts[activeBreakingIndex] || breakingNewsAlerts[0])
     : null;
@@ -648,6 +662,8 @@ export default function App() {
     if (!alert) {
       setBreakingNewsAlerts([]);
       setActiveBreakingIndex(0);
+    } else if (!canShowBreakingPopupOnHome()) {
+      return;
     } else if (Array.isArray(alert)) {
       setBreakingNewsAlerts(alert.filter((it: any) => isFreshBreakingNews(it)));
       setActiveBreakingIndex(0);
@@ -1125,27 +1141,29 @@ export default function App() {
                   const isBreaking = Boolean(p.breaking || p.isBreaking || p.type === 'breaking' || p.category === 'ब्रेकिंग न्यूज़');
                   return isBreaking && isFreshBreakingNews(p);
                 });
-                if (freshBreakingItems.length > 0) {
-                  playBreakingNewsAlertSound();
-                  const alerts = freshBreakingItems.map((breakingItem: any) => ({
-                    id: String(breakingItem.id),
-                    title: breakingItem.title,
-                    summary: breakingItem.summary || breakingItem.description || breakingItem.content || '',
-                    sourceChannel: breakingItem.sourceChannel || breakingItem.channelName || breakingItem.source || 'लाइव डेस्क',
-                    category: breakingItem.category || 'ब्रेकिंग न्यूज़',
-                    imageUrl: breakingItem.imageUrl || breakingItem.image || breakingItem.thumbnailUrl || '',
-                    publishedTime: breakingItem.publishedTime || breakingItem.time || 'अभी-अभी',
-                    fullPost: breakingItem,
-                  }));
-                  setBreakingNewsAlerts(alerts);
-                  setActiveBreakingIndex(0);
-                  setToastMessage(alerts.length > 1 ? `🚨 ${alerts.length} नई ब्रेकिंग न्यूज़ प्रकाशित हुईं!` : '🚨 नई ब्रेकिंग न्यूज़ प्रकाशित हुई!');
-                } else {
-                  playNormalNotificationSound();
-                  setToastMessage('📰 नई खबर स्वीकृत और होम फ़ीड में जोड़ी गई!');
-                }
-                if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                  try { navigator.vibrate([120, 60, 120]); } catch {}
+                if (canShowBreakingPopupOnHome()) {
+                  if (freshBreakingItems.length > 0) {
+                    playBreakingNewsAlertSound();
+                    const alerts = freshBreakingItems.map((breakingItem: any) => ({
+                      id: String(breakingItem.id),
+                      title: breakingItem.title,
+                      summary: breakingItem.summary || breakingItem.description || breakingItem.content || '',
+                      sourceChannel: breakingItem.sourceChannel || breakingItem.channelName || breakingItem.source || 'लाइव डेस्क',
+                      category: breakingItem.category || 'ब्रेकिंग न्यूज़',
+                      imageUrl: breakingItem.imageUrl || breakingItem.image || breakingItem.thumbnailUrl || '',
+                      publishedTime: breakingItem.publishedTime || breakingItem.time || 'अभी-अभी',
+                      fullPost: breakingItem,
+                    }));
+                    setBreakingNewsAlerts(alerts);
+                    setActiveBreakingIndex(0);
+                    setToastMessage(alerts.length > 1 ? `🚨 ${alerts.length} नई ब्रेकिंग न्यूज़ प्रकाशित हुईं!` : '🚨 नई ब्रेकिंग न्यूज़ प्रकाशित हुई!');
+                  } else {
+                    playNormalNotificationSound();
+                    setToastMessage('📰 नई खबर स्वीकृत और होम फ़ीड में जोड़ी गई!');
+                  }
+                  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                    try { navigator.vibrate([120, 60, 120]); } catch {}
+                  }
                 }
               }
             }
@@ -2539,6 +2557,17 @@ export default function App() {
   const [showPackagePurchaseModal, setShowPackagePurchaseModal] = useState<boolean>(false);
   const [packageModalOptions, setPackageModalOptions] = useState<{ minRequiredTier?: string; hideCurrentAndLower?: boolean }>({});
   const [unlockedStudioFrameIds, setUnlockedStudioFrameIds] = useState<string[]>([]);
+
+  currentTabRef.current = currentTab;
+  isAdminUserRef.current = isAdminUser;
+  isTaskOverlayOpenRef.current = Boolean(isOnboardingOpen || showPackagePurchaseModal || isUnsavedDraftExitModalOpen);
+
+  useEffect(() => {
+    if (currentTab !== 'home' || isAdminUser) {
+      setBreakingNewsAlerts([]);
+      setActiveBreakingIndex(0);
+    }
+  }, [currentTab, isAdminUser]);
 
   useEffect(() => {
     const syncUnlocks = (e: any) => {
@@ -4447,16 +4476,6 @@ export default function App() {
         summary: (triggeredStory.summary || triggeredStory.content || triggeredStory.fullContent || '').slice(0, 100),
       });
       setToastMessage('🚨 ब्रेकिंग न्यूज़ अलर्ट जारी किया गया!');
-      setBreakingNewsAlert({
-        id: String(triggeredStory.id),
-        title: triggeredStory.title,
-        summary: triggeredStory.summary || triggeredStory.description || triggeredStory.content || '',
-        sourceChannel: triggeredStory.sourceChannel || triggeredStory.channelName || triggeredStory.source || 'लाइव डेस्क',
-        category: triggeredStory.category || 'ब्रेकिंग न्यूज़',
-        imageUrl: triggeredStory.imageUrl || triggeredStory.image || '',
-        publishedTime: triggeredStory.publishedTime || 'अभी-अभी',
-        fullPost: triggeredStory,
-      });
     } else {
       setToastMessage('खबर का स्टेटस अपडेट हुआ!');
     }
@@ -4863,8 +4882,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#070D1E] text-slate-100 flex flex-col font-sans transition-colors w-full max-w-full overflow-x-clip">
-      {/* Impressive Premium Breaking News Pop-up Modal (Filtered <3h, Horizontal Swipe, Clean OK Button) */}
-      {breakingNewsAlert && (
+      {/* Impressive Premium Breaking News Pop-up Modal (Strictly non-admin idle Home Feed only — disabled across Studio/Profile/Tasks & Mobile/Web overlays) */}
+      {breakingNewsAlert && currentTab === 'home' && !isAdminUser && !isOnboardingOpen && !showPackagePurchaseModal && !isUnsavedDraftExitModalOpen && (
         <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div
             onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
