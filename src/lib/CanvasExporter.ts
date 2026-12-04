@@ -2149,6 +2149,10 @@ async function drawAuthoritativeDynamicFrameCanvas(
     const userSelectedBadge = card.selectedLocationBadgeId ? getAssetLibraryItemById(card.selectedLocationBadgeId) : undefined;
     const badgeItem = userSelectedBadge || (badgeId ? getAssetLibraryItemById(badgeId) : undefined);
     let locAsset = card.customLocationBadgeUrl || userSelectedBadge?.url || df.headerConfig?.manualLocationAsset || (df.headerConfig as any)?.locationBadgeAssetUrl;
+    const isLegacyDotLoc = typeof locAsset === 'string' && locAsset.startsWith('data:image/svg+xml') && !/<path[^>]*d=['"][^'"]*C/i.test(locAsset);
+    if (isLegacyDotLoc) {
+      locAsset = badgeItem?.url || getAssetLibraryItemById('loc_style_dual_tone_split')?.url;
+    }
     if (!locAsset && badgeItem?.url) {
       locAsset = badgeItem.url;
     }
@@ -2346,7 +2350,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
   }
 
   // 4.6 BREAKING NEWS RIBBON (100% Preview-to-Export Parity for dynamic frames with Breaking News callout/ribbon enabled)
-  if (df.ribbonConfig?.enabled || (card.showBreakingRibbon === true && (df.ribbonConfig?.customRibbonUrl || card.customBreakingRibbonPng))) {
+  if ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && (df.ribbonConfig?.customRibbonUrl || card.customBreakingRibbonPng))) {
     const ribbonUrl = card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl || '/assets/breaking_news_ribbon.svg';
     const rRect = df.ribbonConfig?.rect || { x: 15, y: 60, width: 70, height: 8 };
     const rx = (rRect.x / 100) * width;
@@ -2411,7 +2415,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
       const cw = (cRect.width / 100) * width;
       const ch = (cRect.height / 100) * height;
       const cRot = df.fullStoryCalloutConfig.rotation || 0;
-      const userScale = Math.max(0.6, Math.min(2.0, card.calloutScale ?? 1.1));
+      const userScale = Math.max(0.6, Math.min(2.0, card.calloutScale ?? 0.90));
 
       ctx.save();
       ctx.translate(cx + cw / 2, cy + ch / 2);
@@ -2442,7 +2446,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
         const drawY = Math.round(cy + (ch - drawH) / 2);
         ctx.drawImage(cImg, drawX, drawY, drawW, drawH);
       } else if (calloutText) {
-        const cleanCallout = calloutText.replace('🔴', '').trim() || 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें';
+        const cleanCallout = calloutText.replace('🔴', '').trim().replace(/\s*नीचे(?=\s|$)/g, '') || 'पूरी खबर डिस्क्रिप्शन में पढ़ें';
         const fontSize = Math.round((df.fullStoryCalloutConfig?.fontSize || 26) * (width / 1080));
         ctx.font = `900 ${fontSize}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
         const textWidth = ctx.measureText(cleanCallout).width;

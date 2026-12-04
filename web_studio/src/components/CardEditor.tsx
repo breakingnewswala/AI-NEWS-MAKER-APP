@@ -132,6 +132,7 @@ import {
   cleanHeadlineText,
 } from '../lib/speakerUtils';
 import { toSafeSvgDataUrl } from '../lib/locationUtils';
+import { BUILTIN_RIBBONS } from '../lib/ribbonPresets';
 import { CardPreview } from './CardPreview';
 import { getUserFirstHashtag, buildHashtags } from './CaptionModal';
 import { VoiceInputButton } from './VoiceInputButton';
@@ -557,16 +558,21 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       if (activeDf.ribbonConfig?.enabled) {
         updates.showBreakingRibbon = true;
       }
-      if (activeDf.fullStoryCalloutConfig?.text && (!card.calloutTag || card.calloutTag === 'पूरी खबर विवरण नीचे पढ़ें' || card.calloutTag === 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें')) {
-        updates.calloutTag = activeDf.fullStoryCalloutConfig.text;
+      if (activeDf.fullStoryCalloutConfig?.text && (!card.calloutTag || card.calloutTag.includes('नीचे'))) {
+        updates.calloutTag = activeDf.fullStoryCalloutConfig.text.replace(/\s*नीचे(?=\s|$)/g, '').trim() || 'पूरी खबर डिस्क्रिप्शन में पढ़ें';
       }
     }
 
-    const defaultLocationBadgeId = activeDf.locationBadgeAssetId || activeDf.headerConfig?.locationBadgeAssetId || 'loc_style_vintage_stamp';
+    const rawDefLocId = activeDf.locationBadgeAssetId || activeDf.headerConfig?.locationBadgeAssetId || 'loc_style_vintage_stamp';
+    const defaultLocationBadgeId = rawDefLocId === 'loc_style_split_duotone' ? 'loc_style_dual_tone_split' : rawDefLocId;
     if (!card.selectedLocationBadgeId && defaultLocationBadgeId) {
       updates.selectedLocationBadgeId = defaultLocationBadgeId;
     }
-    const defaultLocationAsset = activeDf.headerConfig?.manualLocationAsset || (activeDf.headerConfig as any)?.locationBadgeAssetUrl || (activeDf.headerConfig as any)?.locationBadgeUrl || getAssetLibraryItemById(defaultLocationBadgeId)?.url;
+    const rawDefaultLocationAsset = activeDf.headerConfig?.manualLocationAsset || (activeDf.headerConfig as any)?.locationBadgeAssetUrl || (activeDf.headerConfig as any)?.locationBadgeUrl;
+    const isLegacyDotLocAsset = typeof rawDefaultLocationAsset === 'string' && rawDefaultLocationAsset.startsWith('data:image/svg+xml') && !/<path[^>]*d=['"][^'"]*C/i.test(rawDefaultLocationAsset);
+    const defaultLocationAsset = (rawDefaultLocationAsset && !isLegacyDotLocAsset)
+      ? rawDefaultLocationAsset
+      : getAssetLibraryItemById(defaultLocationBadgeId)?.url;
     if (!card.customLocationBadgeUrl && defaultLocationAsset) {
       updates.customLocationBadgeUrl = defaultLocationAsset;
     }
@@ -2125,10 +2131,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                             updates.calloutTag = (match as any).calloutTag;
                           }
 
-                          const locBadgeId = match?.locationBadgeAssetId || match?.headerConfig?.locationBadgeAssetId || 'loc_style_split_duotone';
+                          const rawLocIdSync = match?.locationBadgeAssetId || match?.headerConfig?.locationBadgeAssetId || 'loc_style_dual_tone_split';
+                          const locBadgeId = rawLocIdSync === 'loc_style_split_duotone' ? 'loc_style_dual_tone_split' : rawLocIdSync;
                           const locBadgeObj = getAssetLibraryItemById(locBadgeId);
                           updates.selectedLocationBadgeId = locBadgeId;
-                          const locAsset = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl || locBadgeObj?.url;
+                          const rawLocAssetSync = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl;
+                          const isLegacyDotSync = typeof rawLocAssetSync === 'string' && rawLocAssetSync.startsWith('data:image/svg+xml') && !/<path[^>]*d=['"][^'"]*C/i.test(rawLocAssetSync);
+                          const locAsset = (rawLocAssetSync && !isLegacyDotSync) ? rawLocAssetSync : locBadgeObj?.url;
                           updates.customLocationBadgeUrl = locAsset || undefined;
                           const resolvedLocBg = match?.headerConfig?.locationBgColor || '#DC2626';
                           updates.locationBgColor = resolvedLocBg;
@@ -2155,7 +2164,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           updates.selectedCalloutId = 'callout_story_details_hindi';
                           const ribbonItem = getAssetLibraryItemById('callout_story_details_hindi');
                           updates.customCalloutAssetUrl = ribbonItem?.url;
-                          updates.calloutTag = 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में';
+                          updates.calloutTag = 'पूरी खबर डिस्क्रिप्शन में पढ़ें';
                           updates.showCallout = true;
                           updates.selectedLocationBadgeId = undefined; // authentic default pill
                           updates.customLocationBadgeUrl = undefined;
@@ -2439,10 +2448,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                             updates.calloutTag = (match as any).calloutTag;
                           }
 
-                          const locBadgeId = match?.locationBadgeAssetId || match?.headerConfig?.locationBadgeAssetId || 'loc_style_split_duotone';
+                          const rawLocIdSync = match?.locationBadgeAssetId || match?.headerConfig?.locationBadgeAssetId || 'loc_style_dual_tone_split';
+                          const locBadgeId = rawLocIdSync === 'loc_style_split_duotone' ? 'loc_style_dual_tone_split' : rawLocIdSync;
                           const locBadgeObj = getAssetLibraryItemById(locBadgeId);
                           updates.selectedLocationBadgeId = locBadgeId;
-                          const locAsset = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl || locBadgeObj?.url;
+                          const rawLocAssetSync = match?.headerConfig?.manualLocationAsset || (match?.headerConfig as any)?.locationBadgeAssetUrl || (match?.headerConfig as any)?.locationBadgeUrl;
+                          const isLegacyDotSync = typeof rawLocAssetSync === 'string' && rawLocAssetSync.startsWith('data:image/svg+xml') && !/<path[^>]*d=['"][^'"]*C/i.test(rawLocAssetSync);
+                          const locAsset = (rawLocAssetSync && !isLegacyDotSync) ? rawLocAssetSync : locBadgeObj?.url;
                           updates.customLocationBadgeUrl = locAsset || undefined;
                           const resolvedLocBg = match?.headerConfig?.locationBgColor || '#DC2626';
                           updates.locationBgColor = resolvedLocBg;
@@ -2469,7 +2481,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           updates.selectedCalloutId = 'callout_story_details_hindi';
                           const ribbonItem = getAssetLibraryItemById('callout_story_details_hindi');
                           updates.customCalloutAssetUrl = ribbonItem?.url;
-                          updates.calloutTag = 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में';
+                          updates.calloutTag = 'पूरी खबर डिस्क्रिप्शन में पढ़ें';
                           updates.showCallout = true;
                           updates.selectedLocationBadgeId = undefined; // authentic default pill
                           updates.customLocationBadgeUrl = undefined;
@@ -6046,7 +6058,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
                 {[
                   { id: 'all', label: 'सब (All)' },
-                  { id: 'breaking', label: 'ब्रेकिंग / बड़ी खबर' },
+                  { id: 'breaking', label: 'ब्रेकिंग' },
+                  { id: 'badi_khabar', label: 'बड़ी खबर' },
                   { id: 'general', label: 'सामान्य' },
                   { id: 'special', label: 'स्पेशल (VIP)' },
                 ].map((cat) => {
@@ -6070,11 +6083,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
 
               {/* Callouts Single-Row Left-to-Right Horizontal Strip */}
               <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-thin pt-1">
-                {/* Library Callouts (Red badges, Blue badges, Breaking News, Ribbons) */}
+                {/* Library Callouts (Red badges, Blue badges, Breaking News, Badi Khabar, Special VIP) */}
                 {libraryCallouts
                   .filter((lc) => {
                     if (calloutCategoryFilter === 'all') return true;
                     const c = String(lc.category || '').toLowerCase().trim();
+                    if (calloutCategoryFilter === 'badi_khabar') {
+                      return c === 'badi_khabar' || lc.id.includes('badi_khabar');
+                    }
                     return c === calloutCategoryFilter;
                   })
                   .map((lc) => {
@@ -6131,45 +6147,36 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   })}
               </div>
 
-              {/* Callout Size Slider (Default 110% with user control up to 140%) */}
+              {/* Callout Size Slider (Default 90% with compact shrink down to 65% and growth up to 140%) */}
               {(() => {
                 const currentSub = getUserSubscription(currentUser?.email);
                 const isBasicTier = !effectiveAdmin && (!effectiveTier || effectiveTier === 'basic') && !currentSub.isTrialActive;
-                const minScale = 1.00;
-                const maxScale = 1.40;
-                const currentScale = Math.max(minScale, Math.min(maxScale, card.calloutScale ?? 1.10));
+                const minScale = 0.65;
+                const maxScale = isBasicTier ? 1.00 : 1.40;
+                const currentScale = Math.max(minScale, Math.min(maxScale, card.calloutScale ?? 0.90));
 
                 return (
                   <div className="p-2.5 bg-neutral-900 rounded-xl border border-neutral-800 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-neutral-300">कॉलआउट साइज (Callout Size):</span>
                       <span className="font-mono text-amber-400 font-bold">
-                        {Math.round(currentScale * 100)}% {Math.round(currentScale * 100) === 110 ? '(डिफ़ॉल्ट)' : ''}
+                        {Math.round(currentScale * 100)}% {Math.round(currentScale * 100) === 90 ? '(डिफ़ॉल्ट)' : ''}
                       </span>
                     </div>
-                    {isBasicTier ? (
-                      <div className="py-1 px-2 bg-neutral-950/80 rounded border border-neutral-800 text-[10px] text-amber-300 font-semibold flex items-center justify-between">
-                        <span>🔒 110% डिफ़ॉल्ट साइज (बेसिक प्लान)</span>
-                        <span className="text-neutral-400 font-normal">साइज 140% तक बढ़ाने हेतु प्रो अपग्रेड करें</span>
-                      </div>
-                    ) : (
-                      <>
-                        <input
-                          type="range"
-                          min="1.00"
-                          max="1.40"
-                          step="0.05"
-                          value={currentScale}
-                          onChange={(e) => onChange({ calloutScale: parseFloat(e.target.value) })}
-                          className="w-full accent-amber-400 cursor-pointer"
-                        />
-                        <div className="flex justify-between text-[9px] text-neutral-500 font-medium">
-                          <span>100%</span>
-                          <span>110% (डिफ़ॉल्ट)</span>
-                          <span>140% (अधिकतम)</span>
-                        </div>
-                      </>
-                    )}
+                    <input
+                      type="range"
+                      min={minScale}
+                      max={maxScale}
+                      step="0.05"
+                      value={currentScale}
+                      onChange={(e) => onChange({ calloutScale: parseFloat(e.target.value) })}
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[9px] text-neutral-500 font-medium">
+                      <span>65% (छोटा)</span>
+                      <span>90% (डिफ़ॉल्ट)</span>
+                      <span>{isBasicTier ? '100% (PRO पर 140%)' : '140% (अधिकतम)'}</span>
+                    </div>
                   </div>
                 );
               })()}
@@ -6180,6 +6187,90 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
             </div>
           )}
+        </div>
+
+        {/* 2.5 Breaking News Ribbon Control (Visible to all; active strictly on Ribbon-configured / Breaking frames) */}
+        <div className="p-3 bg-neutral-950/80 border border-red-500/30 rounded-xl space-y-3 text-xs shadow-md">
+          {(() => {
+            const isFrameRibbonSupported = Boolean(
+              card.frameDesign !== 'graphic_001' &&
+              (
+                currentDynamicFrame?.ribbonConfig?.enabled ||
+                card.frameDesign === 'jacket-breaking-red'
+              )
+            );
+            const isRibbonOn = Boolean(isFrameRibbonSupported && card.showBreakingRibbon !== false);
+            const currentRibbonUrl =
+              card.customBreakingRibbonPng ||
+              currentDynamicFrame?.ribbonConfig?.customRibbonUrl ||
+              '/assets/breaking_news_ribbon.svg';
+
+            return (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-red-300 font-bold">
+                    <span>🎀 ब्रेकिंग न्यूज़ रिबन (Breaking Ribbon)</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!isFrameRibbonSupported}
+                    onClick={() => {
+                      if (!isFrameRibbonSupported) return;
+                      onChange({ showBreakingRibbon: !isRibbonOn });
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black border transition-all flex items-center gap-1 ${
+                      !isFrameRibbonSupported
+                        ? 'bg-neutral-900 text-neutral-500 border-neutral-800 cursor-not-allowed opacity-70'
+                        : isRibbonOn
+                          ? 'bg-red-600 text-white border-red-400 shadow-sm cursor-pointer'
+                          : 'bg-neutral-800 text-neutral-400 border-neutral-700 hover:text-white cursor-pointer'
+                    }`}
+                  >
+                    <span>
+                      {!isFrameRibbonSupported
+                        ? '🔒 रिबन सेट नहीं'
+                        : isRibbonOn
+                          ? '✓ चालू (ON)'
+                          : '✕ बंद (OFF)'}
+                    </span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-neutral-400 leading-relaxed">
+                  {isFrameRibbonSupported
+                    ? 'इस फ्रेम में रिबन सक्रिय है — बाएं से दाएं स्क्रॉल करके ब्रेकिंग / बड़ी खबर रिबन चुनें या चालू/बंद करें:'
+                    : 'यह विकल्प सभी फ्रेम्स में दिखाई देता है, लेकिन केवल उन्हीं ब्रेकिंग/टेस्ट फ्रेम्स पर इनेबल होता है जिनमें रिबन सेट किया गया हो।'}
+                </p>
+
+                {isFrameRibbonSupported && isRibbonOn && (
+                  <div className="flex items-center gap-2.5 overflow-x-auto pb-2 pt-1 border-t border-neutral-800 scrollbar-thin">
+                    {BUILTIN_RIBBONS.map((rb) => {
+                      const isSel = currentRibbonUrl === rb.url;
+                      return (
+                        <button
+                          key={rb.id}
+                          type="button"
+                          onClick={() => onChange({ customBreakingRibbonPng: rb.url, showBreakingRibbon: true })}
+                          className={`p-2 rounded-xl text-left border transition-all cursor-pointer flex flex-col gap-1.5 shrink-0 w-40 sm:w-44 ${
+                            isSel
+                              ? 'bg-red-950/60 border-red-400 ring-2 ring-red-400/50 shadow-md'
+                              : 'bg-neutral-900 border-neutral-800 hover:border-neutral-700'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-bold text-neutral-200">
+                            <span className="truncate">{rb.name}</span>
+                            {isSel && <span className="text-red-300 font-black shrink-0">✓</span>}
+                          </div>
+                          <div className="h-6 w-full bg-neutral-950 rounded border border-neutral-800 flex items-center justify-center p-1 overflow-hidden">
+                            <img src={rb.url} alt={rb.name} className="h-full w-full object-contain" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         {/* 3. Channel Logo Settings & Position Controls (Third in Step 6) */}

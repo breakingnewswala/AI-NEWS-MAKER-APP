@@ -1896,11 +1896,15 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 const userSelectedBadge = card.selectedLocationBadgeId ? getAssetLibraryItemById(card.selectedLocationBadgeId) : undefined;
                 const badgeItem = userSelectedBadge || (badgeId ? getAssetLibraryItemById(badgeId) : undefined);
                 let badgeAsset = card.customLocationBadgeUrl || userSelectedBadge?.url || df.headerConfig?.manualLocationAsset || (df.headerConfig as any)?.locationBadgeAssetUrl;
-                if (!badgeAsset && badgeItem?.url) {
+                const isLegacyDotSvg = typeof badgeAsset === 'string' && badgeAsset.startsWith('data:image/svg+xml') && !/<path[^>]*d=['"][^'"]*C/i.test(badgeAsset);
+                if (isLegacyDotSvg && badgeItem?.url) {
                   badgeAsset = badgeItem.url;
                 }
-                const fallbackBadgeItem = getAssetLibraryItemById('loc_style_classic_ribbon_pin') || getAssetLibraryItemById('loc_style_split_duotone');
-                const effectiveBadgeAsset = badgeAsset || fallbackBadgeItem?.url;
+                if ((!badgeAsset || isLegacyDotSvg) && badgeItem?.url) {
+                  badgeAsset = badgeItem.url;
+                }
+                const fallbackBadgeItem = getAssetLibraryItemById('loc_style_classic_ribbon_pin') || getAssetLibraryItemById('loc_style_dual_tone_split');
+                const effectiveBadgeAsset = (badgeAsset && !isLegacyDotSvg ? badgeAsset : fallbackBadgeItem?.url);
                 const effectiveSliceConfig = badgeItem?.sliceConfig || fallbackBadgeItem?.sliceConfig || df.sliceConfig || df.headerConfig?.sliceConfig;
                 const styleMode = df.headerConfig?.locationBadgeAssetId || df.locationBadgeAssetId || df.headerConfig?.locationStyle;
                 const isDarkChip = styleMode === 'loc_style_compact_chip' || styleMode === 'compact_chip' || styleMode === 'box';
@@ -1992,19 +1996,19 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               })()}
 
               {/* Breaking News Ribbon */}
-              {df.ribbonConfig?.enabled && (
+              {((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl))) && (
                 <div
                   className="absolute pointer-events-auto"
                   style={{
-                    left: `${df.ribbonConfig.rect?.x ?? 15}%`,
-                    top: `${df.ribbonConfig.rect?.y ?? 60}%`,
-                    width: `${df.ribbonConfig.rect?.width ?? 70}%`,
-                    height: `${df.ribbonConfig.rect?.height ?? 8}%`,
-                    transform: `rotate(${df.ribbonConfig.rotation || 0}deg)`,
+                    left: `${df.ribbonConfig?.rect?.x ?? 15}%`,
+                    top: `${df.ribbonConfig?.rect?.y ?? 60}%`,
+                    width: `${df.ribbonConfig?.rect?.width ?? 70}%`,
+                    height: `${df.ribbonConfig?.rect?.height ?? 8}%`,
+                    transform: `rotate(${df.ribbonConfig?.rotation || 0}deg)`,
                   }}
                 >
                   <img
-                    src={df.ribbonConfig.customRibbonUrl || '/assets/breaking_news_ribbon.svg'}
+                    src={card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl || '/assets/breaking_news_ribbon.svg'}
                     alt="Ribbon"
                     className="w-full h-full object-contain"
                   />
@@ -2124,7 +2128,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         top: `${calloutY}%`,
                         width: `${df.fullStoryCalloutConfig?.rect?.width ?? 80}%`,
                         height: `${calloutRawH}%`,
-                        transform: `rotate(${df.fullStoryCalloutConfig?.rotation || 0}deg) scale(${card.calloutScale ?? 1.1})`,
+                        transform: `rotate(${df.fullStoryCalloutConfig?.rotation || 0}deg) scale(${card.calloutScale ?? 0.90})`,
                         transformOrigin: 'center center',
                       }}
                     >
@@ -2147,7 +2151,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                           }}
                         >
                           {df.fullStoryCalloutConfig?.showIcon !== false && <span className="text-sm sm:text-base leading-none">📢</span>}
-                          <span className="truncate drop-shadow-xs">{effectiveCalloutText || 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें'}</span>
+                          <span className="truncate drop-shadow-xs">{effectiveCalloutText || 'पूरी खबर डिस्क्रिप्शन में पढ़ें'}</span>
                         </div>
                       )}
                     </div>

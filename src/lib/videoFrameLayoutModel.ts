@@ -105,38 +105,81 @@ export function wrapBalancedHeadlineLines(text: string, maxCharsPerLine: number,
 
   const clean = explicitLines[0] || '';
   if (!clean) return [];
-  const words = clean.split(' ');
+  const words = clean.split(' ').filter(Boolean);
   const rawWrapped = wrapSingleSegment(clean, maxCharsPerLine);
 
-  // Auto-balance evenly when text spans multiple lines so no line looks orphaned
+  // Determine natural desired line count capped by targetLines
   const desiredCount = Math.min(targetLines, Math.max(rawWrapped.length, 1));
-  if (desiredCount <= 1) return rawWrapped.slice(0, targetLines);
+  if (desiredCount <= 1 || words.length <= 1) return rawWrapped.slice(0, targetLines);
 
-  const totalChars = clean.length;
-  const approxPerLine = Math.max(10, Math.ceil(totalChars / desiredCount));
-  const rebalanced: string[] = [];
-  let buf = '';
-  for (let idx = 0; idx < words.length; idx++) {
-    const w = words[idx];
-    const cand = buf ? `${buf} ${w}` : w;
-    const remainingLines = targetLines - 1 - rebalanced.length;
-    const remainingText = words.slice(idx).join(' ');
-    // Break onto next line once current line approaches target share & leaves reasonable text
-    if (
-      buf &&
-      rebalanced.length < targetLines - 1 &&
-      (cand.length > maxCharsPerLine ||
-        (cand.length >= approxPerLine && remainingText.length >= Math.max(4, approxPerLine * 0.45))) &&
-      remainingLines > 0
-    ) {
-      rebalanced.push(buf);
-      buf = w;
-    } else {
-      buf = cand;
+  // If words count <= desiredCount, 1 word per line up to words.length
+  if (words.length <= desiredCount) {
+    return words.slice(0, targetLines);
+  }
+
+  // Optimal balanced DP partition into k = desiredCount lines (prevents single-word orphan tails like "देगी")
+  const n = words.length;
+  const k = desiredCount;
+  const totalLen = clean.length;
+  const ideal = totalLen / k;
+
+  const lineLen = (i: number, j: number): number => {
+    let s = j - i - 1; // spaces
+    for (let t = i; t < j; t++) s += words[t].length;
+    return s;
+  };
+
+  // dp[line][idx] = min cost to format words[idx..n) into `line` lines
+  const INF = 1e12;
+  const dp: number[][] = Array.from({ length: k + 1 }, () => Array(n + 1).fill(INF));
+  const nextBreak: number[][] = Array.from({ length: k + 1 }, () => Array(n + 1).fill(-1));
+  dp[0][n] = 0;
+
+  for (let linesLeft = 1; linesLeft <= k; linesLeft++) {
+    for (let i = 0; i <= n - linesLeft; i++) {
+      for (let j = i + 1; j <= n - (linesLeft - 1); j++) {
+        const len = lineLen(i, j);
+        // Allow gentle overflow only if even a single word exceeds maxCharsPerLine
+        const hardLimit = Math.max(maxCharsPerLine + 4, Math.ceil(ideal * 1.55));
+        if (j > i + 1 && len > hardLimit) continue;
+
+        const overflow = len > maxCharsPerLine ? (len - maxCharsPerLine) * 80 : 0;
+        const diff = len - ideal;
+        let cost = diff * diff + overflow;
+
+        // Heavily penalize single short orphan word on the last line when total words >= k + 1
+        if (linesLeft === 1 && n >= k + 1 && j - i === 1 && len < Math.max(8, ideal * 0.55)) {
+          cost += 2500;
+        }
+        // Prefer slightly shorter final line over top-heavy 1-word top or 1-word tail
+        if (linesLeft === k && n >= k + 1 && j - i === 1 && len < Math.max(7, ideal * 0.48)) {
+          cost += 1200;
+        }
+
+        const total = cost + dp[linesLeft - 1][j];
+        if (total < dp[linesLeft][i]) {
+          dp[linesLeft][i] = total;
+          nextBreak[linesLeft][i] = j;
+        }
+      }
     }
   }
-  if (buf) rebalanced.push(buf);
-  return rebalanced.slice(0, targetLines);
+
+  if (dp[k][0] < INF / 2) {
+    const balanced: string[] = [];
+    let curIdx = 0;
+    for (let rem = k; rem >= 1; rem--) {
+      const nb = nextBreak[rem][curIdx];
+      if (nb <= curIdx) break;
+      balanced.push(words.slice(curIdx, nb).join(' '));
+      curIdx = nb;
+    }
+    if (balanced.length > 0 && curIdx === n) {
+      return balanced.slice(0, targetLines);
+    }
+  }
+
+  return rawWrapped.slice(0, targetLines);
 }
 
 /**
@@ -640,10 +683,10 @@ export function normalizeVideoConfig(
   const headlineMode: 'single' | 'multiple' = (rawHMode === 'multiple' || rawHMode === 'multi') ? 'multiple' : 'single';
   const headlineLineCount: 2 | 3 = rawV.headlineLineCount === 3 ? 3 : 2;
 
-  // Authoritative Single Headline Rectangle
+  // Authoritative Single Headline Rectangle (generous height for Devanagari matras)
   const defaultHeadlineRect: NormalizedRect = footerPosition === 'bottom'
-    ? { x: 3, y: Math.max(50, Math.round(footerRect.y - (headlineLineCount === 3 ? 15 : 12) - 2)), width: 94, height: headlineLineCount === 3 ? 14 : 11 }
-    : { x: 3, y: 80, width: 94, height: headlineLineCount === 3 ? 14 : 11 };
+    ? { x: 3, y: Math.max(50, Math.round(footerRect.y - (headlineLineCount === 3 ? 18 : 14) - 2)), width: 94, height: headlineLineCount === 3 ? 17 : 13 }
+    : { x: 3, y: 80, width: 94, height: headlineLineCount === 3 ? 17 : 13 };
 
   const headlineRect: NormalizedRect = rawV.headlineRect && typeof rawV.headlineRect.width === 'number'
     ? {

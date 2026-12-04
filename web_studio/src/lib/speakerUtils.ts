@@ -1034,6 +1034,47 @@ export const DISTRICT_STATE_LIST: DistrictStateEntry[] = [
   { district: 'लुधियाना', state: 'पंजाब', aliases: ['ludhiana', 'लुधियाना'] },
   { district: 'नई दिल्ली', state: 'दिल्ली', aliases: ['new delhi', 'new-delhi', 'नई दिल्ली'] },
   { district: 'दिल्ली', state: 'दिल्ली', aliases: ['delhi', 'दिल्ली'] },
+
+  // Andhra Pradesh & Telangana
+  { district: 'तिरुपति', state: 'आंध्र प्रदेश', aliases: ['tirupati', 'tirumala', 'तिरुपति', 'तिरुमला', 'तिरुपति बालाजी'] },
+  { district: 'विजयवाड़ा', state: 'आंध्र प्रदेश', aliases: ['vijayawada', 'विजयवाड़ा'] },
+  { district: 'विशाखापट्टनम', state: 'आंध्र प्रदेश', aliases: ['visakhapatnam', 'vizag', 'विशाखापट्टनम', 'विशाखापत्तनम'] },
+  { district: 'अमरावती', state: 'आंध्र प्रदेश', aliases: ['amaravati', 'अमरावती'] },
+  { district: 'गुंटूर', state: 'आंध्र प्रदेश', aliases: ['guntur', 'गुंटूर'] },
+  { district: 'नेल्लोर', state: 'आंध्र प्रदेश', aliases: ['nellore', 'नेल्लोर'] },
+  { district: 'कुरनूल', state: 'आंध्र प्रदेश', aliases: ['kurnool', 'कुरनूल'] },
+  { district: 'राजमुंदरी', state: 'आंध्र प्रदेश', aliases: ['rajahmundry', 'rajamahendravaram', 'राजमुंदरी'] },
+  { district: 'काकीनाडा', state: 'आंध्र प्रदेश', aliases: ['kakinada', 'काकीनाडा'] },
+  { district: 'कडप्पा', state: 'आंध्र प्रदेश', aliases: ['kadapa', 'cuddapah', 'कडप्पा'] },
+  { district: 'अनंतपुर', state: 'आंध्र प्रदेश', aliases: ['anantapur', 'अनंतपुर'] },
+  { district: 'हैदराबाद', state: 'तेलंगाना', aliases: ['hyderabad', 'secunderabad', 'हैदराबाद', 'सिकंदराबाद'] },
+  { district: 'वारंगल', state: 'तेलंगाना', aliases: ['warangal', 'वारंगल'] },
+
+  // Tamil Nadu, Karnataka, Kerala, Odisha, Assam, Goa, J&K
+  { district: 'चेन्नई', state: 'तमिलनाडु', aliases: ['chennai', 'madras', 'चेन्नई', 'मद्रास'] },
+  { district: 'मदुरै', state: 'तमिलनाडु', aliases: ['madurai', 'मदुरै'] },
+  { district: 'कोयंबटूर', state: 'तमिलनाडु', aliases: ['coimbatore', 'कोयंबटूर'] },
+  { district: 'तिरुचिरापल्ली', state: 'तमिलनाडु', aliases: ['tiruchirappalli', 'trichy', 'तिरुचिरापल्ली'] },
+  { district: 'बेंगलुरु', state: 'कर्नाटक', aliases: ['bengaluru', 'bangalore', 'बेंगलुरु', 'बंगलुरु'] },
+  { district: 'मैसूरु', state: 'कर्नाटक', aliases: ['mysuru', 'mysore', 'मैसूरु', 'मैसूर'] },
+  { district: 'मंगलुरु', state: 'कर्नाटक', aliases: ['mangaluru', 'mangalore', 'मंगलुरु'] },
+  { district: 'तिरुवनंतपुरम', state: 'केरल', aliases: ['thiruvananthapuram', 'trivandrum', 'तिरुवनंतपुरम'] },
+  { district: 'कोच्चि', state: 'केरल', aliases: ['kochi', 'cochin', 'कोच्चि'] },
+  { district: 'कोझिकोड', state: 'केरल', aliases: ['kozhikode', 'calicut', 'कोझिकोड'] },
+  { district: 'भुवनेश्वर', state: 'ओडिशा', aliases: ['bhubaneswar', 'भुवनेश्वर'] },
+  { district: 'कटक', state: 'ओडिशा', aliases: ['cuttack', 'कटक'] },
+  { district: 'गुवाहाटी', state: 'असम', aliases: ['guwahati', 'गुवाहाटी'] },
+  { district: 'श्रीनगर', state: 'जम्मू-कश्मीर', aliases: ['srinagar', 'श्रीनगर'] },
+  { district: 'जम्मू', state: 'जम्मू-कश्मीर', aliases: ['jammu', 'जम्मू'] },
+  { district: 'पणजी', state: 'गोवा', aliases: ['panaji', 'पणजी'] },
+  { district: 'लेह', state: 'लद्दाख', aliases: ['leh', 'ladakh', 'लेह', 'लद्दाख'] },
+  { district: 'इंफाल', state: 'मणिपुर', aliases: ['imphal', 'इंफाल'] },
+  { district: 'शिलांग', state: 'मेघालय', aliases: ['shillong', 'शिलांग'] },
+  { district: 'आइजोल', state: 'मिजोरम', aliases: ['aizawl', 'आइजोल'] },
+  { district: 'अगरतला', state: 'त्रिपुरा', aliases: ['agartala', 'अगरतला'] },
+  { district: 'कोहिमा', state: 'नगालैंड', aliases: ['kohima', 'कोहिमा'] },
+  { district: 'ईटानगर', state: 'अरुणाचल प्रदेश', aliases: ['itanagar', 'ईटानगर'] },
+  { district: 'गंगटोक', state: 'सिक्किम', aliases: ['gangtok', 'गंगटोक'] },
 ];
 
 /**
@@ -1222,26 +1263,41 @@ export function detectDistrictAndState(
     return 'नई दिल्ली';
   }
 
-  // 7. State-level match if state is explicitly referenced in title/desc
+  // 7. State-level match if state is explicitly referenced in title/desc/content/url
+  // Note: Never match ambiguous 2-letter 'mp'/'up' in free prose ("MP" = Member of Parliament).
   const states = [
-    { state: 'मध्य प्रदेश', capital: 'भोपाल, मध्य प्रदेश', aliases: ['मध्य प्रदेश', 'madhya pradesh', 'mp'] },
-    { state: 'उत्तर प्रदेश', capital: 'लखनऊ, उत्तर प्रदेश', aliases: ['उत्तर प्रदेश', 'uttar pradesh', 'up'] },
-    { state: 'बिहार', capital: 'पटना, बिहार', aliases: ['बिहार', 'bihar'] },
-    { state: 'राजस्थान', capital: 'जयपुर, राजस्थान', aliases: ['राजस्थान', 'rajasthan'] },
-    { state: 'उत्तराखंड', capital: 'देहरादून, उत्तराखंड', aliases: ['उत्तराखंड', 'uttarakhand'] },
-    { state: 'छत्तीसगढ़', capital: 'रायपुर, छत्तीसगढ़', aliases: ['छत्तीसगढ़', 'chhattisgarh'] },
-    { state: 'महाराष्ट्र', capital: 'मुंबई, महाराष्ट्र', aliases: ['महाराष्ट्र', 'maharashtra'] },
-    { state: 'गुजरात', capital: 'गांधीनगर, गुजरात', aliases: ['गुजरात', 'gujarat'] },
-    { state: 'झारखंड', capital: 'रांची, झारखंड', aliases: ['झारखंड', 'jharkhand'] },
-    { state: 'पश्चिम बंगाल', capital: 'कोलकाता, पश्चिम बंगाल', aliases: ['पश्चिम बंगाल', 'west bengal', 'bengal'] },
-    { state: 'पंजाब', capital: 'चंडीगढ़', aliases: ['पंजाब', 'punjab'] },
-    { state: 'हरियाणा', capital: 'चंडीगढ़', aliases: ['हरियाणा', 'haryana'] },
+    { state: 'आंध्र प्रदेश', capital: 'आंध्र प्रदेश', aliases: ['आंध्र प्रदेश', 'आंध्रप्रदेश', 'andhra pradesh', 'andhra-pradesh'] },
+    { state: 'तेलंगाना', capital: 'तेलंगाना', aliases: ['तेलंगाना', 'telangana'] },
+    { state: 'तमिलनाडु', capital: 'तमिलनाडु', aliases: ['तमिलनाडु', 'tamil nadu', 'tamilnadu', 'tamil-nadu'] },
+    { state: 'कर्नाटक', capital: 'कर्नाटक', aliases: ['कर्नाटक', 'karnataka'] },
+    { state: 'केरल', capital: 'केरल', aliases: ['केरल', 'kerala'] },
+    { state: 'ओडिशा', capital: 'ओडिशा', aliases: ['ओडिशा', 'उड़ीसा', 'odisha', 'orissa'] },
+    { state: 'असम', capital: 'असम', aliases: ['असम', 'assam'] },
+    { state: 'जम्मू-कश्मीर', capital: 'जम्मू-कश्मीर', aliases: ['जम्मू-कश्मीर', 'जम्मू कश्मीर', 'जम्मू और कश्मीर', 'jammu kashmir', 'jammu and kashmir', 'jammu-kashmir'] },
+    { state: 'गोवा', capital: 'गोवा', aliases: ['गोवा', 'goa'] },
+    { state: 'हिमाचल प्रदेश', capital: 'हिमाचल प्रदेश', aliases: ['हिमाचल प्रदेश', 'हिमाचलप्रदेश', 'himachal pradesh', 'himachal-pradesh'] },
+    { state: 'मध्य प्रदेश', capital: 'मध्य प्रदेश', aliases: ['मध्य प्रदेश', 'मध्यप्रदेश', 'madhya pradesh', 'madhya-pradesh'] },
+    { state: 'उत्तर प्रदेश', capital: 'उत्तर प्रदेश', aliases: ['उत्तर प्रदेश', 'उत्तरप्रदेश', 'uttar pradesh', 'uttar-pradesh'] },
+    { state: 'बिहार', capital: 'बिहार', aliases: ['बिहार', 'bihar'] },
+    { state: 'राजस्थान', capital: 'राजस्थान', aliases: ['राजस्थान', 'rajasthan'] },
+    { state: 'उत्तराखंड', capital: 'उत्तराखंड', aliases: ['उत्तराखंड', 'uttarakhand'] },
+    { state: 'छत्तीसगढ़', capital: 'छत्तीसगढ़', aliases: ['छत्तीसगढ़', 'chhattisgarh'] },
+    { state: 'महाराष्ट्र', capital: 'महाराष्ट्र', aliases: ['महाराष्ट्र', 'maharashtra'] },
+    { state: 'गुजरात', capital: 'गुजरात', aliases: ['गुजरात', 'gujarat'] },
+    { state: 'झारखंड', capital: 'झारखंड', aliases: ['झारखंड', 'jharkhand'] },
+    { state: 'पश्चिम बंगाल', capital: 'पश्चिम बंगाल', aliases: ['पश्चिम बंगाल', 'west bengal', 'west-bengal'] },
+    { state: 'पंजाब', capital: 'पंजाब', aliases: ['पंजाब', 'punjab'] },
+    { state: 'हरियाणा', capital: 'हरियाणा', aliases: ['हरियाणा', 'haryana'] },
   ];
 
+  const urlText = (url || '').toLowerCase();
   for (const st of states) {
     for (const a of st.aliases) {
-      if (matchDistrictAlias(cleanTitle, a) || matchDistrictAlias(cleanDesc, a)) {
-        return st.capital;
+      if (matchDistrictAlias(cleanTitle, a) || matchDistrictAlias(cleanDesc, a) || matchDistrictAlias(cleanContent, a)) {
+        return st.state;
+      }
+      if (/^[a-z0-9\-]+$/i.test(a) && urlText && new RegExp(`[/\\-_]${escapeRegExp(a.toLowerCase())}[/\\-_.]`, 'i').test(urlText)) {
+        return st.state;
       }
     }
   }

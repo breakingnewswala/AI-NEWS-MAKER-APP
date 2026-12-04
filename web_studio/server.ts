@@ -11569,16 +11569,22 @@ function cleanAndCraftHindiHeadline(rawHeadline: string, articleText: string): {
     .trim();
 
   // 2. Identify location
-  const locationList = [
-    "शहडोल", "रीवा", "सीधी", "सतना", "भोपाल", "इंदौर", "जबलपुर", "ग्वालियर", "उज्जैन",
-    "सागर", "छतरपुर", "दमोह", "कटनी", "मंडला", "डिंडोरी", "अनूपपुर", "उमरिया", "सिंगरौली",
-    "दिल्ली", "नई दिल्ली", "मध्य प्रदेश", "उत्तर प्रदेश", "बिहार", "राजस्थान", "मुंबई"
+  const detectedCleanLoc = detectDistrictAndState(title, articleText, articleText, "");
+  const fallbackLocList = [
+    "तिरुपति", "विजयवाड़ा", "विशाखापट्टनम", "अमरावती", "हैदराबाद", "चेन्नई", "बेंगलुरु",
+    "तिरुवनंतपुरम", "भुवनेश्वर", "गुवाहाटी", "शहडोल", "रीवा", "सीधी", "सतना", "भोपाल",
+    "इंदौर", "जबलपुर", "ग्वालियर", "उज्जैन", "सागर", "छतरपुर", "दमोह", "कटनी", "मंडला",
+    "डिंडोरी", "अनूपपुर", "उमरिया", "सिंगरौली", "दिल्ली", "नई दिल्ली", "आंध्र प्रदेश",
+    "तेलंगाना", "तमिलनाडु", "कर्नाटक", "केरल", "ओडिशा", "मध्य प्रदेश", "उत्तर प्रदेश",
+    "बिहार", "राजस्थान", "मुंबई"
   ];
-  let detectedLocation = "";
-  for (const loc of locationList) {
-    if (title.includes(loc) || articleText.includes(loc)) {
-      detectedLocation = loc;
-      break;
+  let detectedLocation = detectedCleanLoc || "";
+  if (!detectedLocation) {
+    for (const loc of fallbackLocList) {
+      if (title.includes(loc) || articleText.includes(loc)) {
+        detectedLocation = loc;
+        break;
+      }
     }
   }
 
@@ -15715,35 +15721,35 @@ function getDefaultAssetLibraries(): any[] {
   return [
     {
       id: "callout_bully_forward_story",
-      name: "पूरी खबर विवरण कॉलआउट (Full Story Callout)",
+      name: "पूरी खबर का विवरण कॉलआउट (Full Story Callout)",
       category: "general",
       type: "callout_png",
-      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FACC15'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='16' fill='%23FACC15'/><polygon points='436,28 448,36 436,44' fill='%23000000'/></svg>",
+      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><rect x='27' y='21' width='22' height='30' rx='3.5' fill='none' stroke='%23FACC15' stroke-width='2.6'/><line x1='32' y1='29' x2='44' y2='29' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='36' x2='44' y2='36' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='43' x2='40' y2='43' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>पूरी खबर का विवरण डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='15' fill='%23FACC15'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%231E293B' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
       enabled: true,
       createdAt: 1793880000000,
-      updatedAt: 1793880000000,
+      updatedAt: 1796410000000,
     },
     {
       id: "callout_special_gold",
       name: "गोल्डन वीआईपी स्टोरी कॉलआउट (Gold VIP)",
       category: "special",
       type: "callout_png",
-      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='gGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%2378350F'/><stop offset='50%' stop-color='%23B45309'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23gGrad)' stroke='%23FDE047' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FDE047'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FEF08A'>पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='16' fill='%23FDE047'/><polygon points='436,28 448,36 436,44' fill='%2378350F'/></svg>",
+      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='gGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%2378350F'/><stop offset='50%' stop-color='%23B45309'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23gGrad)' stroke='%23FDE047' stroke-width='3'/><path d='M38 19 L43 30 L55 31.5 L46 39.5 L48.5 51 L38 45 L27.5 51 L30 39.5 L21 31.5 L33 30 Z' fill='%23FDE047'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FEF08A'>विशेष रिपोर्ट • डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='15' fill='%23FDE047'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%2378350F' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
       enabled: true,
       allowedPlans: ["PRO", "VIP DESK"],
       createdAt: 1794280000000,
-      updatedAt: 1794280000000,
+      updatedAt: 1796410000000,
     },
     {
       id: "callout_breaking_red",
       name: "ब्रेकिंग न्यूज़ रेड कॉलआउट (Breaking Red)",
       category: "breaking",
       type: "callout_png",
-      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='rGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23B91C1C'/><stop offset='70%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23rGrad)' stroke='%23FFFFFF' stroke-width='2.5'/><polygon points='38,24 54,36 38,48' fill='%23FFFFFF'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='16' fill='%23FFFFFF'/><polygon points='436,28 448,36 436,44' fill='%23DC2626'/></svg>",
+      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='rGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23B91C1C'/><stop offset='70%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23rGrad)' stroke='%23FFFFFF' stroke-width='2.5'/><path d='M42 18 L30 37 H39 L35 54 L49 33 H40 Z' fill='%23FACC15'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>ब्रेकिंग न्यूज़ • डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='15' fill='%23FFFFFF'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%23B91C1C' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
       enabled: true,
       allowedPlans: ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
       createdAt: 1794280000000,
-      updatedAt: 1794280000000,
+      updatedAt: 1796410000000,
     },
     {
       id: "footer_regular_gold",
@@ -15971,19 +15977,146 @@ async function recordDeletedAssetTombstone(id: string) {
   }
 }
 
+function loadCanonicalCuratedAssetsMap(): Map<string, any> {
+  const map = new Map<string, any>();
+  for (const def of getDefaultAssetLibraries()) {
+    map.set(def.id, def);
+  }
+  const candidateFiles = [
+    path.join(process.cwd(), "asset_libraries_db.json"),
+    path.join(process.cwd(), "web_studio", "asset_libraries_db.json"),
+  ];
+  for (const fp of candidateFiles) {
+    try {
+      if (fs.existsSync(fp)) {
+        const parsed = JSON.parse(fs.readFileSync(fp, "utf-8"));
+        if (Array.isArray(parsed)) {
+          for (const it of parsed) {
+            if (it && it.id && !DUMMY_ASSET_IDS.has(it.id)) {
+              map.set(it.id, it);
+            }
+          }
+          break;
+        }
+      }
+    } catch {}
+  }
+  return map;
+}
+
+function reconcileBuiltInAssetLibraries(
+  items: any[],
+  deletedTombstones: Set<string>
+): { items: any[]; changed: boolean } {
+  const canonicalMap = loadCanonicalCuratedAssetsMap();
+  let changed = false;
+  const seen = new Set<string>();
+  const reconciled: any[] = [];
+
+  for (const raw of Array.isArray(items) ? items : []) {
+    if (!raw || !raw.id || DUMMY_ASSET_IDS.has(raw.id) || deletedTombstones.has(raw.id)) {
+      if (raw && raw.id) changed = true;
+      continue;
+    }
+    seen.add(raw.id);
+    const canonical = canonicalMap.get(raw.id);
+    if (canonical) {
+      const rawUrl = String(raw.url || "");
+      const canonicalUrl = String(canonical.url || "");
+      const isStaleLoc =
+        canonical.type === "location_badge" &&
+        rawUrl.startsWith("data:image/svg+xml") &&
+        !/<path[^>]*d=['"][^'"]*C/i.test(rawUrl);
+      const isStaleCallout =
+        canonical.type === "callout_png" &&
+        (rawUrl.includes("नीचे") || /<polygon\b/i.test(rawUrl) || String(raw.name || "").includes("नीचे"));
+      const isNewerCanonical =
+        (canonical.updatedAt || 0) > (raw.updatedAt || 0) ||
+        (canonical.type === "callout_png" && raw.category !== canonical.category && canonical.id === "callout_badi_khabar_badge");
+      if (isStaleLoc || isStaleCallout || isNewerCanonical || (canonicalUrl && rawUrl !== canonicalUrl && (raw.id.startsWith("loc_style_") || raw.id.startsWith("callout_")))) {
+        reconciled.push({ ...raw, ...canonical });
+        changed = true;
+        continue;
+      }
+    }
+    reconciled.push(raw);
+  }
+
+  for (const def of canonicalMap.values()) {
+    if (!seen.has(def.id) && !DUMMY_ASSET_IDS.has(def.id) && !deletedTombstones.has(def.id)) {
+      reconciled.push(def);
+      changed = true;
+    }
+  }
+
+  return { items: reconciled, changed };
+}
+
+function sanitizeFrameLegacyAssets(frame: any, canonicalAssets?: Map<string, any>): any {
+  if (!frame || typeof frame !== "object") return frame;
+  const assetsMap = canonicalAssets || loadCanonicalCuratedAssetsMap();
+  let mutated = false;
+  const next = { ...frame };
+
+  const rawLocId = next.headerConfig?.locationBadgeAssetId || next.locationBadgeAssetId;
+  const normLocId = rawLocId === "loc_style_split_duotone" ? "loc_style_dual_tone_split" : rawLocId;
+  const canonLoc = normLocId ? assetsMap.get(normLocId) : null;
+  const rawLocSvg = next.headerConfig?.manualLocationAsset || next.manualLocationAsset;
+  const isLegacyDotSvg =
+    typeof rawLocSvg === "string" &&
+    rawLocSvg.startsWith("data:image/svg+xml") &&
+    !/<path[^>]*d=['"][^'"]*C/i.test(rawLocSvg);
+
+  if (normLocId !== rawLocId || isLegacyDotSvg) {
+    const replacementSvg = canonLoc?.url || assetsMap.get("loc_style_dual_tone_split")?.url;
+    if (normLocId !== rawLocId) {
+      next.locationBadgeAssetId = normLocId;
+      if (next.headerConfig) next.headerConfig = { ...next.headerConfig, locationBadgeAssetId: normLocId };
+    }
+    if (isLegacyDotSvg && replacementSvg) {
+      if (next.manualLocationAsset) next.manualLocationAsset = replacementSvg;
+      if (next.headerConfig) next.headerConfig = { ...next.headerConfig, manualLocationAsset: replacementSvg };
+    }
+    mutated = true;
+  }
+
+  const rawCalloutId = next.fullStoryCalloutConfig?.calloutAssetId || next.calloutAssetId;
+  const canonCallout = rawCalloutId ? assetsMap.get(rawCalloutId) : null;
+  const rawCalloutSvg = next.fullStoryCalloutConfig?.manualCalloutAsset || next.calloutAssetUrl;
+  const isLegacyCallout =
+    typeof rawCalloutSvg === "string" &&
+    rawCalloutSvg.startsWith("data:image/svg+xml") &&
+    (rawCalloutSvg.includes("नीचे") || /<polygon\b/i.test(rawCalloutSvg));
+  if (isLegacyCallout) {
+    const replacementCallout = canonCallout?.url || assetsMap.get("callout_story_details_hindi")?.url;
+    if (replacementCallout) {
+      if (next.calloutAssetUrl) next.calloutAssetUrl = replacementCallout;
+      if (next.fullStoryCalloutConfig) next.fullStoryCalloutConfig = { ...next.fullStoryCalloutConfig, manualCalloutAsset: replacementCallout };
+      mutated = true;
+    }
+  }
+  if (next.fullStoryCalloutConfig?.text && String(next.fullStoryCalloutConfig.text).includes("नीचे")) {
+    next.fullStoryCalloutConfig = {
+      ...next.fullStoryCalloutConfig,
+      text: String(next.fullStoryCalloutConfig.text).replace(/\s*नीचे(?=\s|$)/g, "").trim(),
+    };
+    mutated = true;
+  }
+  return mutated ? next : frame;
+}
+
 function loadAssetLibrariesDatabase(): any[] {
+  const deletedTombstones = loadDeletedAssetTombstones();
   try {
-    const deletedTombstones = loadDeletedAssetTombstones();
     if (fs.existsSync(ASSET_LIBRARIES_DB_FILE)) {
       const raw = fs.readFileSync(ASSET_LIBRARIES_DB_FILE, "utf-8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.filter((it: any) => !DUMMY_ASSET_IDS.has(it.id) && !deletedTombstones.has(it.id));
+        return reconcileBuiltInAssetLibraries(parsed, deletedTombstones).items;
       }
     }
   } catch {}
-  const deletedTombstones = loadDeletedAssetTombstones();
-  return getDefaultAssetLibraries().filter((it: any) => !deletedTombstones.has(it.id));
+  return reconcileBuiltInAssetLibraries(getDefaultAssetLibraries(), deletedTombstones).items;
 }
 
 function saveAssetLibrariesDatabase(items: any[]) {
@@ -16689,7 +16822,8 @@ app.get("/api/dynamic-frames", async (req, res) => {
   try {
     const { aspectRatio, category } = req.query;
     const isAdminOrMaster = isAuthorizedMasterAdmin(req) || isAuthorizedAdmin(req);
-    let frames = await loadDynamicFramesDatabaseAsync();
+    const canonicalAssetMap = loadCanonicalCuratedAssetsMap();
+    let frames = (await loadDynamicFramesDatabaseAsync()).map((f: any) => sanitizeFrameLegacyAssets(f, canonicalAssetMap));
 
     // Filter by publication status and exclude sample/test templates unless Admin / Master Admin requests all
     let filtered = isAdminOrMaster
@@ -17083,14 +17217,17 @@ app.get(["/api/asset-libraries", "/api/admin/asset-libraries"], async (req, res)
               itemMap.set(cit.id, { ...itemMap.get(cit.id), ...cit });
             }
           }
-          items = Array.from(itemMap.values()).filter((it: any) => !DUMMY_ASSET_IDS.has(it.id) && !deletedTombstones.has(it.id));
-          saveAssetLibrariesDatabase(items);
+          const rec = reconcileBuiltInAssetLibraries(Array.from(itemMap.values()), deletedTombstones);
+          items = rec.items;
+          if (rec.changed) {
+            saveAssetLibrariesDatabase(items);
+          }
         }
       } catch (err: any) {
         console.warn("Asset libraries Firestore sync note:", err?.message);
       }
     }
-    items = items.filter((it: any) => !DUMMY_ASSET_IDS.has(it.id) && !deletedTombstones.has(it.id));
+    items = reconcileBuiltInAssetLibraries(items, deletedTombstones).items;
 
     // Normalization & alias matching
     const normParam = (type && type !== "all" ? type : category && category !== "all" ? category : null);
@@ -24662,6 +24799,47 @@ export const DISTRICT_STATE_LIST: DistrictStateEntry[] = [
   { district: 'लुधियाना', state: 'पंजाब', aliases: ['ludhiana', 'लुधियाना'] },
   { district: 'नई दिल्ली', state: 'दिल्ली', aliases: ['new delhi', 'new-delhi', 'नई दिल्ली'] },
   { district: 'दिल्ली', state: 'दिल्ली', aliases: ['delhi', 'दिल्ली'] },
+
+  // Andhra Pradesh & Telangana
+  { district: 'तिरुपति', state: 'आंध्र प्रदेश', aliases: ['tirupati', 'tirumala', 'तिरुपति', 'तिरुमला', 'तिरुपति बालाजी'] },
+  { district: 'विजयवाड़ा', state: 'आंध्र प्रदेश', aliases: ['vijayawada', 'विजयवाड़ा'] },
+  { district: 'विशाखापट्टनम', state: 'आंध्र प्रदेश', aliases: ['visakhapatnam', 'vizag', 'विशाखापट्टनम', 'विशाखापत्तनम'] },
+  { district: 'अमरावती', state: 'आंध्र प्रदेश', aliases: ['amaravati', 'अमरावती'] },
+  { district: 'गुंटूर', state: 'आंध्र प्रदेश', aliases: ['guntur', 'गुंटूर'] },
+  { district: 'नेल्लोर', state: 'आंध्र प्रदेश', aliases: ['nellore', 'नेल्लोर'] },
+  { district: 'कुरनूल', state: 'आंध्र प्रदेश', aliases: ['kurnool', 'कुरनूल'] },
+  { district: 'राजमुंदरी', state: 'आंध्र प्रदेश', aliases: ['rajahmundry', 'rajamahendravaram', 'राजमुंदरी'] },
+  { district: 'काकीनाडा', state: 'आंध्र प्रदेश', aliases: ['kakinada', 'काकीनाडा'] },
+  { district: 'कडप्पा', state: 'आंध्र प्रदेश', aliases: ['kadapa', 'cuddapah', 'कडप्पा'] },
+  { district: 'अनंतपुर', state: 'आंध्र प्रदेश', aliases: ['anantapur', 'अनंतपुर'] },
+  { district: 'हैदराबाद', state: 'तेलंगाना', aliases: ['hyderabad', 'secunderabad', 'हैदराबाद', 'सिकंदराबाद'] },
+  { district: 'वारंगल', state: 'तेलंगाना', aliases: ['warangal', 'वारंगल'] },
+
+  // Tamil Nadu, Karnataka, Kerala, Odisha, Assam, Goa, J&K
+  { district: 'चेन्नई', state: 'तमिलनाडु', aliases: ['chennai', 'madras', 'चेन्नई', 'मद्रास'] },
+  { district: 'मदुरै', state: 'तमिलनाडु', aliases: ['madurai', 'मदुरै'] },
+  { district: 'कोयंबटूर', state: 'तमिलनाडु', aliases: ['coimbatore', 'कोयंबटूर'] },
+  { district: 'तिरुचिरापल्ली', state: 'तमिलनाडु', aliases: ['tiruchirappalli', 'trichy', 'तिरुचिरापल्ली'] },
+  { district: 'बेंगलुरु', state: 'कर्नाटक', aliases: ['bengaluru', 'bangalore', 'बेंगलुरु', 'बंगलुरु'] },
+  { district: 'मैसूरु', state: 'कर्नाटक', aliases: ['mysuru', 'mysore', 'मैसूरु', 'मैसूर'] },
+  { district: 'मंगलुरु', state: 'कर्नाटक', aliases: ['mangaluru', 'mangalore', 'मंगलुरु'] },
+  { district: 'तिरुवनंतपुरम', state: 'केरल', aliases: ['thiruvananthapuram', 'trivandrum', 'तिरुवनंतपुरम'] },
+  { district: 'कोच्चि', state: 'केरल', aliases: ['kochi', 'cochin', 'कोच्चि'] },
+  { district: 'कोझिकोड', state: 'केरल', aliases: ['kozhikode', 'calicut', 'कोझिकोड'] },
+  { district: 'भुवनेश्वर', state: 'ओडिशा', aliases: ['bhubaneswar', 'भुवनेश्वर'] },
+  { district: 'कटक', state: 'ओडिशा', aliases: ['cuttack', 'कटक'] },
+  { district: 'गुवाहाटी', state: 'असम', aliases: ['guwahati', 'गुवाहाटी'] },
+  { district: 'श्रीनगर', state: 'जम्मू-कश्मीर', aliases: ['srinagar', 'श्रीनगर'] },
+  { district: 'जम्मू', state: 'जम्मू-कश्मीर', aliases: ['jammu', 'जम्मू'] },
+  { district: 'पणजी', state: 'गोवा', aliases: ['panaji', 'पणजी'] },
+  { district: 'लेह', state: 'लद्दाख', aliases: ['leh', 'ladakh', 'लेह', 'लद्दाख'] },
+  { district: 'इंफाल', state: 'मणिपुर', aliases: ['imphal', 'इंफाल'] },
+  { district: 'शिलांग', state: 'मेघालय', aliases: ['shillong', 'शिलांग'] },
+  { district: 'आइजोल', state: 'मिजोरम', aliases: ['aizawl', 'आइजोल'] },
+  { district: 'अगरतला', state: 'त्रिपुरा', aliases: ['agartala', 'अगरतला'] },
+  { district: 'कोहिमा', state: 'नगालैंड', aliases: ['kohima', 'कोहिमा'] },
+  { district: 'ईटानगर', state: 'अरुणाचल प्रदेश', aliases: ['itanagar', 'ईटानगर'] },
+  { district: 'गंगटोक', state: 'सिक्किम', aliases: ['gangtok', 'गंगटोक'] },
 ];
 
 export function formatDistrictWithState(loc: string): string {
@@ -24835,25 +25013,40 @@ export function detectDistrictAndState(
     return 'नई दिल्ली';
   }
 
-  // 6. State-level match if state is explicitly referenced in title/desc
+  // 6. State-level match if state is explicitly referenced in title/desc/content/url
+  // Note: Avoid bare 'mp'/'up' in free prose so "MP" (Member of Parliament) never resolves to भोपाल.
   const states = [
-    { state: 'मध्य प्रदेश', capital: 'भोपाल, मध्य प्रदेश', aliases: ['मध्य प्रदेश', 'madhya pradesh', 'mp'] },
-    { state: 'उत्तर प्रदेश', capital: 'लखनऊ, उत्तर प्रदेश', aliases: ['उत्तर प्रदेश', 'uttar pradesh', 'up'] },
-    { state: 'बिहार', capital: 'पटना, बिहार', aliases: ['बिहार', 'bihar'] },
-    { state: 'राजस्थान', capital: 'जयपुर, राजस्थान', aliases: ['राजस्थान', 'rajasthan'] },
-    { state: 'उत्तराखंड', capital: 'देहरादून, उत्तराखंड', aliases: ['उत्तराखंड', 'uttarakhand'] },
-    { state: 'छत्तीसगढ़', capital: 'रायपुर, छत्तीसगढ़', aliases: ['छत्तीसगढ़', 'chhattisgarh'] },
-    { state: 'महाराष्ट्र', capital: 'मुंबई, महाराष्ट्र', aliases: ['महाराष्ट्र', 'maharashtra'] },
-    { state: 'गुजरात', capital: 'गांधीनगर, गुजरात', aliases: ['गुजरात', 'gujarat'] },
-    { state: 'झारखंड', capital: 'रांची, झारखंड', aliases: ['झारखंड', 'jharkhand'] },
-    { state: 'पश्चिम बंगाल', capital: 'कोलकाता, पश्चिम बंगाल', aliases: ['पश्चिम बंगाल', 'west bengal', 'bengal'] },
-    { state: 'पंजाब', capital: 'चंडीगढ़', aliases: ['पंजाब', 'punjab'] },
-    { state: 'हरियाणा', capital: 'चंडीगढ़', aliases: ['हरियाणा', 'haryana'] },
+    { state: 'आंध्र प्रदेश', capital: 'आंध्र प्रदेश', aliases: ['आंध्र प्रदेश', 'आंध्रप्रदेश', 'andhra pradesh', 'andhra-pradesh'] },
+    { state: 'तेलंगाना', capital: 'तेलंगाना', aliases: ['तेलंगाना', 'telangana'] },
+    { state: 'तमिलनाडु', capital: 'तमिलनाडु', aliases: ['तमिलनाडु', 'tamil nadu', 'tamilnadu', 'tamil-nadu'] },
+    { state: 'कर्नाटक', capital: 'कर्नाटक', aliases: ['कर्नाटक', 'karnataka'] },
+    { state: 'केरल', capital: 'केरल', aliases: ['केरल', 'kerala'] },
+    { state: 'ओडिशा', capital: 'ओडिशा', aliases: ['ओडिशा', 'उड़ीसा', 'odisha', 'orissa'] },
+    { state: 'असम', capital: 'असम', aliases: ['असम', 'assam'] },
+    { state: 'जम्मू-कश्मीर', capital: 'जम्मू-कश्मीर', aliases: ['जम्मू-कश्मीर', 'जम्मू कश्मीर', 'जम्मू और कश्मीर', 'jammu kashmir', 'jammu and kashmir', 'jammu-kashmir'] },
+    { state: 'गोवा', capital: 'गोवा', aliases: ['गोवा', 'goa'] },
+    { state: 'हिमाचल प्रदेश', capital: 'हिमाचल प्रदेश', aliases: ['हिमाचल प्रदेश', 'हिमाचलप्रदेश', 'himachal pradesh', 'himachal-pradesh'] },
+    { state: 'मध्य प्रदेश', capital: 'मध्य प्रदेश', aliases: ['मध्य प्रदेश', 'madhya pradesh', 'madhya-pradesh'] },
+    { state: 'उत्तर प्रदेश', capital: 'उत्तर प्रदेश', aliases: ['उत्तर प्रदेश', 'uttar pradesh', 'uttar-pradesh'] },
+    { state: 'बिहार', capital: 'बिहार', aliases: ['बिहार', 'bihar'] },
+    { state: 'राजस्थान', capital: 'राजस्थान', aliases: ['राजस्थान', 'rajasthan'] },
+    { state: 'उत्तराखंड', capital: 'उत्तराखंड', aliases: ['उत्तराखंड', 'uttarakhand'] },
+    { state: 'छत्तीसगढ़', capital: 'छत्तीसगढ़', aliases: ['छत्तीसगढ़', 'chhattisgarh'] },
+    { state: 'महाराष्ट्र', capital: 'महाराष्ट्र', aliases: ['महाराष्ट्र', 'maharashtra'] },
+    { state: 'गुजरात', capital: 'गुजरात', aliases: ['गुजरात', 'gujarat'] },
+    { state: 'झारखंड', capital: 'झारखंड', aliases: ['झारखंड', 'jharkhand'] },
+    { state: 'पश्चिम बंगाल', capital: 'पश्चिम बंगाल', aliases: ['पश्चिम बंगाल', 'west bengal', 'west-bengal'] },
+    { state: 'पंजाब', capital: 'पंजाब', aliases: ['पंजाब', 'punjab'] },
+    { state: 'हरियाणा', capital: 'हरियाणा', aliases: ['हरियाणा', 'haryana'] },
   ];
 
+  const urlText = (url || '').toLowerCase();
   for (const st of states) {
     for (const a of st.aliases) {
-      if (matchDistrictAlias(cleanTitle, a) || matchDistrictAlias(cleanDesc, a)) {
+      if (matchDistrictAlias(cleanTitle, a) || matchDistrictAlias(cleanDesc, a) || matchDistrictAlias(cleanContent, a)) {
+        return st.state;
+      }
+      if (/^[a-z0-9\-]+$/i.test(a) && urlText && new RegExp(`[/\\-_]${escapeRegExp(a.toLowerCase())}[/\\-_.]`, 'i').test(urlText)) {
         return st.state;
       }
     }

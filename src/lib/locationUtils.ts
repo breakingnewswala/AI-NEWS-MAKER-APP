@@ -2,32 +2,73 @@
 // Handles Location Deduplication, Normalization, and Clean Presentation
 
 const COMMON_INDIAN_CITIES = [
+  'तिरुपति', 'तिरुमला', 'विजयवाड़ा', 'विशाखापट्टनम', 'अमरावती', 'गुंटूर', 'नेल्लोर', 'कुरनूल', 'राजमुंदरी', 'काकीनाडा', 'कडप्पा', 'अनंतपुर',
+  'हैदराबाद', 'सिकंदराबाद', 'वारंगल', 'चेन्नई', 'मदुरै', 'कोयंबटूर', 'बेंगलुरु', 'मैसूरु', 'मैसूर', 'कोच्चि', 'तिरुवनंतपुरम',
+  'भुवनेश्वर', 'कटक', 'पुरी', 'गुवाहाटी', 'श्रीनगर', 'जम्मू', 'पणजी', 'लेह',
   'मुरैना', 'ग्वालियर', 'भोपाल', 'इंदौर', 'जबलपुर', 'उज्जैन', 'रीवा', 'सागर', 'सतना', 'रतलाम',
   'छतरपुर', 'शिवपुरी', 'भिंड', 'दतिया', 'गुना', 'मंदसौर', 'नीमच', 'खंडवा', 'खरगोन', 'बड़वानी',
   'झाबुआ', 'धार', 'देवास', 'शाजापुर', 'आगर मालवा', 'सीहोर', 'रायसेन', 'राजगढ़', 'विदिशा', 'बैतूल',
   'हरदा', 'होशंगाबाद', 'नर्मदापुरम', 'कटनी', 'नरसिंहपुर', 'छिंदवाड़ा', 'सिवनी', 'मंडला', 'डिंडोरी', 'बालाघाट',
   'शहडोल', 'अनूपपुर', 'उमरिया', 'सीधी', 'सिंगरौली', 'पन्ना', 'दमोह', 'टीकमगढ़', 'निवाड़ी', 'अशोकनगर',
-  'श्योपुर', 'बुरहानपुर', 'मैहर', 'पांढुर्ना', 'मऊगंज', 'दिल्ली', 'जयपुर', 'लखनऊ', 'वाराणसी', 'प्रयागराज',
+  'श्योपुर', 'बुरहानपुर', 'मैहर', 'पांढुर्ना', 'मऊगंज', 'दिल्ली', 'नई दिल्ली', 'जयपुर', 'लखनऊ', 'वाराणसी', 'प्रयागराज',
   'कानपुर', 'आगरा', 'मेरठ', 'नोएडा', 'गाजियाबाद', 'अयोध्या', 'पटना', 'मुजफ्फरपुर', 'रांची', 'रायपुर',
   'बिलासपुर', 'अहमदाबाद', 'सूरत', 'मुंबई', 'पुणे', 'नागपुर', 'चंडीगढ़', 'शिमला', 'देहरादून', 'हरिद्वार'
 ];
 
+const PAN_INDIA_STATES = [
+  'आंध्र प्रदेश', 'आंध्रप्रदेश', 'तेलंगाना', 'तमिलनाडु', 'कर्नाटक', 'केरल', 'ओडिशा', 'उड़ीसा', 'असम',
+  'जम्मू-कश्मीर', 'जम्मू और कश्मीर', 'लद्दाख', 'गोवा', 'हिमाचल प्रदेश', 'उत्तराखंड', 'बिहार', 'झारखंड',
+  'छत्तीसगढ़', 'महाराष्ट्र', 'गुजरात', 'राजस्थान', 'उत्तर प्रदेश', 'मध्य प्रदेश', 'पश्चिम बंगाल',
+  'पंजाब', 'हरियाणा', 'मणिपुर', 'मेघालय', 'त्रिपुरा', 'नगालैंड', 'अरुणाचल प्रदेश', 'मिजोरम', 'सिक्किम'
+];
+
+const GENERIC_NON_LOCATION_VALUES = new Set([
+  '', 'लोकेशन', 'देश', 'राष्ट्रीय', 'अंतरराष्ट्रीय', 'विदेश', 'ताज़ा समाचार', 'ताजा समाचार',
+  'बड़ी खबर', 'ब्रेकिंग न्यूज़', 'ताज़ा', 'ताजा', 'राजनीति', 'कारोबार', 'अपराध', 'खेल', 'मनोरंजन',
+  'अन्य', 'भारत', 'india', 'national', 'international', 'news', 'latest', 'breaking',
+  'विशेष कवरेज', 'विशेष डेस्क', 'विशेष डैश', 'विशेष संवाददाता', 'सेंट्रल डेस्क', 'न्यूज़ डेस्क', 'ब्यूरो डेस्क'
+]);
+
+export function isGenericOrEmptyLocation(loc?: string | null): boolean {
+  if (!loc || typeof loc !== 'string') return true;
+  const norm = loc.trim().toLowerCase();
+  if (!norm) return true;
+  return GENERIC_NON_LOCATION_VALUES.has(norm) || GENERIC_NON_LOCATION_VALUES.has(loc.trim());
+}
+
 /**
- * Extracts city/district from news title or summary if post metadata location is missing
+ * Extracts city/district/state from news title or summary/content if post metadata location is missing
  */
 export function extractLocationFromNewsText(title?: string, summary?: string): string {
   const combined = `${title || ''} ${summary || ''}`.trim();
   if (!combined) return '';
 
   for (const city of COMMON_INDIAN_CITIES) {
-    // Look for patterns like "मुरैना में", "मुरैना:", "मुरैना से", "मुरैना खबर"
-    const regex = new RegExp(`(^|[\\s:।,–—\\(\\[])${city}([\\s:।,–—\\)\\]]|में|से|के|का|की|पर|जिले|शहर)`, 'u');
+    // Look for patterns like "मुरैना में", "तिरुपति में", "तिरुपति:", "तिरुपति से"
+    const regex = new RegExp(`(^|[\\s:।,–—\\(\\[])${city}([\\s:।,–—\\)\\]]|में|से|के|का|की|पर|जिले|शहर|दौरे)`, 'u');
     if (regex.test(combined)) {
       return city;
     }
   }
+  for (const state of PAN_INDIA_STATES) {
+    const stateReg = new RegExp(`(^|[\\s:।,–—\\(\\[])${state}([\\s:।,–—\\)\\]]|में|से|के|का|की|पर|सरकार|विधानसभा)`, 'u');
+    if (stateReg.test(combined)) {
+      return state === 'आंध्रप्रदेश' ? 'आंध्र प्रदेश' : state === 'उड़ीसा' ? 'ओडिशा' : state;
+    }
+  }
   return '';
 }
+
+const AP_CITIES = new Set([
+  'तिरुपति', 'तिरुमला', 'विजयवाड़ा', 'विशाखापट्टनम', 'अमरावती', 'गुंटूर', 'नेल्लोर',
+  'कुरनूल', 'राजमुंदरी', 'काकीनाडा', 'कडप्पा', 'अनंतपुर', 'ओंगोल', 'चित्तूर', 'तिरुपति बालाजी'
+]);
+
+const TELANGANA_CITIES = new Set(['हैदराबाद', 'सिकंदराबाद', 'वारंगल', 'निजामाबाद', 'करीमनगर', 'खम्मम']);
+const TN_CITIES = new Set(['चेन्नई', 'मदुरै', 'कोयंबटूर', 'तिरुचिरापल्ली', 'सलेम', 'रामेश्वरम', 'कन्याकुमारी']);
+const KA_CITIES = new Set(['बेंगलुरु', 'बंगलुरु', 'मैसूरु', 'मैसूर', 'मंगलुरु', 'हुबली', 'बेलगावी']);
+const KL_CITIES = new Set(['तिरुवनंतपुरम', 'कोच्चि', 'कोझिकोड', 'सबरीमाला', 'त्रिशूर']);
+const OD_CITIES = new Set(['भुवनेश्वर', 'कटक', 'पुरी', 'राउरकेला', 'संबलपुर']);
 
 const MP_CITIES = new Set([
   'मुरैना', 'ग्वालियर', 'भोपाल', 'इंदौर', 'जबलपुर', 'उज्जैन', 'रीवा', 'सागर', 'सतना', 'रतलाम',
@@ -49,6 +90,24 @@ export function resolveCityWithState(rawLocation?: string | null): string {
   if (trimmed.includes(',') || trimmed.includes('/') || trimmed.includes('|')) {
     return formatCleanLocationText(trimmed);
   }
+  if (AP_CITIES.has(trimmed)) {
+    return `${trimmed}, आ.प्र.`;
+  }
+  if (TELANGANA_CITIES.has(trimmed)) {
+    return `${trimmed}, तेलंगाना`;
+  }
+  if (TN_CITIES.has(trimmed)) {
+    return `${trimmed}, तमिलनाडु`;
+  }
+  if (KA_CITIES.has(trimmed)) {
+    return `${trimmed}, कर्नाटक`;
+  }
+  if (KL_CITIES.has(trimmed)) {
+    return `${trimmed}, केरल`;
+  }
+  if (OD_CITIES.has(trimmed)) {
+    return `${trimmed}, ओडिशा`;
+  }
   if (MP_CITIES.has(trimmed)) {
     return `${trimmed}, म.प्र.`;
   }
@@ -56,6 +115,60 @@ export function resolveCityWithState(rawLocation?: string | null): string {
     return `${trimmed}, उ.प्र.`;
   }
   return trimmed;
+}
+
+/**
+ * Resolves the authoritative event location for a news article while protecting against
+ * user/admin profile defaults (e.g. "भोपाल, म.प्र.") overriding actual news locations like "तिरुपति, आ.प्र.".
+ */
+export function resolveNewsArticleLocation(params: {
+  postDistrict?: string | null;
+  postLocation?: string | null;
+  detectedTextLocation?: string | null;
+  title?: string;
+  summary?: string;
+  fullContent?: string;
+  fallbackProfileLocation?: string | null;
+}): string {
+  const {
+    postDistrict,
+    postLocation,
+    detectedTextLocation,
+    title,
+    summary,
+    fullContent,
+    fallbackProfileLocation,
+  } = params;
+
+  const fromTextDirect =
+    (detectedTextLocation && !isGenericOrEmptyLocation(detectedTextLocation) ? detectedTextLocation.trim() : '') ||
+    extractLocationFromNewsText(title, `${summary || ''} ${fullContent || ''}`);
+
+  const cleanPostDistrict = !isGenericOrEmptyLocation(postDistrict) ? String(postDistrict).trim() : '';
+  const cleanPostLoc = !isGenericOrEmptyLocation(postLocation) ? String(postLocation).trim() : '';
+  const metaLoc = cleanPostDistrict || cleanPostLoc;
+
+  const formattedFallback = !isGenericOrEmptyLocation(fallbackProfileLocation)
+    ? resolveCityWithState(String(fallbackProfileLocation).trim())
+    : '';
+  const formattedMeta = metaLoc ? resolveCityWithState(metaLoc) : '';
+  const formattedDetected = fromTextDirect ? resolveCityWithState(fromTextDirect) : '';
+
+  const metaEqualsProfileFallback = Boolean(
+    formattedMeta && formattedFallback && formattedMeta === formattedFallback
+  );
+
+  // Article text location always beats empty/generic metadata AND beats metadata that merely echoed user profile default
+  if (formattedDetected && (!formattedMeta || metaEqualsProfileFallback)) {
+    return formattedDetected;
+  }
+
+  // If metadata only had a broad state name (e.g. "आंध्र प्रदेश") while article text found the city ("तिरुपति, आ.प्र."), prefer city
+  if (formattedDetected && formattedDetected.includes(',') && formattedMeta && !formattedMeta.includes(',')) {
+    return formattedDetected;
+  }
+
+  return formattedMeta || formattedDetected || formattedFallback || '';
 }
 
 export function formatCleanLocationText(rawLocation?: string | null): string {

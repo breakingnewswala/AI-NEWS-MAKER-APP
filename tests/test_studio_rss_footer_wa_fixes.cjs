@@ -58,7 +58,7 @@ console.log('🧪 Running Studio, RSS, Footer, Mobile UI & WhatsApp Regression S
   const callouts = assetDb.filter((i) => i.type === 'callout_png');
   assert(
     callouts.some((c) => c.id === 'callout_breaking_news_banner' && c.category === 'breaking') &&
-      callouts.some((c) => c.id === 'callout_badi_khabar_badge' && c.category === 'breaking') &&
+      callouts.some((c) => c.id === 'callout_badi_khabar_badge' && c.category === 'badi_khabar') &&
       callouts.some((c) => c.id === 'callout_big_breaking_flash' && c.category === 'breaking'),
     'asset_libraries_db.json must contain Breaking News / Badi Khabar / Big Breaking callouts'
   );

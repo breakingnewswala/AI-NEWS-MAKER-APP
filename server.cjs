@@ -23787,7 +23787,18 @@ function cleanNewsDescription(rawText, maxParagraphs = 2) {
 function cleanAndCraftHindiHeadline(rawHeadline, articleText) {
   let title = rawHeadline || "";
   title = title.replace(/^(breaking\s*news\s*[:\-–—]|ब्रेकिंग\s*न्यूज़\s*[:\-–—]|एक्सक्लूसिव\s*[:\-–—]|exclusive\s*[:\-–—]|बड़ी\s*खबर\s*[:\-–—])/i, "").replace(/(?:^|\s)(जानिए|देखिए|सुनिए|सन्न\s*रह\s*जाएंगे|हैरान\s*हो\s*जाएंगे|बड़ा\s*खुलासा|चौंकाने\s*वाला|वायरल\s*सच)\s*[:\-–—]?\s*/gu, " ").replace(/(?:^|[^\p{L}\p{M}])(माननीय|सम्माननीय|सम्मानीय|आदरणीय|श्रीमान|श्रीमती|सुश्री)\s+/gu, " ").replace(/(?:^|[^\p{L}\p{M}])श्री\s+(?=[\p{L}])/gu, " ").replace(/\s+महोदय(?=[,\s.!?।\n]|$)/gu, "").replace(/\s+जी(?=[,\s.!?।\n]|$)/gu, "").replace(/[\.]{2,}/g, " ").replace(/[\u2026]/g, " ").replace(/\s+/g, " ").trim();
-  const locationList = [
+  const detectedCleanLoc = detectDistrictAndState(title, articleText, articleText, "");
+  const fallbackLocList = [
+    "\u0924\u093F\u0930\u0941\u092A\u0924\u093F",
+    "\u0935\u093F\u091C\u092F\u0935\u093E\u0921\u093C\u093E",
+    "\u0935\u093F\u0936\u093E\u0916\u093E\u092A\u091F\u094D\u091F\u0928\u092E",
+    "\u0905\u092E\u0930\u093E\u0935\u0924\u0940",
+    "\u0939\u0948\u0926\u0930\u093E\u092C\u093E\u0926",
+    "\u091A\u0947\u0928\u094D\u0928\u0908",
+    "\u092C\u0947\u0902\u0917\u0932\u0941\u0930\u0941",
+    "\u0924\u093F\u0930\u0941\u0935\u0928\u0902\u0924\u092A\u0941\u0930\u092E",
+    "\u092D\u0941\u0935\u0928\u0947\u0936\u094D\u0935\u0930",
+    "\u0917\u0941\u0935\u093E\u0939\u093E\u091F\u0940",
     "\u0936\u0939\u0921\u094B\u0932",
     "\u0930\u0940\u0935\u093E",
     "\u0938\u0940\u0927\u0940",
@@ -23808,17 +23819,25 @@ function cleanAndCraftHindiHeadline(rawHeadline, articleText) {
     "\u0938\u093F\u0902\u0917\u0930\u094C\u0932\u0940",
     "\u0926\u093F\u0932\u094D\u0932\u0940",
     "\u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940",
+    "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936",
+    "\u0924\u0947\u0932\u0902\u0917\u093E\u0928\u093E",
+    "\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941",
+    "\u0915\u0930\u094D\u0928\u093E\u091F\u0915",
+    "\u0915\u0947\u0930\u0932",
+    "\u0913\u0921\u093F\u0936\u093E",
     "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936",
     "\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936",
     "\u092C\u093F\u0939\u093E\u0930",
     "\u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928",
     "\u092E\u0941\u0902\u092C\u0908"
   ];
-  let detectedLocation = "";
-  for (const loc of locationList) {
-    if (title.includes(loc) || articleText.includes(loc)) {
-      detectedLocation = loc;
-      break;
+  let detectedLocation = detectedCleanLoc || "";
+  if (!detectedLocation) {
+    for (const loc of fallbackLocList) {
+      if (title.includes(loc) || articleText.includes(loc)) {
+        detectedLocation = loc;
+        break;
+      }
     }
   }
   const words = title.split(/\s+/).filter(Boolean);
@@ -27187,35 +27206,35 @@ function getDefaultAssetLibraries() {
   return [
     {
       id: "callout_bully_forward_story",
-      name: "\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u0935\u093F\u0935\u0930\u0923 \u0915\u0949\u0932\u0906\u0909\u091F (Full Story Callout)",
+      name: "\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u0915\u093E \u0935\u093F\u0935\u0930\u0923 \u0915\u0949\u0932\u0906\u0909\u091F (Full Story Callout)",
       category: "general",
       type: "callout_png",
-      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FACC15'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u0935\u093F\u0935\u0930\u0923 \u0928\u0940\u091A\u0947 \u0921\u093F\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u0936\u0928 \u092E\u0947\u0902 \u092A\u0922\u093C\u0947\u0902</text><circle cx='440' cy='36' r='16' fill='%23FACC15'/><polygon points='436,28 448,36 436,44' fill='%23000000'/></svg>",
+      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><rect x='27' y='21' width='22' height='30' rx='3.5' fill='none' stroke='%23FACC15' stroke-width='2.6'/><line x1='32' y1='29' x2='44' y2='29' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='36' x2='44' y2='36' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='43' x2='40' y2='43' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u0915\u093E \u0935\u093F\u0935\u0930\u0923 \u0921\u093F\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u0936\u0928 \u092E\u0947\u0902 \u092A\u0922\u093C\u0947\u0902</text><circle cx='440' cy='36' r='15' fill='%23FACC15'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%231E293B' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
       enabled: true,
       createdAt: 179388e7,
-      updatedAt: 179388e7
+      updatedAt: 179641e7
     },
     {
       id: "callout_special_gold",
       name: "\u0917\u094B\u0932\u094D\u0921\u0928 \u0935\u0940\u0906\u0908\u092A\u0940 \u0938\u094D\u091F\u094B\u0930\u0940 \u0915\u0949\u0932\u0906\u0909\u091F (Gold VIP)",
       category: "special",
       type: "callout_png",
-      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='gGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%2378350F'/><stop offset='50%' stop-color='%23B45309'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23gGrad)' stroke='%23FDE047' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FDE047'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FEF08A'>\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u0935\u093F\u0935\u0930\u0923 \u0928\u0940\u091A\u0947 \u0921\u093F\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u0936\u0928 \u092E\u0947\u0902 \u092A\u0922\u093C\u0947\u0902</text><circle cx='440' cy='36' r='16' fill='%23FDE047'/><polygon points='436,28 448,36 436,44' fill='%2378350F'/></svg>",
+      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='gGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%2378350F'/><stop offset='50%' stop-color='%23B45309'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23gGrad)' stroke='%23FDE047' stroke-width='3'/><path d='M38 19 L43 30 L55 31.5 L46 39.5 L48.5 51 L38 45 L27.5 51 L30 39.5 L21 31.5 L33 30 Z' fill='%23FDE047'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FEF08A'>\u0935\u093F\u0936\u0947\u0937 \u0930\u093F\u092A\u094B\u0930\u094D\u091F \u2022 \u0921\u093F\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u0936\u0928 \u092E\u0947\u0902 \u092A\u0922\u093C\u0947\u0902</text><circle cx='440' cy='36' r='15' fill='%23FDE047'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%2378350F' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
       enabled: true,
       allowedPlans: ["PRO", "VIP DESK"],
       createdAt: 179428e7,
-      updatedAt: 179428e7
+      updatedAt: 179641e7
     },
     {
       id: "callout_breaking_red",
       name: "\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u0947\u0921 \u0915\u0949\u0932\u0906\u0909\u091F (Breaking Red)",
       category: "breaking",
       type: "callout_png",
-      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='rGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23B91C1C'/><stop offset='70%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23rGrad)' stroke='%23FFFFFF' stroke-width='2.5'/><polygon points='38,24 54,36 38,48' fill='%23FFFFFF'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u0935\u093F\u0935\u0930\u0923 \u0928\u0940\u091A\u0947 \u0921\u093F\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u0936\u0928 \u092E\u0947\u0902 \u092A\u0922\u093C\u0947\u0902</text><circle cx='440' cy='36' r='16' fill='%23FFFFFF'/><polygon points='436,28 448,36 436,44' fill='%23DC2626'/></svg>",
+      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='rGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23B91C1C'/><stop offset='70%' stop-color='%23DC2626'/><stop offset='100%' stop-color='%23991B1B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23rGrad)' stroke='%23FFFFFF' stroke-width='2.5'/><path d='M42 18 L30 37 H39 L35 54 L49 33 H40 Z' fill='%23FACC15'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u2022 \u0921\u093F\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u0936\u0928 \u092E\u0947\u0902 \u092A\u0922\u093C\u0947\u0902</text><circle cx='440' cy='36' r='15' fill='%23FFFFFF'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%23B91C1C' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
       enabled: true,
       allowedPlans: ["BASIC", "ADVANCED", "PRO", "VIP DESK"],
       createdAt: 179428e7,
-      updatedAt: 179428e7
+      updatedAt: 179641e7
     },
     {
       id: "footer_regular_gold",
@@ -27438,20 +27457,123 @@ async function recordDeletedAssetTombstone(id) {
     throw err;
   }
 }
+function loadCanonicalCuratedAssetsMap() {
+  const map = /* @__PURE__ */ new Map();
+  for (const def of getDefaultAssetLibraries()) {
+    map.set(def.id, def);
+  }
+  const candidateFiles = [
+    import_path2.default.join(process.cwd(), "asset_libraries_db.json"),
+    import_path2.default.join(process.cwd(), "web_studio", "asset_libraries_db.json")
+  ];
+  for (const fp of candidateFiles) {
+    try {
+      if (import_fs2.default.existsSync(fp)) {
+        const parsed = JSON.parse(import_fs2.default.readFileSync(fp, "utf-8"));
+        if (Array.isArray(parsed)) {
+          for (const it of parsed) {
+            if (it && it.id && !DUMMY_ASSET_IDS.has(it.id)) {
+              map.set(it.id, it);
+            }
+          }
+          break;
+        }
+      }
+    } catch {
+    }
+  }
+  return map;
+}
+function reconcileBuiltInAssetLibraries(items, deletedTombstones) {
+  const canonicalMap = loadCanonicalCuratedAssetsMap();
+  let changed = false;
+  const seen = /* @__PURE__ */ new Set();
+  const reconciled = [];
+  for (const raw of Array.isArray(items) ? items : []) {
+    if (!raw || !raw.id || DUMMY_ASSET_IDS.has(raw.id) || deletedTombstones.has(raw.id)) {
+      if (raw && raw.id) changed = true;
+      continue;
+    }
+    seen.add(raw.id);
+    const canonical = canonicalMap.get(raw.id);
+    if (canonical) {
+      const rawUrl = String(raw.url || "");
+      const canonicalUrl = String(canonical.url || "");
+      const isStaleLoc = canonical.type === "location_badge" && rawUrl.startsWith("data:image/svg+xml") && !/<path[^>]*d=['"][^'"]*C/i.test(rawUrl);
+      const isStaleCallout = canonical.type === "callout_png" && (rawUrl.includes("\u0928\u0940\u091A\u0947") || /<polygon\b/i.test(rawUrl) || String(raw.name || "").includes("\u0928\u0940\u091A\u0947"));
+      const isNewerCanonical = (canonical.updatedAt || 0) > (raw.updatedAt || 0) || canonical.type === "callout_png" && raw.category !== canonical.category && canonical.id === "callout_badi_khabar_badge";
+      if (isStaleLoc || isStaleCallout || isNewerCanonical || canonicalUrl && rawUrl !== canonicalUrl && (raw.id.startsWith("loc_style_") || raw.id.startsWith("callout_"))) {
+        reconciled.push({ ...raw, ...canonical });
+        changed = true;
+        continue;
+      }
+    }
+    reconciled.push(raw);
+  }
+  for (const def of canonicalMap.values()) {
+    if (!seen.has(def.id) && !DUMMY_ASSET_IDS.has(def.id) && !deletedTombstones.has(def.id)) {
+      reconciled.push(def);
+      changed = true;
+    }
+  }
+  return { items: reconciled, changed };
+}
+function sanitizeFrameLegacyAssets(frame, canonicalAssets) {
+  if (!frame || typeof frame !== "object") return frame;
+  const assetsMap = canonicalAssets || loadCanonicalCuratedAssetsMap();
+  let mutated = false;
+  const next = { ...frame };
+  const rawLocId = next.headerConfig?.locationBadgeAssetId || next.locationBadgeAssetId;
+  const normLocId = rawLocId === "loc_style_split_duotone" ? "loc_style_dual_tone_split" : rawLocId;
+  const canonLoc = normLocId ? assetsMap.get(normLocId) : null;
+  const rawLocSvg = next.headerConfig?.manualLocationAsset || next.manualLocationAsset;
+  const isLegacyDotSvg = typeof rawLocSvg === "string" && rawLocSvg.startsWith("data:image/svg+xml") && !/<path[^>]*d=['"][^'"]*C/i.test(rawLocSvg);
+  if (normLocId !== rawLocId || isLegacyDotSvg) {
+    const replacementSvg = canonLoc?.url || assetsMap.get("loc_style_dual_tone_split")?.url;
+    if (normLocId !== rawLocId) {
+      next.locationBadgeAssetId = normLocId;
+      if (next.headerConfig) next.headerConfig = { ...next.headerConfig, locationBadgeAssetId: normLocId };
+    }
+    if (isLegacyDotSvg && replacementSvg) {
+      if (next.manualLocationAsset) next.manualLocationAsset = replacementSvg;
+      if (next.headerConfig) next.headerConfig = { ...next.headerConfig, manualLocationAsset: replacementSvg };
+    }
+    mutated = true;
+  }
+  const rawCalloutId = next.fullStoryCalloutConfig?.calloutAssetId || next.calloutAssetId;
+  const canonCallout = rawCalloutId ? assetsMap.get(rawCalloutId) : null;
+  const rawCalloutSvg = next.fullStoryCalloutConfig?.manualCalloutAsset || next.calloutAssetUrl;
+  const isLegacyCallout = typeof rawCalloutSvg === "string" && rawCalloutSvg.startsWith("data:image/svg+xml") && (rawCalloutSvg.includes("\u0928\u0940\u091A\u0947") || /<polygon\b/i.test(rawCalloutSvg));
+  if (isLegacyCallout) {
+    const replacementCallout = canonCallout?.url || assetsMap.get("callout_story_details_hindi")?.url;
+    if (replacementCallout) {
+      if (next.calloutAssetUrl) next.calloutAssetUrl = replacementCallout;
+      if (next.fullStoryCalloutConfig) next.fullStoryCalloutConfig = { ...next.fullStoryCalloutConfig, manualCalloutAsset: replacementCallout };
+      mutated = true;
+    }
+  }
+  if (next.fullStoryCalloutConfig?.text && String(next.fullStoryCalloutConfig.text).includes("\u0928\u0940\u091A\u0947")) {
+    next.fullStoryCalloutConfig = {
+      ...next.fullStoryCalloutConfig,
+      text: String(next.fullStoryCalloutConfig.text).replace(/\s*नीचे(?=\s|$)/g, "").trim()
+    };
+    mutated = true;
+  }
+  return mutated ? next : frame;
+}
 function loadAssetLibrariesDatabase() {
+  const deletedTombstones = loadDeletedAssetTombstones();
   try {
-    const deletedTombstones2 = loadDeletedAssetTombstones();
     if (import_fs2.default.existsSync(ASSET_LIBRARIES_DB_FILE)) {
       const raw = import_fs2.default.readFileSync(ASSET_LIBRARIES_DB_FILE, "utf-8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.filter((it) => !DUMMY_ASSET_IDS.has(it.id) && !deletedTombstones2.has(it.id));
+        return reconcileBuiltInAssetLibraries(parsed, deletedTombstones).items;
       }
     }
   } catch {
   }
-  const deletedTombstones = loadDeletedAssetTombstones();
-  return getDefaultAssetLibraries().filter((it) => !deletedTombstones.has(it.id));
+  return reconcileBuiltInAssetLibraries(getDefaultAssetLibraries(), deletedTombstones).items;
 }
 function saveAssetLibrariesDatabase(items) {
   try {
@@ -28072,7 +28194,8 @@ app.get("/api/dynamic-frames", async (req, res) => {
   try {
     const { aspectRatio, category } = req.query;
     const isAdminOrMaster = isAuthorizedMasterAdmin(req) || isAuthorizedAdmin(req);
-    let frames = await loadDynamicFramesDatabaseAsync();
+    const canonicalAssetMap = loadCanonicalCuratedAssetsMap();
+    let frames = (await loadDynamicFramesDatabaseAsync()).map((f) => sanitizeFrameLegacyAssets(f, canonicalAssetMap));
     let filtered = isAdminOrMaster ? frames : frames.filter(
       (f) => (f.publicationStatus === "published" || f.publicationStatus === "PUBLISHED" || f.isPublished === true) && (f.approvalStatus === "APPROVED" || f.status === "APPROVED" || f.isApproved === true) && !f.isTestFrame && f.designCategory !== "TEST_FRAMES" && !f.isSampleTestTemplate && !f.isSample && f.name !== "11111" && f.name !== "2222" && !f.id.startsWith("df_sample_") && !f.id.startsWith("df_test_") && f.designCategory !== "Sample Frames"
     );
@@ -28387,14 +28510,17 @@ app.get(["/api/asset-libraries", "/api/admin/asset-libraries"], async (req, res)
               itemMap.set(cit.id, { ...itemMap.get(cit.id), ...cit });
             }
           }
-          items = Array.from(itemMap.values()).filter((it) => !DUMMY_ASSET_IDS.has(it.id) && !deletedTombstones.has(it.id));
-          saveAssetLibrariesDatabase(items);
+          const rec = reconcileBuiltInAssetLibraries(Array.from(itemMap.values()), deletedTombstones);
+          items = rec.items;
+          if (rec.changed) {
+            saveAssetLibrariesDatabase(items);
+          }
         }
       } catch (err) {
         console.warn("Asset libraries Firestore sync note:", err?.message);
       }
     }
-    items = items.filter((it) => !DUMMY_ASSET_IDS.has(it.id) && !deletedTombstones.has(it.id));
+    items = reconcileBuiltInAssetLibraries(items, deletedTombstones).items;
     const normParam = type && type !== "all" ? type : category && category !== "all" ? category : null;
     if (normParam) {
       const q = String(normParam).toLowerCase().trim();
@@ -34391,7 +34517,46 @@ var DISTRICT_STATE_LIST = [
   { district: "\u0905\u092E\u0943\u0924\u0938\u0930", state: "\u092A\u0902\u091C\u093E\u092C", aliases: ["amritsar", "\u0905\u092E\u0943\u0924\u0938\u0930"] },
   { district: "\u0932\u0941\u0927\u093F\u092F\u093E\u0928\u093E", state: "\u092A\u0902\u091C\u093E\u092C", aliases: ["ludhiana", "\u0932\u0941\u0927\u093F\u092F\u093E\u0928\u093E"] },
   { district: "\u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940", state: "\u0926\u093F\u0932\u094D\u0932\u0940", aliases: ["new delhi", "new-delhi", "\u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940"] },
-  { district: "\u0926\u093F\u0932\u094D\u0932\u0940", state: "\u0926\u093F\u0932\u094D\u0932\u0940", aliases: ["delhi", "\u0926\u093F\u0932\u094D\u0932\u0940"] }
+  { district: "\u0926\u093F\u0932\u094D\u0932\u0940", state: "\u0926\u093F\u0932\u094D\u0932\u0940", aliases: ["delhi", "\u0926\u093F\u0932\u094D\u0932\u0940"] },
+  // Andhra Pradesh & Telangana
+  { district: "\u0924\u093F\u0930\u0941\u092A\u0924\u093F", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["tirupati", "tirumala", "\u0924\u093F\u0930\u0941\u092A\u0924\u093F", "\u0924\u093F\u0930\u0941\u092E\u0932\u093E", "\u0924\u093F\u0930\u0941\u092A\u0924\u093F \u092C\u093E\u0932\u093E\u091C\u0940"] },
+  { district: "\u0935\u093F\u091C\u092F\u0935\u093E\u0921\u093C\u093E", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["vijayawada", "\u0935\u093F\u091C\u092F\u0935\u093E\u0921\u093C\u093E"] },
+  { district: "\u0935\u093F\u0936\u093E\u0916\u093E\u092A\u091F\u094D\u091F\u0928\u092E", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["visakhapatnam", "vizag", "\u0935\u093F\u0936\u093E\u0916\u093E\u092A\u091F\u094D\u091F\u0928\u092E", "\u0935\u093F\u0936\u093E\u0916\u093E\u092A\u0924\u094D\u0924\u0928\u092E"] },
+  { district: "\u0905\u092E\u0930\u093E\u0935\u0924\u0940", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["amaravati", "\u0905\u092E\u0930\u093E\u0935\u0924\u0940"] },
+  { district: "\u0917\u0941\u0902\u091F\u0942\u0930", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["guntur", "\u0917\u0941\u0902\u091F\u0942\u0930"] },
+  { district: "\u0928\u0947\u0932\u094D\u0932\u094B\u0930", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["nellore", "\u0928\u0947\u0932\u094D\u0932\u094B\u0930"] },
+  { district: "\u0915\u0941\u0930\u0928\u0942\u0932", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["kurnool", "\u0915\u0941\u0930\u0928\u0942\u0932"] },
+  { district: "\u0930\u093E\u091C\u092E\u0941\u0902\u0926\u0930\u0940", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["rajahmundry", "rajamahendravaram", "\u0930\u093E\u091C\u092E\u0941\u0902\u0926\u0930\u0940"] },
+  { district: "\u0915\u093E\u0915\u0940\u0928\u093E\u0921\u093E", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["kakinada", "\u0915\u093E\u0915\u0940\u0928\u093E\u0921\u093E"] },
+  { district: "\u0915\u0921\u092A\u094D\u092A\u093E", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["kadapa", "cuddapah", "\u0915\u0921\u092A\u094D\u092A\u093E"] },
+  { district: "\u0905\u0928\u0902\u0924\u092A\u0941\u0930", state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["anantapur", "\u0905\u0928\u0902\u0924\u092A\u0941\u0930"] },
+  { district: "\u0939\u0948\u0926\u0930\u093E\u092C\u093E\u0926", state: "\u0924\u0947\u0932\u0902\u0917\u093E\u0928\u093E", aliases: ["hyderabad", "secunderabad", "\u0939\u0948\u0926\u0930\u093E\u092C\u093E\u0926", "\u0938\u093F\u0915\u0902\u0926\u0930\u093E\u092C\u093E\u0926"] },
+  { district: "\u0935\u093E\u0930\u0902\u0917\u0932", state: "\u0924\u0947\u0932\u0902\u0917\u093E\u0928\u093E", aliases: ["warangal", "\u0935\u093E\u0930\u0902\u0917\u0932"] },
+  // Tamil Nadu, Karnataka, Kerala, Odisha, Assam, Goa, J&K
+  { district: "\u091A\u0947\u0928\u094D\u0928\u0908", state: "\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941", aliases: ["chennai", "madras", "\u091A\u0947\u0928\u094D\u0928\u0908", "\u092E\u0926\u094D\u0930\u093E\u0938"] },
+  { district: "\u092E\u0926\u0941\u0930\u0948", state: "\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941", aliases: ["madurai", "\u092E\u0926\u0941\u0930\u0948"] },
+  { district: "\u0915\u094B\u092F\u0902\u092C\u091F\u0942\u0930", state: "\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941", aliases: ["coimbatore", "\u0915\u094B\u092F\u0902\u092C\u091F\u0942\u0930"] },
+  { district: "\u0924\u093F\u0930\u0941\u091A\u093F\u0930\u093E\u092A\u0932\u094D\u0932\u0940", state: "\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941", aliases: ["tiruchirappalli", "trichy", "\u0924\u093F\u0930\u0941\u091A\u093F\u0930\u093E\u092A\u0932\u094D\u0932\u0940"] },
+  { district: "\u092C\u0947\u0902\u0917\u0932\u0941\u0930\u0941", state: "\u0915\u0930\u094D\u0928\u093E\u091F\u0915", aliases: ["bengaluru", "bangalore", "\u092C\u0947\u0902\u0917\u0932\u0941\u0930\u0941", "\u092C\u0902\u0917\u0932\u0941\u0930\u0941"] },
+  { district: "\u092E\u0948\u0938\u0942\u0930\u0941", state: "\u0915\u0930\u094D\u0928\u093E\u091F\u0915", aliases: ["mysuru", "mysore", "\u092E\u0948\u0938\u0942\u0930\u0941", "\u092E\u0948\u0938\u0942\u0930"] },
+  { district: "\u092E\u0902\u0917\u0932\u0941\u0930\u0941", state: "\u0915\u0930\u094D\u0928\u093E\u091F\u0915", aliases: ["mangaluru", "mangalore", "\u092E\u0902\u0917\u0932\u0941\u0930\u0941"] },
+  { district: "\u0924\u093F\u0930\u0941\u0935\u0928\u0902\u0924\u092A\u0941\u0930\u092E", state: "\u0915\u0947\u0930\u0932", aliases: ["thiruvananthapuram", "trivandrum", "\u0924\u093F\u0930\u0941\u0935\u0928\u0902\u0924\u092A\u0941\u0930\u092E"] },
+  { district: "\u0915\u094B\u091A\u094D\u091A\u093F", state: "\u0915\u0947\u0930\u0932", aliases: ["kochi", "cochin", "\u0915\u094B\u091A\u094D\u091A\u093F"] },
+  { district: "\u0915\u094B\u091D\u093F\u0915\u094B\u0921", state: "\u0915\u0947\u0930\u0932", aliases: ["kozhikode", "calicut", "\u0915\u094B\u091D\u093F\u0915\u094B\u0921"] },
+  { district: "\u092D\u0941\u0935\u0928\u0947\u0936\u094D\u0935\u0930", state: "\u0913\u0921\u093F\u0936\u093E", aliases: ["bhubaneswar", "\u092D\u0941\u0935\u0928\u0947\u0936\u094D\u0935\u0930"] },
+  { district: "\u0915\u091F\u0915", state: "\u0913\u0921\u093F\u0936\u093E", aliases: ["cuttack", "\u0915\u091F\u0915"] },
+  { district: "\u0917\u0941\u0935\u093E\u0939\u093E\u091F\u0940", state: "\u0905\u0938\u092E", aliases: ["guwahati", "\u0917\u0941\u0935\u093E\u0939\u093E\u091F\u0940"] },
+  { district: "\u0936\u094D\u0930\u0940\u0928\u0917\u0930", state: "\u091C\u092E\u094D\u092E\u0942-\u0915\u0936\u094D\u092E\u0940\u0930", aliases: ["srinagar", "\u0936\u094D\u0930\u0940\u0928\u0917\u0930"] },
+  { district: "\u091C\u092E\u094D\u092E\u0942", state: "\u091C\u092E\u094D\u092E\u0942-\u0915\u0936\u094D\u092E\u0940\u0930", aliases: ["jammu", "\u091C\u092E\u094D\u092E\u0942"] },
+  { district: "\u092A\u0923\u091C\u0940", state: "\u0917\u094B\u0935\u093E", aliases: ["panaji", "\u092A\u0923\u091C\u0940"] },
+  { district: "\u0932\u0947\u0939", state: "\u0932\u0926\u094D\u0926\u093E\u0916", aliases: ["leh", "ladakh", "\u0932\u0947\u0939", "\u0932\u0926\u094D\u0926\u093E\u0916"] },
+  { district: "\u0907\u0902\u092B\u093E\u0932", state: "\u092E\u0923\u093F\u092A\u0941\u0930", aliases: ["imphal", "\u0907\u0902\u092B\u093E\u0932"] },
+  { district: "\u0936\u093F\u0932\u093E\u0902\u0917", state: "\u092E\u0947\u0918\u093E\u0932\u092F", aliases: ["shillong", "\u0936\u093F\u0932\u093E\u0902\u0917"] },
+  { district: "\u0906\u0907\u091C\u094B\u0932", state: "\u092E\u093F\u091C\u094B\u0930\u092E", aliases: ["aizawl", "\u0906\u0907\u091C\u094B\u0932"] },
+  { district: "\u0905\u0917\u0930\u0924\u0932\u093E", state: "\u0924\u094D\u0930\u093F\u092A\u0941\u0930\u093E", aliases: ["agartala", "\u0905\u0917\u0930\u0924\u0932\u093E"] },
+  { district: "\u0915\u094B\u0939\u093F\u092E\u093E", state: "\u0928\u0917\u093E\u0932\u0948\u0902\u0921", aliases: ["kohima", "\u0915\u094B\u0939\u093F\u092E\u093E"] },
+  { district: "\u0908\u091F\u093E\u0928\u0917\u0930", state: "\u0905\u0930\u0941\u0923\u093E\u091A\u0932 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["itanagar", "\u0908\u091F\u093E\u0928\u0917\u0930"] },
+  { district: "\u0917\u0902\u0917\u091F\u094B\u0915", state: "\u0938\u093F\u0915\u094D\u0915\u093F\u092E", aliases: ["gangtok", "\u0917\u0902\u0917\u091F\u094B\u0915"] }
 ];
 function formatDistrictWithState(loc) {
   if (!loc || typeof loc !== "string") return "";
@@ -34513,22 +34678,36 @@ function detectDistrictAndState(title = "", desc = "", content = "", url = "") {
     return "\u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940";
   }
   const states = [
-    { state: "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936", capital: "\u092D\u094B\u092A\u093E\u0932, \u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936", "madhya pradesh", "mp"] },
-    { state: "\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", capital: "\u0932\u0916\u0928\u090A, \u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", "uttar pradesh", "up"] },
-    { state: "\u092C\u093F\u0939\u093E\u0930", capital: "\u092A\u091F\u0928\u093E, \u092C\u093F\u0939\u093E\u0930", aliases: ["\u092C\u093F\u0939\u093E\u0930", "bihar"] },
-    { state: "\u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928", capital: "\u091C\u092F\u092A\u0941\u0930, \u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928", aliases: ["\u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928", "rajasthan"] },
-    { state: "\u0909\u0924\u094D\u0924\u0930\u093E\u0916\u0902\u0921", capital: "\u0926\u0947\u0939\u0930\u093E\u0926\u0942\u0928, \u0909\u0924\u094D\u0924\u0930\u093E\u0916\u0902\u0921", aliases: ["\u0909\u0924\u094D\u0924\u0930\u093E\u0916\u0902\u0921", "uttarakhand"] },
-    { state: "\u091B\u0924\u094D\u0924\u0940\u0938\u0917\u0922\u093C", capital: "\u0930\u093E\u092F\u092A\u0941\u0930, \u091B\u0924\u094D\u0924\u0940\u0938\u0917\u0922\u093C", aliases: ["\u091B\u0924\u094D\u0924\u0940\u0938\u0917\u0922\u093C", "chhattisgarh"] },
-    { state: "\u092E\u0939\u093E\u0930\u093E\u0937\u094D\u091F\u094D\u0930", capital: "\u092E\u0941\u0902\u092C\u0908, \u092E\u0939\u093E\u0930\u093E\u0937\u094D\u091F\u094D\u0930", aliases: ["\u092E\u0939\u093E\u0930\u093E\u0937\u094D\u091F\u094D\u0930", "maharashtra"] },
-    { state: "\u0917\u0941\u091C\u0930\u093E\u0924", capital: "\u0917\u093E\u0902\u0927\u0940\u0928\u0917\u0930, \u0917\u0941\u091C\u0930\u093E\u0924", aliases: ["\u0917\u0941\u091C\u0930\u093E\u0924", "gujarat"] },
-    { state: "\u091D\u093E\u0930\u0916\u0902\u0921", capital: "\u0930\u093E\u0902\u091A\u0940, \u091D\u093E\u0930\u0916\u0902\u0921", aliases: ["\u091D\u093E\u0930\u0916\u0902\u0921", "jharkhand"] },
-    { state: "\u092A\u0936\u094D\u091A\u093F\u092E \u092C\u0902\u0917\u093E\u0932", capital: "\u0915\u094B\u0932\u0915\u093E\u0924\u093E, \u092A\u0936\u094D\u091A\u093F\u092E \u092C\u0902\u0917\u093E\u0932", aliases: ["\u092A\u0936\u094D\u091A\u093F\u092E \u092C\u0902\u0917\u093E\u0932", "west bengal", "bengal"] },
-    { state: "\u092A\u0902\u091C\u093E\u092C", capital: "\u091A\u0902\u0921\u0940\u0917\u0922\u093C", aliases: ["\u092A\u0902\u091C\u093E\u092C", "punjab"] },
-    { state: "\u0939\u0930\u093F\u092F\u093E\u0923\u093E", capital: "\u091A\u0902\u0921\u0940\u0917\u0922\u093C", aliases: ["\u0939\u0930\u093F\u092F\u093E\u0923\u093E", "haryana"] }
+    { state: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", capital: "\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["\u0906\u0902\u0927\u094D\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", "\u0906\u0902\u0927\u094D\u0930\u092A\u094D\u0930\u0926\u0947\u0936", "andhra pradesh", "andhra-pradesh"] },
+    { state: "\u0924\u0947\u0932\u0902\u0917\u093E\u0928\u093E", capital: "\u0924\u0947\u0932\u0902\u0917\u093E\u0928\u093E", aliases: ["\u0924\u0947\u0932\u0902\u0917\u093E\u0928\u093E", "telangana"] },
+    { state: "\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941", capital: "\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941", aliases: ["\u0924\u092E\u093F\u0932\u0928\u093E\u0921\u0941", "tamil nadu", "tamilnadu", "tamil-nadu"] },
+    { state: "\u0915\u0930\u094D\u0928\u093E\u091F\u0915", capital: "\u0915\u0930\u094D\u0928\u093E\u091F\u0915", aliases: ["\u0915\u0930\u094D\u0928\u093E\u091F\u0915", "karnataka"] },
+    { state: "\u0915\u0947\u0930\u0932", capital: "\u0915\u0947\u0930\u0932", aliases: ["\u0915\u0947\u0930\u0932", "kerala"] },
+    { state: "\u0913\u0921\u093F\u0936\u093E", capital: "\u0913\u0921\u093F\u0936\u093E", aliases: ["\u0913\u0921\u093F\u0936\u093E", "\u0909\u0921\u093C\u0940\u0938\u093E", "odisha", "orissa"] },
+    { state: "\u0905\u0938\u092E", capital: "\u0905\u0938\u092E", aliases: ["\u0905\u0938\u092E", "assam"] },
+    { state: "\u091C\u092E\u094D\u092E\u0942-\u0915\u0936\u094D\u092E\u0940\u0930", capital: "\u091C\u092E\u094D\u092E\u0942-\u0915\u0936\u094D\u092E\u0940\u0930", aliases: ["\u091C\u092E\u094D\u092E\u0942-\u0915\u0936\u094D\u092E\u0940\u0930", "\u091C\u092E\u094D\u092E\u0942 \u0915\u0936\u094D\u092E\u0940\u0930", "\u091C\u092E\u094D\u092E\u0942 \u0914\u0930 \u0915\u0936\u094D\u092E\u0940\u0930", "jammu kashmir", "jammu and kashmir", "jammu-kashmir"] },
+    { state: "\u0917\u094B\u0935\u093E", capital: "\u0917\u094B\u0935\u093E", aliases: ["\u0917\u094B\u0935\u093E", "goa"] },
+    { state: "\u0939\u093F\u092E\u093E\u091A\u0932 \u092A\u094D\u0930\u0926\u0947\u0936", capital: "\u0939\u093F\u092E\u093E\u091A\u0932 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["\u0939\u093F\u092E\u093E\u091A\u0932 \u092A\u094D\u0930\u0926\u0947\u0936", "\u0939\u093F\u092E\u093E\u091A\u0932\u092A\u094D\u0930\u0926\u0947\u0936", "himachal pradesh", "himachal-pradesh"] },
+    { state: "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936", capital: "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936", "madhya pradesh", "madhya-pradesh"] },
+    { state: "\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", capital: "\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", aliases: ["\u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936", "uttar pradesh", "uttar-pradesh"] },
+    { state: "\u092C\u093F\u0939\u093E\u0930", capital: "\u092C\u093F\u0939\u093E\u0930", aliases: ["\u092C\u093F\u0939\u093E\u0930", "bihar"] },
+    { state: "\u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928", capital: "\u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928", aliases: ["\u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928", "rajasthan"] },
+    { state: "\u0909\u0924\u094D\u0924\u0930\u093E\u0916\u0902\u0921", capital: "\u0909\u0924\u094D\u0924\u0930\u093E\u0916\u0902\u0921", aliases: ["\u0909\u0924\u094D\u0924\u0930\u093E\u0916\u0902\u0921", "uttarakhand"] },
+    { state: "\u091B\u0924\u094D\u0924\u0940\u0938\u0917\u0922\u093C", capital: "\u091B\u0924\u094D\u0924\u0940\u0938\u0917\u0922\u093C", aliases: ["\u091B\u0924\u094D\u0924\u0940\u0938\u0917\u0922\u093C", "chhattisgarh"] },
+    { state: "\u092E\u0939\u093E\u0930\u093E\u0937\u094D\u091F\u094D\u0930", capital: "\u092E\u0939\u093E\u0930\u093E\u0937\u094D\u091F\u094D\u0930", aliases: ["\u092E\u0939\u093E\u0930\u093E\u0937\u094D\u091F\u094D\u0930", "maharashtra"] },
+    { state: "\u0917\u0941\u091C\u0930\u093E\u0924", capital: "\u0917\u0941\u091C\u0930\u093E\u0924", aliases: ["\u0917\u0941\u091C\u0930\u093E\u0924", "gujarat"] },
+    { state: "\u091D\u093E\u0930\u0916\u0902\u0921", capital: "\u091D\u093E\u0930\u0916\u0902\u0921", aliases: ["\u091D\u093E\u0930\u0916\u0902\u0921", "jharkhand"] },
+    { state: "\u092A\u0936\u094D\u091A\u093F\u092E \u092C\u0902\u0917\u093E\u0932", capital: "\u092A\u0936\u094D\u091A\u093F\u092E \u092C\u0902\u0917\u093E\u0932", aliases: ["\u092A\u0936\u094D\u091A\u093F\u092E \u092C\u0902\u0917\u093E\u0932", "west bengal", "west-bengal"] },
+    { state: "\u092A\u0902\u091C\u093E\u092C", capital: "\u092A\u0902\u091C\u093E\u092C", aliases: ["\u092A\u0902\u091C\u093E\u092C", "punjab"] },
+    { state: "\u0939\u0930\u093F\u092F\u093E\u0923\u093E", capital: "\u0939\u0930\u093F\u092F\u093E\u0923\u093E", aliases: ["\u0939\u0930\u093F\u092F\u093E\u0923\u093E", "haryana"] }
   ];
+  const urlText = (url || "").toLowerCase();
   for (const st of states) {
     for (const a of st.aliases) {
-      if (matchDistrictAlias(cleanTitle, a) || matchDistrictAlias(cleanDesc, a)) {
+      if (matchDistrictAlias(cleanTitle, a) || matchDistrictAlias(cleanDesc, a) || matchDistrictAlias(cleanContent, a)) {
+        return st.state;
+      }
+      if (/^[a-z0-9\-]+$/i.test(a) && urlText && new RegExp(`[/\\-_]${escapeRegExp(a.toLowerCase())}[/\\-_.]`, "i").test(urlText)) {
         return st.state;
       }
     }

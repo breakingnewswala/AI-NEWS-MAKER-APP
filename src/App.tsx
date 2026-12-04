@@ -45,11 +45,12 @@ import {
   formatCaptionVariants,
   stripAllUrlsAndHyperlinks,
   formatHeadlineWithKeywords,
+  detectDistrictAndState,
 } from './lib/speakerUtils';
 import { calculateEditorProgress } from './lib/aiCoreRules';
 import { generateGraphicDownloadFileName, getFormattedHindiDate } from './lib/dateUtils';
 import { getProfileHeaderFooter, getPermanentUserLogo } from './lib/profileConfig';
-import { formatCleanLocationText, extractLocationFromNewsText, resolveCityWithState } from './lib/locationUtils';
+import { formatCleanLocationText, extractLocationFromNewsText, resolveCityWithState, resolveNewsArticleLocation } from './lib/locationUtils';
 import { getDynamicFrameById } from './lib/dynamicFramesManager';
 import { syncAndMigrateLocalApprovals } from './lib/rssSourceManager';
 import { trackSpaPageView, trackEvent } from './lib/analyticsTracker';
@@ -3845,9 +3846,17 @@ export default function App() {
     const effectiveLink = hasExternalSource ? rawUrl : '';
     const userProf = getSavedChannelProfile();
     const fallbackDistrict = userProf?.district || userProf?.defaultLocation || userProf?.location || '';
-    const extractedNewsCity = extractLocationFromNewsText(post.title, post.summary);
-    const rawLoc = (post.district && post.district.trim()) || (post.location && post.location.trim()) || (extractedNewsCity && extractedNewsCity.trim()) || fallbackDistrict || '';
-    const effectiveLoc = resolveCityWithState(rawLoc);
+    const fullNewsText = (post as any).fullContent || (post as any).fullNews || '';
+    const detectedArticleLoc = detectDistrictAndState(post.title || '', post.summary || '', fullNewsText, effectiveLink || rawUrl || '');
+    const effectiveLoc = resolveNewsArticleLocation({
+      postDistrict: post.district,
+      postLocation: post.location,
+      detectedTextLocation: detectedArticleLoc,
+      title: post.title,
+      summary: post.summary,
+      fullContent: fullNewsText,
+      fallbackProfileLocation: fallbackDistrict,
+    });
 
     setStudioMode('graphic');
 
@@ -6305,7 +6314,7 @@ export default function App() {
                     showLocation: df.headerConfig?.showLocation !== false,
                     // Authoritative Transfer of Full Story Callout Settings
                     showCallout: df.fullStoryCalloutConfig?.enabled ?? Boolean(df.calloutAssetUrl || prev.showCallout),
-                    calloutTag: df.fullStoryCalloutConfig?.text || prev.calloutTag || 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें',
+                    calloutTag: (df.fullStoryCalloutConfig?.text || prev.calloutTag || 'पूरी खबर डिस्क्रिप्शन में पढ़ें').replace(/\s*नीचे(?=\s|$)/g, '').trim() || 'पूरी खबर डिस्क्रिप्शन में पढ़ें',
                     selectedCalloutId: df.fullStoryCalloutConfig?.calloutAssetId || df.calloutAssetId || prev.selectedCalloutId,
                     customCalloutAssetUrl: df.fullStoryCalloutConfig?.manualCalloutAsset || df.calloutAssetUrl || prev.customCalloutAssetUrl,
                     highlightColor: df.primaryHighlightColor || prev.highlightColor,

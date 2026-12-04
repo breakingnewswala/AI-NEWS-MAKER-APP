@@ -897,11 +897,11 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const FALLBACK_CALLOUTS = [
     {
       id: 'callout_bully_forward_story',
-      name: 'पूरी खबर विवरण कॉलआउट (Full Story Callout)',
+      name: 'पूरी खबर का विवरण कॉलआउट (Full Story Callout)',
       category: 'general',
       type: 'callout_png',
-      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FACC15'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='16' fill='%23FACC15'/><polygon points='436,28 448,36 436,44' fill='%23000000'/></svg>",
-      assetUrl: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><polygon points='38,24 54,36 38,48' fill='%23FACC15'/><text x='66' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='16' fill='%23FACC15'/><polygon points='436,28 448,36 436,44' fill='%23000000'/></svg>",
+      url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><rect x='27' y='21' width='22' height='30' rx='3.5' fill='none' stroke='%23FACC15' stroke-width='2.6'/><line x1='32' y1='29' x2='44' y2='29' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='36' x2='44' y2='36' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='43' x2='40' y2='43' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>पूरी खबर का विवरण डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='15' fill='%23FACC15'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%231E293B' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
+      assetUrl: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='480' height='72' viewBox='0 0 480 72'><defs><linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='%23DC2626'/><stop offset='60%' stop-color='%23991B1B'/><stop offset='100%' stop-color='%231E293B'/></linearGradient></defs><rect x='2' y='4' width='476' height='64' rx='32' fill='url(%23bgGrad)' stroke='%23FACC15' stroke-width='3'/><rect x='27' y='21' width='22' height='30' rx='3.5' fill='none' stroke='%23FACC15' stroke-width='2.6'/><line x1='32' y1='29' x2='44' y2='29' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='36' x2='44' y2='36' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><line x1='32' y1='43' x2='40' y2='43' stroke='%23FACC15' stroke-width='2.4' stroke-linecap='round'/><text x='64' y='44' font-family='Arial, sans-serif' font-weight='900' font-size='20' fill='%23FFFFFF'>पूरी खबर का विवरण डिस्क्रिप्शन में पढ़ें</text><circle cx='440' cy='36' r='15' fill='%23FACC15'/><path d='M433 36 H445 M440 30 L446 36 L440 42' stroke='%231E293B' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
       enabled: true,
     },
   ];
@@ -1321,7 +1321,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [dummyLine2, setDummyLine2] = useState<string>('अलर्ट जारी, सभी स्कूलों में');
   const [dummyLine3, setDummyLine3] = useState<string>('छुट्टी घोषित');
   const [dummyLocation, setDummyLocation] = useState<string>('भोपाल');
-  const [dummyCalloutText, setDummyCalloutText] = useState<string>('पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें');
+  const [dummyCalloutText, setDummyCalloutText] = useState<string>('पूरी खबर डिस्क्रिप्शन में पढ़ें');
   const [isSampleTestModeExpanded, setIsSampleTestModeExpanded] = useState<boolean>(true);
 
   // Part 8: Layout Lock State (Protects canvas coordinates from accidental moves)
@@ -1332,7 +1332,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     setDummyLine2('अलर्ट जारी, सभी स्कूलों में');
     setDummyLine3('छुट्टी घोषित');
     setDummyLocation('भोपाल');
-    setDummyCalloutText('पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें');
+    setDummyCalloutText('पूरी खबर डिस्क्रिप्शन में पढ़ें');
     setTestHeadline('मध्य प्रदेश में भारी बारिश का अलर्ट जारी, सभी स्कूलों में छुट्टी घोषित');
   };
 
@@ -2730,7 +2730,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(
-            dummyCalloutText || fullStoryCalloutConfig.text || 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें',
+            dummyCalloutText || fullStoryCalloutConfig.text || 'पूरी खबर डिस्क्रिप्शन में पढ़ें',
             cx + cw / 2,
             cy + ch / 2
           );
@@ -3104,7 +3104,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             const maxLines = (generatorMode === 'video' ? headlineLineCount : (tSlot as any).maxLines) || 3;
             const targetF = Math.max(18, Math.round(((tSlot as any).fontSize || typographyFontSize || 48) * (w / 1080)));
             const testLines = wrapBalancedHeadlineLines(headlineText, Math.max(10, Math.floor((hw - 20) / (targetF * 0.54))), maxLines === 2 ? 2 : 3);
-            const fitF = testLines.length * targetF * 1.25 > hh ? Math.max(16, Math.floor(hh / (testLines.length * 1.3))) : targetF;
+            const fitF = testLines.length * targetF * 1.32 > hh - 10 ? Math.max(16, Math.floor((hh - 10) / (testLines.length * 1.34))) : targetF;
             const finalLines = wrapBalancedHeadlineLines(headlineText, Math.max(10, Math.floor((hw - 20) / (fitF * 0.54))), maxLines === 2 ? 2 : 3);
             ctx.save();
             ctx.beginPath();
@@ -3119,7 +3119,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             const hAlign = ((tSlot as any).alignment || 'center') as CanvasTextAlign;
             ctx.textAlign = hAlign;
             ctx.textBaseline = 'middle';
-            const lhPx = Math.round(fitF * 1.25);
+            const lhPx = Math.round(fitF * 1.32);
             const startY = hy + (hh - finalLines.length * lhPx) / 2 + lhPx / 2;
             const anchorX = hAlign === 'left' ? hx + 12 : hAlign === 'right' ? hx + hw - 12 : hx + hw / 2;
             finalLines.forEach((ln, idx) => ctx.fillText(ln, anchorX, startY + idx * lhPx, Math.max(40, hw - 24)));
@@ -4354,7 +4354,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         setRibbonConfig({
                           ...ribbonConfig,
                           ribbonId: e.target.value,
-                          customRibbonUrl: r?.svgPath || ribbonConfig.customRibbonUrl,
+                          customRibbonUrl: r?.url || ribbonConfig.customRibbonUrl,
                         });
                       }}
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-white text-[11px]"
@@ -5533,7 +5533,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         {layer.type === 'callout' && (
                           <div className="flex-1 flex items-center justify-center overflow-hidden pointer-events-none p-0.5">
                             <span className="text-[7px] font-bold text-amber-300 bg-amber-950/80 border border-amber-500/40 px-1 rounded truncate">
-                              📢 पूरी खबर नीचे पढ़ें
+                              📢 पूरी खबर डिस्क्रिप्शन में पढ़ें
                             </span>
                           </div>
                         )}
@@ -7580,7 +7580,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             type="text"
                             value={dummyCalloutText}
                             onChange={(e) => setDummyCalloutText(e.target.value)}
-                            placeholder="पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें"
+                            placeholder="पूरी खबर डिस्क्रिप्शन में पढ़ें"
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-bold focus:border-amber-400"
                           />
                         </div>
@@ -7882,15 +7882,17 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         alignment: (hSlot.alignment || 'center') as any,
                       });
 
-                      const previewFontSize = Math.max(9, Math.round((layout.fontSize || targetFontSize) * scale));
-                      const previewLineH = Math.max(12, Math.round((layout.lineHeight || targetFontSize * 1.3) * scale));
                       const renderedLines = (layout.lines && layout.lines.length > 0)
                         ? layout.lines.map((line: any) => Array.isArray(line) ? line.map((tok: any) => tok.text || tok).join(' ') : String(line || ''))
                         : [rawText];
+                      const previewBoxH = Math.max(20, (activeRect.height / 100) * (canvasH * scale) - 8);
+                      const maxLineCapFont = Math.max(8, Math.floor(previewBoxH / (Math.max(1, renderedLines.length) * 1.30)));
+                      const previewFontSize = Math.min(maxLineCapFont, Math.max(9, Math.round((layout.fontSize || targetFontSize) * scale)));
+                      const previewLineH = Math.max(11, Math.round(previewFontSize * 1.28));
 
                       return (
                         <div
-                          className={`absolute flex flex-col justify-center px-1.5 pointer-events-none select-none overflow-hidden ${hSlot.alignment === 'left' ? 'items-start text-left' : hSlot.alignment === 'right' ? 'items-end text-right' : 'items-center text-center'}`}
+                          className={`absolute flex flex-col justify-center px-2 py-1 pointer-events-none select-none overflow-hidden ${hSlot.alignment === 'left' ? 'items-start text-left' : hSlot.alignment === 'right' ? 'items-end text-right' : 'items-center text-center'}`}
                           style={{
                             zIndex: 25,
                             left: `${activeRect.x}%`,
@@ -8503,7 +8505,27 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 </label>
                 <select
                   value={designCategory}
-                  onChange={(e) => setDesignCategory(e.target.value as any)}
+                  onChange={(e) => {
+                    const nextCat = e.target.value as any;
+                    setDesignCategory(nextCat);
+                    if (
+                      generatorMode !== 'video' &&
+                      (nextCat === 'Super Breaking' || nextCat === 'Text Breaking' || nextCat === 'Breaking Frame')
+                    ) {
+                      setRibbonConfig((prev) => ({
+                        ...prev,
+                        enabled: true,
+                        ribbonId: prev.ribbonId || 'speed-blue-red',
+                        customRibbonUrl: prev.customRibbonUrl || '/assets/breaking_news_ribbon.svg',
+                        rect: prev.rect || { x: 15, y: 60, width: 70, height: 8 },
+                      }));
+                      setFullStoryCalloutConfig((prev) => ({
+                        ...prev,
+                        enabled: true,
+                        calloutAssetId: prev.calloutAssetId || 'callout_breaking_news_banner',
+                      }));
+                    }
+                  }}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white font-bold"
                 >
                   {(generatorMode === 'video' ? VIDEO_FRAME_CATEGORIES : DYNAMIC_FRAME_CATEGORIES).map((cat) => (

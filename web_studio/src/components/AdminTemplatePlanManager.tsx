@@ -248,6 +248,8 @@ export const AdminTemplatePlanManager: React.FC<AdminTemplatePlanManagerProps> =
         showToast(frameId, '⚠️ फ्रेम नहीं मिला');
         return;
       }
+      const isBreakingCategory =
+        category === 'Super Breaking' || category === 'Text Breaking' || category === 'Breaking Frame';
       const updated: DynamicFrameTemplate = {
         ...existing,
         designCategory: category as any,
@@ -256,6 +258,22 @@ export const AdminTemplatePlanManager: React.FC<AdminTemplatePlanManagerProps> =
         publicationStatus: 'published',
         approvedAt: Date.now(),
         updatedAt: Date.now(),
+        ...(isBreakingCategory && existing.frameMode !== 'video' && existing.frameType !== 'video'
+          ? {
+              ribbonConfig: {
+                ...(existing.ribbonConfig || { rotation: 0 }),
+                enabled: true,
+                ribbonId: existing.ribbonConfig?.ribbonId || 'speed-blue-red',
+                customRibbonUrl: existing.ribbonConfig?.customRibbonUrl || '/assets/breaking_news_ribbon.svg',
+                rect: existing.ribbonConfig?.rect || { x: 15, y: 60, width: 70, height: 8 },
+              },
+              fullStoryCalloutConfig: {
+                ...(existing.fullStoryCalloutConfig || {}),
+                enabled: true,
+                calloutAssetId: existing.fullStoryCalloutConfig?.calloutAssetId || 'callout_breaking_news_banner',
+              },
+            }
+          : {}),
       };
       const res = await saveDynamicFrameToApi(updated, token);
       if (res.success) {
@@ -1315,7 +1333,7 @@ export const AdminTemplatePlanManager: React.FC<AdminTemplatePlanManagerProps> =
                               }}
                             >
                               <span>📢</span>
-                              <span>{df.fullStoryCalloutConfig?.text || 'पूरी खबर विवरण नीचे डिस्क्रिप्शन में पढ़ें'}</span>
+                              <span>{(df.fullStoryCalloutConfig?.text || 'पूरी खबर डिस्क्रिप्शन में पढ़ें').replace(/\s*नीचे(?=\s|$)/g, '').trim()}</span>
                             </div>
                           )}
                         </div>

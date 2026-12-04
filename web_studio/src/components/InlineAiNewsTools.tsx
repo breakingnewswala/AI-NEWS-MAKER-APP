@@ -31,7 +31,8 @@ import {
   HEADLINE_TARGETS,
   BLOCKED_MEDIA_BRANDS,
 } from '../lib/headlineValidator';
-import { cleanHeadlineText, cleanLocationField, cleanCategoryField, generate5JournalisticHeadlines, generate5BalancedHeadlineOptions, generate4BalancedHeadlineOptions, calculateHeadlineSimilarity, cleanCaptionParagraphs, validateHeadlineOption, enrichHeadlineWithContext, fitHeadlinesTo5TierRanges, formatCaptionVariants, countHeadlineVisibleCharacters, preserveHeadlineStateOnRegeneration } from '../lib/speakerUtils';
+import { cleanHeadlineText, cleanLocationField, cleanCategoryField, detectDistrictAndState, generate5JournalisticHeadlines, generate5BalancedHeadlineOptions, generate4BalancedHeadlineOptions, calculateHeadlineSimilarity, cleanCaptionParagraphs, validateHeadlineOption, enrichHeadlineWithContext, fitHeadlinesTo5TierRanges, formatCaptionVariants, countHeadlineVisibleCharacters, preserveHeadlineStateOnRegeneration } from '../lib/speakerUtils';
+import { resolveNewsArticleLocation } from '../lib/locationUtils';
 import { getRegenCoinCostForPlan, FIVE_HEADLINE_TIERS } from '../lib/aiCoreRules';
 import { isUserAdmin, isUserSuperAdmin } from '../lib/userPlanManager';
 import { ReporterUser } from './LoginModal';
@@ -1009,7 +1010,20 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
 
       // Selected headline for graphic: Option 1 directly from AI
       const finalHeadline = cleanHeadlineText(finalOpts[0] || res.headline || '');
-      const finalLoc = cleanLocationField(res.location || extraData?.location || '');
+      const detectedNewsLoc = detectDistrictAndState(
+        extraData?.title || baseTitle,
+        extraData?.summary || res.summary || '',
+        sourceText,
+        url || extraData?.url || ''
+      );
+      const resolvedAiLoc = resolveNewsArticleLocation({
+        postLocation: res.location || extraData?.location,
+        detectedTextLocation: detectedNewsLoc,
+        title: extraData?.title || baseTitle,
+        summary: extraData?.summary || res.summary,
+        fullContent: sourceText,
+      });
+      const finalLoc = cleanLocationField(resolvedAiLoc || res.location || extraData?.location || '');
       const safeProxy = (u?: string) => {
         if (!u || !u.trim()) return '';
         const trimmed = u.trim();
