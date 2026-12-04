@@ -1629,7 +1629,7 @@ export default function App() {
         params.delete('openVipChat');
         const nextQs = params.toString();
         window.history.replaceState(null, '', `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}${window.location.hash || ''}`);
-        setAppTab('newsroom');
+        setCurrentTab('newsroom');
         setTimeout(() => {
           window.dispatchEvent(new CustomEvent('ai_news_open_vip_support_chat', { detail: { conversationId: openVipChat } }));
         }, 250);
@@ -1640,7 +1640,7 @@ export default function App() {
       const params = new URLSearchParams(window.location.search || '');
       const planParam = params.get('plan');
       if (planParam && ['basic', 'advanced', 'advance', 'professional', 'pro', 'ultra', 'vip', 'vip_desk', 'trial'].includes(planParam.toLowerCase())) {
-        setAppTab('profile');
+        setCurrentTab('profile');
         if (planParam.toLowerCase() !== 'trial') {
           setTimeout(() => {
             setShowPackagePurchaseModal(true);

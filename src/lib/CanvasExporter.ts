@@ -3446,7 +3446,7 @@ async function drawGraphic001Canvas(
           fontFamily: fontFam,
           templateId: 'graphic_001',
           aspectRatio: card.aspectRatio,
-          userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
+          userFontSize: card.headlineFontSize,
           ctx,
         });
 
@@ -4012,7 +4012,7 @@ async function drawGraphic002Canvas(
       fontFamily: fontFam,
       templateId: 'graphic_002',
       aspectRatio: card.aspectRatio,
-      userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
+      userFontSize: card.headlineFontSize,
       ctx,
     });
 
@@ -4399,7 +4399,7 @@ async function drawGraphic003Canvas(
       fontFamily: fontFam,
       templateId: 'graphic_003',
       aspectRatio: card.aspectRatio,
-      userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
+      userFontSize: card.headlineFontSize,
       ctx,
     });
 
@@ -4587,7 +4587,7 @@ async function drawGraphic004Canvas(
       fontFamily: fontFam,
       templateId: 'graphic_004',
       aspectRatio: card.aspectRatio,
-      userFontSize: card.headlineFontSize || df.typographyConfig?.primaryFontSize,
+      userFontSize: card.headlineFontSize,
       ctx,
     });
 
