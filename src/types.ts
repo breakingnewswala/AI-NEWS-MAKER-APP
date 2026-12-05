@@ -136,6 +136,7 @@ export interface NewsCardData {
   statementBackgroundColor?: string;
   statementBackgroundId?: string;
   statementBackgroundImageUrl?: string;
+  packageBgPhoto?: string;
   customScript?: string;
   formattedHeadline: string;
   highlightWords: string[];

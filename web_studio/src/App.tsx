@@ -3263,6 +3263,17 @@ export default function App() {
   };
 
   const handleUpdateCard = (updates: Partial<NewsCardData>) => {
+    const rawCatStr = `${post.category || ''} ${post.categoryName || ''}`.toLowerCase();
+    const isEntertainmentOrBollywoodFeed = Boolean(
+      post.newsType === 'bollywood' ||
+      rawCatStr.includes('bollywood') ||
+      rawCatStr.includes('बॉलीवुड') ||
+      rawCatStr.includes('entertainment') ||
+      rawCatStr.includes('मनोरंजन') ||
+      rawCatStr.includes('एंटरटेनमेंट')
+    );
+    const effectiveNewsType = isEntertainmentOrBollywoodFeed ? 'bollywood' : post.newsType;
+
     isGraphicDownloadedRef.current = false;
     hasUnsavedGraphicRef.current = true;
     setCard((prev) => {
@@ -3870,6 +3881,17 @@ export default function App() {
         return;
       }
     }
+    const rawCatStr = `${post.category || ''} ${post.categoryName || ''}`.toLowerCase();
+    const isEntertainmentOrBollywoodFeed = Boolean(
+      post.newsType === 'bollywood' ||
+      rawCatStr.includes('bollywood') ||
+      rawCatStr.includes('बॉलीवुड') ||
+      rawCatStr.includes('entertainment') ||
+      rawCatStr.includes('मनोरंजन') ||
+      rawCatStr.includes('एंटरटेनमेंट')
+    );
+    const effectiveNewsType = isEntertainmentOrBollywoodFeed ? 'bollywood' : post.newsType;
+
     isGraphicDownloadedRef.current = false;
     hasUnsavedGraphicRef.current = true;
     // Priority 4: Prevent accidental credit/quota consumption upon simple navigation. Quota is consumed on export.
@@ -3981,8 +4003,6 @@ export default function App() {
 
     // Collect all available photos for this article: primary + up to 3 additional photos
     const articlePhotos: string[] = [];
-    if (safeTargetImage) articlePhotos.push(safeTargetImage);
-    else if (targetImageForStudio) articlePhotos.push(targetImageForStudio);
 
     const isValidArticlePhoto = (url: string) => {
       if (!url || typeof url !== 'string') return false;
@@ -4001,45 +4021,84 @@ export default function App() {
       return true;
     };
 
-    if (post.newsType === 'bayanbazi' && post.additionalPhotos && post.additionalPhotos.length > 0) {
-      // Bayanbazi: use ONLY the Admin-uploaded PNGs/speaker photos in Studio, NOT the home thumbnail
-      targetImageForStudio = post.additionalPhotos[0].trim();
-    } else if (post.additionalImages && Array.isArray(post.additionalImages) && post.additionalImages.length > 0) {
-      post.additionalImages.forEach((img) => {
-        if (isValidArticlePhoto(img.imageUrl)) {
-          const safeP = safeProxy(img.imageUrl);
-          if (safeP && !articlePhotos.includes(safeP)) {
-            if (img.isFeatured) {
-              articlePhotos.unshift(safeP);
-            } else {
-              articlePhotos.push(safeP);
+    const isBayanMode = post.newsType === 'bayanbazi';
+    const isPackageMode = post.newsType === 'package_frame';
+    const isSpecialPhotoMode = Boolean(
+      post.newsType &&
+      ['bayanbazi', 'suvichar', 'health', 'bollywood', 'package_frame'].includes(post.newsType)
+    );
+
+    const packageBgPhoto = isPackageMode && post.imageUrl && isValidArticlePhoto(post.imageUrl)
+      ? (safeProxy(post.imageUrl) || post.imageUrl.trim())
+      : undefined;
+
+    if ((isBayanMode || isPackageMode) && Array.isArray(post.additionalPhotos) && post.additionalPhotos.length > 0) {
+      // Bayanbazi & Package Frame: use ONLY the Admin-uploaded PNGs in Studio gallery, NEVER the home thumbnail
+      const nonThumbPhotos = post.additionalPhotos.filter((p) => isValidArticlePhoto(p) && p !== post.imageUrl);
+      const sourceList = isPackageMode
+        ? nonThumbPhotos
+        : (nonThumbPhotos.length > 0 ? nonThumbPhotos : post.additionalPhotos.filter(isValidArticlePhoto));
+      sourceList.forEach((p) => {
+        const safeP = safeProxy(p);
+        if (safeP && !articlePhotos.includes(safeP)) articlePhotos.push(safeP);
+      });
+      if (articlePhotos.length > 0) {
+        targetImageForStudio = sourceList[0].trim();
+      }
+    } else if (!isPackageMode) {
+      if (isSpecialPhotoMode && Array.isArray(post.additionalPhotos) && post.additionalPhotos.length > 0) {
+        const nonThumbPhotos = post.additionalPhotos.filter((p) => isValidArticlePhoto(p) && p !== post.imageUrl);
+        if (nonThumbPhotos.length > 0) {
+          nonThumbPhotos.forEach((p) => {
+            const safeP = safeProxy(p);
+            if (safeP && !articlePhotos.includes(safeP)) articlePhotos.push(safeP);
+          });
+          targetImageForStudio = nonThumbPhotos[0].trim();
+        }
+      }
+
+      if (articlePhotos.length === 0) {
+        if (safeTargetImage) articlePhotos.push(safeTargetImage);
+        else if (targetImageForStudio) articlePhotos.push(targetImageForStudio);
+      }
+
+      if (post.additionalImages && Array.isArray(post.additionalImages) && post.additionalImages.length > 0) {
+        post.additionalImages.forEach((img) => {
+          if (isValidArticlePhoto(img.imageUrl)) {
+            const safeP = safeProxy(img.imageUrl);
+            if (safeP && !articlePhotos.includes(safeP)) {
+              if (img.isFeatured) {
+                articlePhotos.unshift(safeP);
+              } else {
+                articlePhotos.push(safeP);
+              }
             }
           }
-        }
-      });
-    }
-    if (post.additionalPhotos && Array.isArray(post.additionalPhotos)) {
-      post.additionalPhotos.forEach((p) => {
-        if (isValidArticlePhoto(p)) {
-          const safeP = safeProxy(p);
-          if (safeP && !articlePhotos.includes(safeP)) articlePhotos.push(safeP);
-        }
-      });
-    }
-    if ((post as any).extractedArticlePhotos && Array.isArray((post as any).extractedArticlePhotos)) {
-      (post as any).extractedArticlePhotos.forEach((p: string) => {
-        if (isValidArticlePhoto(p)) {
-          const safeP = safeProxy(p);
-          if (safeP && !articlePhotos.includes(safeP)) articlePhotos.push(safeP);
-        }
-      });
+        });
+      }
+      if (post.additionalPhotos && Array.isArray(post.additionalPhotos)) {
+        post.additionalPhotos.forEach((p) => {
+          if (isValidArticlePhoto(p)) {
+            const safeP = safeProxy(p);
+            if (safeP && !articlePhotos.includes(safeP)) articlePhotos.push(safeP);
+          }
+        });
+      }
+      if ((post as any).extractedArticlePhotos && Array.isArray((post as any).extractedArticlePhotos)) {
+        (post as any).extractedArticlePhotos.forEach((p: string) => {
+          if (isValidArticlePhoto(p)) {
+            const safeP = safeProxy(p);
+            if (safeP && !articlePhotos.includes(safeP)) articlePhotos.push(safeP);
+          }
+        });
+      }
     }
 
     try {
       localStorage.setItem('studio_active_news_photos', JSON.stringify(articlePhotos));
     } catch {}
 
-    const primaryPhoto = articlePhotos[0] || safeTargetImage || '';
+    const primaryPhoto = articlePhotos[0] || ((isBayanMode || isPackageMode) ? '' : safeTargetImage) || '';
     const secondPhoto = articlePhotos[1] || '';
     const thirdPhoto = articlePhotos[2] || '';
     const fourthPhoto = articlePhotos[3] || '';
@@ -4174,9 +4233,14 @@ export default function App() {
           }
         }
 
-        const matchedBayanFrame = post.newsType === 'bayanbazi'
+        const matchedBayanFrame = effectiveNewsType === 'bayanbazi'
           ? getLocalDynamicFrames().find((f) =>
               (f.newsFrameCategory === 'bayanbazi' || f.isStatementFrame || f.designCategory === 'बयानबाजी') &&
+              (f.publicationStatus === 'published' || f.approvalStatus === 'APPROVED')
+            )
+          : effectiveNewsType === 'bollywood'
+          ? getLocalDynamicFrames().find((f) =>
+              (f.newsFrameCategory === 'bollywood' || f.designCategory === 'Bollywood' || f.designCategory === 'बॉलीवुड') &&
               (f.publicationStatus === 'published' || f.approvalStatus === 'APPROVED')
             )
           : undefined;
@@ -4224,11 +4288,12 @@ export default function App() {
             location: effectiveLoc || prev.location || '',
             category: post.categoryName,
             summary: formattedCaption,
-            newsType: post.newsType,
+            newsType: effectiveNewsType,
             subHeadline: post.subheadline || prev.subHeadline,
             speakerName: post.speakerName || prev.speakerName,
             speakerDesignation: post.speakerDesignation || prev.speakerDesignation,
             statementQuotes: post.statementQuotes || prev.statementQuotes,
+            packageBgPhoto,
             images: {
               ...prev.images,
               main: primaryPhoto,
@@ -4273,7 +4338,7 @@ export default function App() {
 
           setBrandedLoader((prev) => ({ ...prev, isOpen: false }));
           setToastMessage('✅ संपादकीय हेडलाइन व लेआउट लोड हो गए हैं!');
-          if (post.newsType === 'bayanbazi') {
+          if (effectiveNewsType === 'bayanbazi' || effectiveNewsType === 'bollywood') {
             setActiveStep(2);
             setActiveMobileStep(2);
             setMobileViewMode('steps');
@@ -4297,23 +4362,70 @@ export default function App() {
       });
 
     } else {
-      // Home Screen News Card -> Graphic Workflow: Live AI generation path with Part 5.2 Waiting Popup
-      setBrandedLoader({
-        isOpen: true,
-        mode: 'graphic_preparation',
-        title: 'संपादकीय डेस्क आपकी चुनी हुई खबर के लिए पाँच प्रभावी हेडलाइन विकल्प तैयार कर रहा है।',
-        subtitles: editorialLoadingSubtitles,
-        subtitleIntervalMs: 2500,
-        durationSeconds: 2.5,
-        error: null,
-      });
+      const dedicatedTypes = new Set(['bayanbazi', 'text_breaking', 'package_frame', 'suvichar', 'health', 'bollywood']);
+      const isDedicatedMode = Boolean(effectiveNewsType && dedicatedTypes.has(effectiveNewsType));
 
-      // Priority 4: 8-second watchdog timer to ensure loader never gets stuck in an infinite state
-      setTimeout(() => {
-        setBrandedLoader((prev) => (prev.isOpen && prev.mode === 'graphic_preparation' ? { ...prev, isOpen: false } : prev));
-      }, 8000);
+      const findDedicatedDynamicFrame = (nt?: string) => {
+        if (!nt || nt === 'image_breaking') return undefined;
+        const frames = getLocalDynamicFrames().filter(
+          (f) => f.publicationStatus === 'published' || f.approvalStatus === 'APPROVED'
+        );
+        if (nt === 'bayanbazi') {
+          return frames.find((f) => f.newsFrameCategory === 'bayanbazi' || f.isStatementFrame || f.designCategory === 'बयानबाजी');
+        }
+        if (nt === 'text_breaking') {
+          return frames.find((f) => f.newsFrameCategory === 'text_breaking' || f.designCategory === 'Text Breaking');
+        }
+        if (nt === 'package_frame') {
+          return frames.find((f) => f.newsFrameCategory === 'package_frame' || f.designCategory === 'Package Frame' || f.designCategory === 'Package Frames');
+        }
+        if (nt === 'suvichar') {
+          return frames.find((f) => f.newsFrameCategory === 'suvichar' || f.designCategory === 'Suvichar' || f.designCategory === 'सुविचार');
+        }
+        if (nt === 'health') {
+          return frames.find((f) => f.newsFrameCategory === 'health' || f.designCategory === 'Health' || f.designCategory === 'हेल्थ');
+        }
+        if (nt === 'bollywood') {
+          return frames.find((f) => f.newsFrameCategory === 'bollywood' || f.designCategory === 'Bollywood' || f.designCategory === 'बॉलीवुड');
+        }
+        return undefined;
+      };
+
+      const matchedDedicatedFrame = findDedicatedDynamicFrame(effectiveNewsType);
+
+      // Home Screen News Card -> Graphic Workflow: Live AI generation path ONLY for Regular News (not dedicated modes)
+      if (!isDedicatedMode) {
+        setBrandedLoader({
+          isOpen: true,
+          mode: 'graphic_preparation',
+          title: 'संपादकीय डेस्क आपकी चुनी हुई खबर के लिए पाँच प्रभावी हेडलाइन विकल्प तैयार कर रहा है।',
+          subtitles: editorialLoadingSubtitles,
+          subtitleIntervalMs: 2500,
+          durationSeconds: 2.5,
+          error: null,
+        });
+
+        // Priority 4: 8-second watchdog timer to ensure loader never gets stuck in an infinite state
+        setTimeout(() => {
+          setBrandedLoader((prev) => (prev.isOpen && prev.mode === 'graphic_preparation' ? { ...prev, isOpen: false } : prev));
+        }, 8000);
+      }
 
       const baseTitle = cleanHeadlineText(post.title || 'ताज़ा समाचार');
+      const effectiveHeadline = post.newsType === 'bayanbazi'
+        ? ((post.statementQuotes && post.statementQuotes.find((q) => q && q.trim())) || baseTitle)
+        : baseTitle;
+      const defaultFrameId = matchedDedicatedFrame
+        ? matchedDedicatedFrame.id
+        : post.newsType === 'text_breaking'
+        ? 'jacket-text-breaking'
+        : post.newsType === 'suvichar'
+        ? 'jacket-morning'
+        : 'graphic_001';
+
+      const isSuvicharPost = post.newsType === 'suvichar';
+      const isHealthPost = post.newsType === 'health';
+      const isCleanHeaderFooterOnly = isSuvicharPost || isHealthPost;
 
       setCard((prev) => {
         const nextCard: NewsCardData = {
@@ -4322,9 +4434,9 @@ export default function App() {
           sourceUrl: effectiveLink || post.sourceUrl || (post as any).url || (post as any).originalUrl || '',
           isBonus: Boolean(post.isBonus === true),
           originalHeadline: post.title,
-          frameDesign: 'graphic_001',
-          templateId: 'graphic_001',
-          customDynamicFrame: undefined,
+          frameDesign: defaultFrameId,
+          templateId: defaultFrameId,
+          customDynamicFrame: matchedDedicatedFrame || undefined,
           customFrameOverlayPng: undefined,
           logoX: undefined,
           logoY: undefined,
@@ -4333,27 +4445,52 @@ export default function App() {
           isTestMode: false,
           layout: (post as any).layoutMode || prev.layout || 'single',
           showCirclePhoto: (post as any).layoutMode === 'inset-circle' || prev.showCirclePhoto || false,
-          watermarkGlobalMode: (post as any).watermarkGlobalMode || prev.watermarkGlobalMode || 'OFF',
-          photoWatermarkTag: targetPhotoWatermarkTag || (post as any).photoWatermarkTag || prev.photoWatermarkTag,
-          photoDisclaimerType: targetDisclaimerType,
-          showAiGenerated: targetShowAi,
+          watermarkGlobalMode: isCleanHeaderFooterOnly ? 'OFF' : ((post as any).watermarkGlobalMode || prev.watermarkGlobalMode || 'OFF'),
+          photoWatermarkTag: isCleanHeaderFooterOnly ? undefined : (targetPhotoWatermarkTag || (post as any).photoWatermarkTag || prev.photoWatermarkTag),
+          photoDisclaimerType: isCleanHeaderFooterOnly ? 'none' : targetDisclaimerType,
+          showAiGenerated: isCleanHeaderFooterOnly ? false : targetShowAi,
           photoTagShowBox: true,
           photoTagBoxColor: '#000000',
           showCallout: prev.showCallout !== undefined ? prev.showCallout : Boolean((prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.enabled),
           selectedCalloutId: prev.selectedCalloutId || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.calloutAssetId,
           customCalloutAssetUrl: prev.customCalloutAssetUrl || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.manualCalloutAsset,
           showDate: false,
-          showWatermark: Boolean((post as any).showTextWatermark === true || (post as any).showWatermark === true),
-          showLocation: true,
-          headline: baseTitle,
-          formattedHeadline: formatHeadlineWithKeywords(baseTitle).formattedHeadline,
-          highlightWords: formatHeadlineWithKeywords(baseTitle).highlightWords,
-          headlineOptions: [],
+          showWatermark: isCleanHeaderFooterOnly ? false : Boolean((post as any).showTextWatermark === true || (post as any).showWatermark === true),
+          showTextWatermark: isCleanHeaderFooterOnly ? false : prev.showTextWatermark,
+          showLocation: isCleanHeaderFooterOnly ? false : true,
+          showMasterBranding: isCleanHeaderFooterOnly ? true : prev.showMasterBranding,
+          footerBgColor: isHealthPost ? '#065F46' : isSuvicharPost ? '#FFFFFF' : prev.footerBgColor,
+          footerTextColor: isHealthPost ? '#FFFFFF' : isSuvicharPost ? '#0F172A' : prev.footerTextColor,
+          footerIconStyle: isHealthPost ? 'white' : isSuvicharPost ? 'color' : prev.footerIconStyle,
+          headline: effectiveHeadline,
+          formattedHeadline: isSuvicharPost && (post as any).formattedHeadline
+            ? (post as any).formattedHeadline
+            : formatHeadlineWithKeywords(effectiveHeadline).formattedHeadline,
+          highlightWords: formatHeadlineWithKeywords(effectiveHeadline).highlightWords,
+          headlineOptions:
+            post.newsType === 'bayanbazi' && Array.isArray(post.statementQuotes)
+              ? post.statementQuotes
+              : post.newsType === 'text_breaking' && Array.isArray((post as any).approvedHeadlines) && (post as any).approvedHeadlines.length > 0
+              ? (post as any).approvedHeadlines
+              : [],
+          showBreakingRibbon: post.newsType === 'text_breaking' ? true : prev.showBreakingRibbon,
           regenerationUsed: false,
           regeneratedHeadlines: undefined,
-          location: effectiveLoc || prev.location || '',
+          location: isCleanHeaderFooterOnly ? '' : (effectiveLoc || prev.location || ''),
           category: post.categoryName,
           summary: post.summary || '',
+          newsType: post.newsType,
+          subHeadline: post.subheadline || '',
+          speakerName: post.speakerName || '',
+          speakerDesignation: post.speakerDesignation || '',
+          statementQuotes: post.statementQuotes || undefined,
+          statementBackgroundColor: undefined,
+          statementBackgroundImageUrl: isSuvicharPost && post.imageUrl ? (safeProxy(post.imageUrl) || post.imageUrl) : undefined,
+          morningCustomBgUrl: isSuvicharPost && post.imageUrl ? (safeProxy(post.imageUrl) || post.imageUrl) : undefined,
+          morningBadgeText: isSuvicharPost ? ((post as any).badgeText || '🌅 आज का विचार') : prev.morningBadgeText,
+          morningThoughtQuote: isSuvicharPost ? ((post as any).thoughtQuote || '') : prev.morningThoughtQuote,
+          morningTakeaway: isSuvicharPost ? ((post as any).thoughtQuote || '') : prev.morningTakeaway,
+          packageBgPhoto,
           images: {
             ...prev.images,
             main: primaryPhoto,
@@ -4376,16 +4513,25 @@ export default function App() {
         imageUrl: targetImageForStudio,
         location: effectiveLoc,
         category: post.categoryName,
-        autoTrigger: true,
+        autoTrigger: !isDedicatedMode,
         timestamp: Date.now(),
         additionalPhotos: articlePhotos,
       });
 
       navigateToTab('studio');
-      setActiveStep(1);
-      setTimeout(() => {
-        scrollToStepById('step-ai');
-      }, 150);
+      if (isDedicatedMode) {
+        setActiveStep(2);
+        setActiveMobileStep(2);
+        setMobileViewMode('steps');
+        setTimeout(() => {
+          scrollToStepById('step-frame');
+        }, 150);
+      } else {
+        setActiveStep(1);
+        setTimeout(() => {
+          scrollToStepById('step-ai');
+        }, 150);
+      }
     }
   };
 

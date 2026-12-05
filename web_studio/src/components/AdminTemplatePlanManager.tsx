@@ -78,7 +78,7 @@ export const CATEGORY_HINDI_MAP: Record<CanonicalFrameCategory, string> = {
   'बयानबाजी': 'बयानबाजी',
   'Suvichar': 'सुविचार (Suvichar)',
   'Health': 'हेल्थ (Health)',
-  'Bollywood': 'बॉलीवुड (Bollywood)',
+  'Bollywood': 'बॉलीवुड + एंटरटेनमेंट (Bollywood)',
   'Special Frames': 'स्पेशल फ्रेम',
   'Bonus Frames': 'बोनस फ्रेम',
   'Custom Frames': 'कस्टम फ्रेम',

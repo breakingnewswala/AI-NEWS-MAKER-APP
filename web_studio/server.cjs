@@ -16914,8 +16914,16 @@ function isArticleMatchingCategoryScope(articleUrl, baseUrl, sourceCategory, tit
   }
   return true;
 }
+function isManualRawNewsPost(p) {
+  if (!p) return false;
+  const id = String(p.id || "");
+  return Boolean(
+    id.startsWith("raw-") || id.startsWith("post-raw-") || p.isManualRawNews === true || p.newsType
+  );
+}
 function isMismatchedCategoryPost(p) {
   if (!p) return false;
+  if (isManualRawNewsPost(p)) return false;
   const catText = `${p.category || ""} ${p.categoryName || ""} ${p.sourceCategoryId || ""}`;
   const rawUrl = String(p.sourceUrl || p.url || p.link || "");
   const baseUrl = String(p.sourceFeedUrl || "");
@@ -17225,7 +17233,7 @@ app.get("/api/news-posts", async (req, res) => {
   const retentionCfg = loadHomeFeedRetentionConfig();
   const activePosts = posts.filter((p) => {
     const postTime = Number(p.timestamp) || (p.publishedAt ? new Date(p.publishedAt).getTime() : 0) || (p.createdAt ? new Date(p.createdAt).getTime() : 0) || 0;
-    if (retentionCfg.enabled && postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
+    if (retentionCfg.enabled && !isManualRawNewsPost(p) && postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
       return false;
     }
     if (isMismatchedCategoryPost(p)) {
@@ -21659,6 +21667,7 @@ function runThreeDayFeedRetentionCleanup() {
       if (newsPosts.length > 0) {
         const activeNews = newsPosts.filter((p) => {
           if (!p || !p.id) return false;
+          if (isManualRawNewsPost(p)) return true;
           if (isMismatchedCategoryPost(p)) return false;
           const postTime = Number(p.timestamp) || (p.publishedAt ? new Date(p.publishedAt).getTime() : 0) || (p.createdAt ? new Date(p.createdAt).getTime() : 0) || 0;
           if (postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
@@ -30099,15 +30108,34 @@ app.post("/api/admin/raw-news-ai-parse", async (req, res) => {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0905\u0927\u093F\u0915\u0943\u0924 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 \u0939\u0940 AI \u092A\u093E\u0930\u094D\u0938\u093F\u0902\u0917 \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
     }
-    const { rawText, newsType } = req.body || {};
-    const cleanRaw = String(rawText || "").trim();
-    if (!cleanRaw) {
-      return res.status(400).json({ error: "\u0915\u0943\u092A\u092F\u093E \u092A\u0939\u0932\u0947 \u0915\u091A\u094D\u091A\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u091F\u0947\u0915\u094D\u0938\u094D\u091F (Raw Text) \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902" });
+    const { rawText, newsType, suvicharCategories, customTopic, dailySeed } = req.body || {};
+    const cleanRaw = String(rawText || customTopic || "").trim();
+    if (!cleanRaw && !(newsType === "suvichar" && Array.isArray(suvicharCategories) && suvicharCategories.length > 0)) {
+      return res.status(400).json({ error: "\u0915\u0943\u092A\u092F\u093E \u092A\u0939\u0932\u0947 \u0915\u091A\u094D\u091A\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u091F\u0947\u0915\u094D\u0938\u094D\u091F (Raw Text) \u092F\u093E \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u0935\u093F\u0937\u092F \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902" });
     }
     const ai = getGeminiClient();
-    const prompt = `\u0906\u092A \u090F\u0915 \u0935\u0930\u093F\u0937\u094D\u0920 \u0939\u093F\u0902\u0926\u0940 \u0921\u093F\u091C\u093F\u091F\u0932 \u0928\u094D\u092F\u0942\u091C\u093C \u090F\u0921\u093F\u091F\u0930 \u0939\u0948\u0902\u0964 \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0915\u091A\u094D\u091A\u0947 \u0938\u092E\u093E\u091A\u093E\u0930 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0915\u094B \u092A\u0922\u093C\u0915\u0930 \u0938\u091F\u0940\u0915 JSON \u0906\u0909\u091F\u092A\u0941\u091F \u0926\u0947\u0902 (\u0915\u0947\u0935\u0932 \u0936\u0941\u0926\u094D\u0927 JSON, \u092C\u093F\u0928\u093E \u0915\u093F\u0938\u0940 markdown \u092F\u093E \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0915\u0947):
+    const isSuvicharParse = newsType === "suvichar";
+    const suCats = Array.isArray(suvicharCategories) ? suvicharCategories.filter(Boolean).join(" + ") : "";
+    const prompt = isSuvicharParse ? `\u0906\u092A \u090F\u0915 \u0909\u091A\u094D\u091A-\u0915\u094B\u091F\u093F \u0915\u0947 \u0939\u093F\u0902\u0926\u0940 \u0938\u093E\u0939\u093F\u0924\u094D\u092F\u093F\u0915 \u0935\u093F\u091A\u093E\u0930\u0915 \u0939\u0948\u0902\u0964 \u0926\u093F\u090F \u0917\u090F \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u091F\u0947\u0938\u094D\u091F [${suCats || "\u0938\u0915\u093E\u0930\u093E\u0924\u094D\u092E\u0915 \u090A\u0930\u094D\u091C\u093E"}] \u0914\u0930 \u0935\u093F\u0937\u092F "${cleanRaw || "\u0906\u091C \u0915\u093E \u0905\u0928\u092E\u094B\u0932 \u0935\u093F\u091A\u093E\u0930"}" (Daily Seed: ${dailySeed || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}) \u0915\u0947 \u0906\u0927\u093E\u0930 \u092A\u0930 \u0936\u0941\u0926\u094D\u0927 JSON \u0906\u0909\u091F\u092A\u0941\u091F \u0926\u0947\u0902:
 {
-  "headline": "\u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924, \u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940 \u0939\u093F\u0902\u0926\u0940 \u092E\u0941\u0916\u094D\u092F \u0939\u0947\u0921\u0932\u093E\u0907\u0928 (\u0905\u0927\u093F\u0915\u0924\u092E 110 \u0905\u0915\u094D\u0937\u0930, \u0905\u0902\u0924 \u092E\u0947\u0902 \u092A\u0942\u0930\u094D\u0923 \u0935\u093F\u0930\u093E\u092E \u0928\u0939\u0940\u0902)",
+  "badgeText": "\u0936\u0940\u0930\u094D\u0937\u0915 \u092C\u0948\u091C (\u0909\u0926\u093E. '\u{1F305} \u0906\u091C \u0915\u093E \u0935\u093F\u091A\u093E\u0930', '\u{1F3AF} \u0938\u092B\u0932\u0924\u093E \u0915\u093E \u092E\u0902\u0924\u094D\u0930')",
+  "headline": "10 \u0938\u0947 24 \u0936\u092C\u094D\u0926\u094B\u0902 \u0915\u093E \u092E\u0941\u0916\u094D\u092F \u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940 \u0939\u093F\u0902\u0926\u0940 \u0938\u0941\u0935\u093F\u091A\u093E\u0930",
+  "formattedHeadline": "\u092E\u0941\u0916\u094D\u092F \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u091C\u093F\u0938\u092E\u0947\u0902 2-3 \u092A\u094D\u0930\u092E\u0941\u0916 \u0936\u092C\u094D\u0926\u094B\u0902 \u092A\u0930 [yellow]\u0936\u092C\u094D\u0926[/yellow] \u091F\u0948\u0917 \u0932\u0917\u093E \u0939\u094B",
+  "thoughtQuote": "\u092E\u0941\u0916\u094D\u092F \u0935\u093F\u091A\u093E\u0930 \u0915\u0947 \u0928\u0940\u091A\u0947 \u0926\u093F\u0916\u0928\u0947 \u0935\u093E\u0932\u093E 1-2 \u092A\u0902\u0915\u094D\u0924\u093F \u0915\u093E \u0938\u093E\u0930\u0917\u0930\u094D\u092D\u093F\u0924 \u091C\u0940\u0935\u0928-\u0938\u0942\u0924\u094D\u0930 (\u092F\u0926\u093F \u0938\u0902\u0916\u094D\u092F\u093E \u0939\u094B \u0924\u094B \u0920\u0940\u0915 \u0909\u0924\u0928\u0947 \u092C\u093F\u0902\u0926\u0941 1. ... \u2022 2. ...)",
+  "description": "\u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u0915\u0947 \u0932\u093F\u090F 2 \u092A\u0948\u0930\u093E\u0917\u094D\u0930\u093E\u092B \u0915\u093E \u092A\u094D\u0930\u0947\u0930\u0915 \u0915\u0948\u092A\u094D\u0936\u0928 \u0914\u0930 #Suvichar #AajKaVichar #HindiQuotes #MorningMotivation #PositiveVibes",
+  "location": "\u0938\u0947\u0902\u091F\u094D\u0930\u0932 \u0921\u0947\u0938\u094D\u0915",
+  "imagePrompt": "Soft light-toned serene morning background matching the thought mood, clean center area, strictly NO text, NO letters, NO watermark, 4k"
+}` : `\u0906\u092A \u090F\u0915 \u0935\u0930\u093F\u0937\u094D\u0920 \u0939\u093F\u0902\u0926\u0940 \u0921\u093F\u091C\u093F\u091F\u0932 \u0928\u094D\u092F\u0942\u091C\u093C \u090F\u0921\u093F\u091F\u0930 \u0939\u0948\u0902\u0964 \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0915\u091A\u094D\u091A\u0947 \u0938\u092E\u093E\u091A\u093E\u0930 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0915\u094B \u092A\u0922\u093C\u0915\u0930 \u0938\u091F\u0940\u0915 JSON \u0906\u0909\u091F\u092A\u0941\u091F \u0926\u0947\u0902 (\u0915\u0947\u0935\u0932 \u0936\u0941\u0926\u094D\u0927 JSON, \u092C\u093F\u0928\u093E \u0915\u093F\u0938\u0940 markdown \u092F\u093E \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0915\u0947):
+{
+  "headline": "\u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924, \u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940 \u0939\u093F\u0902\u0926\u0940 \u092E\u0941\u0916\u094D\u092F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 (\u0905\u0927\u093F\u0915\u0924\u092E 110 \u0905\u0915\u094D\u0937\u0930, \u0905\u0902\u0924 \u092E\u0947\u0902 \u092A\u0942\u0930\u094D\u0923 \u0935\u093F\u0930\u093E\u092E \u0928\u0939\u0940\u0902)",
+  "breakingHeadlines": [
+    "\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u093E\u0907\u0932 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 1 (\u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0914\u0930 \u0926\u092E\u0926\u093E\u0930, \u0905\u0927\u093F\u0915\u0924\u092E 95 \u0905\u0915\u094D\u0937\u0930)",
+    "\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u093E\u0907\u0932 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 2 (\u0905\u0932\u0917 \u090F\u0902\u0917\u0932 \u0938\u0947)",
+    "\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u093E\u0907\u0932 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 3 (\u092E\u0941\u0916\u094D\u092F \u0924\u0925\u094D\u092F \u092A\u0930 \u0915\u0947\u0902\u0926\u094D\u0930\u093F\u0924)",
+    "\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u093E\u0907\u0932 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 4 (\u0924\u0924\u094D\u0915\u093E\u0932 \u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940 \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0936\u0948\u0932\u0940)",
+    "\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u093E\u0907\u0932 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 5 (\u0938\u0902\u0915\u094D\u0937\u0947\u092A \u0914\u0930 \u0938\u091F\u0940\u0915)"
+  ],
+  "subheadline": "\u092F\u0926\u093F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0915\u093E\u0930\u094D\u0921 \u092E\u0947\u0902 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0915\u0947 \u0928\u0940\u091A\u0947 \u0935\u093F\u0935\u0930\u0923 \u0926\u093F\u0916\u093E\u0928\u093E \u0939\u094B \u0924\u094B 2-3 \u0935\u093E\u0915\u094D\u092F\u094B\u0902 \u0915\u093E \u0938\u091F\u0940\u0915 \u0914\u0930 \u092A\u0920\u0928\u0940\u092F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0935\u093F\u0935\u0930\u0923",
   "description": "\u0938\u0941\u0938\u094D\u092A\u0937\u094D\u091F, \u092A\u0920\u0928\u0940\u092F \u0939\u093F\u0902\u0926\u0940 \u0938\u092E\u093E\u091A\u093E\u0930 \u0935\u093F\u0935\u0930\u0923 (2-3 \u091B\u094B\u091F\u0947 \u092A\u0948\u0930\u093E\u0917\u094D\u0930\u093E\u092B) \u0914\u0930 \u0905\u0902\u0924 \u092E\u0947\u0902 \u090F\u0915 \u0928\u0908 \u0932\u093E\u0907\u0928 \u092E\u0947\u0902 4 \u0938\u0947 6 \u092A\u094D\u0930\u093E\u0938\u0902\u0917\u093F\u0915 \u0939\u093F\u0902\u0926\u0940/\u0905\u0902\u0917\u094D\u0930\u0947\u091C\u0940 #Hashtags (\u091C\u0948\u0938\u0947 #BreakingNews #MadhyaPradesh #AINewsMaker)",
   "location": "\u0936\u0939\u0930/\u091C\u093F\u0932\u093E, \u0930\u093E\u091C\u094D\u092F (\u092F\u0926\u093F \u0938\u094D\u092A\u0937\u094D\u091F \u0928 \u0939\u094B \u0924\u094B '\u0938\u0947\u0902\u091F\u094D\u0930\u0932 \u0921\u0947\u0938\u094D\u0915')",
   "speakerName": "\u092F\u0926\u093F \u0915\u094B\u0908 \u092A\u094D\u0930\u092E\u0941\u0916 \u0935\u0915\u094D\u0924\u093E/\u0928\u0947\u0924\u093E \u0915\u093E \u092C\u092F\u093E\u0928 \u0939\u0948 \u0924\u094B \u0909\u0928\u0915\u093E \u0928\u093E\u092E, \u0905\u0928\u094D\u092F\u0925\u093E \u0916\u093E\u0932\u0940 \u0938\u094D\u091F\u094D\u0930\u093F\u0902\u0917",
@@ -30123,18 +30151,112 @@ ${cleanRaw.slice(0, 6e3)}
     const resp = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: prompt,
-      config: { responseMimeType: "application/json", temperature: 0.3 }
+      config: { responseMimeType: "application/json", temperature: isSuvicharParse ? 0.6 : 0.3 }
     });
     const rawOut = resp?.text || "";
     const parsed = JSON.parse(rawOut);
+    const breakingHeadlines = Array.isArray(parsed?.breakingHeadlines) ? parsed.breakingHeadlines.map((h) => String(h || "").trim()).filter(Boolean).slice(0, 5) : [];
     return res.json({
       success: true,
-      headline: String(parsed?.headline || "").trim(),
+      headline: String(parsed?.headline || breakingHeadlines[0] || "").trim(),
+      formattedHeadline: String(parsed?.formattedHeadline || parsed?.headline || "").trim(),
+      badgeText: String(parsed?.badgeText || "").trim(),
+      thoughtQuote: String(parsed?.thoughtQuote || "").trim(),
+      imagePrompt: String(parsed?.imagePrompt || "").trim(),
+      breakingHeadlines,
+      subheadline: String(parsed?.subheadline || "").trim(),
       description: String(parsed?.description || "").trim(),
       location: String(parsed?.location || "").trim(),
       speakerName: String(parsed?.speakerName || "").trim(),
       speakerDesignation: String(parsed?.speakerDesignation || "").trim(),
       statementQuotes: Array.isArray(parsed?.statementQuotes) ? parsed.statementQuotes.map((q) => String(q || "").trim()).filter(Boolean) : []
+    });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/admin/generate-health-graphic", async (req, res) => {
+  try {
+    if (!isAuthorizedAdmin(req)) {
+      return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0905\u0927\u093F\u0915\u0943\u0924 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 \u0939\u0940 \u0939\u0947\u0932\u094D\u0925 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u091C\u0928\u0930\u0947\u091F\u0930 \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
+    }
+    const {
+      healthCategories = [],
+      customTopic = "",
+      generateImage = true
+    } = req.body || {};
+    const cats = Array.isArray(healthCategories) ? healthCategories.map((c) => String(c || "").trim()).filter(Boolean) : [];
+    const topic = String(customTopic || "").trim();
+    const effectiveTopic = cats.length > 0 && topic ? `${cats.join(" + ")} \u2014 ${topic}` : cats.length > 0 ? cats.join(" + ") : topic || "\u0932\u0947\u091F\u0947\u0938\u094D\u091F \u091F\u094D\u0930\u0947\u0902\u0921\u093F\u0902\u0917 \u0939\u0947\u0932\u094D\u0925 \u091F\u093F\u092A \u0935 \u092C\u0947\u0939\u0924\u0930 \u0938\u094D\u0935\u093E\u0938\u094D\u0925\u094D\u092F \u0928\u093F\u092F\u092E";
+    const prompt = `\u0906\u092A \u090F\u0915 \u0935\u0930\u093F\u0937\u094D\u0920 \u0939\u093F\u0902\u0926\u0940 \u0938\u094D\u0935\u093E\u0938\u094D\u0925\u094D\u092F \u090F\u0935\u0902 \u0935\u0947\u0932\u0928\u0947\u0938 \u0915\u0902\u091F\u0947\u0902\u091F \u0915\u094D\u0930\u093F\u090F\u091F\u0930 \u0939\u0948\u0902\u0964 \u0926\u093F\u090F \u0917\u090F \u0935\u093F\u0937\u092F "${effectiveTopic}" \u092A\u0930 \u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E 4:5 \u0939\u0947\u0932\u094D\u0925 \u091F\u093F\u092A \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0915\u0947 \u0932\u093F\u090F \u0936\u0941\u0926\u094D\u0927 JSON \u0906\u0909\u091F\u092A\u0941\u091F \u0926\u0947\u0902:
+{
+  "headline": "\u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940, \u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0939\u093F\u0902\u0926\u0940 \u0939\u0947\u0932\u094D\u0925 \u091F\u093F\u092A \u0939\u0947\u0921\u0932\u093E\u0907\u0928 (10 \u0938\u0947 20 \u0936\u092C\u094D\u0926)",
+  "description": "2 \u091B\u094B\u091F\u0947 \u092A\u0920\u0928\u0940\u092F \u092A\u0948\u0930\u093E\u0917\u094D\u0930\u093E\u092B \u092E\u0947\u0902 \u0935\u094D\u092F\u093E\u0935\u0939\u093E\u0930\u093F\u0915 \u0938\u094D\u0935\u093E\u0938\u094D\u0925\u094D\u092F \u0938\u0932\u093E\u0939 \u0935 \u0938\u093E\u0935\u0927\u093E\u0928\u093F\u092F\u093E\u0902 \u0914\u0930 \u0905\u0902\u0924 \u092E\u0947\u0902 5 \u092A\u094D\u0930\u093E\u0938\u0902\u0917\u093F\u0915 \u0939\u0948\u0936\u091F\u0948\u0917\u094D\u0938 (#HealthTips #Swasthya #Wellness #HealthyLiving #AINewsMaker)",
+  "imagePrompt": "Clean 4:5 portrait health & wellness infographic background for '${effectiveTopic}'. Leave top 14% completely clean and uncluttered for channel header logo, and bottom 10% clean solid/soft space for footer strip. In the center, place soft, clean, high-resolution medical/wellness visual elements matching '${effectiveTopic}' with warm natural daylight, pastel clean aesthetics, strictly NO text, NO letters, NO watermark."
+}`;
+    const parsed = await executeGeminiWithKeyPool(async (ai) => {
+      const r = await generateWithFallbackAndRetry(ai, DEFAULT_FALLBACK_MODELS, {
+        contents: prompt,
+        config: { responseMimeType: "application/json", temperature: 0.5 }
+      });
+      return JSON.parse(r.text?.trim() || "{}");
+    }, true).catch(() => ({}));
+    const headline = String(parsed?.headline || `${effectiveTopic}: \u0938\u094D\u0935\u0938\u094D\u0925 \u091C\u0940\u0935\u0928 \u0915\u0947 \u0932\u093F\u090F \u0906\u091C\u093C\u092E\u093E\u090F\u0902 \u092F\u0947 \u0905\u0938\u0930\u0926\u093E\u0930 \u0909\u092A\u093E\u092F`).trim();
+    const description = String(parsed?.description || `${headline}
+
+\u0928\u093F\u092F\u092E\u093F\u0924 \u0926\u093F\u0928\u091A\u0930\u094D\u092F\u093E, \u0938\u0902\u0924\u0941\u0932\u093F\u0924 \u0906\u0939\u093E\u0930 \u0914\u0930 \u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u091C\u0932 \u0938\u0947\u0935\u0928 \u092C\u0947\u0939\u0924\u0930 \u0938\u094D\u0935\u093E\u0938\u094D\u0925\u094D\u092F \u0915\u0940 \u0915\u0941\u0902\u091C\u0940 \u0939\u0948\u0964
+
+#HealthTips #Swasthya #Wellness #AINewsMaker`).trim();
+    const imagePrompt = String(
+      parsed?.imagePrompt || `Clean 4:5 portrait health and wellness graphic background about ${effectiveTopic}. Top 14% clean header space for logo, bottom 10% clean footer space, soft relevant health & nutrition elements in the center, bright pastel natural lighting, strictly NO text, NO words, NO watermark, 4k.`
+    ).trim();
+    const chatGptPrompt = `Create a clean 4:5 vertical (1080x1350) Hindi Health Tip social media graphic background about: "${headline}" (${effectiveTopic}).
+
+Layout Rules:
+1. Leave the top 14% completely clean/empty space for Header Logo.
+2. Leave the bottom 10% clean/empty space for Footer Strip.
+3. In the center area, place soft, aesthetic, category-relevant health/wellness visual elements with high contrast and clean readability.
+4. Strictly NO watermark, NO random logos.`;
+    let imageUrl = "";
+    if (generateImage) {
+      try {
+        imageUrl = await executeGeminiWithKeyPool(async (ai) => {
+          try {
+            const imgRes = await ai.models.generateContent({
+              model: "gemini-3.1-flash-image",
+              contents: { parts: [{ text: imagePrompt }] },
+              config: { imageConfig: { aspectRatio: "3:4" } }
+            });
+            for (const part of imgRes.candidates?.[0]?.content?.parts || []) {
+              if (part.inlineData) {
+                return `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
+              }
+            }
+          } catch {
+          }
+          const imgFallback = await ai.models.generateContent({
+            model: "gemini-3.1-flash-lite-image",
+            contents: { parts: [{ text: imagePrompt }] },
+            config: { imageConfig: { aspectRatio: "3:4" } }
+          });
+          for (const part of imgFallback.candidates?.[0]?.content?.parts || []) {
+            if (part.inlineData) {
+              return `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
+            }
+          }
+          return "";
+        }, true);
+      } catch (imgErr) {
+        console.warn("[Health AI Image] fallback:", imgErr?.message?.slice(0, 80));
+      }
+    }
+    return res.json({
+      success: true,
+      headline,
+      description,
+      imagePrompt,
+      chatGptPrompt,
+      imageUrl
     });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -30164,7 +30286,14 @@ app.post("/api/admin/raw-news", (req, res) => {
       additionalImageUrl: payload.additionalImageUrl || "",
       additionalPhotos: additionalPhotosList,
       newsType: payload.newsType || void 0,
+      textBreakingMode: payload.textBreakingMode || void 0,
+      approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : void 0,
       subheadline: payload.subheadline || void 0,
+      badgeText: payload.badgeText || void 0,
+      thoughtQuote: payload.thoughtQuote || void 0,
+      formattedHeadline: payload.formattedHeadline || void 0,
+      suvicharCategories: Array.isArray(payload.suvicharCategories) ? payload.suvicharCategories : void 0,
+      healthCategories: Array.isArray(payload.healthCategories) ? payload.healthCategories : void 0,
       speakerName: payload.speakerName || void 0,
       speakerDesignation: payload.speakerDesignation || void 0,
       statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : void 0,
@@ -30178,24 +30307,36 @@ app.post("/api/admin/raw-news", (req, res) => {
     saveRawNewsDatabase(updated);
     if (status === "Published") {
       const isBayanbazi = payload.newsType === "bayanbazi";
+      const isTextBreaking = payload.newsType === "text_breaking";
+      const isSuvichar = payload.newsType === "suvichar";
+      const isHealth = payload.newsType === "health";
+      const isBollywood = payload.newsType === "bollywood";
       const homePost = {
         id: `post-${rawItem.id}`,
         title: rawItem.headline,
         summary: rawItem.description || rawItem.rawText || "",
         sourceChannel: rawItem.author || "\u090F\u0921\u092E\u093F\u0928 (Raw News)",
-        sourceUrl: rawItem.sourceUrl || "",
-        category: isBayanbazi ? "politics" : "breaking",
-        categoryName: isBayanbazi ? "\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940" : payload.newsType === "text_breaking" ? "\u091F\u0947\u0915\u094D\u0938\u094D\u091F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917" : "\u092E\u0941\u0916\u094D\u092F \u0938\u092E\u093E\u091A\u093E\u0930",
+        sourceUrl: isTextBreaking || isSuvichar || isHealth ? "" : rawItem.sourceUrl || "",
+        category: isBayanbazi ? "politics" : isSuvichar || isHealth ? "lifestyle" : isBollywood ? "entertainment" : "breaking",
+        categoryName: isBayanbazi ? "\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940" : isTextBreaking ? "\u091F\u0947\u0915\u094D\u0938\u094D\u091F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917" : isSuvichar ? "\u0938\u0941\u0935\u093F\u091A\u093E\u0930" : isHealth ? "\u0939\u0947\u0932\u094D\u0925" : isBollywood ? "\u092C\u0949\u0932\u0940\u0935\u0941\u0921 + \u090F\u0902\u091F\u0930\u091F\u0947\u0928\u092E\u0947\u0902\u091F" : "\u092E\u0941\u0916\u094D\u092F \u0938\u092E\u093E\u091A\u093E\u0930",
         publishedTime: "\u0905\u092D\u0940-\u0905\u092D\u0940",
-        imageUrl: rawItem.imageUrl || getCategoryFallbackImage("general"),
-        additionalPhotos: additionalPhotosList,
-        breaking: !isBayanbazi,
+        imageUrl: isTextBreaking || isSuvichar || isHealth ? rawItem.imageUrl || "" : rawItem.imageUrl || getCategoryFallbackImage("general"),
+        additionalPhotos: isTextBreaking || isSuvichar || isHealth ? [] : additionalPhotosList,
+        breaking: !isBayanbazi && !isSuvichar && !isHealth,
         isExclusive: true,
+        isManualRawNews: true,
         fullContent: rawItem.rawText || rawItem.description || rawItem.headline,
-        location: rawItem.location || "",
-        district: rawItem.location || "",
+        location: isSuvichar || isHealth ? "" : rawItem.location || "",
+        district: isSuvichar || isHealth ? "" : rawItem.location || "",
         newsType: payload.newsType || void 0,
+        textBreakingMode: payload.textBreakingMode || void 0,
+        approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : void 0,
         subheadline: payload.subheadline || void 0,
+        badgeText: payload.badgeText || void 0,
+        thoughtQuote: payload.thoughtQuote || void 0,
+        formattedHeadline: payload.formattedHeadline || void 0,
+        suvicharCategories: Array.isArray(payload.suvicharCategories) ? payload.suvicharCategories : void 0,
+        healthCategories: Array.isArray(payload.healthCategories) ? payload.healthCategories : void 0,
         speakerName: payload.speakerName || void 0,
         speakerDesignation: payload.speakerDesignation || void 0,
         statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : void 0,
@@ -30205,6 +30346,35 @@ app.post("/api/admin/raw-news", (req, res) => {
       const existingPosts = loadNewsDatabase();
       const updatedPosts = [homePost, ...existingPosts.filter((p) => p.id !== homePost.id)];
       saveNewsDatabase(updatedPosts);
+      if (isTextBreaking) {
+        try {
+          broadcastNewsPublishedNotification(homePost.id, homePost.title, homePost.location, "\u091F\u0947\u0915\u094D\u0938\u094D\u091F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917");
+        } catch {
+        }
+        if (typeof waIntegration?.sendWhatsAppText === "function") {
+          const allUsers = loadUsersDatabase();
+          const waTargets = Array.from(
+            new Set(
+              allUsers.filter((u) => u?.status !== "blocked" && (u?.whatsappNumber || u?.phone || u?.mobile)).map((u) => String(u.whatsappNumber || u.phone || u.mobile).replace(/\D/g, "")).filter((p) => p.length >= 10)
+            )
+          ).slice(0, 50);
+          const waAlertText = `\u26A1 *\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0905\u0932\u0930\u094D\u091F (1 \u0918\u0902\u091F\u0947 \u0924\u0915 \u0938\u0915\u094D\u0930\u093F\u092F)*
+
+*${homePost.title}*
+${homePost.location ? `\u{1F4CD} ${homePost.location}
+` : ""}${homePost.subheadline ? `
+${homePost.subheadline}
+` : ""}
+\u{1F449} \u0910\u092A \u0916\u094B\u0932\u0915\u0930 \u0924\u0941\u0930\u0902\u0924 \u0905\u092A\u0928\u093E \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u090F\u0902!`;
+          Promise.allSettled(
+            waTargets.map((num) => {
+              const target = num.length === 10 ? `91${num}` : num;
+              return waIntegration.sendWhatsAppText(`${target}@c.us`, waAlertText);
+            })
+          ).catch(() => {
+          });
+        }
+      }
     }
     return res.json({ success: true, rawNews: rawItem, all: updated });
   } catch (err) {
@@ -30244,6 +30414,7 @@ app.put("/api/admin/raw-news/:id", (req, res) => {
         additionalPhotos: Array.isArray(updatedItem.additionalPhotos) && updatedItem.additionalPhotos.length > 0 ? updatedItem.additionalPhotos : updatedItem.additionalImageUrl ? [updatedItem.additionalImageUrl] : [],
         breaking: true,
         isExclusive: true,
+        isManualRawNews: true,
         fullContent: updatedItem.rawText || updatedItem.description || updatedItem.headline,
         location: updatedItem.location || "",
         district: updatedItem.location || "",
@@ -39011,7 +39182,11 @@ app.post("/api/generate-morning-jacket", enforceUserAccessMiddleware, async (req
       currentCard = {},
       variation = 0,
       generateImage = true,
-      aiProvider = "gemini"
+      aiProvider = "gemini",
+      categories = [],
+      customTopic = "",
+      dailySeed = "",
+      previousHeadline = ""
     } = req.body;
     const defaultMorningTopics = [
       "\u0938\u0915\u093E\u0930\u093E\u0924\u094D\u092E\u0915 \u0938\u094B\u091A, \u0906\u0924\u094D\u092E\u0935\u093F\u0936\u094D\u0935\u093E\u0938 \u0914\u0930 \u0928\u093F\u0930\u0902\u0924\u0930 \u092A\u094D\u0930\u092F\u093E\u0938 \u092A\u0930 \u0905\u0924\u094D\u092F\u0902\u0924 \u092A\u094D\u0930\u0947\u0930\u0915 \u0935\u093F\u091A\u093E\u0930",
@@ -39022,8 +39197,16 @@ app.post("/api/generate-morning-jacket", enforceUserAccessMiddleware, async (req
       "\u092D\u093E\u0917\u0935\u0924 \u0917\u0940\u0924\u093E \u0915\u093E \u0938\u093E\u0930: \u0915\u0930\u094D\u092E \u0915\u0930\u094B, \u092B\u0932 \u0915\u0940 \u091A\u093F\u0902\u0924\u093E \u092E\u0924 \u0915\u0930\u094B",
       "\u091C\u0940\u0935\u0928 \u092E\u0947\u0902 \u0915\u092D\u0940 \u0939\u093E\u0930 \u0928 \u092E\u093E\u0928\u0928\u0947 \u0915\u093E \u0926\u0943\u0922\u093C \u0938\u0902\u0915\u0932\u094D\u092A \u0914\u0930 \u092A\u094D\u0930\u0947\u0930\u0923\u093E"
     ];
-    let activePrompt = (command || topicPrompt || refinementCommand || "").trim();
-    if (!activePrompt && action !== "change_image") {
+    const selectedCats = Array.isArray(categories) ? categories.map((c) => String(c || "").trim()).filter(Boolean) : [];
+    const effectiveCustomTopic = String(customTopic || command || topicPrompt || refinementCommand || "").trim();
+    const effectiveDailySeed = String(dailySeed || `${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}-${Date.now()}`).trim();
+    const prevThought = String(previousHeadline || currentCard?.headline || "").trim();
+    let activePrompt = effectiveCustomTopic;
+    if (selectedCats.length > 0 && effectiveCustomTopic) {
+      activePrompt = `\u091A\u092F\u0928\u093F\u0924 \u0936\u094D\u0930\u0947\u0923\u093F\u092F\u093E\u0901 (Taste Fusion): [${selectedCats.join(" + ")}] \u0914\u0930 \u0915\u0938\u094D\u091F\u092E \u0935\u093F\u0937\u092F/\u0936\u092C\u094D\u0926: "${effectiveCustomTopic}" \u2014 \u0907\u0928 \u0938\u092D\u0940 \u0924\u0924\u094D\u0935\u094B\u0902 \u0915\u094B \u0906\u092A\u0938 \u092E\u0947\u0902 \u092A\u093F\u0930\u094B\u0915\u0930 \u090F\u0915 \u0928\u092F\u093E \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u092C\u0928\u093E\u090F\u0902\u0964`;
+    } else if (selectedCats.length > 0) {
+      activePrompt = `\u091A\u092F\u0928\u093F\u0924 \u0936\u094D\u0930\u0947\u0923\u093F\u092F\u093E\u0901 (Taste Fusion): [${selectedCats.join(" + ")}] \u2014 \u0907\u0928 \u0938\u092D\u0940 \u0936\u094D\u0930\u0947\u0923\u093F\u092F\u094B\u0902 \u0915\u0947 \u092E\u0942\u0932 \u092D\u093E\u0935\u094B\u0902 \u0915\u094B \u092E\u093F\u0932\u093E\u0915\u0930 \u0906\u091C \u0915\u0940 \u0924\u093E\u0930\u0940\u0916 (${effectiveDailySeed}) \u0915\u0947 \u0905\u0928\u0941\u0938\u093E\u0930 \u092C\u093F\u0932\u094D\u0915\u0941\u0932 \u0928\u092F\u093E \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u092C\u0928\u093E\u090F\u0902\u0964`;
+    } else if (!activePrompt && action !== "change_image") {
       const randIdx = Math.floor(Math.random() * defaultMorningTopics.length);
       activePrompt = defaultMorningTopics[randIdx];
     }
@@ -39040,20 +39223,28 @@ app.post("/api/generate-morning-jacket", enforceUserAccessMiddleware, async (req
         imagePrompt: `Aesthetic cinematic morning background wallpaper depicting ${currentCard.headline}. Beautiful ambient morning sunrise sunlight, serene nature landscape or wellness atmosphere, soft warm colors, high realism. Absolutely NO text, NO typography, NO watermark, NO logo, clean image for poster background`
       };
     } else {
-      const systemInstruction = `\u0926\u093F\u090F \u0917\u090F \u0935\u093F\u0937\u092F \u092F\u093E \u0928\u093F\u0930\u094D\u0926\u0947\u0936 \u0915\u0947 \u0906\u0927\u093E\u0930 \u092A\u0930 \u0938\u0941\u0935\u093F\u091A\u093E\u0930 / \u092A\u094D\u0930\u0947\u0930\u0915 \u0935\u093F\u091A\u093E\u0930 \u0915\u093E\u0930\u094D\u0921 \u0939\u0947\u0924\u0941 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930\u0947\u0902:
-"${activePrompt}"
-${currentCard?.headline ? `\u092A\u0942\u0930\u094D\u0935 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 / \u0938\u0902\u0926\u0930\u094D\u092D: "${currentCard.headline}"` : ""}
+      const systemInstruction = `\u0906\u092A \u090F\u0915 \u0909\u091A\u094D\u091A-\u0915\u094B\u091F\u093F \u0915\u0947 \u0939\u093F\u0902\u0926\u0940 \u0938\u093E\u0939\u093F\u0924\u094D\u092F\u093F\u0915 \u0935\u093F\u091A\u093E\u0930\u0915 \u090F\u0935\u0902 AI \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u091C\u0928\u0930\u0947\u091F\u0930 \u0939\u0948\u0902\u0964 \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0935\u093F\u0937\u092F/\u092B\u094D\u092F\u0942\u091C\u0928 \u0928\u093F\u0930\u094D\u0926\u0947\u0936 \u0915\u0947 \u0906\u0927\u093E\u0930 \u092A\u0930 \u090F\u0915 \u092E\u094C\u0932\u093F\u0915 \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u0915\u093E\u0930\u094D\u0921 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930\u0947\u0902:
+\u0928\u093F\u0930\u094D\u0926\u0947\u0936: "${activePrompt}"
+Daily Seed: "${effectiveDailySeed}"
+${prevThought ? `\u092A\u0942\u0930\u094D\u0935 \u0935\u093F\u091A\u093E\u0930 (\u0907\u0938\u0947 \u092C\u093F\u0932\u094D\u0915\u0941\u0932 \u0926\u094B\u0939\u0930\u093E\u090F\u0902 \u0928\u0939\u0940\u0902): "${prevThought}"` : ""}
 ${refinementCommand ? `\u0938\u0941\u0927\u093E\u0930/\u092C\u0926\u0932\u093E\u0935 \u0928\u093F\u0930\u094D\u0926\u0947\u0936: "${refinementCommand}"` : ""}
 
-JSON \u092E\u0947\u0902 \u0928\u093F\u092E\u094D\u0928\u0932\u093F\u0916\u093F\u0924 \u092B\u093C\u0940\u0932\u094D\u0921\u094D\u0938 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930\u0947\u0902:
-1. "headline": \u092E\u0941\u0916\u094D\u092F \u0935\u093F\u091A\u093E\u0930 \u0905\u0925\u0935\u093E \u0935\u093F\u0937\u092F \u0915\u093E \u092A\u094D\u0930\u0947\u0930\u0915 \u0935\u093E\u0915\u094D\u092F\u0964
-2. "formattedHeadline": \u092E\u0941\u0916\u094D\u092F \u0935\u093F\u091A\u093E\u0930\u0964
-3. "badgeText": \u0935\u093F\u0937\u092F \u0915\u0947 \u0905\u0928\u0941\u0915\u0942\u0932 \u0909\u092A\u092F\u0941\u0915\u094D\u0924 \u092C\u0948\u091C (\u091C\u0948\u0938\u0947 "\u0906\u091C \u0915\u093E \u0935\u093F\u091A\u093E\u0930")\u0964
-4. "thoughtQuote": 1 \u0938\u0947 3 \u092A\u0902\u0915\u094D\u0924\u093F\u092F\u094B\u0902 \u0915\u093E \u0935\u093F\u091A\u093E\u0930 \u092F\u093E \u091F\u0947\u0915\u0905\u0935\u0947\u0964
-5. "summary": \u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u0915\u0947 \u0932\u093F\u090F \u0935\u093F\u0935\u0930\u0923\u0964
-6. "imagePrompt": \u0935\u093F\u091A\u093E\u0930 \u0915\u0947 \u0905\u0928\u0941\u0915\u0942\u0932 \u090F\u0915 \u092A\u094D\u0930\u093E\u0915\u0943\u0924\u093F\u0915 \u092C\u0948\u0915\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u092B\u094B\u091F\u094B \u0915\u093E \u0905\u0902\u0917\u094D\u0930\u0947\u091C\u0940 \u092A\u094D\u0930\u0949\u092E\u094D\u092A\u094D\u091F (English Prompt, no text, no letters, clean background).
+\u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F 5 \u0928\u093F\u092F\u092E:
+1. \u0939\u0930 \u0926\u093F\u0928 100% \u092E\u094C\u0932\u093F\u0915 \u0935 \u0917\u0948\u0930-\u0926\u094B\u0939\u0930\u093E\u0935 (Zero Repetition): \u0928\u092F\u093E \u0930\u0942\u092A\u0915 (Metaphor), \u0928\u0908 \u0936\u092C\u094D\u0926\u093E\u0935\u0932\u0940 \u0914\u0930 \u0917\u0939\u0930\u093E \u091C\u0940\u0935\u0928-\u0926\u0930\u094D\u0936\u0928 \u092A\u094D\u0930\u0938\u094D\u0924\u0941\u0924 \u0915\u0930\u0947\u0902\u0964
+2. \u0917\u0902\u092D\u0940\u0930\u0924\u093E \u090F\u0935\u0902 \u0938\u093E\u0939\u093F\u0924\u094D\u092F\u093F\u0915 \u0938\u094D\u0924\u0930: \u0909\u091A\u094D\u091A-\u0915\u094B\u091F\u093F \u0915\u0940, \u092A\u094D\u0930\u0935\u093E\u0939\u092E\u092F\u0940, \u0938\u0930\u0932 \u0915\u093F\u0902\u0924\u0941 \u0939\u0943\u0926\u092F \u0915\u094B \u091B\u0942\u0928\u0947 \u0935\u093E\u0932\u0940 \u0935\u093F\u0936\u0941\u0926\u094D\u0927 \u0939\u093F\u0902\u0926\u0940 \u0915\u093E \u092A\u094D\u0930\u092F\u094B\u0917 \u0915\u0930\u0947\u0902\u0964
+3. \u0938\u0902\u0916\u094D\u092F\u093E\u0924\u094D\u092E\u0915 \u0938\u091F\u0940\u0915\u0924\u093E (Numerical Consistency): \u092F\u0926\u093F \u0928\u093F\u0930\u094D\u0926\u0947\u0936 \u092E\u0947\u0902 \u0915\u093F\u0938\u0940 \u0938\u0902\u0916\u094D\u092F\u093E \u0915\u093E \u0909\u0932\u094D\u0932\u0947\u0916 \u0939\u0948 (\u091C\u0948\u0938\u0947 3 \u0928\u093F\u092F\u092E, 4 \u0906\u0926\u0924\u0947\u0902, 5 \u0909\u092A\u093E\u092F), \u0924\u094B "thoughtQuote" \u092E\u0947\u0902 \u0920\u0940\u0915 \u0909\u0924\u0928\u0940 \u0939\u0940 \u0938\u0902\u0916\u094D\u092F\u093E \u0915\u0947 \u0938\u0902\u0924\u0941\u0932\u093F\u0924 \u092C\u093F\u0902\u0926\u0941 ("1. ... \u2022 2. ... \u2022 3. ...") \u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F \u0930\u0942\u092A \u0938\u0947 \u0926\u0947\u0902\u0964
+4. \u092E\u0941\u0916\u094D\u092F \u0936\u092C\u094D\u0926\u094B\u0902 \u0915\u0940 \u0939\u093E\u0907\u0932\u093E\u0907\u091F \u091F\u0948\u0917\u093F\u0902\u0917: "formattedHeadline" \u092E\u0947\u0902 2 \u0938\u0947 3 \u0938\u092C\u0938\u0947 \u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940 \u0936\u092C\u094D\u0926\u094B\u0902/\u092A\u0926\u092C\u0902\u0927\u094B\u0902 \u0915\u094B [yellow]\u0936\u092C\u094D\u0926[/yellow] \u091F\u0948\u0917 \u092E\u0947\u0902 \u0930\u0916\u0947\u0902\u0964
+5. \u092C\u0948\u0915\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0938\u093F\u0902\u0915\u094D\u0930\u094B\u0928\u093E\u0907\u091C\u0947\u0936\u0928: "imagePrompt" \u0935\u093F\u091A\u093E\u0930 \u0915\u0947 \u092D\u093E\u0935 \u0915\u0947 \u0905\u0928\u0941\u0930\u0942\u092A \u0938\u0949\u092B\u094D\u091F, \u0932\u093E\u0907\u091F-\u091F\u094B\u0928\u094D\u0921, \u092C\u0940\u091A \u092E\u0947\u0902 \u0938\u093E\u092B \u0914\u0930 \u092C\u093F\u0928\u093E \u0915\u093F\u0938\u0940 \u091F\u0947\u0915\u094D\u0938\u094D\u091F/\u0932\u094B\u0917\u094B/\u0935\u0949\u091F\u0930\u092E\u093E\u0930\u094D\u0915 ("Strictly NO text, NO letters, NO watermark") \u0915\u0947 \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F\u0964
 
-Strictly return valid JSON object matching these keys.`;
+\u0915\u0947\u0935\u0932 \u0936\u0941\u0926\u094D\u0927 JSON \u0906\u0909\u091F\u092A\u0941\u091F \u0926\u0947\u0902:
+{
+  "badgeText": "\u091A\u092F\u0928\u093F\u0924 \u091F\u0947\u0938\u094D\u091F \u0915\u0947 \u0905\u0928\u0941\u0938\u093E\u0930 \u0936\u0940\u0930\u094D\u0937\u0915 \u092C\u0948\u091C (\u0909\u0926\u093E. '\u{1F305} \u0906\u091C \u0915\u093E \u0935\u093F\u091A\u093E\u0930', '\u{1F3AF} \u0938\u092B\u0932\u0924\u093E \u0915\u093E \u092E\u0902\u0924\u094D\u0930', '\u{1F9D8} \u092E\u093E\u0928\u0938\u093F\u0915 \u0936\u093E\u0902\u0924\u093F')",
+  "headline": "10 \u0938\u0947 24 \u0936\u092C\u094D\u0926\u094B\u0902 \u0915\u093E \u092E\u0941\u0916\u094D\u092F \u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940 \u0939\u093F\u0902\u0926\u0940 \u0938\u0941\u0935\u093F\u091A\u093E\u0930",
+  "formattedHeadline": "\u092E\u0941\u0916\u094D\u092F \u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u091C\u093F\u0938\u092E\u0947\u0902 2-3 \u092A\u094D\u0930\u092E\u0941\u0916 \u0936\u092C\u094D\u0926\u094B\u0902 \u092A\u0930 [yellow]\u0936\u092C\u094D\u0926[/yellow] \u091F\u0948\u0917 \u0932\u0917\u093E \u0939\u094B",
+  "thoughtQuote": "\u092E\u0941\u0916\u094D\u092F \u0935\u093F\u091A\u093E\u0930 \u0915\u0947 \u0928\u0940\u091A\u0947 \u0926\u093F\u0916\u0928\u0947 \u0935\u093E\u0932\u093E 1-2 \u092A\u0902\u0915\u094D\u0924\u093F \u0915\u093E \u0938\u093E\u0930\u0917\u0930\u094D\u092D\u093F\u0924 \u091C\u0940\u0935\u0928-\u0938\u0942\u0924\u094D\u0930 \u092F\u093E \u0938\u0902\u0916\u094D\u092F\u093E\u0924\u094D\u092E\u0915 \u092C\u093F\u0902\u0926\u0941",
+  "summary": "\u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u092A\u094B\u0938\u094D\u091F \u0915\u0947 \u0932\u093F\u090F 2 \u092A\u0948\u0930\u093E\u0917\u094D\u0930\u093E\u092B \u0915\u093E \u092A\u094D\u0930\u0947\u0930\u0915 \u0915\u0948\u092A\u094D\u0936\u0928 \u0914\u0930 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0939\u0948\u0936\u091F\u0948\u0917\u094D\u0938 (#Suvichar #AajKaVichar #HindiQuotes #MorningMotivation #PositiveVibes)",
+  "imagePrompt": "Soft light-toned serene morning background matching the exact mood of the thought, photorealistic cinematic natural lighting, clean center area for typography contrast, strictly NO text, NO letters, NO watermark, 4k"
+}`;
       if (aiProvider === "openai") {
         try {
           const openai = getOpenAIClient();

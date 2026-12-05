@@ -1075,7 +1075,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                         { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi)' },
                         { id: 'suvichar', label: 'सुविचार (Suvichar)' },
                         { id: 'health', label: 'हेल्थ (Health)' },
-                        { id: 'bollywood', label: 'बॉलीवुड (Bollywood)' },
+                        { id: 'bollywood', label: 'बॉलीवुड + एंटरटेनमेंट (Bollywood)' },
                         { id: 'package_frame', label: 'पैकेज फ्रेम (Package)' },
                       ].map((mode) => {
                         const checked = newTargetModes.includes(mode.id);

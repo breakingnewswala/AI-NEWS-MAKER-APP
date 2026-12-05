@@ -1527,7 +1527,15 @@ function drawVideoCompositionToCanvas(
     ctx.clearRect(0, 0, width, height);
   }
 
+  if (!opts.selectedFrameId) {
+    return;
+  }
+
   if (opts.activeDynamicFrame?.rawDynamicFrame) {
+    const frameRatio = opts.activeDynamicFrame.canvasRatio || (opts.activeDynamicFrame.rawDynamicFrame as any).aspectRatio;
+    if (frameRatio && opts.aspect && frameRatio !== opts.aspect) {
+      return;
+    }
     drawAuthoritativeDynamicVideoFrame(ctx, width, height, opts.activeDynamicFrame, opts);
     return;
   }
@@ -3178,8 +3186,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   }, [initialFrameId, dynamicConvertedVideoFrames]);
 
   const activeDynamicFrame = useMemo(() => {
-    return dynamicConvertedVideoFrames.find((f) => f.id === selectedFrameId) || null;
-  }, [dynamicConvertedVideoFrames, selectedFrameId]);
+    return dynamicConvertedVideoFrames.find((f) => f.id === selectedFrameId && f.canvasRatio === aspect) || null;
+  }, [dynamicConvertedVideoFrames, selectedFrameId, aspect]);
 
   const isFrameLogoSwapEnabled = Boolean(
     activeDynamicFrame?.rawDynamicFrame?.videoConfig?.allowLogoPositionSwitch ||
@@ -3395,9 +3403,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     return combined;
   }, [aspect, isOnly4_5, cropRegion, dynamicConvertedVideoFrames, isReadyToUseMode, isAdminViewer]);
 
-  // Auto-select first compatible published dynamic frame (or Admin test frame) when selection is empty or removed
+  // Auto-select first compatible published dynamic frame (or Admin test frame) when selection is empty or removed; clear if none compatible
   useEffect(() => {
-    if (compatibleFrames.length === 0) return;
+    if (compatibleFrames.length === 0) {
+      if (selectedFrameId !== '') {
+        setSelectedFrameId('');
+      }
+      return;
+    }
     const stillValid = compatibleFrames.some((f) => f.id === selectedFrameId);
     if (!stillValid) {
       const firstPublished = compatibleFrames.find((f) => !(f as any).isTestFrame) || compatibleFrames[0];
@@ -7277,7 +7290,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   </div>
                 </div>
               )}
-              {selectedFrameId === 'frame-custom-3line-4-5' ? (
+              {(!selectedFrameId || !compatibleFrames.some((f) => f.id === selectedFrameId)) ? (
+                <div className="w-full h-full bg-black flex flex-col items-center justify-center p-6 text-center select-none">
+                  <div className="w-12 h-12 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center mb-3">
+                    <Sparkles className="w-5 h-5 text-neutral-500" />
+                  </div>
+                  <span className="text-xs sm:text-sm font-black text-neutral-300">
+                    {aspect} रेशियो के लिए कोई कंपैटिबल फ्रेम उपलब्ध नहीं है
+                  </span>
+                  <span className="text-[11px] text-neutral-500 mt-1 max-w-[240px]">
+                    अन्य रेशियो की फ्रेम्स को यहाँ कंप्रेस नहीं किया जाता। कृपया उपलब्ध रेशियो चुनें या {aspect} फ्रेम जोड़ें।
+                  </span>
+                </div>
+              ) : selectedFrameId === 'frame-custom-3line-4-5' ? (
                 // ==========================================
                 // FRAME 1: 3-Line Headline / 4:5 Video Window
                 // ==========================================

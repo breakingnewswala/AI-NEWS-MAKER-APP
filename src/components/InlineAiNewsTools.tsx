@@ -658,6 +658,12 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
     setInputText(rawContent);
     setError(null);
 
+    // In Bayanbazi (Statement) mode, AI Tools are locked and must NEVER overwrite the speaker quote or photos
+    if (card.newsType === 'bayanbazi') {
+      if (autoFillNews) autoFillNews.autoTrigger = false;
+      return;
+    }
+
     // Apply news photo and additional photos if provided
     if (autoFillNews.imageUrl || (autoFillNews.additionalPhotos && autoFillNews.additionalPhotos.length > 0)) {
       const photos = autoFillNews.additionalPhotos || [];
@@ -845,6 +851,11 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
 
   // Automated execution for Step 2A (when user clicks 'खबर से ग्राफिक बनाएं' in feed)
   const triggerProcessDirectly = async (url: string, rawText: string, extraData?: AutoFillNewsData) => {
+    if (card.newsType === 'bayanbazi') {
+      setLoading(false);
+      setError('बयानबाजी (Statement) मोड में AI टूल्स बंद हैं। कृपया सीधे फ्रेम्स व बयानबाजी नियंत्रण का उपयोग करें।');
+      return;
+    }
     let effectiveLink = normalizeInputUrl(url);
     let effectiveText = rawText.trim();
 

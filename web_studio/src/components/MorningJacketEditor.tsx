@@ -87,6 +87,21 @@ const BADGE_PRESETS = [
 ];
 
 // Quick AI Thought Suggestions
+const TASTE_FUSION_CATEGORIES = [
+  '🌅 सकारात्मक ऊर्जा',
+  '🎯 कर्म व सफलता',
+  '🧘 मानसिक शांति व धैर्य',
+  '🍃 स्वास्थ्य व दिनचर्या',
+  '📖 जीवन दर्शन व गीता सार',
+  '⏳ समय व अनुशासन',
+  '🤝 रिश्ते व संस्कार',
+  '💪 आत्मविश्वास व साहस',
+  '🌱 नई शुरुआत व आशा',
+  '🧠 नीति व व्यावहारिक ज्ञान',
+  '🌸 विनम्रता व कृतज्ञता',
+  '🔥 संघर्ष से विजय',
+];
+
 const QUICK_TOPICS = [
   'सकारात्मक सोच और निरंतर प्रयास पर विचार',
   'सुबह 20 मिनट वॉक के 3 स्वर्णिम फायदे',
@@ -102,6 +117,7 @@ export const MorningJacketEditor: React.FC<MorningJacketEditorProps> = ({
   initialTab = 'ai-generator',
 }) => {
   const [activeTab, setActiveTab] = useState<'edit-text' | 'background' | 'ai-generator' | 'caption'>(initialTab);
+  const [selectedTasteCategories, setSelectedTasteCategories] = useState<string[]>([]);
   const [commandPrompt, setCommandPrompt] = useState<string>('');
   const [refinementPrompt, setRefinementPrompt] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -214,10 +230,10 @@ export const MorningJacketEditor: React.FC<MorningJacketEditorProps> = ({
     reader.readAsDataURL(file);
   };
 
-  // AI Generation of Thought + Soft Background
+  // AI Generation of Thought + Soft Background (with 12-Category Taste Fusion + Daily Seed)
   const handleGenerate = async (explicitPrompt?: string) => {
     let promptToUse = (explicitPrompt || commandPrompt).trim();
-    if (!promptToUse) {
+    if (!promptToUse && selectedTasteCategories.length === 0) {
       const randTopic = QUICK_TOPICS[Math.floor(Math.random() * QUICK_TOPICS.length)];
       promptToUse = randTopic;
     }
@@ -233,6 +249,10 @@ export const MorningJacketEditor: React.FC<MorningJacketEditorProps> = ({
         body: JSON.stringify({
           command: promptToUse,
           topicPrompt: promptToUse,
+          customTopic: promptToUse,
+          categories: selectedTasteCategories,
+          dailySeed: `${new Date().toISOString().slice(0, 10)}-${Date.now()}`,
+          previousHeadline: card.headline || '',
           action: 'generate',
           generateImage: true,
           variation: Date.now() % 5,
@@ -395,6 +415,36 @@ export const MorningJacketEditor: React.FC<MorningJacketEditorProps> = ({
               </>
             )}
           </button>
+        </div>
+
+        {/* 12-Category Multi-Taste Fusion Chips */}
+        <div className="space-y-1 pt-1 border-t border-amber-500/20">
+          <span className="text-[10px] font-bold text-amber-200/90 block">
+            🎯 मल्टी-कैटेगरी टेस्ट फ्यूजन (1 या अधिक चुनें):
+          </span>
+          <div className="flex flex-wrap gap-1">
+            {TASTE_FUSION_CATEGORIES.map((cat) => {
+              const isPicked = selectedTasteCategories.includes(cat);
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() =>
+                    setSelectedTasteCategories((prev) =>
+                      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+                    )
+                  }
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded-md border transition cursor-pointer ${
+                    isPicked
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                      : 'bg-neutral-900/80 text-neutral-300 border-neutral-700 hover:border-amber-400/50'
+                  }`}
+                >
+                  {isPicked ? '✓ ' : ''}{cat}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Quick 1-Click Topic Chips */}

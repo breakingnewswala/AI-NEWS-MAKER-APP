@@ -1858,13 +1858,55 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ? card.imageFilter
     : getCanvasFilterString(card.imageFilters);
 
-  // 0. BASE CANVAS FILL
-  ctx.fillStyle = df.primaryBackgroundHex || '#0B1329';
+  const isStatementFrame = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+  const isTextBreakingFrame = Boolean(df.newsFrameCategory === 'text_breaking' || card.newsType === 'text_breaking');
+  const isChangeableBgMode = isStatementFrame || isTextBreakingFrame || df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar';
+  const isPackageFrame = Boolean(
+    df.newsFrameCategory === 'package_frame' ||
+    df.designCategory === 'Package Frames' ||
+    df.designCategory === 'Package Frame' ||
+    card.newsType === 'package_frame'
+  );
+  const pkgMainPhotoCheck = (card.images?.main || (card as any).photoUrl || (card.extractedArticlePhotos || [])[0] || '').trim();
+  const hasPackagePngOverlay = Boolean(isPackageFrame && card.packageBgPhoto && pkgMainPhotoCheck && pkgMainPhotoCheck !== card.packageBgPhoto);
+  const hasCustomBgOverride = isChangeableBgMode && Boolean(
+    card.statementBackgroundImageUrl ||
+    (card.statementBackgroundColor && card.statementBackgroundColor !== df.statementOptions?.solidBackgroundHex)
+  );
+
+  // 0. BASE CANVAS FILL (Supports changeable Bayanbazi / Text Breaking / Suvichar backgrounds)
+  ctx.fillStyle = isChangeableBgMode
+    ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || (isTextBreakingFrame ? '#F1F5F9' : '#C81E1E'))
+    : (df.primaryBackgroundHex || '#0B1329');
   ctx.fillRect(0, 0, width, height);
 
-  // LAYER 1: PHOTO SLOTS (Drawn at the bottom under PNG artwork)
+  if (isChangeableBgMode && card.statementBackgroundImageUrl) {
+    try {
+      const stmtBgImg = await loadImage(getSafeImageUrl(card.statementBackgroundImageUrl));
+      if (stmtBgImg && stmtBgImg.naturalWidth > 1) {
+        drawImageCover(ctx, stmtBgImg, 0, 0, width, height, 0.5, 0.5, 1, canvasFilterStr);
+      }
+    } catch (e) {
+      console.warn('Statement background image load error:', e);
+    }
+  }
+
+  // LAYER 1: PHOTO SLOTS (Regular/Breaking: underneath PNG artwork; Bayanbazi/Package/SecondLayer: above BG artwork)
   const effectivePhotoSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
-  if (effectivePhotoSlots && effectivePhotoSlots.length > 0) {
+  const explicitPhotoLayerZ = df.layers?.find((l) => l.type === 'photo')?.zIndex;
+  const isPhotoSecondLayer = explicitPhotoLayerZ !== undefined
+    ? explicitPhotoLayerZ >= 10
+    : Boolean(
+        df.isStatementFrame ||
+        df.newsFrameCategory === 'bayanbazi' ||
+        card.newsType === 'bayanbazi' ||
+        df.newsFrameCategory === 'package_frame' ||
+        df.designCategory === 'Package Frames' ||
+        df.designCategory === 'Package Frame'
+      );
+
+  const drawDynamicPhotoSlots = async () => {
+    if (!effectivePhotoSlots || effectivePhotoSlots.length === 0) return;
     for (let sIdx = 0; sIdx < effectivePhotoSlots.length; sIdx++) {
       const slot = effectivePhotoSlots[sIdx];
       const defaultAsset = slot.defaultAssetUrl || (sIdx === 0
@@ -1914,6 +1956,18 @@ async function drawAuthoritativeDynamicFrameCanvas(
         const slotW = (slot.rect.width / 100) * width;
         const slotH = (slot.rect.height / 100) * height;
 
+        const slotKey = slot.id || (sIdx === 0 ? 'main' : sIdx === 1 ? 'second' : sIdx === 2 ? 'third' : sIdx === 3 ? 'fourth' : `slot_${sIdx}`);
+        const crop = card.imagePositions?.[slotKey] || (sIdx === 0 ? (card.imagePositions?.main || card.imagePosition) : undefined) || { x: 50, y: 50, zoom: 1 };
+        const cropX = (crop.x ?? 50) / 100;
+        const cropY = (crop.y ?? 50) / 100;
+        const zoom = Math.max(1, crop.zoom ?? 1);
+
+        const useTopBlend = Boolean(
+          slot.topEdgeBlend ||
+          df.statementOptions?.topEdgeBlend ||
+          (isStatementFrame && !slot.bgRemoval)
+        );
+
         ctx.save();
         ctx.beginPath();
         if (slot.borderRadius) {
@@ -1923,13 +1977,46 @@ async function drawAuthoritativeDynamicFrameCanvas(
         }
         ctx.clip();
 
-        // Object-fit: cover with per-slot pan and zoom (Bug Group D)
-        const slotKey = slot.id || (sIdx === 0 ? 'main' : sIdx === 1 ? 'second' : sIdx === 2 ? 'third' : sIdx === 3 ? 'fourth' : `slot_${sIdx}`);
-        const crop = card.imagePositions?.[slotKey] || (sIdx === 0 ? (card.imagePositions?.main || card.imagePosition) : undefined) || { x: 50, y: 50, zoom: 1 };
-        const cropX = (crop.x ?? 50) / 100;
-        const cropY = (crop.y ?? 50) / 100;
-        const zoom = Math.max(1, crop.zoom ?? 1);
-        drawImageCover(ctx, pImg, slotX, slotY, slotW, slotH, cropX, cropY, zoom, canvasFilterStr);
+        if (useTopBlend && typeof document !== 'undefined') {
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = Math.max(1, Math.round(slotW));
+          tempCanvas.height = Math.max(1, Math.round(slotH));
+          const tctx = tempCanvas.getContext('2d');
+          if (tctx) {
+            drawImageCover(tctx, pImg, 0, 0, tempCanvas.width, tempCanvas.height, cropX, cropY, zoom, canvasFilterStr);
+            tctx.globalCompositeOperation = 'destination-in';
+            const grad = tctx.createLinearGradient(0, 0, 0, tempCanvas.height);
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(0.12, 'rgba(0,0,0,0.45)');
+            grad.addColorStop(0.26, 'rgba(0,0,0,1)');
+            grad.addColorStop(1, 'rgba(0,0,0,1)');
+            tctx.fillStyle = grad;
+            tctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+            ctx.drawImage(tempCanvas, slotX, slotY, slotW, slotH);
+          } else {
+            drawImageCover(ctx, pImg, slotX, slotY, slotW, slotH, cropX, cropY, zoom, canvasFilterStr);
+          }
+        } else if (hasPackagePngOverlay && sIdx === 0) {
+          const imgRatio = pImg.naturalWidth / Math.max(1, pImg.naturalHeight);
+          const slotRatio = slotW / Math.max(1, slotH);
+          let dw = slotW;
+          let dh = slotH;
+          if (imgRatio > slotRatio) {
+            dh = slotW / imgRatio;
+          } else {
+            dw = slotH * imgRatio;
+          }
+          const zoomedW = dw * zoom;
+          const zoomedH = dh * zoom;
+          const dx = slotX + (slotW - zoomedW) * cropX;
+          const dy = slotY + (slotH - zoomedH);
+          ctx.save();
+          if (canvasFilterStr && canvasFilterStr !== 'none') ctx.filter = canvasFilterStr;
+          ctx.drawImage(pImg, dx, dy, zoomedW, zoomedH);
+          ctx.restore();
+        } else {
+          drawImageCover(ctx, pImg, slotX, slotY, slotW, slotH, cropX, cropY, zoom, canvasFilterStr);
+        }
         ctx.restore();
       } catch (e) {
         if (sIdx === 0 && Boolean(rawMainPhoto)) {
@@ -1939,6 +2026,10 @@ async function drawAuthoritativeDynamicFrameCanvas(
         console.warn('Photo slot load error:', e);
       }
     }
+  };
+
+  if (!isPhotoSecondLayer) {
+    await drawDynamicPhotoSlots();
   }
 
   // LAYER 1.2: DYNAMIC FRAME CIRCLE PHOTO OVERLAY (1 Photo + 1 Circle Overlay Photo)
@@ -2060,7 +2151,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
   }
 
   // LAYER 2: PANEL B ORIGINAL PNG ARTWORK OVERLAY (Preserving transparency & natural curves)
-  const bgArtworkUrl = df.primaryBackgroundAsset;
+  const overlayUrl = (df as any).transparentOverlayAsset || (df as any).overlayAssetUrl;
+  const bgArtworkUrl = (hasCustomBgOverride && overlayUrl) ? overlayUrl : df.primaryBackgroundAsset;
   if (bgArtworkUrl) {
     const bgImg = await loadImage(getSafeImageUrl(bgArtworkUrl), {
       isMandatory: true,
@@ -2069,11 +2161,33 @@ async function drawAuthoritativeDynamicFrameCanvas(
     if (!bgImg || bgImg.naturalWidth <= 1 || bgImg.naturalHeight <= 1) {
       throw new Error('फ्रेम आर्टवर्क लोड नहीं हो सका। कृपया नेटवर्क कनेक्शन जांचें या फ्रेम पुनः चुनें।');
     }
-    ctx.drawImage(bgImg, 0, 0, width, height);
+    let skipOpaqueBase = false;
+    if (hasCustomBgOverride && !overlayUrl && typeof document !== 'undefined') {
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = 48;
+        probe.height = 48;
+        const pctx = probe.getContext('2d');
+        if (pctx) {
+          pctx.drawImage(bgImg, 0, 0, 48, 48);
+          const pData = pctx.getImageData(0, 0, 48, 48).data;
+          let hasAlpha = false;
+          for (let i = 3; i < pData.length; i += 4) {
+            if (pData[i] < 245) {
+              hasAlpha = true;
+              break;
+            }
+          }
+          if (!hasAlpha) skipOpaqueBase = true;
+        }
+      } catch {}
+    }
+    if (!skipOpaqueBase) {
+      ctx.drawImage(bgImg, 0, 0, width, height);
+    }
   }
 
-  // 2.5 TRANSPARENT OVERLAY ASSET (If configured separately)
-  const overlayUrl = (df as any).transparentOverlayAsset || (df as any).overlayAssetUrl;
+  // 2.5 TRANSPARENT OVERLAY ASSET (If configured separately and not already drawn)
   if (overlayUrl && overlayUrl !== bgArtworkUrl) {
     const overlayImg = await loadImage(getSafeImageUrl(overlayUrl), {
       isMandatory: true,
@@ -2083,6 +2197,49 @@ async function drawAuthoritativeDynamicFrameCanvas(
       throw new Error('फ्रेम ओवरले लोड नहीं हो सका। कृपया नेटवर्क कनेक्शन जांचें या फ्रेम पुनः चुनें।');
     }
     ctx.drawImage(overlayImg, 0, 0, width, height);
+  }
+
+  // LAYER 2.7: PACKAGE FRAME FIXED FOOTER/BACKGROUND PHOTO (Upward header blend; 35% opacity when PNG cutout is present)
+  if (isPackageFrame && card.packageBgPhoto) {
+    try {
+      const pkgBgImg = await loadImage(getSafeImageUrl(card.packageBgPhoto));
+      if (pkgBgImg && pkgBgImg.naturalWidth > 1) {
+        const bgY = Math.round(height * 0.22);
+        const bgH = height - bgY;
+        ctx.save();
+        ctx.globalAlpha = hasPackagePngOverlay ? 0.35 : 1.0;
+        if (typeof document !== 'undefined') {
+          const tempBg = document.createElement('canvas');
+          tempBg.width = width;
+          tempBg.height = bgH;
+          const bctx = tempBg.getContext('2d');
+          if (bctx) {
+            drawImageCover(bctx, pkgBgImg, 0, 0, width, bgH, 0.5, 0.5, 1, canvasFilterStr);
+            bctx.globalCompositeOperation = 'destination-in';
+            const grad = bctx.createLinearGradient(0, 0, 0, bgH);
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(0.22, 'rgba(0,0,0,0.45)');
+            grad.addColorStop(0.46, 'rgba(0,0,0,1)');
+            grad.addColorStop(1, 'rgba(0,0,0,1)');
+            bctx.fillStyle = grad;
+            bctx.fillRect(0, 0, width, bgH);
+            ctx.drawImage(tempBg, 0, bgY, width, bgH);
+          } else {
+            drawImageCover(ctx, pkgBgImg, 0, bgY, width, bgH, 0.5, 0.5, 1, canvasFilterStr);
+          }
+        } else {
+          drawImageCover(ctx, pkgBgImg, 0, bgY, width, bgH, 0.5, 0.5, 1, canvasFilterStr);
+        }
+        ctx.restore();
+      }
+    } catch (e) {
+      console.warn('Package background photo load error:', e);
+    }
+  }
+
+  // LAYER 2.8: PHOTO SLOTS FOR STATEMENT / PACKAGE FRAMES (Drawn above BG artwork & 35% Package BG, below Logo/Location/Callout/Text)
+  if (isPhotoSecondLayer) {
+    await drawDynamicPhotoSlots();
   }
 
   // 3. LOGO (Bug Group I1 & I2: Master Branding check & Logo scale)
@@ -2688,6 +2845,105 @@ async function drawAuthoritativeDynamicFrameCanvas(
       });
     });
     ctx.restore();
+    ctx.restore();
+  }
+
+  // 6.5 STATEMENT / BAYANBAZI SUBHEADLINE & SPEAKER NAME + DESIGNATION BOX
+  if (isStatementFrame) {
+    const stmtBgLower = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
+    const isLightStmtBg = stmtBgLower === '#f1f5f9' || stmtBgLower === '#f4ece1' || stmtBgLower === '#ffffff';
+
+    const subText = (card.subHeadline || df.statementOptions?.subheadlineText || '').trim();
+    if (df.statementOptions?.subheadlineRect && subText) {
+      const sr = df.statementOptions.subheadlineRect;
+      const sx = (sr.x / 100) * width;
+      const sy = (sr.y / 100) * height;
+      const sw = (sr.width / 100) * width;
+      const sh = (sr.height / 100) * height;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx, sy, sw, sh);
+      ctx.clip();
+      ctx.fillStyle = isLightStmtBg ? '#1E293B' : '#FFFFFF';
+      ctx.font = `700 ${Math.round(32 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(subText, sx + sw / 2, sy + sh / 2, sw - 24);
+      ctx.restore();
+    }
+
+    const spkName = (card.speakerName || df.statementOptions?.speakerName || '').trim();
+    const spkDesig = (card.speakerDesignation || df.statementOptions?.speakerDesignation || '').trim();
+    if (spkName || spkDesig) {
+      const spkRect = df.statementOptions?.speakerBoxRect || { x: 48, y: 46, width: 46, height: 12 };
+      const bx = (spkRect.x / 100) * width;
+      const by = (spkRect.y / 100) * height;
+      const bw = (spkRect.width / 100) * width;
+      const bh = (spkRect.height / 100) * height;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(bx, by, bw, bh);
+      ctx.clip();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const hasBoth = Boolean(spkName && spkDesig);
+      const nameY = hasBoth ? by + bh * 0.38 : by + bh * 0.5;
+      const desigY = hasBoth ? by + bh * 0.72 : by + bh * 0.5;
+      if (spkName) {
+        ctx.fillStyle = isLightStmtBg ? '#0F172A' : '#FFFFFF';
+        ctx.font = `900 ${Math.round(36 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
+        ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(`- ${spkName}`, bx + bw / 2, nameY, bw - 20);
+      }
+      if (spkDesig) {
+        ctx.fillStyle = isLightStmtBg ? '#475569' : '#FDE68A';
+        ctx.font = `600 ${Math.round(25 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
+        ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.35)';
+        ctx.shadowBlur = 3;
+        ctx.fillText(spkDesig, bx + bw / 2, desigY, bw - 20);
+      }
+      ctx.restore();
+    }
+  }
+
+  // 6.6 PACKAGE FRAME & TEXT BREAKING CENTERED SUBHEADLINE / DETAILED DESCRIPTION
+  if ((isPackageFrame || isTextBreakingFrame) && card.subHeadline && card.subHeadline.trim()) {
+    const pkgSubText = card.subHeadline.trim();
+    const pkgBgHex = (card.statementBackgroundColor || df.primaryBackgroundHex || '').toLowerCase();
+    const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb';
+    const subY = hy + hh + Math.round(14 * (width / 1080));
+    ctx.save();
+    ctx.fillStyle = isLightPkgBg
+      ? (isTextBreakingFrame ? '#0F172A' : '#B91C1C')
+      : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A');
+    const subFontPx = Math.round((isTextBreakingFrame ? 29 : 32) * (width / 1080));
+    ctx.font = `700 ${subFontPx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const maxW = Math.max(120, hw - 28);
+    if (isTextBreakingFrame) {
+      const words = pkgSubText.split(/\s+/);
+      const lines: string[] = [];
+      let cur = '';
+      for (const w of words) {
+        const test = cur ? `${cur} ${w}` : w;
+        if (ctx.measureText(test).width > maxW && cur) {
+          lines.push(cur);
+          cur = w;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+      lines.slice(0, 5).forEach((ln, idx) => {
+        ctx.fillText(ln, hx + hw / 2, subY + idx * Math.round(subFontPx * 1.35), maxW);
+      });
+    } else {
+      ctx.fillText(pkgSubText, hx + hw / 2, subY, maxW);
+    }
     ctx.restore();
   }
 

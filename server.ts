@@ -3141,8 +3141,20 @@ function isArticleMatchingCategoryScope(
   return true;
 }
 
+function isManualRawNewsPost(p: any): boolean {
+  if (!p) return false;
+  const id = String(p.id || "");
+  return Boolean(
+    id.startsWith("raw-") ||
+    id.startsWith("post-raw-") ||
+    p.isManualRawNews === true ||
+    p.newsType
+  );
+}
+
 function isMismatchedCategoryPost(p: any): boolean {
   if (!p) return false;
+  if (isManualRawNewsPost(p)) return false;
   const catText = `${p.category || ""} ${p.categoryName || ""} ${p.sourceCategoryId || ""}`;
   const rawUrl = String(p.sourceUrl || p.url || p.link || "");
   const baseUrl = String(p.sourceFeedUrl || "");
@@ -3680,13 +3692,13 @@ app.get("/api/news-posts", async (req, res) => {
 
   const retentionCfg = loadHomeFeedRetentionConfig();
   const activePosts = posts.filter((p) => {
-    // 0. 3-day (72h) auto-delete retention rule (Module 10) — enforced FIRST before any approval early-returns!
+    // 0. 3-day (72h) auto-delete retention rule (Module 10) — exempt Admin Raw News (permanent unless manually deleted)
     const postTime =
       Number(p.timestamp) ||
       ((p as any).publishedAt ? new Date((p as any).publishedAt).getTime() : 0) ||
       ((p as any).createdAt ? new Date((p as any).createdAt).getTime() : 0) ||
       0;
-    if (retentionCfg.enabled && postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
+    if (retentionCfg.enabled && !isManualRawNewsPost(p) && postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
       return false;
     }
 
@@ -9060,6 +9072,7 @@ function runThreeDayFeedRetentionCleanup(): void {
       if (newsPosts.length > 0) {
         const activeNews = newsPosts.filter((p) => {
           if (!p || !p.id) return false;
+          if (isManualRawNewsPost(p)) return true;
           if (isMismatchedCategoryPost(p)) return false;
           const postTime =
             Number(p.timestamp) ||
@@ -19051,16 +19064,37 @@ app.post("/api/admin/raw-news-ai-parse", async (req, res) => {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही AI पार्सिंग का उपयोग कर सकते हैं" });
     }
-    const { rawText, newsType } = req.body || {};
-    const cleanRaw = String(rawText || "").trim();
-    if (!cleanRaw) {
-      return res.status(400).json({ error: "कृपया पहले कच्चा समाचार टेक्स्ट (Raw Text) दर्ज करें" });
+    const { rawText, newsType, suvicharCategories, customTopic, dailySeed } = req.body || {};
+    const cleanRaw = String(rawText || customTopic || "").trim();
+    if (!cleanRaw && !(newsType === "suvichar" && Array.isArray(suvicharCategories) && suvicharCategories.length > 0)) {
+      return res.status(400).json({ error: "कृपया पहले कच्चा समाचार टेक्स्ट (Raw Text) या सुविचार विषय दर्ज करें" });
     }
 
     const ai = getGeminiClient();
-    const prompt = `आप एक वरिष्ठ हिंदी डिजिटल न्यूज़ एडिटर हैं। नीचे दिए गए कच्चे समाचार टेक्स्ट को पढ़कर सटीक JSON आउटपुट दें (केवल शुद्ध JSON, बिना किसी markdown या अतिरिक्त टेक्स्ट के):
+    const isSuvicharParse = newsType === "suvichar";
+    const suCats = Array.isArray(suvicharCategories) ? suvicharCategories.filter(Boolean).join(" + ") : "";
+    const prompt = isSuvicharParse
+      ? `आप एक उच्च-कोटि के हिंदी साहित्यिक विचारक हैं। दिए गए सुविचार टेस्ट [${suCats || "सकारात्मक ऊर्जा"}] और विषय "${cleanRaw || "आज का अनमोल विचार"}" (Daily Seed: ${dailySeed || new Date().toISOString().slice(0, 10)}) के आधार पर शुद्ध JSON आउटपुट दें:
 {
-  "headline": "संक्षिप्त, प्रभावशाली हिंदी मुख्य हेडलाइन (अधिकतम 110 अक्षर, अंत में पूर्ण विराम नहीं)",
+  "badgeText": "शीर्षक बैज (उदा. '🌅 आज का विचार', '🎯 सफलता का मंत्र')",
+  "headline": "10 से 24 शब्दों का मुख्य प्रभावशाली हिंदी सुविचार",
+  "formattedHeadline": "मुख्य सुविचार जिसमें 2-3 प्रमुख शब्दों पर [yellow]शब्द[/yellow] टैग लगा हो",
+  "thoughtQuote": "मुख्य विचार के नीचे दिखने वाला 1-2 पंक्ति का सारगर्भित जीवन-सूत्र (यदि संख्या हो तो ठीक उतने बिंदु 1. ... • 2. ...)",
+  "description": "सोशल मीडिया के लिए 2 पैराग्राफ का प्रेरक कैप्शन और #Suvichar #AajKaVichar #HindiQuotes #MorningMotivation #PositiveVibes",
+  "location": "सेंट्रल डेस्क",
+  "imagePrompt": "Soft light-toned serene morning background matching the thought mood, clean center area, strictly NO text, NO letters, NO watermark, 4k"
+}`
+      : `आप एक वरिष्ठ हिंदी डिजिटल न्यूज़ एडिटर हैं। नीचे दिए गए कच्चे समाचार टेक्स्ट को पढ़कर सटीक JSON आउटपुट दें (केवल शुद्ध JSON, बिना किसी markdown या अतिरिक्त टेक्स्ट के):
+{
+  "headline": "संक्षिप्त, प्रभावशाली हिंदी मुख्य ब्रेकिंग हेडलाइन (अधिकतम 110 अक्षर, अंत में पूर्ण विराम नहीं)",
+  "breakingHeadlines": [
+    "ब्रेकिंग न्यूज़ स्टाइल हेडलाइन 1 (संक्षिप्त और दमदार, अधिकतम 95 अक्षर)",
+    "ब्रेकिंग न्यूज़ स्टाइल हेडलाइन 2 (अलग एंगल से)",
+    "ब्रेकिंग न्यूज़ स्टाइल हेडलाइन 3 (मुख्य तथ्य पर केंद्रित)",
+    "ब्रेकिंग न्यूज़ स्टाइल हेडलाइन 4 (तत्काल प्रभावशाली ब्रेकिंग शैली)",
+    "ब्रेकिंग न्यूज़ स्टाइल हेडलाइन 5 (संक्षेप और सटीक)"
+  ],
+  "subheadline": "यदि ब्रेकिंग कार्ड में हेडलाइन के नीचे विवरण दिखाना हो तो 2-3 वाक्यों का सटीक और पठनीय ब्रेकिंग विवरण",
   "description": "सुस्पष्ट, पठनीय हिंदी समाचार विवरण (2-3 छोटे पैराग्राफ) और अंत में एक नई लाइन में 4 से 6 प्रासंगिक हिंदी/अंग्रेजी #Hashtags (जैसे #BreakingNews #MadhyaPradesh #AINewsMaker)",
   "location": "शहर/जिला, राज्य (यदि स्पष्ट न हो तो 'सेंट्रल डेस्क')",
   "speakerName": "यदि कोई प्रमुख वक्ता/नेता का बयान है तो उनका नाम, अन्यथा खाली स्ट्रिंग",
@@ -19077,14 +19111,23 @@ ${cleanRaw.slice(0, 6000)}
     const resp = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: prompt,
-      config: { responseMimeType: "application/json", temperature: 0.3 },
+      config: { responseMimeType: "application/json", temperature: isSuvicharParse ? 0.6 : 0.3 },
     });
 
     const rawOut = resp?.text || "";
     const parsed = JSON.parse(rawOut);
+    const breakingHeadlines = Array.isArray(parsed?.breakingHeadlines)
+      ? parsed.breakingHeadlines.map((h: any) => String(h || "").trim()).filter(Boolean).slice(0, 5)
+      : [];
     return res.json({
       success: true,
-      headline: String(parsed?.headline || "").trim(),
+      headline: String(parsed?.headline || breakingHeadlines[0] || "").trim(),
+      formattedHeadline: String(parsed?.formattedHeadline || parsed?.headline || "").trim(),
+      badgeText: String(parsed?.badgeText || "").trim(),
+      thoughtQuote: String(parsed?.thoughtQuote || "").trim(),
+      imagePrompt: String(parsed?.imagePrompt || "").trim(),
+      breakingHeadlines,
+      subheadline: String(parsed?.subheadline || "").trim(),
       description: String(parsed?.description || "").trim(),
       location: String(parsed?.location || "").trim(),
       speakerName: String(parsed?.speakerName || "").trim(),
@@ -19092,6 +19135,95 @@ ${cleanRaw.slice(0, 6000)}
       statementQuotes: Array.isArray(parsed?.statementQuotes)
         ? parsed.statementQuotes.map((q: any) => String(q || "").trim()).filter(Boolean)
         : [],
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/admin/generate-health-graphic", async (req, res) => {
+  try {
+    if (!isAuthorizedAdmin(req)) {
+      return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही हेल्थ ग्राफिक जनरेटर का उपयोग कर सकते हैं" });
+    }
+    const {
+      healthCategories = [],
+      customTopic = "",
+      generateImage = true,
+    } = req.body || {};
+
+    const cats = Array.isArray(healthCategories) ? healthCategories.map((c: any) => String(c || "").trim()).filter(Boolean) : [];
+    const topic = String(customTopic || "").trim();
+    const effectiveTopic = cats.length > 0 && topic
+      ? `${cats.join(" + ")} — ${topic}`
+      : cats.length > 0
+      ? cats.join(" + ")
+      : (topic || "लेटेस्ट ट्रेंडिंग हेल्थ टिप व बेहतर स्वास्थ्य नियम");
+
+    const prompt = `आप एक वरिष्ठ हिंदी स्वास्थ्य एवं वेलनेस कंटेंट क्रिएटर हैं। दिए गए विषय "${effectiveTopic}" पर सोशल मीडिया 4:5 हेल्थ टिप ग्राफिक के लिए शुद्ध JSON आउटपुट दें:
+{
+  "headline": "प्रभावशाली, संक्षिप्त हिंदी हेल्थ टिप हेडलाइन (10 से 20 शब्द)",
+  "description": "2 छोटे पठनीय पैराग्राफ में व्यावहारिक स्वास्थ्य सलाह व सावधानियां और अंत में 5 प्रासंगिक हैशटैग्स (#HealthTips #Swasthya #Wellness #HealthyLiving #AINewsMaker)",
+  "imagePrompt": "Clean 4:5 portrait health & wellness infographic background for '${effectiveTopic}'. Leave top 14% completely clean and uncluttered for channel header logo, and bottom 10% clean solid/soft space for footer strip. In the center, place soft, clean, high-resolution medical/wellness visual elements matching '${effectiveTopic}' with warm natural daylight, pastel clean aesthetics, strictly NO text, NO letters, NO watermark."
+}`;
+
+    const parsed = await executeGeminiWithKeyPool(async (ai) => {
+      const r = await generateWithFallbackAndRetry(ai, DEFAULT_FALLBACK_MODELS, {
+        contents: prompt,
+        config: { responseMimeType: "application/json", temperature: 0.5 },
+      });
+      return JSON.parse(r.text?.trim() || "{}");
+    }, true).catch(() => ({} as any));
+
+    const headline = String(parsed?.headline || `${effectiveTopic}: स्वस्थ जीवन के लिए आज़माएं ये असरदार उपाय`).trim();
+    const description = String(parsed?.description || `${headline}\n\nनियमित दिनचर्या, संतुलित आहार और पर्याप्त जल सेवन बेहतर स्वास्थ्य की कुंजी है।\n\n#HealthTips #Swasthya #Wellness #AINewsMaker`).trim();
+    const imagePrompt = String(
+      parsed?.imagePrompt ||
+      `Clean 4:5 portrait health and wellness graphic background about ${effectiveTopic}. Top 14% clean header space for logo, bottom 10% clean footer space, soft relevant health & nutrition elements in the center, bright pastel natural lighting, strictly NO text, NO words, NO watermark, 4k.`
+    ).trim();
+
+    const chatGptPrompt = `Create a clean 4:5 vertical (1080x1350) Hindi Health Tip social media graphic background about: "${headline}" (${effectiveTopic}).\n\nLayout Rules:\n1. Leave the top 14% completely clean/empty space for Header Logo.\n2. Leave the bottom 10% clean/empty space for Footer Strip.\n3. In the center area, place soft, aesthetic, category-relevant health/wellness visual elements with high contrast and clean readability.\n4. Strictly NO watermark, NO random logos.`;
+
+    let imageUrl = "";
+    if (generateImage) {
+      try {
+        imageUrl = await executeGeminiWithKeyPool(async (ai) => {
+          try {
+            const imgRes = await ai.models.generateContent({
+              model: "gemini-3.1-flash-image",
+              contents: { parts: [{ text: imagePrompt }] },
+              config: { imageConfig: { aspectRatio: "3:4" } },
+            });
+            for (const part of imgRes.candidates?.[0]?.content?.parts || []) {
+              if (part.inlineData) {
+                return `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
+              }
+            }
+          } catch {}
+          const imgFallback = await ai.models.generateContent({
+            model: "gemini-3.1-flash-lite-image",
+            contents: { parts: [{ text: imagePrompt }] },
+            config: { imageConfig: { aspectRatio: "3:4" } },
+          });
+          for (const part of imgFallback.candidates?.[0]?.content?.parts || []) {
+            if (part.inlineData) {
+              return `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
+            }
+          }
+          return "";
+        }, true);
+      } catch (imgErr: any) {
+        console.warn("[Health AI Image] fallback:", imgErr?.message?.slice(0, 80));
+      }
+    }
+
+    return res.json({
+      success: true,
+      headline,
+      description,
+      imagePrompt,
+      chatGptPrompt,
+      imageUrl,
     });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -19127,7 +19259,14 @@ app.post("/api/admin/raw-news", (req, res) => {
       additionalImageUrl: payload.additionalImageUrl || "",
       additionalPhotos: additionalPhotosList,
       newsType: payload.newsType || undefined,
+      textBreakingMode: payload.textBreakingMode || undefined,
+      approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : undefined,
       subheadline: payload.subheadline || undefined,
+      badgeText: payload.badgeText || undefined,
+      thoughtQuote: payload.thoughtQuote || undefined,
+      formattedHeadline: payload.formattedHeadline || undefined,
+      suvicharCategories: Array.isArray(payload.suvicharCategories) ? payload.suvicharCategories : undefined,
+      healthCategories: Array.isArray(payload.healthCategories) ? payload.healthCategories : undefined,
       speakerName: payload.speakerName || undefined,
       speakerDesignation: payload.speakerDesignation || undefined,
       statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : undefined,
@@ -19144,24 +19283,36 @@ app.post("/api/admin/raw-news", (req, res) => {
     // If published, immediately push/sync to Home feed (news_database.json)
     if (status === "Published") {
       const isBayanbazi = payload.newsType === "bayanbazi";
+      const isTextBreaking = payload.newsType === "text_breaking";
+      const isSuvichar = payload.newsType === "suvichar";
+      const isHealth = payload.newsType === "health";
+      const isBollywood = payload.newsType === "bollywood";
       const homePost: StoredNewsPost = {
         id: `post-${rawItem.id}`,
         title: rawItem.headline,
         summary: rawItem.description || rawItem.rawText || "",
         sourceChannel: rawItem.author || "एडमिन (Raw News)",
-        sourceUrl: rawItem.sourceUrl || "",
-        category: isBayanbazi ? "politics" : "breaking",
-        categoryName: isBayanbazi ? "बयानबाजी" : payload.newsType === "text_breaking" ? "टेक्स्ट ब्रेकिंग" : "मुख्य समाचार",
+        sourceUrl: (isTextBreaking || isSuvichar || isHealth) ? "" : (rawItem.sourceUrl || ""),
+        category: isBayanbazi ? "politics" : (isSuvichar || isHealth) ? "lifestyle" : isBollywood ? "entertainment" : "breaking",
+        categoryName: isBayanbazi ? "बयानबाजी" : isTextBreaking ? "टेक्स्ट ब्रेकिंग" : isSuvichar ? "सुविचार" : isHealth ? "हेल्थ" : isBollywood ? "बॉलीवुड + एंटरटेनमेंट" : "मुख्य समाचार",
         publishedTime: "अभी-अभी",
-        imageUrl: rawItem.imageUrl || getCategoryFallbackImage("general"),
-        additionalPhotos: additionalPhotosList,
-        breaking: !isBayanbazi,
+        imageUrl: (isTextBreaking || isSuvichar || isHealth) ? (rawItem.imageUrl || "") : (rawItem.imageUrl || getCategoryFallbackImage("general")),
+        additionalPhotos: (isTextBreaking || isSuvichar || isHealth) ? [] : additionalPhotosList,
+        breaking: !isBayanbazi && !isSuvichar && !isHealth,
         isExclusive: true,
+        isManualRawNews: true,
         fullContent: rawItem.rawText || rawItem.description || rawItem.headline,
-        location: rawItem.location || "",
-        district: rawItem.location || "",
+        location: (isSuvichar || isHealth) ? "" : (rawItem.location || ""),
+        district: (isSuvichar || isHealth) ? "" : (rawItem.location || ""),
         newsType: payload.newsType || undefined,
+        textBreakingMode: payload.textBreakingMode || undefined,
+        approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : undefined,
         subheadline: payload.subheadline || undefined,
+        badgeText: payload.badgeText || undefined,
+        thoughtQuote: payload.thoughtQuote || undefined,
+        formattedHeadline: payload.formattedHeadline || undefined,
+        suvicharCategories: Array.isArray(payload.suvicharCategories) ? payload.suvicharCategories : undefined,
+        healthCategories: Array.isArray(payload.healthCategories) ? payload.healthCategories : undefined,
         speakerName: payload.speakerName || undefined,
         speakerDesignation: payload.speakerDesignation || undefined,
         statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : undefined,
@@ -19172,6 +19323,31 @@ app.post("/api/admin/raw-news", (req, res) => {
       const existingPosts = loadNewsDatabase();
       const updatedPosts = [homePost, ...existingPosts.filter((p) => p.id !== homePost.id)];
       saveNewsDatabase(updatedPosts);
+
+      if (isTextBreaking) {
+        try {
+          broadcastNewsPublishedNotification(homePost.id, homePost.title, homePost.location, "टेक्स्ट ब्रेकिंग");
+        } catch {}
+        // Non-blocking WhatsApp Breaking Alert to active users with phone numbers
+        if (typeof waIntegration?.sendWhatsAppText === "function") {
+          const allUsers = loadUsersDatabase();
+          const waTargets = Array.from(
+            new Set(
+              allUsers
+                .filter((u: any) => u?.status !== "blocked" && (u?.whatsappNumber || u?.phone || u?.mobile))
+                .map((u: any) => String(u.whatsappNumber || u.phone || u.mobile).replace(/\D/g, ""))
+                .filter((p: string) => p.length >= 10)
+            )
+          ).slice(0, 50);
+          const waAlertText = `⚡ *ब्रेकिंग न्यूज़ अलर्ट (1 घंटे तक सक्रिय)*\n\n*${homePost.title}*\n${homePost.location ? `📍 ${homePost.location}\n` : ""}${homePost.subheadline ? `\n${homePost.subheadline}\n` : ""}\n👉 ऐप खोलकर तुरंत अपना ब्रेकिंग न्यूज़ ग्राफिक बनाएं!`;
+          Promise.allSettled(
+            waTargets.map((num) => {
+              const target = num.length === 10 ? `91${num}` : num;
+              return waIntegration.sendWhatsAppText(`${target}@c.us`, waAlertText);
+            })
+          ).catch(() => {});
+        }
+      }
     }
 
     return res.json({ success: true, rawNews: rawItem, all: updated });
@@ -19217,6 +19393,7 @@ app.put("/api/admin/raw-news/:id", (req, res) => {
           : (updatedItem.additionalImageUrl ? [updatedItem.additionalImageUrl] : []),
         breaking: true,
         isExclusive: true,
+        isManualRawNews: true,
         fullContent: updatedItem.rawText || updatedItem.description || updatedItem.headline,
         location: updatedItem.location || "",
         district: updatedItem.location || "",
@@ -30515,6 +30692,10 @@ app.post("/api/generate-morning-jacket", enforceUserAccessMiddleware, async (req
       variation = 0,
       generateImage = true,
       aiProvider = "gemini",
+      categories = [],
+      customTopic = "",
+      dailySeed = "",
+      previousHeadline = "",
     } = req.body;
 
     const defaultMorningTopics = [
@@ -30527,8 +30708,17 @@ app.post("/api/generate-morning-jacket", enforceUserAccessMiddleware, async (req
       "जीवन में कभी हार न मानने का दृढ़ संकल्प और प्रेरणा",
     ];
 
-    let activePrompt = (command || topicPrompt || refinementCommand || "").trim();
-    if (!activePrompt && action !== "change_image") {
+    const selectedCats = Array.isArray(categories) ? categories.map((c: any) => String(c || "").trim()).filter(Boolean) : [];
+    const effectiveCustomTopic = String(customTopic || command || topicPrompt || refinementCommand || "").trim();
+    const effectiveDailySeed = String(dailySeed || `${new Date().toISOString().slice(0, 10)}-${Date.now()}`).trim();
+    const prevThought = String(previousHeadline || currentCard?.headline || "").trim();
+
+    let activePrompt = effectiveCustomTopic;
+    if (selectedCats.length > 0 && effectiveCustomTopic) {
+      activePrompt = `चयनित श्रेणियाँ (Taste Fusion): [${selectedCats.join(" + ")}] और कस्टम विषय/शब्द: "${effectiveCustomTopic}" — इन सभी तत्वों को आपस में पिरोकर एक नया सुविचार बनाएं।`;
+    } else if (selectedCats.length > 0) {
+      activePrompt = `चयनित श्रेणियाँ (Taste Fusion): [${selectedCats.join(" + ")}] — इन सभी श्रेणियों के मूल भावों को मिलाकर आज की तारीख (${effectiveDailySeed}) के अनुसार बिल्कुल नया सुविचार बनाएं।`;
+    } else if (!activePrompt && action !== "change_image") {
       const randIdx = Math.floor(Math.random() * defaultMorningTopics.length);
       activePrompt = defaultMorningTopics[randIdx];
     }
@@ -30555,21 +30745,29 @@ app.post("/api/generate-morning-jacket", enforceUserAccessMiddleware, async (req
         imagePrompt: `Aesthetic cinematic morning background wallpaper depicting ${currentCard.headline}. Beautiful ambient morning sunrise sunlight, serene nature landscape or wellness atmosphere, soft warm colors, high realism. Absolutely NO text, NO typography, NO watermark, NO logo, clean image for poster background`,
       };
     } else {
-      // Step 1: Prompt AI to generate structured Hindi Thought & Card details
-      const systemInstruction = `दिए गए विषय या निर्देश के आधार पर सुविचार / प्रेरक विचार कार्ड हेतु सामग्री तैयार करें:
-"${activePrompt}"
-${currentCard?.headline ? `पूर्व सामग्री / संदर्भ: "${currentCard.headline}"` : ""}
+      // Step 1: Prompt AI to generate structured Hindi Thought & Card details using the 5 Core System Directives
+      const systemInstruction = `आप एक उच्च-कोटि के हिंदी साहित्यिक विचारक एवं AI सुविचार जनरेटर हैं। नीचे दिए गए विषय/फ्यूजन निर्देश के आधार पर एक मौलिक सुविचार कार्ड तैयार करें:
+निर्देश: "${activePrompt}"
+Daily Seed: "${effectiveDailySeed}"
+${prevThought ? `पूर्व विचार (इसे बिल्कुल दोहराएं नहीं): "${prevThought}"` : ""}
 ${refinementCommand ? `सुधार/बदलाव निर्देश: "${refinementCommand}"` : ""}
 
-JSON में निम्नलिखित फ़ील्ड्स तैयार करें:
-1. "headline": मुख्य विचार अथवा विषय का प्रेरक वाक्य।
-2. "formattedHeadline": मुख्य विचार।
-3. "badgeText": विषय के अनुकूल उपयुक्त बैज (जैसे "आज का विचार")।
-4. "thoughtQuote": 1 से 3 पंक्तियों का विचार या टेकअवे।
-5. "summary": सोशल मीडिया के लिए विवरण।
-6. "imagePrompt": विचार के अनुकूल एक प्राकृतिक बैकग्राउंड फोटो का अंग्रेजी प्रॉम्प्ट (English Prompt, no text, no letters, clean background).
+अनिवार्य 5 नियम:
+1. हर दिन 100% मौलिक व गैर-दोहराव (Zero Repetition): नया रूपक (Metaphor), नई शब्दावली और गहरा जीवन-दर्शन प्रस्तुत करें।
+2. गंभीरता एवं साहित्यिक स्तर: उच्च-कोटि की, प्रवाहमयी, सरल किंतु हृदय को छूने वाली विशुद्ध हिंदी का प्रयोग करें।
+3. संख्यात्मक सटीकता (Numerical Consistency): यदि निर्देश में किसी संख्या का उल्लेख है (जैसे 3 नियम, 4 आदतें, 5 उपाय), तो "thoughtQuote" में ठीक उतनी ही संख्या के संतुलित बिंदु ("1. ... • 2. ... • 3. ...") अनिवार्य रूप से दें।
+4. मुख्य शब्दों की हाइलाइट टैगिंग: "formattedHeadline" में 2 से 3 सबसे प्रभावशाली शब्दों/पदबंधों को [yellow]शब्द[/yellow] टैग में रखें।
+5. बैकग्राउंड सिंक्रोनाइजेशन: "imagePrompt" विचार के भाव के अनुरूप सॉफ्ट, लाइट-टोन्ड, बीच में साफ और बिना किसी टेक्स्ट/लोगो/वॉटरमार्क ("Strictly NO text, NO letters, NO watermark") के होना चाहिए।
 
-Strictly return valid JSON object matching these keys.`;
+केवल शुद्ध JSON आउटपुट दें:
+{
+  "badgeText": "चयनित टेस्ट के अनुसार शीर्षक बैज (उदा. '🌅 आज का विचार', '🎯 सफलता का मंत्र', '🧘 मानसिक शांति')",
+  "headline": "10 से 24 शब्दों का मुख्य प्रभावशाली हिंदी सुविचार",
+  "formattedHeadline": "मुख्य सुविचार जिसमें 2-3 प्रमुख शब्दों पर [yellow]शब्द[/yellow] टैग लगा हो",
+  "thoughtQuote": "मुख्य विचार के नीचे दिखने वाला 1-2 पंक्ति का सारगर्भित जीवन-सूत्र या संख्यात्मक बिंदु",
+  "summary": "सोशल मीडिया पोस्ट के लिए 2 पैराग्राफ का प्रेरक कैप्शन और संबंधित हैशटैग्स (#Suvichar #AajKaVichar #HindiQuotes #MorningMotivation #PositiveVibes)",
+  "imagePrompt": "Soft light-toned serene morning background matching the exact mood of the thought, photorealistic cinematic natural lighting, clean center area for typography contrast, strictly NO text, NO letters, NO watermark, 4k"
+}`;
 
       if (aiProvider === "openai") {
         try {

@@ -215,10 +215,22 @@ export function filterActiveVideos(videos: VideoFeedItem[]): VideoFeedItem[] {
   });
 }
 
+export function isManualRawNewsPost(p: any): boolean {
+  if (!p) return false;
+  const id = String(p.id || '');
+  return Boolean(
+    id.startsWith('raw-') ||
+    id.startsWith('post-raw-') ||
+    (p as any).isManualRawNews === true ||
+    (p as any).newsType
+  );
+}
+
 export function filterActiveNews(posts: NewsFeedPost[], enforceThreeDayLimit: boolean = true): NewsFeedPost[] {
   const now = Date.now();
   return (posts || []).filter((p) => {
     if (!isRealHindiNews(p)) return false;
+    if (isManualRawNewsPost(p)) return true;
     if (!isPostMatchingAssignedCategory(p)) return false;
     if (enforceThreeDayLimit) {
       const ts =
