@@ -853,6 +853,28 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         });
         updates.footersByDesign = f;
       }
+      if (userHF.singleFrameUrl) {
+        setSavedCustomFramesList((prev) => {
+          if (prev.some((f) => f.assetUrl === userHF!.singleFrameUrl)) return prev;
+          return [
+            {
+              id: `cf_assigned_${cleanEmail || 'user'}`,
+              userId: cleanEmail || 'general',
+              name: `असाइन किया गया ${userHF!.singleFrameAspectRatio || '4:5'} कस्टम फ्रेम`,
+              assetUrl: userHF!.singleFrameUrl!,
+              aspectRatio: userHF!.singleFrameAspectRatio || '4:5',
+              frameType:
+                userHF!.singleFrameAspectRatio === '1:1'
+                  ? 'full_1_1'
+                  : userHF!.singleFrameAspectRatio === '9:16'
+                  ? 'full_9_16'
+                  : 'full_4_5',
+              createdAt: Date.now(),
+            },
+            ...prev,
+          ];
+        });
+      }
       if (Object.keys(updates).length > 0) {
         onChange(updates);
       }

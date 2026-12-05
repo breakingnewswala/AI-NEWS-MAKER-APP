@@ -526,7 +526,30 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     return;
                   }
                 } catch (fetchErr) {
-                  console.warn('Google userinfo fetch error:', fetchErr);
+                  console.warn('Google userinfo fetch error, trying backend verification:', fetchErr);
+                  try {
+                    const srvRes = await fetch(getApiUrl('/api/auth/login'), {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${tokenResponse.access_token}`,
+                      },
+                      body: JSON.stringify({ accessToken: tokenResponse.access_token }),
+                    });
+                    if (srvRes.ok) {
+                      const srvData = await srvRes.json();
+                      if (srvData?.user?.email) {
+                        await handleGoogleSuccessRef.current(
+                          srvData.user.email,
+                          srvData.user.name,
+                          srvData.user.photoUrl || srvData.user.avatar,
+                          tokenResponse.access_token
+                        );
+                        googleSignInLockRef.current = false;
+                        return;
+                      }
+                    }
+                  } catch {}
                 }
               }
               googleSignInLockRef.current = false;
@@ -1553,7 +1576,101 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     }
   };
 
-  // Dedicated synchronous Firebase Popup fallback (runs inside its own fresh user click gesture)
+  // Helper to get or initialize GIS OAuth2 tokenClient on demand
+  const getOrInitGoogleTokenClient = () => {
+    if (googleTokenClientRef.current) return googleTokenClientRef.current;
+    if (typeof window === 'undefined') return null;
+    const gAccounts = (window as any).google?.accounts;
+    if (!gAccounts?.oauth2) return null;
+    const oAuthClientId =
+      (FIREBASE_CONFIG as any)?.oAuthClientId ||
+      '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
+    try {
+      googleTokenClientRef.current = gAccounts.oauth2.initTokenClient({
+        client_id: oAuthClientId,
+        scope: 'email profile openid',
+        callback: async (tokenResponse: any) => {
+          if (!channelRulesAgreedRef.current) {
+            googleSignInLockRef.current = false;
+            setIsLoggingIn(false);
+            setLoginErrorMsg('कृपया पहले चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
+            return;
+          }
+          if (tokenResponse?.access_token) {
+            try {
+              setIsLoggingIn(true);
+              safeLocalStorageSet('google_access_token', tokenResponse.access_token);
+              const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+              });
+              const userData = await res.json();
+              if (userData?.email) {
+                await handleGoogleSuccessRef.current(
+                  userData.email,
+                  userData.name,
+                  userData.picture,
+                  tokenResponse.access_token
+                );
+                googleSignInLockRef.current = false;
+                return;
+              }
+            } catch (fetchErr) {
+              console.warn('Google userinfo fetch error, trying backend verification:', fetchErr);
+              try {
+                const srvRes = await fetch(getApiUrl('/api/auth/login'), {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${tokenResponse.access_token}`,
+                  },
+                  body: JSON.stringify({ accessToken: tokenResponse.access_token }),
+                });
+                if (srvRes.ok) {
+                  const srvData = await srvRes.json();
+                  if (srvData?.user?.email) {
+                    await handleGoogleSuccessRef.current(
+                      srvData.user.email,
+                      srvData.user.name,
+                      srvData.user.photoUrl || srvData.user.avatar,
+                      tokenResponse.access_token
+                    );
+                    googleSignInLockRef.current = false;
+                    return;
+                  }
+                }
+              } catch {}
+            }
+          }
+          googleSignInLockRef.current = false;
+          setIsLoggingIn(false);
+        },
+        error_callback: (error: any) => {
+          console.warn('Google OAuth2 popup status:', error);
+          googleSignInLockRef.current = false;
+          if (error?.type === 'popup_closed') {
+            setIsLoggingIn(false);
+            return;
+          }
+          if (error?.type === 'popup_failed_to_open') {
+            setIsPopupBlocked(true);
+            setLoginErrorMsg(
+              'ब्राउज़र पॉप-अप अवरोधक सक्रिय है। कृपया नीचे दिए गए "Google से लॉगिन करें" बटन पर टैप करें या Chrome में पॉप-अप की अनुमति दें।'
+            );
+          } else {
+            setIsPopupBlocked(true);
+            setLoginErrorMsg('Google से लॉगिन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
+          }
+          setIsLoggingIn(false);
+        },
+      });
+      return googleTokenClientRef.current;
+    } catch (err) {
+      console.warn('On-demand GIS initTokenClient error:', err);
+      return null;
+    }
+  };
+
+  // Dedicated synchronous Popup fallback (runs inside its own fresh user click gesture)
   const handleFirebasePopupFallback = async () => {
     if (!channelRulesAgreed) {
       setLoginErrorMsg('कृपया पहले चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
@@ -1563,6 +1680,17 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     safeLocalStorageRemove('show_auth_welcome_screen');
     setIsLoggingIn(true);
     setLoginErrorMsg('');
+
+    const gisClient = getOrInitGoogleTokenClient();
+    if (gisClient) {
+      try {
+        gisClient.requestAccessToken({ prompt: 'select_account' });
+        return;
+      } catch (gisErr) {
+        console.warn('GIS fallback trigger error:', gisErr);
+      }
+    }
+
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
@@ -1595,7 +1723,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     }
   };
 
-  // Real Google Sign-In Trigger (Single Clean Popup / Native Picker — No Auto One-Tap Collision)
+  // Real Google Sign-In Trigger (Single Clean Popup / Native Picker — Works on Desktop & Mobile Chrome)
   const handleGoogleSignIn = async () => {
     if (!channelRulesAgreedRef.current) {
       setLoginErrorMsg('कृपया पहले चैनल दिशा-निर्देशों की सहमति के चेकबॉक्स को टिक करें।');
@@ -1625,21 +1753,54 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       }
     }
 
-    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
-    const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile|CriOS/i.test(ua);
-
-    // 2. MOBILE CHROME / MOBILE WEB SINGLE PATH:
-    //    Invoke pre-initialized Google OAuth2 Token Client SYNCHRONOUSLY inside click gesture (single picker popup).
-    if (isMobileBrowser && googleTokenClientRef.current) {
+    // 2. UNIVERSAL DESKTOP & MOBILE WEB PRIMARY PATH:
+    //    Invoke Google Identity Services OAuth2 Token Client SYNCHRONOUSLY inside click gesture.
+    //    Bypasses Firebase IdentityToolkit App Check 401 on custom domains (ainewsmaker.online).
+    const gisClient = getOrInitGoogleTokenClient();
+    if (gisClient) {
       try {
-        googleTokenClientRef.current.requestAccessToken({ prompt: 'select_account' });
+        gisClient.requestAccessToken({ prompt: 'select_account' });
         return;
       } catch (syncGisErr) {
         console.warn('Synchronous GIS tokenClient trigger notice:', syncGisErr);
       }
+    } else if (typeof document !== 'undefined') {
+      // Dynamically ensure GSI client script is loaded if it hadn't finished loading yet
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+          if (existing) {
+            let tries = 0;
+            const t = setInterval(() => {
+              tries++;
+              if ((window as any).google?.accounts?.oauth2) {
+                clearInterval(t);
+                resolve();
+              } else if (tries > 20) {
+                clearInterval(t);
+                reject(new Error('GSI script timeout'));
+              }
+            }, 150);
+          } else {
+            const s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.async = true;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error('GSI script load error'));
+            document.head.appendChild(s);
+          }
+        });
+        const lateClient = getOrInitGoogleTokenClient();
+        if (lateClient) {
+          lateClient.requestAccessToken({ prompt: 'select_account' });
+          return;
+        }
+      } catch (loadErr) {
+        console.warn('Dynamic GSI load fallback to Firebase popup:', loadErr);
+      }
     }
 
-    // 3. SYNCHRONOUS Firebase Auth signInWithPopup (Desktop Chrome & Mobile fallback if OAuth2 tokenClient not yet hydrated)
+    // 3. Fallback: Firebase Auth signInWithPopup
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });

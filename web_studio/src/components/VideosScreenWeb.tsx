@@ -1190,7 +1190,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     }, 1500);
   };
 
-  // Filter out videos older than 4 days and strictly sort newest-first
+  // Filter out videos older than 3 days (72 hours) and strictly sort newest-first
   const activeVideos = useMemo(() => {
     const list = filterActiveVideos(videos);
     return [...list].sort((a, b) => {
@@ -1773,11 +1773,11 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               </button>
             )}
 
-            {/* 4-Day Auto-Delete Tag - ADMIN ONLY */}
+            {/* 3-Day Auto-Delete Tag - ADMIN ONLY */}
             {isAdmin && (
-              <span className="hidden lg:inline-flex px-2.5 py-1 bg-amber-950/70 border border-amber-600/40 text-amber-300 text-[11px] font-bold rounded-lg items-center gap-1">
-                <Calendar className="w-3 h-3 text-amber-400" />
-                4-दिन ऑटो-डिलीट
+              <span className="hidden lg:inline-flex px-2.5 py-1 bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold rounded-lg items-center gap-1">
+                <Calendar className="w-3 h-3 text-emerald-400" />
+                3-दिन ऑटो-डिलीट: सक्रिय
               </span>
             )}
           </div>

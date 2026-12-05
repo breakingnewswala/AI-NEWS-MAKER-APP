@@ -2456,9 +2456,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
 
         {/* ========================================================================= */}
-        {/* STEP 4: टेम्पलेट मैनेजर (TEMPLATE MANAGER) - Master Admin Only             */}
+        {/* STEP 4: टेम्पलेट मैनेजर (TEMPLATE MANAGER) - All Admins & Master Admin     */}
         {/* ========================================================================= */}
-        {isSuperAdminUser && (
         <div className={`rounded-2xl border transition-all overflow-hidden shadow-lg ${subTab === 'templates' ? 'border-amber-400 bg-slate-900/95 ring-2 ring-amber-400/20' : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'}`}>
           <button
             type="button"
@@ -2491,7 +2490,6 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
             </div>
           )}
         </div>
-        )}
 
 {/* ========================================================================= */}
         {/* STEP 4B: एडमिन नोटिफिकेशन पैनल (ADMIN NOTIFICATION PANEL - ALL ADMINS)         */}

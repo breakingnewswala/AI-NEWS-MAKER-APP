@@ -3041,8 +3041,117 @@ export function isArticleDeletedByTombstone(
   return false;
 }
 
+function normalizeCategoryWebUrl(rawUrl: string, category?: string): string {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return trimmed;
+  const catLower = String(category || "").toLowerCase();
+  const isMp =
+    catLower.includes("मध्यप्रदेश") ||
+    catLower.includes("मध्य प्रदेश") ||
+    catLower.includes("madhya-pradesh") ||
+    catLower.includes("madhya pradesh");
+  if (isMp && /^https?:\/\/(www\.)?naidunia\.com\/?$/i.test(trimmed)) {
+    return "https://www.naidunia.com/madhya-pradesh";
+  }
+  return trimmed;
+}
+
+function isArticleMatchingCategoryScope(
+  articleUrl: string,
+  baseUrl: string,
+  sourceCategory?: string,
+  title?: string,
+  summary?: string
+): boolean {
+  const rawUrl = String(articleUrl || "").trim().toLowerCase();
+  const rawBase = String(baseUrl || "").trim().toLowerCase();
+  const catText = String(sourceCategory || "").toLowerCase();
+  const textLower = `${title || ""} ${summary || ""}`.toLowerCase();
+
+  // 1. If baseUrl itself has a specific category path prefix (e.g. /madhya-pradesh, /uttar-pradesh, /chhattisgarh, /entertainment),
+  //    reject links from the same domain that belong to a completely different top-level section!
+  try {
+    if (rawBase.startsWith("http") && rawUrl.startsWith("http")) {
+      const baseParsed = new URL(rawBase);
+      const artParsed = new URL(rawUrl);
+      const baseHost = baseParsed.hostname.replace(/^www\./, "");
+      const artHost = artParsed.hostname.replace(/^www\./, "");
+      const baseSegments = baseParsed.pathname.split("/").filter(Boolean);
+      const artSegments = artParsed.pathname.split("/").filter(Boolean);
+
+      if (baseHost === artHost && baseSegments.length >= 1) {
+        const primarySection = baseSegments[0].toLowerCase();
+        const genericPrefixes = new Set(["news", "hindi", "latest", "feed", "rss", "api", "index.html"]);
+        if (!genericPrefixes.has(primarySection) && primarySection.length > 2 && artSegments.length >= 1) {
+          const artSection = artSegments[0].toLowerCase();
+          // If base URL is /madhya-pradesh, reject /uttar-pradesh, /chhattisgarh, /entertainment, /spiritual, /national, /world, etc.
+          if (artSection !== primarySection) {
+            const mpCitySlugs = new Set([
+              "madhya-pradesh", "indore", "bhopal", "gwalior", "jabalpur", "ujjain", "sagar", "rewa", "satna",
+              "ratlam", "dewas", "chhindwara", "khandwa", "khargone", "mandsaur", "neemuch", "vidisha", "sehore",
+              "hoshangabad", "narmadapuram", "betul", "seoni", "balaghat", "mandla", "dindori", "shahdol", "umaria",
+              "anuppur", "sidhi", "singrauli", "panna", "chhatarpur", "tikamgarh", "niwari", "damoh", "katni",
+              "narsinghpur", "raisen", "rajgarh", "shajapur", "agar", "jhabua", "alirajpur", "barwani", "burhanpur",
+              "morena", "bhind", "datia", "shivpuri", "guna", "ashoknagar", "sheopur", "maihar", "mauganj", "pandhurna"
+            ]);
+            if (primarySection === "madhya-pradesh") {
+              if (!mpCitySlugs.has(artSection)) return false;
+            } else {
+              return false;
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+
+  // 2. Strict Madhya Pradesh category scope enforcement
+  if (
+    catText.includes("मध्यप्रदेश") ||
+    catText.includes("मध्य प्रदेश") ||
+    catText.includes("madhya-pradesh") ||
+    catText.includes("madhya pradesh")
+  ) {
+    // Reject URLs belonging to other states or non-regional sections
+    if (
+      /\/(uttar-pradesh|chhattisgarh|cg-news|up-news|bihar|rajasthan|delhi|haryana|punjab|maharashtra|gujarat|jharkhand|uttarakhand|entertainment|bollywood|spiritual|astrology|rashifal|horoscope|world|international|national-news|sports|cricket|lifestyle|auto|gadgets|technology)(\/|-|$)/i.test(
+        rawUrl
+      )
+    ) {
+      return false;
+    }
+    if (rawUrl.includes("naidunia.com/") && !rawUrl.endsWith("naidunia.com/")) {
+      const hasMpSlug =
+        /\/(madhya-pradesh|indore|bhopal|gwalior|jabalpur|ujjain|sagar|rewa|satna|ratlam|dewas|chhindwara|khandwa|khargone|mandsaur|neemuch|vidisha|sehore|hoshangabad|narmadapuram|betul|seoni|balaghat|mandla|dindori|shahdol|umaria|anuppur|sidhi|singrauli|panna|chhatarpur|tikamgarh|niwari|damoh|katni|narsinghpur|raisen|rajgarh|shajapur|agar|jhabua|alirajpur|barwani|burhanpur|morena|bhind|datia|shivpuri|guna|ashoknagar|sheopur|maihar|mauganj|pandhurna)(\/|-|$)/i.test(
+          rawUrl
+        );
+      if (!hasMpSlug) return false;
+    }
+    const hasOtherStateHeadline =
+      /(यूपी सरकार|उत्तर प्रदेश|यूपी के|यूपी में|छत्तीसगढ़|सीजी |बिहार में|राजस्थान में|आज का राशिफल|राशिफल:|बॉलीवुड)/i.test(textLower);
+    const hasMpKeyword =
+      /(मध्य\s*प्रदेश|मध्यप्रदेश|एमपी|भोपाल|इंदौर|ग्वालियर|जबलपुर|उज्जैन|चंबल|रीवा|सतना|सागर|रतलाम|देवास|छिंदवाड़ा|खंडवा|खरगोन|मंदसौर|नीमच|विदिशा|सीहोर|नर्मदापुरम|बैतूल|सिवनी|बालाघाट|मंडला|शहडोल|सिंगरौली|छतरपुर|दमोह|कटनी|मुरैना|भिंड|शिवपुरी|गुना|मोहन यादव)/i.test(
+        textLower
+      );
+    if (hasOtherStateHeadline && !hasMpKeyword) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isMismatchedCategoryPost(p: any): boolean {
+  if (!p) return false;
+  const catText = `${p.category || ""} ${p.categoryName || ""} ${p.sourceCategoryId || ""}`;
+  const rawUrl = String(p.sourceUrl || p.url || p.link || "");
+  const baseUrl = String(p.sourceFeedUrl || "");
+  return !isArticleMatchingCategoryScope(rawUrl, baseUrl, catText, p.title || p.headline, p.summary || p.description);
+}
+
 function isDummyWirePost(p: any): boolean {
   if (!p) return true;
+  if (isMismatchedCategoryPost(p)) return true;
   const channel = String(p.sourceChannel || p.channelName || p.source || '').toLowerCase();
   const id = String(p.id || '').toLowerCase();
   const title = String(p.title || p.headline || '').toLowerCase();
@@ -3108,7 +3217,17 @@ function loadNewsDatabase(): StoredNewsPost[] {
     }
     const deletedIds = loadDeletedNewsIds();
     const list = Array.from(centralDb.cache.news.values()) as StoredNewsPost[];
-    const cleaned = list.filter((p: any) => p && p.id && p.id !== '[object Object]' && p.title && !String(p.id).startsWith("live-post-") && p.id !== 'news_1793391037097' && p.id !== 'post-1794408875881' && !deletedIds.has(p.id) && !isDummyWirePost(p));
+    const cleaned = list.filter((p: any) => {
+      if (!p || !p.id || p.id === '[object Object]' || !p.title || String(p.id).startsWith("live-post-") || p.id === 'news_1793391037097' || p.id === 'post-1794408875881' || deletedIds.has(p.id)) {
+        return false;
+      }
+      if (isDummyWirePost(p)) {
+        centralDb.cache.news.delete(p.id);
+        centralDb.deleteNewsPost(String(p.id)).catch(() => {});
+        return false;
+      }
+      return true;
+    });
     return cleaned;
   }
 
@@ -3559,8 +3678,24 @@ app.get("/api/news-posts", async (req, res) => {
     ...activeSources.map((s) => ((s as any).originalWebUrl || "").trim().toLowerCase()).filter(Boolean),
   ]);
 
+  const retentionCfg = loadHomeFeedRetentionConfig();
   const activePosts = posts.filter((p) => {
-    // 0. Explicitly rejected items should NEVER appear in Home Feed for public users
+    // 0. 3-day (72h) auto-delete retention rule (Module 10) — enforced FIRST before any approval early-returns!
+    const postTime =
+      Number(p.timestamp) ||
+      ((p as any).publishedAt ? new Date((p as any).publishedAt).getTime() : 0) ||
+      ((p as any).createdAt ? new Date((p as any).createdAt).getTime() : 0) ||
+      0;
+    if (retentionCfg.enabled && postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
+      return false;
+    }
+
+    // 0b. Strict Category / Regional Scope Check
+    if (isMismatchedCategoryPost(p)) {
+      return false;
+    }
+
+    // 0c. Explicitly rejected items should NEVER appear in Home Feed for public users
     if ((p.approvalStatus === "REJECTED" || p.status === "REJECTED" || (p as any).status === "rejected") && !isAdmin) {
       return false;
     }
@@ -3685,15 +3820,8 @@ app.get("/api/news-posts", async (req, res) => {
       }
     }
 
-    // 4. 3-day (72h) retention rule (Module 10)
-    const retentionCfg = loadHomeFeedRetentionConfig();
-    const postTime = Number(p.timestamp) || now;
-    if (retentionCfg.enabled && !includePending) {
-      if (postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
-        return false;
-      }
-    }
-    const expiresAt = p.expiresAt || (postTime + THREE_DAYS_MS);
+    const effectivePostTime = postTime || now;
+    const expiresAt = p.expiresAt || (effectivePostTime + THREE_DAYS_MS);
     if (now > expiresAt && !includePending) return false;
 
     if ((p.approvalStatus === "PENDING_APPROVAL" || p.status === "PENDING_APPROVAL" || (p as any).status === "pending") && !includePending) {
@@ -3706,8 +3834,8 @@ app.get("/api/news-posts", async (req, res) => {
     return true;
   });
 
-  // 3b. Backfill safeguard: If fewer than 20 active posts remain due to 3-day time window, backfill from latest approved posts
-  if (activePosts.length < 20) {
+  // 3b. Backfill safeguard: ONLY run if 3-day auto-delete is explicitly disabled by Master Admin
+  if (activePosts.length < 20 && !retentionCfg.enabled) {
     const activeIds = new Set(activePosts.map((p) => p.id));
     const backfillCandidates = posts.filter((p) => {
       if (String(p.id).startsWith("live-post-") || String(p.id).startsWith("editorial-seed-")) return false;
@@ -8685,9 +8813,19 @@ function parseVideoDurationSec(val: any): number {
 }
 
 function sortAndFilterVideos(videos: StoredVideoItem[], deletedSet: Set<string>): StoredVideoItem[] {
+  const now = Date.now();
   const validVideos = (videos || []).filter((v) => {
     if (!v || !v.id) return false;
     if (deletedSet.has(v.id)) return false;
+    // 3-Day (72-Hour) Auto-Delete Rule for Videos & Reels
+    const vTime =
+      Number(v.createdAt) ||
+      ((v as any).timestamp ? new Date((v as any).timestamp).getTime() : 0) ||
+      Number((v as any).updatedAt) ||
+      0;
+    if (vTime > 0 && now - vTime > EXACT_THREE_DAYS_MS) {
+      return false;
+    }
     return true;
   });
 
@@ -8795,26 +8933,81 @@ function saveVideosDatabase(videos: StoredVideoItem[]): boolean {
   }
 }
 
-// Scheduled 3-day automatic feed retention cleanup (Module 10: 72 hours from publication timestamp)
+// Scheduled 3-day automatic feed retention cleanup (Module 10: 72 hours from publication timestamp for both Home News & Videos)
 function runThreeDayFeedRetentionCleanup(): void {
   try {
-    const config = loadHomeFeedRetentionConfig();
-    if (!config.enabled) return;
     const now = Date.now();
-    // 1. Clean eligible expired home news posts (>3 days / 72h)
-    const newsPosts = loadNewsDatabase();
-    if (newsPosts.length > 0) {
-      const activeNews = newsPosts.filter((p) => {
-        if (!p || !p.id) return false;
-        const postTime = Number(p.timestamp) || 0;
-        if (postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
-          return false;
+    const config = loadHomeFeedRetentionConfig();
+
+    // 1. Clean eligible expired home news posts (>3 days / 72h) and mismatched-category posts
+    if (config.enabled) {
+      const newsPosts = loadNewsDatabase();
+      if (newsPosts.length > 0) {
+        const activeNews = newsPosts.filter((p) => {
+          if (!p || !p.id) return false;
+          if (isMismatchedCategoryPost(p)) return false;
+          const postTime =
+            Number(p.timestamp) ||
+            ((p as any).publishedAt ? new Date((p as any).publishedAt).getTime() : 0) ||
+            ((p as any).createdAt ? new Date((p as any).createdAt).getTime() : 0) ||
+            0;
+          if (postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
+            return false;
+          }
+          return true;
+        });
+        if (activeNews.length !== newsPosts.length) {
+          saveNewsDatabase(activeNews);
         }
-        return true;
-      });
-      if (activeNews.length !== newsPosts.length && activeNews.length > 0) {
-        saveNewsDatabase(activeNews);
       }
+    }
+
+    // 2. Clean expired videos (>3 days / 72h) from videos_database.json and Firestore
+    try {
+      let allVideos: StoredVideoItem[] = [];
+      if (centralDb && centralDb.useFirestore && centralDb.isInitialized && centralDb.cache?.videos?.size > 0) {
+        allVideos = Array.from(centralDb.cache.videos.values()) as StoredVideoItem[];
+      } else {
+        const locations = resolveAllDatabaseLocations("videos_database.json");
+        for (const loc of locations) {
+          if (fs.existsSync(loc)) {
+            const parsed = JSON.parse(fs.readFileSync(loc, "utf-8"));
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              allVideos = parsed;
+              break;
+            }
+          }
+        }
+      }
+      if (allVideos.length > 0) {
+        const expiredVideoIds: string[] = [];
+        const activeVids = allVideos.filter((v) => {
+          if (!v || !v.id) return false;
+          const vTime =
+            Number(v.createdAt) ||
+            ((v as any).timestamp ? new Date((v as any).timestamp).getTime() : 0) ||
+            Number((v as any).updatedAt) ||
+            0;
+          if (vTime > 0 && now - vTime > EXACT_THREE_DAYS_MS) {
+            expiredVideoIds.push(v.id);
+            return false;
+          }
+          return true;
+        });
+        if (expiredVideoIds.length > 0) {
+          if (centralDb && centralDb.useFirestore) {
+            for (const vidId of expiredVideoIds) {
+              centralDb.cache?.videos?.delete(vidId);
+              if (typeof centralDb.deleteVideo === "function") {
+                centralDb.deleteVideo(vidId).catch(() => {});
+              }
+            }
+          }
+          saveVideosDatabase(activeVids);
+        }
+      }
+    } catch (vidCleanErr: any) {
+      console.warn("Video 3-day retention cleanup notice:", vidCleanErr?.message || vidCleanErr);
     }
   } catch (err: any) {
     console.error("Error in runThreeDayFeedRetentionCleanup:", err?.message || err);
@@ -8825,8 +9018,10 @@ function runFourDayFeedRetentionCleanup(): void {
   runThreeDayFeedRetentionCleanup();
 }
 
-// Run cleanup every 30 minutes
-setInterval(runThreeDayFeedRetentionCleanup, 30 * 60 * 1000);
+// Run cleanup on startup, after Firestore cache warm-up, and every 15 minutes
+setTimeout(runThreeDayFeedRetentionCleanup, 2000);
+setTimeout(runThreeDayFeedRetentionCleanup, 10000);
+setInterval(runThreeDayFeedRetentionCleanup, 15 * 60 * 1000);
 
 // Module 10: Master Admin 3-Day Feed Retention Controls
 app.get(["/api/admin/home-feed-retention", "/api/home-feed-retention"], (_req, res) => {
@@ -12094,7 +12289,7 @@ function extractImageFromHtmlSnippet(snippet: string, baseUrl: string): string {
   return "";
 }
 
-function extractArticlesFromSingleHtml(html: string, baseUrl: string, limit: number = 60): ScrapedWebArticle[] {
+function extractArticlesFromSingleHtml(html: string, baseUrl: string, limit: number = 60, sourceCategory?: string): ScrapedWebArticle[] {
   const items: ScrapedWebArticle[] = [];
   const seenLinks = new Set<string>();
   const seenTitles = new Set<string>();
@@ -12110,6 +12305,10 @@ function extractArticlesFromSingleHtml(html: string, baseUrl: string, limit: num
     try {
       const resolvedLink = new URL(cleanHref, baseUrl).toString();
       if (isPrivateOrInternalUrl(resolvedLink)) return false;
+      const cleanDesc = desc ? decodeHtmlEntities(desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 320) : cleanH;
+      if (!isArticleMatchingCategoryScope(resolvedLink, baseUrl, sourceCategory, cleanH, cleanDesc)) {
+        return false;
+      }
       const canonicalLink = resolvedLink.split("#")[0].replace(/\/+$/, "").toLowerCase();
       const titleKey = cleanH.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
       if (!titleKey || seenLinks.has(canonicalLink) || seenTitles.has(titleKey)) return false;
@@ -12128,7 +12327,7 @@ function extractArticlesFromSingleHtml(html: string, baseUrl: string, limit: num
       items.push({
         title: cleanH,
         link: resolvedLink,
-        description: desc ? decodeHtmlEntities(desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 320) : cleanH,
+        description: cleanDesc,
         imageUrl: validImg,
         pubDate: new Date(effectiveTs).toUTCString(),
         timestamp: effectiveTs,
@@ -12263,7 +12462,7 @@ function extractArticlesFromSingleHtml(html: string, baseUrl: string, limit: num
   return items;
 }
 
-function parseNewsSitemapXml(xmlText: string, baseUrl: string, cutoffMs: number, limit: number = 60): ScrapedWebArticle[] {
+function parseNewsSitemapXml(xmlText: string, baseUrl: string, cutoffMs: number, limit: number = 60, sourceCategory?: string): ScrapedWebArticle[] {
   const results: ScrapedWebArticle[] = [];
   const seen = new Set<string>();
   const urlBlocks = xmlText.match(/<url[\s\S]*?<\/url>/gi) || [];
@@ -12284,6 +12483,10 @@ function parseNewsSitemapXml(xmlText: string, baseUrl: string, cutoffMs: number,
     let title = titleM ? decodeHtmlEntities((titleM[1] || titleM[2] || "").trim()) : "";
     if (!title || title.length < 10) continue;
 
+    if (!isArticleMatchingCategoryScope(loc, baseUrl, sourceCategory, title, title)) {
+      continue;
+    }
+
     const imgM = block.match(/<image:loc>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/image:loc>/i);
     const imgUrl = imgM ? (imgM[1] || imgM[2] || "").trim() : "";
 
@@ -12303,11 +12506,12 @@ function parseNewsSitemapXml(xmlText: string, baseUrl: string, cutoffMs: number,
   return results;
 }
 
-function extractDeepCandidateSubpages(html: string, baseUrl: string): string[] {
+function extractDeepCandidateSubpages(html: string, baseUrl: string, sourceCategory?: string): string[] {
   const candidates: string[] = [];
   const seen = new Set<string>();
   const baseObj = new URL(baseUrl);
   const baseCanon = baseUrl.split("#")[0].replace(/\/+$/, "").toLowerCase();
+  const basePathPrefix = baseObj.pathname.replace(/\/+$/, "").toLowerCase();
   seen.add(baseCanon);
 
   const pushCandidate = (href: string) => {
@@ -12316,6 +12520,11 @@ function extractDeepCandidateSubpages(html: string, baseUrl: string): string[] {
       if (isPrivateOrInternalUrl(resolved)) return;
       const u = new URL(resolved);
       if (u.hostname.replace(/^www\./, "").toLowerCase() !== baseObj.hostname.replace(/^www\./, "").toLowerCase()) return;
+      // If baseUrl has a category path prefix (like /madhya-pradesh), ONLY follow subpages within that prefix!
+      if (basePathPrefix && basePathPrefix !== "/" && !u.pathname.toLowerCase().startsWith(basePathPrefix)) {
+        return;
+      }
+      if (!isArticleMatchingCategoryScope(resolved, baseUrl, sourceCategory)) return;
       const canon = resolved.split("#")[0].replace(/\/+$/, "").toLowerCase();
       if (seen.has(canon) || isIndividualArticleUrl(resolved)) return;
       seen.add(canon);
@@ -12328,7 +12537,7 @@ function extractDeepCandidateSubpages(html: string, baseUrl: string): string[] {
     html.match(/<a[^>]+rel=["']next["'][^>]+href=["']([^"']+)["']/i);
   if (nextM && nextM[1]) pushCandidate(nextM[1]);
 
-  // 2. Prominent latest/breaking/news section links in nav/page
+  // 2. Prominent pagination or same-category sub-section links
   const linkRegex = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = linkRegex.exec(html)) !== null && candidates.length < 4) {
@@ -12336,8 +12545,8 @@ function extractDeepCandidateSubpages(html: string, baseUrl: string): string[] {
     const label = decodeHtmlEntities((m[2] || "").replace(/<[^>]+>/g, " ").trim()).toLowerCase();
     if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
     if (
-      /\/(latest|taaza|taza|breaking|national|india|madhya-pradesh|state|city|news|page\/2)(\/|$|\?)/i.test(href) ||
-      /ताजा|ताज़ा|ब्रेकिंग|देश|मध्य\s*प्रदेश|राज्य|प्रमुख|latest/i.test(label)
+      /\/(page\/2|madhya-pradesh)(\/|$|\?)/i.test(href) ||
+      (!basePathPrefix && (/\/(latest|taaza|taza|breaking|national|india|state|city|news)(\/|$|\?)/i.test(href) || /ताजा|ताज़ा|ब्रेकिंग|प्रमुख|latest/i.test(label)))
     ) {
       pushCandidate(href);
     }
@@ -12346,19 +12555,20 @@ function extractDeepCandidateSubpages(html: string, baseUrl: string): string[] {
 }
 
 async function scrapeDeepArticlesFromWebPage(
-  rawUrl: string,
-  _category: string,
+  rawInputUrl: string,
+  category: string,
   channelName: string,
   preloadedHtml?: string,
   maxItems: number = 60
 ): Promise<{ items: ScrapedWebArticle[]; channelTitle: string; html: string }> {
+  const rawUrl = normalizeCategoryWebUrl(rawInputUrl, category);
   const browserHeaders = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "hi,en-US;q=0.9,en;q=0.8",
   };
 
-  let html = preloadedHtml || "";
+  let html = preloadedHtml && rawUrl === rawInputUrl ? preloadedHtml : "";
   if (!html) {
     if (isPrivateOrInternalUrl(rawUrl)) {
       return { items: [], channelTitle: channelName || rawUrl, html: "" };
@@ -12384,6 +12594,7 @@ async function scrapeDeepArticlesFromWebPage(
 
   const pushUnique = (art: ScrapedWebArticle) => {
     if (merged.length >= maxItems) return;
+    if (!isArticleMatchingCategoryScope(art.link, rawUrl, category, art.title, art.description)) return;
     const canon = art.link.split("#")[0].replace(/\/+$/, "").toLowerCase();
     const titleKey = art.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
     if (!canon || !titleKey || seenLinks.has(canon) || seenTitles.has(titleKey)) return;
@@ -12394,11 +12605,11 @@ async function scrapeDeepArticlesFromWebPage(
   };
 
   // Step 1: Extract deep multi-tier articles from main page HTML
-  for (const it of extractArticlesFromSingleHtml(html, rawUrl, maxItems)) {
+  for (const it of extractArticlesFromSingleHtml(html, rawUrl, maxItems, category)) {
     pushUnique(it);
   }
 
-  // Step 2: If fewer than 25 articles on initial HTML, probe same-origin News Sitemaps & subpages (Latest / Category / Page 2)
+  // Step 2: If fewer than 25 articles on initial HTML, probe same-origin News Sitemaps & subpages (filtered strictly by category scope)
   if (merged.length < 25) {
     const origin = parsedBase.origin;
     const sitemapPaths = ["/news-sitemap.xml", "/sitemap-news.xml", "/sitemap_news.xml", "/news_sitemap.xml"];
@@ -12409,19 +12620,19 @@ async function scrapeDeepArticlesFromWebPage(
         if (!r.ok) return [];
         const xml = await r.text();
         if (!xml.includes("<urlset") && !xml.includes("<url>")) return [];
-        return parseNewsSitemapXml(xml, rawUrl, cutoff24h, 45);
+        return parseNewsSitemapXml(xml, rawUrl, cutoff24h, 45, category);
       } catch {
         return [];
       }
     });
 
-    const subpageUrls = extractDeepCandidateSubpages(html, rawUrl).slice(0, 3);
+    const subpageUrls = extractDeepCandidateSubpages(html, rawUrl, category).slice(0, 3);
     const subpagePromises = subpageUrls.map(async (subUrl) => {
       try {
         const r = await fetch(subUrl, { headers: browserHeaders, signal: AbortSignal.timeout(5000) });
         if (!r.ok) return [];
         const subHtml = await r.text();
-        return extractArticlesFromSingleHtml(subHtml, subUrl, 30);
+        return extractArticlesFromSingleHtml(subHtml, subUrl, 30, category);
       } catch {
         return [];
       }
@@ -12517,6 +12728,11 @@ async function parseRssItemsFromXml(
         itemXml.match(/<summary[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i) ||
         itemXml.match(/<content[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/content>/i);
       const rawDesc = descMatch ? decodeHtmlEntities(descMatch[1] || descMatch[2] || "") : "";
+
+      const baseWebUrl = normalizeCategoryWebUrl((source as any).originalWebUrl || source.url, source.category);
+      if (!isArticleMatchingCategoryScope(link, baseWebUrl, source.category, rawTitle, rawDesc)) {
+        return null;
+      }
 
       const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) ||
         itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i) ||
@@ -13429,19 +13645,25 @@ app.get("/api/rss/web-feed", async (req, res) => {
     let record = GENERATED_WEB_RSS_FEEDS.get(feedId);
     const allSources = loadRssSourcesDatabase();
     const matchedSource = allSources.find((s) => (s.url && s.url.includes(feedId)) || s.id === feedId);
-    const targetWebUrl =
+    const rawTargetWebUrl =
       record?.sourceUrl ||
       (matchedSource as any)?.originalWebUrl ||
       (matchedSource?.url && !matchedSource.url.includes("/api/rss/web-feed") ? matchedSource.url : "");
+    const effectiveCategory = record?.category || matchedSource?.category || "देश";
+    const targetWebUrl = normalizeCategoryWebUrl(rawTargetWebUrl, effectiveCategory);
 
-    const isStale = !record || Date.now() - (record.updatedAt || record.createdAt || 0) > 5 * 60 * 1000 || req.query.refresh === "1";
+    const isStale =
+      !record ||
+      record.sourceUrl !== targetWebUrl ||
+      Date.now() - (record.updatedAt || record.createdAt || 0) > 5 * 60 * 1000 ||
+      req.query.refresh === "1";
     if (isStale && targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
       try {
         const refreshed = await refreshGeneratedWebRssFeed(
           feedId,
           targetWebUrl,
           record?.channelTitle || matchedSource?.name || "Web Feed",
-          record?.category || matchedSource?.category || "देश"
+          effectiveCategory
         );
         if (refreshed) record = refreshed;
       } catch {}

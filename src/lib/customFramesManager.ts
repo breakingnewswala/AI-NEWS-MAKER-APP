@@ -8,8 +8,8 @@ export interface CustomFrame {
   assetUrl: string;
   headerUrl?: string;
   footerUrl?: string;
-  frameType?: 'full_4_5' | 'header_footer';
-  aspectRatio: '4:5';
+  frameType?: 'full_4_5' | 'full_1_1' | 'full_9_16' | 'single_frame' | 'header_footer';
+  aspectRatio: '4:5' | '1:1' | '9:16';
   createdAt: number;
 }
 
@@ -68,18 +68,28 @@ export async function saveCustomFrameToCloud(frame: {
   assetUrl: string;
   headerUrl?: string;
   footerUrl?: string;
-  frameType?: 'full_4_5' | 'header_footer';
+  frameType?: 'full_4_5' | 'full_1_1' | 'full_9_16' | 'single_frame' | 'header_footer';
+  aspectRatio?: '4:5' | '1:1' | '9:16';
   userId?: string;
 }): Promise<CustomFrame | null> {
+  const ratio: '4:5' | '1:1' | '9:16' = frame.aspectRatio || '4:5';
+  const defaultFrameType =
+    frame.headerUrl || frame.footerUrl
+      ? 'header_footer'
+      : ratio === '1:1'
+      ? 'full_1_1'
+      : ratio === '9:16'
+      ? 'full_9_16'
+      : 'full_4_5';
   const newFrame: CustomFrame = {
     id: `cf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    name: frame.name.trim() || 'कस्टम 4:5 फ्रेम',
+    name: frame.name.trim() || `कस्टम ${ratio} फ्रेम`,
     assetUrl: frame.assetUrl || frame.headerUrl || frame.footerUrl || '',
     headerUrl: frame.headerUrl,
     footerUrl: frame.footerUrl,
-    frameType: frame.frameType || (frame.headerUrl || frame.footerUrl ? 'header_footer' : 'full_4_5'),
+    frameType: frame.frameType || defaultFrameType,
     userId: frame.userId || 'general',
-    aspectRatio: '4:5',
+    aspectRatio: ratio,
     createdAt: Date.now(),
   };
 
@@ -115,17 +125,27 @@ export function saveCustomFrame(data: {
   assetUrl: string;
   headerUrl?: string;
   footerUrl?: string;
-  frameType?: 'full_4_5' | 'header_footer';
+  frameType?: 'full_4_5' | 'full_1_1' | 'full_9_16' | 'single_frame' | 'header_footer';
+  aspectRatio?: '4:5' | '1:1' | '9:16';
 }): CustomFrameItem {
+  const ratio: '4:5' | '1:1' | '9:16' = data.aspectRatio || '4:5';
+  const defaultFrameType =
+    data.headerUrl || data.footerUrl
+      ? 'header_footer'
+      : ratio === '1:1'
+      ? 'full_1_1'
+      : ratio === '9:16'
+      ? 'full_9_16'
+      : 'full_4_5';
   const frame: CustomFrameItem = {
     id: `cf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    name: data.name.trim() || 'कस्टम फ्रेम',
+    name: data.name.trim() || `कस्टम ${ratio} फ्रेम`,
     assetUrl: data.assetUrl || data.headerUrl || data.footerUrl || '',
     headerUrl: data.headerUrl,
     footerUrl: data.footerUrl,
-    frameType: data.frameType || (data.headerUrl || data.footerUrl ? 'header_footer' : 'full_4_5'),
+    frameType: data.frameType || defaultFrameType,
     userId: data.userId || 'general',
-    aspectRatio: '4:5',
+    aspectRatio: ratio,
     createdAt: Date.now(),
   };
 

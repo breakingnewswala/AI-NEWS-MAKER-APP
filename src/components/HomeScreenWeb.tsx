@@ -60,7 +60,7 @@ import {
 } from 'lucide-react';
 import { fetchUserFavorites, toggleUserFavorite, getUserFavoritesLocal } from '../lib/userFavoritesManager';
 import { scheduleNewsReminder, cancelNewsReminder, getUserRemindersLocal, UserReminderItem } from '../lib/reminderManager';
-import { NewsFeedPost, filterActiveNews, isRealHindiNews } from '../data/newsFeedData';
+import { NewsFeedPost, filterActiveNews, isRealHindiNews, isPostMatchingAssignedCategory, THREE_DAYS_MS } from '../data/newsFeedData';
 import type { CardLayout } from '../types';
 import { inferStateFromDistrict } from '../data/indianStatesDistricts';
 const WhatsAppNotificationCenterModal = React.lazy(() => import('./WhatsAppNotificationCenterModal').then((m) => ({ default: m.WhatsAppNotificationCenterModal })));
@@ -2231,7 +2231,27 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
   // Filter posts from combined feed (Admin Date, Channel, Pending News, Published News, Bonus News & Dynamic Category Filters)
   const filteredPosts = useMemo(() => {
+    const now = Date.now();
+    const retentionLimitMs = (retentionConfig?.durationHours || 72) * 3600 * 1000 || THREE_DAYS_MS;
+
     const baseFiltered = combinedPosts.filter((p) => {
+      // 0a. Strict Category / Regional Scope Check (prevents non-MP stories from bleeding into Madhya Pradesh category)
+      if (!isPostMatchingAssignedCategory(p)) {
+        return false;
+      }
+
+      // 0b. 3-Day (72-Hour) Auto-Delete Retention Rule when enabled
+      if (retentionConfig?.enabled) {
+        const pTime =
+          (typeof p?.timestamp === 'number' && !isNaN(p.timestamp) && p.timestamp > 0 ? p.timestamp : 0) ||
+          ((p as any)?.publishedAt ? new Date((p as any).publishedAt).getTime() : 0) ||
+          ((p as any)?.createdAt ? new Date((p as any).createdAt).getTime() : 0) ||
+          0;
+        if (pTime > 0 && now - pTime > retentionLimitMs) {
+          return false;
+        }
+      }
+
       // 1. Normal users cannot see unapproved RSS/Web feed items
       const isFeed = Boolean(p.id && (p.id.startsWith('rss-') || p.id.startsWith('web-')));
       if (!canModerate && isFeed && !isRssPostApproved(p, approvedRssIds)) {
@@ -2355,7 +2375,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     }
 
     return [...baseFiltered].sort((a, b) => getPostTime(b) - getPostTime(a));
-  }, [combinedPosts, canModerate, adminPendingOnly, adminPublishedOnly, adminBonusOnly, adminFilterChannel, selectedCategory, feedCategories, approvedRssIds, userDistrict, userState, userFavorites]);
+  }, [combinedPosts, canModerate, adminPendingOnly, adminPublishedOnly, adminBonusOnly, adminFilterChannel, selectedCategory, feedCategories, approvedRssIds, userDistrict, userState, userFavorites, retentionConfig]);
 
   const breakingPosts = visiblePosts.filter((p) => p.breaking).length > 0
     ? visiblePosts.filter((p) => p.breaking)

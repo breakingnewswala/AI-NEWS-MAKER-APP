@@ -85,11 +85,13 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   const [userTemplates, setUserTemplates] = useState<UserCustomTemplate[]>([]);
   const [activeFrameId, setActiveFrameId] = useState<string | null>(null);
 
-  // Custom Header & Footer Approval State (Part L)
+  // Custom Header & Footer + Single PNG Frame Approval State (Part L & Section D)
   const [planUsers, setPlanUsers] = useState<PlanUserRecord[]>(() => (typeof window !== 'undefined' ? getPlanUsers() : []));
   const [assignUserEmail, setAssignUserEmail] = useState('');
   const [assignHeaderUrl, setAssignHeaderUrl] = useState('');
   const [assignFooterUrl, setAssignFooterUrl] = useState('');
+  const [assignSingleFrameUrl, setAssignSingleFrameUrl] = useState('');
+  const [assignSingleFrameRatio, setAssignSingleFrameRatio] = useState<'4:5' | '1:1' | '9:16'>('4:5');
   const [assignCustomActive, setAssignCustomActive] = useState(true);
   const [assignCustomMsg, setAssignCustomMsg] = useState('');
   const [hfSearch, setHfSearch] = useState('');
@@ -97,6 +99,9 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
     user: PlanUserRecord;
     headerUrl: string;
     footerUrl: string;
+    singleFrameUrl?: string;
+    singleFrameAspectRatio?: '4:5' | '1:1' | '9:16';
+    previewRatio?: '4:5' | '1:1' | '9:16';
     active: boolean;
   } | null>(null);
 
@@ -120,14 +125,17 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   const [dfRatioFilter, setDfRatioFilter] = useState<'all' | '4:5' | '9:16'>('all');
   const [dfSearch, setDfSearch] = useState('');
 
-  // Master Admin Verification for Frame Creation and Publishing
+  // Admin & Master Admin Verification for Frame Creation and Publishing
   const isMasterAdmin = isUserMasterAdmin(currentUser) || isEffectiveSuperAdmin(currentUser);
+  const canManageFrames = isMasterAdmin || isAdmin || isUserAdmin(currentUser);
 
-  // New Frame Creation State - Dual Mode: Combo Header+Footer vs 4:5 Single Frame
+  // New Frame Creation State - Dual Mode: Combo Header+Footer vs Single Frame (4:5, 1:1, 9:16)
   const [isAddingFrame, setIsAddingFrame] = useState(false);
-  const [customUploadType, setCustomUploadType] = useState<'combo_hf' | 'single_frame'>('combo_hf');
+  const [customUploadType, setCustomUploadType] = useState<'combo_hf' | 'single_frame'>('single_frame');
   const [newFrameName, setNewFrameName] = useState('');
   const [newFrameAsset, setNewFrameAsset] = useState('');
+  const [newFrameAspectRatio, setNewFrameAspectRatio] = useState<'4:5' | '1:1' | '9:16'>('4:5');
+  const [newFrameTargetUserEmail, setNewFrameTargetUserEmail] = useState('');
   const [newHeaderAsset, setNewHeaderAsset] = useState('');
   const [newFooterAsset, setNewFooterAsset] = useState('');
   const [frameError, setFrameError] = useState('');
@@ -200,8 +208,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   }, []);
 
   const handleDeleteDynamicFrame = async (frame: DynamicFrameTemplate) => {
-    if (!isMasterAdmin) {
-      alert('केवल अधिकृत मास्टर एडमिन ही फ्रेम डिलीट कर सकते हैं।');
+    if (!canManageFrames) {
+      alert('केवल अधिकृत एडमिन ही फ्रेम डिलीट कर सकते हैं।');
       return;
     }
     if (window.confirm(`क्या आप "${frame.name}" फ्रेम को डिलीट करना चाहते हैं?`)) {
@@ -211,7 +219,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         refreshDynamicFrames();
         showToast(`🗑️ "${frame.name}" फ्रेम सफलतापूर्वक हटा दिया गया`);
       } else {
-        showToast('❌ फ्रेम हटाने में विफल (मास्टर एडमिन प्रमाणीकरण आवश्यक)');
+        showToast('❌ फ्रेम हटाने में विफल');
       }
     }
   };
@@ -260,8 +268,10 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   };
 
   const handleSaveFrame = () => {
-    const email = currentUser?.email || 'user';
-    const name = newFrameName.trim() || (customUploadType === 'combo_hf' ? 'कस्टम हेडर-फुटर कॉम्बो' : 'कस्टम 4:5 फ्रेम');
+    const email = (canManageFrames && newFrameTargetUserEmail.trim())
+      ? newFrameTargetUserEmail.trim().toLowerCase()
+      : (currentUser?.email || 'user');
+    const name = newFrameName.trim() || (customUploadType === 'combo_hf' ? 'कस्टम हेडर-फुटर कॉम्बो' : `कस्टम ${newFrameAspectRatio} फ्रेम`);
 
     if (customUploadType === 'combo_hf') {
       if (!newHeaderAsset && !newFooterAsset) {
@@ -275,6 +285,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         headerUrl: newHeaderAsset || undefined,
         footerUrl: newFooterAsset || undefined,
         frameType: 'header_footer',
+        aspectRatio: '4:5',
       });
       assignCustomHeaderFooterToUser(email, {
         headerUrl: newHeaderAsset || '',
@@ -284,14 +295,16 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
       setNewFrameName('');
       setNewHeaderAsset('');
       setNewFooterAsset('');
+      setNewFrameTargetUserEmail('');
       setIsAddingFrame(false);
+      setPlanUsers(getPlanUsers());
       refreshData();
-      showToast(`✅ "${name}" (हेडर व फुटर कॉम्बो) सफलतापूर्वक सहेजा गया!`);
+      showToast(`✅ "${name}" (${email}) के लिए सफलतापूर्वक सहेजा व असाइन किया गया!`);
       return;
     }
 
     if (!newFrameAsset) {
-      setFrameError('कृपया 4:5 ट्रांसपेरेंट PNG इमेज फाइल चुनें');
+      setFrameError(`कृपया ${newFrameAspectRatio} ट्रांसपेरेंट PNG इमेज फाइल चुनें`);
       return;
     }
 
@@ -299,13 +312,31 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
       userId: email,
       name,
       assetUrl: newFrameAsset,
-      frameType: 'full_4_5',
+      aspectRatio: newFrameAspectRatio,
+      frameType: newFrameAspectRatio === '1:1' ? 'full_1_1' : newFrameAspectRatio === '9:16' ? 'full_9_16' : 'full_4_5',
+    });
+    // Also save in user's own frame library if admin created it for another user
+    if (currentUser?.email && email !== currentUser.email.toLowerCase().trim()) {
+      saveCustomFrame({
+        userId: currentUser.email.toLowerCase().trim(),
+        name: `${name} (${email})`,
+        assetUrl: newFrameAsset,
+        aspectRatio: newFrameAspectRatio,
+        frameType: newFrameAspectRatio === '1:1' ? 'full_1_1' : newFrameAspectRatio === '9:16' ? 'full_9_16' : 'full_4_5',
+      });
+    }
+    assignCustomHeaderFooterToUser(email, {
+      singleFrameUrl: newFrameAsset,
+      singleFrameAspectRatio: newFrameAspectRatio,
+      active: true,
     });
     setNewFrameName('');
     setNewFrameAsset('');
+    setNewFrameTargetUserEmail('');
     setIsAddingFrame(false);
+    setPlanUsers(getPlanUsers());
     refreshData();
-    showToast(`✅ "${name}" 4:5 कस्टम फ्रेम सफलतापूर्वक बनाई गई!`);
+    showToast(`✅ "${name}" (${newFrameAspectRatio}) कस्टम फ्रेम सफलतापूर्वक बनाई व असाइन की गई!`);
   };
 
   const handleDeleteFrame = (id: string, name: string) => {
@@ -359,27 +390,33 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
     if (!email) {
       setAssignHeaderUrl('');
       setAssignFooterUrl('');
+      setAssignSingleFrameUrl('');
+      setAssignSingleFrameRatio('4:5');
       setAssignCustomActive(true);
       return;
     }
     const current = getAssignedCustomHeaderFooter(email);
+    let profileHF: any = null;
+    try {
+      const pStr = localStorage.getItem(`user_profile_${email.toLowerCase().trim()}`);
+      if (pStr) profileHF = JSON.parse(pStr);
+    } catch {}
     if (current) {
-      setAssignHeaderUrl(current.headerUrl || '');
-      setAssignFooterUrl(current.footerUrl || '');
+      setAssignHeaderUrl(current.headerUrl || current.customHeaderPng || profileHF?.customHeaderPng || '');
+      setAssignFooterUrl(current.footerUrl || current.customFooterPng || profileHF?.customFooterPng || '');
+      setAssignSingleFrameUrl(current.singleFrameUrl || profileHF?.customSingleFramePng || '');
+      setAssignSingleFrameRatio(current.singleFrameAspectRatio || profileHF?.customSingleFrameAspectRatio || '4:5');
       setAssignCustomActive(current.active !== false);
     } else {
-      let profileHF: any = null;
-      try {
-        const pStr = localStorage.getItem(`user_profile_${email.toLowerCase().trim()}`);
-        if (pStr) profileHF = JSON.parse(pStr);
-      } catch {}
       setAssignHeaderUrl(profileHF?.customHeaderPng || '');
       setAssignFooterUrl(profileHF?.customFooterPng || '');
+      setAssignSingleFrameUrl(profileHF?.customSingleFramePng || '');
+      setAssignSingleFrameRatio(profileHF?.customSingleFrameAspectRatio || '4:5');
       setAssignCustomActive(true);
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, target: 'header' | 'footer') => {
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, target: 'header' | 'footer' | 'single_frame') => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -387,6 +424,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
       const dataUrl = event.target?.result as string;
       if (target === 'header') setAssignHeaderUrl(dataUrl);
       else if (target === 'footer') setAssignFooterUrl(dataUrl);
+      else if (target === 'single_frame') setAssignSingleFrameUrl(dataUrl);
     };
     reader.readAsDataURL(file);
   };
@@ -400,26 +438,38 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
     const success = assignCustomHeaderFooterToUser(assignUserEmail.trim(), {
       headerUrl: assignHeaderUrl.trim(),
       footerUrl: assignFooterUrl.trim(),
+      singleFrameUrl: assignSingleFrameUrl.trim(),
+      singleFrameAspectRatio: assignSingleFrameRatio,
       active: assignCustomActive,
     });
     if (success) {
       setPlanUsers(getPlanUsers());
-      setAssignCustomMsg(`✅ ${assignUserEmail.trim()} के लिए Custom Header/Footer सफलतापूर्वक असाइन व अपडेट हो गया!`);
+      refreshData();
+      setAssignCustomMsg(`✅ ${assignUserEmail.trim()} के लिए कस्टम हेडर/फुटर व सिंगल PNG फ्रेम (${assignSingleFrameRatio}) सफलतापूर्वक असाइन व अपडेट हो गया!`);
       setTimeout(() => setAssignCustomMsg(''), 5000);
     } else {
       setAssignCustomMsg('❌ यूज़र रिकॉर्ड नहीं मिला!');
     }
   };
 
-  const handleApproveCustomHF = (email: string, headerUrl: string, footerUrl: string) => {
+  const handleApproveCustomHF = (
+    email: string,
+    headerUrl: string,
+    footerUrl: string,
+    singleFrameUrl?: string,
+    singleFrameAspectRatio?: '4:5' | '1:1' | '9:16'
+  ) => {
     const success = assignCustomHeaderFooterToUser(email, {
       headerUrl,
       footerUrl,
+      singleFrameUrl: singleFrameUrl || '',
+      singleFrameAspectRatio: singleFrameAspectRatio || '4:5',
       active: true,
     });
     if (success) {
       setPlanUsers(getPlanUsers());
-      showToast(`✅ ${email} का कस्टम हेडर/फुटर स्वीकृत (Approved) हो गया!`);
+      refreshData();
+      showToast(`✅ ${email} का कस्टम फ्रेम / हेडर-फुटर स्वीकृत (Approved) हो गया!`);
       if (previewUserHF && previewUserHF.user.email === email) {
         setPreviewUserHF({ ...previewUserHF, active: true });
       }
@@ -430,11 +480,13 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
     const success = assignCustomHeaderFooterToUser(email, {
       headerUrl: '',
       footerUrl: '',
+      singleFrameUrl: '',
       active: false,
     });
     if (success) {
       setPlanUsers(getPlanUsers());
-      showToast(`❌ ${email} का कस्टम हेडर/फुटर अस्वीकृत (Rejected) कर दिया गया`);
+      refreshData();
+      showToast(`❌ ${email} का कस्टम फ्रेम / हेडर-फुटर अस्वीकृत (Rejected) कर दिया गया`);
       if (previewUserHF && previewUserHF.user.email === email) {
         setPreviewUserHF(null);
       }
@@ -454,15 +506,15 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
           </div>
           <div>
             <h4 className="text-base font-black text-white">
-              कस्टम हेडर व फुटर अप्रूवल व असाइनमेंट (Custom Header & Footer Manager)
+              कस्टम हेडर, फुटर व सिंगल PNG फ्रेम अप्रूवल व असाइनमेंट (4:5, 1:1, 9:16)
             </h4>
             <p className="text-xs text-purple-200 mt-0.5">
-              PRO व VIP DESK यूज़र्स के कस्टम हेडर एवं फुटर ग्राफिक्स की समीक्षा करें, लाइव 4:5 कार्ड प्रीव्यू देखें व एक क्लिक में अप्रूव/रिजेक्ट करें।
+              PRO व VIP DESK यूज़र्स के कस्टम हेडर/फुटर एवं सिंगल PNG कस्टम फ्रेम (4:5, 1:1, 9:16) की समीक्षा करें, लाइव प्रीव्यू देखें व एक क्लिक में अप्रूव/रिजेक्ट करें।
             </p>
           </div>
         </div>
         <span className="px-3 py-1 bg-purple-900/80 text-purple-300 border border-purple-500/40 text-[11px] font-black rounded-lg shrink-0">
-          PRO & VIP DESK EXCLUSIVE
+          4:5 • 1:1 • 9:16 SUPPORTED
         </span>
       </div>
 
@@ -471,7 +523,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
             <Plus className="w-4 h-4 text-amber-400" />
-            <h5 className="text-sm font-black text-white">यूज़र को नया कस्टम हेडर / फुटर असाइन करें</h5>
+            <h5 className="text-sm font-black text-white">यूज़र को नया कस्टम हेडर / फुटर या सिंगल PNG कस्टम फ्रेम (4:5, 1:1, 9:16) असाइन करें</h5>
           </div>
           <span className="text-xs text-slate-400 font-mono">कुल यूज़र्स: {planUsers.length}</span>
         </div>
@@ -484,8 +536,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         )}
 
         <form onSubmit={handleAssignCustomHeaderFooter} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* User Selection */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* 1. User Selection */}
             <div>
               <label className="block text-xs font-bold text-slate-200 mb-1.5 flex items-center justify-between">
                 <span>1. यूज़र चुनें (Select User) *</span>
@@ -493,15 +545,16 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               <select
                 value={assignUserEmail}
                 onChange={(e) => handleSelectUserForCustomHF(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-400"
+                className="w-full bg-slate-950 border border-purple-500/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-400 cursor-pointer font-bold"
+                required
               >
-                <option value="">-- यूज़र ईमेल या नाम चुनें --</option>
-                <optgroup label="प्रीमियम यूज़र्स (PRO & VIP DESK)">
+                <option value="">-- यूज़र चुनें --</option>
+                <optgroup label="पात्र यूज़र्स (PRO & VIP DESK)">
                   {planUsers
                     .filter((u) => u.tier === 'professional' || u.tier === 'ultra' || u.role === 'admin')
                     .map((u, idx) => (
                       <option key={`${u.email}-${idx}`} value={u.email}>
-                        ⭐ {u.name || u.channelName || u.email} ({u.tier.toUpperCase()})
+                        ⭐ {u.name ? `${u.name} (${u.email})` : u.email} — [{u.tier ? u.tier.toUpperCase() : 'PRO'}]
                       </option>
                     ))}
                 </optgroup>
@@ -510,100 +563,204 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                     .filter((u) => u.tier !== 'professional' && u.tier !== 'ultra' && u.role !== 'admin')
                     .map((u, idx) => (
                       <option key={`${u.email}-${idx}`} value={u.email}>
-                        {u.name || u.channelName || u.email} ({u.tier.toUpperCase()})
+                        {u.name ? `${u.name} (${u.email})` : u.email}
                       </option>
                     ))}
                 </optgroup>
               </select>
             </div>
 
-            {/* Custom Header PNG Upload */}
+            {/* 2. Custom Header PNG */}
             <div>
               <label className="block text-xs font-bold text-slate-200 mb-1.5 flex items-center justify-between">
-                <span>2. कस्टम हेडर PNG (Header)</span>
+                <span>2. Custom Header (PNG)</span>
                 {assignHeaderUrl && (
                   <button
                     type="button"
                     onClick={() => setAssignHeaderUrl('')}
-                    className="text-[10px] text-rose-400 hover:underline"
+                    className="text-[10px] text-rose-400 hover:underline cursor-pointer"
                   >
-                    हटाएं
+                    हटाएँ
                   </button>
                 )}
               </label>
-              <div className="flex gap-2">
+              <div className="space-y-1.5">
                 <input
-                  type="file"
-                  accept="image/png,image/webp"
-                  onChange={(e) => handleFileUpload(e, 'header')}
-                  className="hidden"
-                  id="admin-assign-header-file"
+                  type="text"
+                  value={assignHeaderUrl}
+                  onChange={(e) => setAssignHeaderUrl(e.target.value)}
+                  placeholder="Header URL या अपलोड करें..."
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-400"
                 />
-                <label
-                  htmlFor="admin-assign-header-file"
-                  className="flex-1 px-3 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-300 font-semibold cursor-pointer flex items-center justify-center gap-1.5 truncate transition"
-                >
-                  <Upload className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                  <span className="truncate">{assignHeaderUrl ? 'हेडर बदला गया' : 'हेडर PNG चुनें'}</span>
-                </label>
-                {assignHeaderUrl && (
-                  <div className="w-10 h-9 bg-slate-950 border border-purple-500/50 rounded-lg overflow-hidden flex items-center justify-center p-0.5 shrink-0">
-                    <img src={assignHeaderUrl} alt="Header" className="w-full h-full object-contain" />
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-slate-700 transition">
+                    <Upload className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                    <span className="truncate">हेडर अपलोड</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => handleFileUpload(e, 'header')}
+                      className="hidden"
+                    />
+                  </label>
+                  {assignHeaderUrl && (
+                    <div className="w-10 h-7 rounded border border-purple-500/50 overflow-hidden bg-slate-950 shrink-0">
+                      <img src={assignHeaderUrl} alt="Header" className="w-full h-full object-contain" />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Custom Footer PNG Upload */}
+            {/* 3. Custom Footer PNG */}
             <div>
               <label className="block text-xs font-bold text-slate-200 mb-1.5 flex items-center justify-between">
-                <span>3. कस्टम फुटर PNG (Footer)</span>
+                <span>3. Custom Footer (PNG)</span>
                 {assignFooterUrl && (
                   <button
                     type="button"
                     onClick={() => setAssignFooterUrl('')}
-                    className="text-[10px] text-rose-400 hover:underline"
+                    className="text-[10px] text-rose-400 hover:underline cursor-pointer"
                   >
-                    हटाएं
+                    हटाएँ
                   </button>
                 )}
               </label>
-              <div className="flex gap-2">
+              <div className="space-y-1.5">
                 <input
-                  type="file"
-                  accept="image/png,image/webp"
-                  onChange={(e) => handleFileUpload(e, 'footer')}
-                  className="hidden"
-                  id="admin-assign-footer-file"
+                  type="text"
+                  value={assignFooterUrl}
+                  onChange={(e) => setAssignFooterUrl(e.target.value)}
+                  placeholder="Footer URL या अपलोड करें..."
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-400"
                 />
-                <label
-                  htmlFor="admin-assign-footer-file"
-                  className="flex-1 px-3 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-300 font-semibold cursor-pointer flex items-center justify-center gap-1.5 truncate transition"
-                >
-                  <Upload className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                  <span className="truncate">{assignFooterUrl ? 'फुटर बदला गया' : 'फुटर PNG चुनें'}</span>
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-slate-700 transition">
+                    <Upload className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <span className="truncate">फुटर अपलोड</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => handleFileUpload(e, 'footer')}
+                      className="hidden"
+                    />
+                  </label>
+                  {assignFooterUrl && (
+                    <div className="w-10 h-7 rounded border border-indigo-500/50 overflow-hidden bg-slate-950 shrink-0">
+                      <img src={assignFooterUrl} alt="Footer" className="w-full h-full object-contain" />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Single Custom Frame PNG (4:5 / 1:1 / 9:16) */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5 gap-1">
+                <label className="text-xs font-bold text-amber-300 truncate">
+                  4. Single Frame (PNG)
                 </label>
-                {assignFooterUrl && (
-                  <div className="w-10 h-9 bg-slate-950 border border-indigo-500/50 rounded-lg overflow-hidden flex items-center justify-center p-0.5 shrink-0">
-                    <img src={assignFooterUrl} alt="Footer" className="w-full h-full object-contain" />
-                  </div>
+                <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+                  {(['4:5', '1:1', '9:16'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setAssignSingleFrameRatio(r)}
+                      className={`px-1.5 py-0.5 text-[10px] font-black rounded cursor-pointer transition ${
+                        assignSingleFrameRatio === r
+                          ? 'bg-amber-500 text-neutral-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                {assignSingleFrameUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAssignSingleFrameUrl('')}
+                    className="text-[10px] text-rose-400 hover:underline cursor-pointer"
+                  >
+                    हटाएँ
+                  </button>
                 )}
+              </div>
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={assignSingleFrameUrl}
+                  onChange={(e) => setAssignSingleFrameUrl(e.target.value)}
+                  placeholder={`Single PNG (${assignSingleFrameRatio}) URL या अपलोड...`}
+                  className="w-full bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                />
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 px-3 py-1.5 bg-amber-950/60 hover:bg-amber-900/70 text-amber-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-amber-500/40 transition">
+                    <Upload className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="truncate">सिंगल PNG ({assignSingleFrameRatio}) अपलोड</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/webp"
+                      onChange={(e) => handleFileUpload(e, 'single_frame')}
+                      className="hidden"
+                    />
+                  </label>
+                  {assignSingleFrameUrl && (
+                    <div className="w-10 h-7 rounded border border-amber-500/50 overflow-hidden bg-slate-950 shrink-0">
+                      <img src={assignSingleFrameUrl} alt="Single Frame" className="w-full h-full object-contain" />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
 
           {/* Action Row */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-            <div className="text-[11px] text-slate-400">
-              * यह हेडर/फुटर चयनित यूज़र के <strong>Graphic Studio</strong> के सभी टेम्प्लेट्स में सीधे लागू हो जाएगा।
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-3 border-t border-slate-800">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-300">स्थिति:</span>
+              <button
+                type="button"
+                onClick={() => setAssignCustomActive(!assignCustomActive)}
+                className={`px-3 py-1 rounded-xl text-xs font-black border transition flex items-center gap-1.5 cursor-pointer ${
+                  assignCustomActive
+                    ? 'bg-emerald-950 border-emerald-500 text-emerald-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+              >
+                <Power className={`w-3 h-3 ${assignCustomActive ? 'text-emerald-400' : 'text-slate-500'}`} />
+                <span>{assignCustomActive ? 'Active (सक्रिय)' : 'Inactive (निष्क्रिय)'}</span>
+              </button>
             </div>
+
             <div className="flex items-center gap-2 self-end sm:self-auto">
+              {(assignHeaderUrl || assignFooterUrl || assignSingleFrameUrl) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const matched = planUsers.find((u) => u.email === assignUserEmail) || { email: assignUserEmail, name: 'यूज़र' };
+                    setPreviewUserHF({
+                      user: matched as any,
+                      headerUrl: assignHeaderUrl,
+                      footerUrl: assignFooterUrl,
+                      singleFrameUrl: assignSingleFrameUrl,
+                      singleFrameAspectRatio: assignSingleFrameRatio,
+                      previewRatio: assignSingleFrameRatio,
+                      active: assignCustomActive,
+                    });
+                  }}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 border border-slate-700 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 text-blue-400" />
+                  <span>लाइव प्रिव्यू (4:5 / 1:1 / 9:16)</span>
+                </button>
+              )}
               <button
                 type="submit"
                 className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-black rounded-xl shadow-lg shadow-purple-600/30 flex items-center gap-1.5 cursor-pointer transition active:scale-95"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>कस्टम हेडर/फुटर सेव करें</span>
+                <span>कस्टम फ्रेम / हेडर-फुटर सेव करें</span>
               </button>
             </div>
           </div>
@@ -615,7 +772,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            <h5 className="text-base font-black text-white">कस्टम हेडर / फुटर समीक्षा एवं अनुमोदन सूची</h5>
+            <h5 className="text-base font-black text-white">कस्टम हेडर / फुटर व सिंगल PNG फ्रेम समीक्षा एवं अनुमोदन सूची</h5>
           </div>
           <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -629,7 +786,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
           </div>
         </div>
 
-        {/* Table of Users with Custom HF */}
+        {/* Table of Users with Custom HF or Single PNG Frame */}
         <div className="overflow-x-auto rounded-xl border border-slate-800">
           <table className="w-full text-left text-xs text-slate-300">
             <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-black tracking-wider border-b border-slate-800">
@@ -638,6 +795,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 <th className="p-3">प्लान टियर</th>
                 <th className="p-3 text-center">हेडर इमेज</th>
                 <th className="p-3 text-center">फुटर इमेज</th>
+                <th className="p-3 text-center">सिंगल PNG फ्रेम (4:5/1:1/9:16)</th>
                 <th className="p-3 text-center">स्थिति</th>
                 <th className="p-3 text-right">कार्रवाई (Actions)</th>
               </tr>
@@ -652,11 +810,35 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                       const pStr = localStorage.getItem(`user_profile_${u.email.toLowerCase().trim()}`);
                       if (pStr) profileHF = JSON.parse(pStr);
                     } catch {}
-                    const headerUrl = assigned?.customHeaderPng || profileHF?.customHeaderPng || '';
-                    const footerUrl = assigned?.customFooterPng || profileHF?.customFooterPng || '';
-                    const hasHF = Boolean(headerUrl || footerUrl);
-                    const active = assigned?.active !== false && hasHF;
-                    return { user: u, headerUrl, footerUrl, hasHF, active };
+                    const userCustomFrames = getCustomFrames(u.email);
+                    const latestSingleFrame = userCustomFrames.find((f) => f.frameType !== 'header_footer' && f.assetUrl);
+                    const headerUrl = assigned?.headerUrl || assigned?.customHeaderPng || profileHF?.customHeaderPng || '';
+                    const footerUrl = assigned?.footerUrl || assigned?.customFooterPng || profileHF?.customFooterPng || '';
+                    const singleFrameUrl =
+                      assigned?.singleFrameUrl ||
+                      profileHF?.customSingleFramePng ||
+                      u.assignedSingleFrameUrl ||
+                      latestSingleFrame?.assetUrl ||
+                      '';
+                    const singleFrameAspectRatio: '4:5' | '1:1' | '9:16' =
+                      assigned?.singleFrameAspectRatio ||
+                      profileHF?.customSingleFrameAspectRatio ||
+                      u.assignedSingleFrameAspectRatio ||
+                      (latestSingleFrame?.aspectRatio as any) ||
+                      '4:5';
+                    const hasHF = Boolean(headerUrl || footerUrl || singleFrameUrl);
+                    const active = assigned ? assigned.active !== false && hasHF : hasHF;
+                    const isPending = hasHF && !assigned;
+                    return {
+                      user: u,
+                      headerUrl,
+                      footerUrl,
+                      singleFrameUrl,
+                      singleFrameAspectRatio,
+                      hasHF,
+                      active,
+                      isPending,
+                    };
                   })
                   .filter((item) => {
                     if (!hfSearch.trim()) return true;
@@ -671,8 +853,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 if (list.length === 0) {
                   return (
                     <tr>
-                      <td colSpan={6} className="p-6 text-center text-slate-400 text-xs">
-                        कोई यूज़र या कस्टम हेडर/फुटर नहीं मिला।
+                      <td colSpan={7} className="p-6 text-center text-slate-400 text-xs">
+                        कोई यूज़र या कस्टम फ्रेम/हेडर-फुटर नहीं मिला।
                       </td>
                     </tr>
                   );
@@ -697,20 +879,42 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                     </td>
                     <td className="p-3 text-center">
                       {item.headerUrl ? (
-                        <div className="w-14 h-8 mx-auto bg-slate-950 border border-slate-700 rounded-lg p-0.5 overflow-hidden flex items-center justify-center">
+                        <div
+                          onClick={() => setPreviewUserHF({ ...item, previewRatio: item.singleFrameAspectRatio || '4:5' })}
+                          className="w-14 h-8 mx-auto bg-slate-950 border border-slate-700 rounded-lg p-0.5 overflow-hidden flex items-center justify-center cursor-pointer hover:scale-105 transition"
+                        >
                           <img src={item.headerUrl} alt="Header" className="w-full h-full object-contain" />
                         </div>
                       ) : (
-                        <span className="text-slate-400 text-[11px]">- डिफ़ॉल्ट -</span>
+                        <span className="text-slate-400 text-[11px]">—</span>
                       )}
                     </td>
                     <td className="p-3 text-center">
                       {item.footerUrl ? (
-                        <div className="w-14 h-8 mx-auto bg-slate-950 border border-slate-700 rounded-lg p-0.5 overflow-hidden flex items-center justify-center">
+                        <div
+                          onClick={() => setPreviewUserHF({ ...item, previewRatio: item.singleFrameAspectRatio || '4:5' })}
+                          className="w-14 h-8 mx-auto bg-slate-950 border border-slate-700 rounded-lg p-0.5 overflow-hidden flex items-center justify-center cursor-pointer hover:scale-105 transition"
+                        >
                           <img src={item.footerUrl} alt="Footer" className="w-full h-full object-contain" />
                         </div>
                       ) : (
-                        <span className="text-slate-400 text-[11px]">- डिफ़ॉल्ट -</span>
+                        <span className="text-slate-400 text-[11px]">—</span>
+                      )}
+                    </td>
+                    <td className="p-3 text-center">
+                      {item.singleFrameUrl ? (
+                        <div
+                          onClick={() => setPreviewUserHF({ ...item, previewRatio: item.singleFrameAspectRatio || '4:5' })}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-amber-500/40 bg-slate-950 cursor-pointer hover:scale-105 transition"
+                          title="क्लिक करके 4:5, 1:1 व 9:16 में लाइव प्रिव्यू देखें"
+                        >
+                          <img src={item.singleFrameUrl} alt="Single Frame" className="w-8 h-8 object-contain rounded" />
+                          <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded text-[10px] font-black">
+                            {item.singleFrameAspectRatio || '4:5'}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 text-[11px]">—</span>
                       )}
                     </td>
                     <td className="p-3 text-center">
@@ -726,7 +930,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                           </span>
                         )
                       ) : (
-                        <span className="text-slate-400 text-[11px]">असाइन नहीं</span>
+                        <span className="text-slate-400 text-[11px]">✕ निष्क्रिय</span>
                       )}
                     </td>
                     <td className="p-3 text-right">
@@ -734,9 +938,9 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                         {item.hasHF && (
                           <button
                             type="button"
-                            onClick={() => setPreviewUserHF(item)}
+                            onClick={() => setPreviewUserHF({ ...item, previewRatio: item.singleFrameAspectRatio || '4:5' })}
                             className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold rounded-lg border border-slate-700 flex items-center gap-1 cursor-pointer transition"
-                            title="4:5 कार्ड फ्रेम में लाइव प्रिव्यू देखें"
+                            title="4:5, 1:1 व 9:16 फ्रेम में लाइव प्रिव्यू देखें"
                           >
                             <Eye className="w-3 h-3 text-blue-400" />
                             <span>प्रिव्यू</span>
@@ -745,9 +949,17 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                         {item.hasHF && !item.active && (
                           <button
                             type="button"
-                            onClick={() => handleApproveCustomHF(item.user.email, item.headerUrl, item.footerUrl)}
+                            onClick={() =>
+                              handleApproveCustomHF(
+                                item.user.email,
+                                item.headerUrl,
+                                item.footerUrl,
+                                item.singleFrameUrl,
+                                item.singleFrameAspectRatio
+                              )
+                            }
                             className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black rounded-lg shadow flex items-center gap-1 cursor-pointer transition active:scale-95"
-                            title="हेडर/फुटर स्वीकृत करें"
+                            title="फ्रेम / हेडर-फुटर स्वीकृत करें"
                           >
                             <Check className="w-3 h-3" />
                             <span>स्वीकृत (Approve)</span>
@@ -782,7 +994,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         </div>
       </div>
 
-      {/* Frame Live Preview Modal */}
+      {/* Frame Live Preview Modal (Supports 4:5, 1:1, 9:16 Single PNG Frame & Header/Footer) */}
       {previewUserHF && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border-2 border-purple-500/60 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
@@ -790,7 +1002,9 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-purple-400" />
                 <div>
-                  <h4 className="text-sm font-black text-white">4:5 कार्ड लाइव फ्रेम प्रिव्यू</h4>
+                  <h4 className="text-sm font-black text-white">
+                    कस्टम फ्रेम लाइव प्रिव्यू ({previewUserHF.previewRatio || previewUserHF.singleFrameAspectRatio || '4:5'})
+                  </h4>
                   <span className="text-[10px] text-slate-400 font-mono">{previewUserHF.user.email}</span>
                 </div>
               </div>
@@ -803,39 +1017,80 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               </button>
             </div>
 
-            {/* 4:5 Aspect Ratio Card Mockup */}
-            <div className="relative aspect-[4/5] w-full max-w-[280px] mx-auto rounded-xl overflow-hidden border-2 border-amber-500/40 shadow-2xl flex flex-col justify-between bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900">
-              {/* Top Custom Header */}
-              <div className="w-full bg-slate-950/80 border-b border-slate-800 flex items-center justify-center min-h-[44px]">
-                {previewUserHF.headerUrl ? (
-                  <img src={previewUserHF.headerUrl} alt="Header" className="w-full h-12 object-contain" />
-                ) : (
-                  <div className="text-[10px] font-bold text-slate-500 py-2">[डिफ़ॉल्ट हेडर]</div>
-                )}
-              </div>
-
-              {/* Middle Sample News Content */}
-              <div className="p-3 space-y-2 flex-1 flex flex-col justify-center text-center">
-                <div className="inline-block mx-auto px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded uppercase">
-                  ब्रेकिंग न्यूज़
-                </div>
-                <h4 className="text-xs font-black text-white leading-tight">
-                  {previewUserHF.user.name || 'चैनल'} का कस्टम डिज़ाइन कार्ड प्रिव्यू
-                </h4>
-                <p className="text-[10px] text-slate-400 line-clamp-2">
-                  कस्टम हेडर व फुटर ग्राफ़िक्स न्यूज़ कार्ड पर इस प्रकार प्रदर्शित होंगे।
-                </p>
-              </div>
-
-              {/* Bottom Custom Footer */}
-              <div className="w-full bg-slate-950/80 border-t border-slate-800 flex items-center justify-center min-h-[44px]">
-                {previewUserHF.footerUrl ? (
-                  <img src={previewUserHF.footerUrl} alt="Footer" className="w-full h-12 object-contain" />
-                ) : (
-                  <div className="text-[10px] font-bold text-slate-500 py-2">[डिफ़ॉल्ट फुटर]</div>
-                )}
-              </div>
+            {/* Aspect Ratio Switcher in Preview Modal: 4:5, 1:1, 9:16 */}
+            <div className="flex items-center justify-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+              {(['4:5', '1:1', '9:16'] as const).map((ratio) => {
+                const currentRatio = previewUserHF.previewRatio || previewUserHF.singleFrameAspectRatio || '4:5';
+                return (
+                  <button
+                    key={ratio}
+                    type="button"
+                    onClick={() => setPreviewUserHF({ ...previewUserHF, previewRatio: ratio })}
+                    className={`px-3 py-1 rounded-lg text-xs font-black cursor-pointer transition ${
+                      currentRatio === ratio
+                        ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {ratio === '4:5' ? '4:5 पोर्ट्रेट' : ratio === '1:1' ? '1:1 स्क्वायर' : '9:16 स्टोरी/रील'}
+                  </button>
+                );
+              })}
             </div>
+
+            {/* Dynamic Aspect Ratio Card Mockup (4:5, 1:1, or 9:16) */}
+            {(() => {
+              const activeRatio = previewUserHF.previewRatio || previewUserHF.singleFrameAspectRatio || '4:5';
+              const ratioClass =
+                activeRatio === '1:1'
+                  ? 'aspect-square max-w-[260px]'
+                  : activeRatio === '9:16'
+                  ? 'aspect-[9/16] max-w-[210px]'
+                  : 'aspect-[4/5] max-w-[260px]';
+              return (
+                <div className={`relative ${ratioClass} w-full mx-auto rounded-xl overflow-hidden border-2 border-amber-500/40 shadow-2xl flex flex-col justify-between bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900`}>
+                  {/* Top Custom Header */}
+                  <div className="w-full bg-slate-950/80 border-b border-slate-800 flex items-center justify-center min-h-[40px] z-10">
+                    {previewUserHF.headerUrl ? (
+                      <img src={previewUserHF.headerUrl} alt="Header" className="w-full h-11 object-contain" />
+                    ) : (
+                      <div className="text-[10px] font-bold text-slate-500 py-2">[डिफ़ॉल्ट हेडर]</div>
+                    )}
+                  </div>
+
+                  {/* Middle Sample News Content */}
+                  <div className="p-3 space-y-2 flex-1 flex flex-col justify-center text-center z-0">
+                    <div className="inline-block mx-auto px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded uppercase">
+                      ब्रेकिंग न्यूज़ ({activeRatio})
+                    </div>
+                    <h4 className="text-xs font-black text-white leading-tight">
+                      {previewUserHF.user.name || 'चैनल'} का कस्टम डिज़ाइन कार्ड प्रिव्यू
+                    </h4>
+                    <p className="text-[10px] text-slate-400 line-clamp-2">
+                      कस्टम सिंगल PNG फ्रेम व हेडर/फुटर ग्राफ़िक्स {activeRatio} अनुपात में इस प्रकार प्रदर्शित होंगे।
+                    </p>
+                  </div>
+
+                  {/* Bottom Custom Footer */}
+                  <div className="w-full bg-slate-950/80 border-t border-slate-800 flex items-center justify-center min-h-[40px] z-10">
+                    {previewUserHF.footerUrl ? (
+                      <img src={previewUserHF.footerUrl} alt="Footer" className="w-full h-11 object-contain" />
+                    ) : (
+                      <div className="text-[10px] font-bold text-slate-500 py-2">[डिफ़ॉल्ट फुटर]</div>
+                    )}
+                  </div>
+
+                  {/* Full Single PNG Custom Frame Overlay */}
+                  {previewUserHF.singleFrameUrl && (
+                    <img
+                      src={previewUserHF.singleFrameUrl}
+                      alt="Single Custom Frame Overlay"
+                      className="absolute inset-0 w-full h-full object-fill pointer-events-none z-20"
+                    />
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Modal Action Buttons */}
             <div className="flex items-center justify-between pt-2 border-t border-slate-800">
@@ -857,7 +1112,15 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleApproveCustomHF(previewUserHF.user.email, previewUserHF.headerUrl, previewUserHF.footerUrl)}
+                  onClick={() =>
+                    handleApproveCustomHF(
+                      previewUserHF.user.email,
+                      previewUserHF.headerUrl,
+                      previewUserHF.footerUrl,
+                      previewUserHF.singleFrameUrl,
+                      previewUserHF.previewRatio || previewUserHF.singleFrameAspectRatio || '4:5'
+                    )
+                  }
                   className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl shadow-lg flex items-center gap-1 cursor-pointer transition active:scale-95"
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -872,12 +1135,12 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   );
 
   const renderFrameGeneratorSection = () => {
-    if (!isMasterAdmin) {
+    if (!canManageFrames) {
       return (
         <div className="p-4 bg-amber-950/40 border border-amber-500/50 rounded-xl flex items-center gap-3 text-amber-200 text-xs">
           <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
           <span>
-            यह सेक्शन केवल अधिकृत मास्टर एडमिन (<strong>breakingnewswala.com@gmail.com</strong>) के लिए उपलब्ध है।
+            यह सेक्शन केवल अधिकृत एडमिन के लिए उपलब्ध है।
           </span>
         </div>
       );
@@ -1038,30 +1301,17 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
       {/* Content */}
       <div className={isAdmin ? 'space-y-6 w-full' : 'p-4 sm:p-6 space-y-6 flex-1'}>
         {/* USER TEMPLATES & FRAMES (Part 16: non-admins only) */}
-        {!isAdmin && (
-          <>
-            {!isVipOrPro && (
-              <div className="p-4 bg-amber-950/40 border border-amber-500/40 rounded-xl flex items-center justify-between gap-3 text-amber-200 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <Crown className="w-5 h-5 text-amber-400 shrink-0" />
-                  <span>
-                    कस्टम 4:5 फ्रेम्स व टेम्पलेट्स बनाने की सुविधा केवल <strong>PRO</strong> व <strong>VIP DESK</strong> यूज़र्स के लिए उपलब्ध है। (वर्तमान प्लान: {sub.planName || 'BASIC'})
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 1: CUSTOM 4:5 FRAMES */}
-            {activeTab === 'frames' && (
+        {/* USER & ADMIN CUSTOM FRAMES LIBRARY (4:5, 1:1, 9:16) */}
+        {(activeTab === 'frames' || isAdmin) && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-purple-950/20 p-3.5 rounded-xl border border-purple-500/20">
               <div>
                 <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                   <ImageIcon className="w-4 h-4 text-purple-400" />
-                  कस्टम 4:5 फ्रेम्स लाइब्रेरी
+                  कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)
                 </h4>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  अपनी बनाई या अपलोड की हुई फ्रेम्स देखें, हटाएं या सीधे स्टूडियो में लागू करें
+                  अपनी बनाई या अपलोड की हुई कस्टम फ्रेम्स देखें, यूज़र प्रोफाइल को असाइन करें या सीधे स्टूडियो में लागू करें
                 </p>
               </div>
 
@@ -1075,22 +1325,33 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               </button>
             </div>
 
-            {/* Upload New Frame Drawer - Dual Mode: Combo Header+Footer vs 4:5 Single Frame */}
+            {/* Upload New Frame Drawer - Dual Mode: Combo Header+Footer vs Single Frame (4:5, 1:1, 9:16) */}
             {isAddingFrame && (
               <div className="p-4 sm:p-5 bg-slate-900 border-2 border-purple-500/50 rounded-2xl space-y-4 animate-in fade-in shadow-2xl">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
                   <div>
                     <h5 className="text-sm font-black text-white flex items-center gap-2">
                       <Upload className="w-4 h-4 text-purple-400" />
-                      कस्टम ग्राफिक अपलोड (PRO & VIP DESK)
+                      कस्टम ग्राफिक फ्रेम अपलोड (4:5 • 1:1 • 9:16)
                     </h5>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      अपनी आवश्यकतानुसार हेडर+फुटर कॉम्बो या 4:5 सिंगल मास्टर फ्रेम चुनें।
+                      अपनी आवश्यकतानुसार सिंगल PNG कस्टम फ्रेम (4:5, 1:1, 9:16) या हेडर+फुटर कॉम्बो चुनें।
                     </p>
                   </div>
 
                   {/* Dual Mode Selector */}
                   <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => { setCustomUploadType('single_frame'); setFrameError(''); }}
+                      className={`px-3 py-1.5 text-xs font-black rounded-lg cursor-pointer transition flex items-center gap-1.5 ${
+                        customUploadType === 'single_frame'
+                          ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <span>🖼️ सिंगल PNG फ्रेम (4:5 / 1:1 / 9:16)</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => { setCustomUploadType('combo_hf'); setFrameError(''); }}
@@ -1102,17 +1363,6 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                     >
                       <span>⚡ हेडर + फुटर कॉम्बो</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setCustomUploadType('single_frame'); setFrameError(''); }}
-                      className={`px-3 py-1.5 text-xs font-black rounded-lg cursor-pointer transition flex items-center gap-1.5 ${
-                        customUploadType === 'single_frame'
-                          ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <span>🖼️ 4:5 सिंगल फ्रेम</span>
-                    </button>
                   </div>
                 </div>
 
@@ -1123,18 +1373,41 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   </div>
                 )}
 
-                {/* Common Frame Name */}
-                <div>
-                  <label className="text-xs font-bold text-slate-200 block mb-1">
-                    फ्रेम का नाम (Single Frame Name) *
-                  </label>
-                  <input
-                    type="text"
-                    placeholder={customUploadType === 'combo_hf' ? 'उदा. दैनिक लाइव हेडर-फुटर कॉम्बो' : 'उदा. VIP ब्यूरो 4:5 मास्टर फ्रेम'}
-                    value={newFrameName}
-                    onChange={(e) => setNewFrameName(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 text-white text-xs rounded-xl p-3 outline-none focus:border-purple-500 font-medium"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Common Frame Name */}
+                  <div>
+                    <label className="text-xs font-bold text-slate-200 block mb-1">
+                      फ्रेम का नाम (Frame Name) *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={customUploadType === 'combo_hf' ? 'उदा. दैनिक लाइव हेडर-फुटर कॉम्बो' : `उदा. VIP ब्यूरो ${newFrameAspectRatio} मास्टर फ्रेम`}
+                      value={newFrameName}
+                      onChange={(e) => setNewFrameName(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 text-white text-xs rounded-xl p-2.5 outline-none focus:border-purple-500 font-medium"
+                    />
+                  </div>
+
+                  {/* Admin User Profile Assignment Selector */}
+                  {canManageFrames && (
+                    <div>
+                      <label className="text-xs font-bold text-amber-300 block mb-1">
+                        किस यूज़र प्रोफाइल के लिए बनाएं / असाइन करें (वैकल्पिक)
+                      </label>
+                      <select
+                        value={newFrameTargetUserEmail}
+                        onChange={(e) => setNewFrameTargetUserEmail(e.target.value)}
+                        className="w-full bg-slate-950 border border-amber-500/40 text-white text-xs rounded-xl p-2.5 outline-none focus:border-amber-400 font-bold"
+                      >
+                        <option value="">-- मेरी अपनी एडमिन प्रोफाइल ({currentUser?.email || 'Admin'}) --</option>
+                        {planUsers.map((u, idx) => (
+                          <option key={`${u.email}-${idx}`} value={u.email}>
+                            {u.name ? `${u.name} (${u.email})` : u.email} [{u.tier ? u.tier.toUpperCase() : 'BASIC'}]
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 {/* Mode 1: Dual Upload (Header PNG in left box, Footer PNG in right box) */}
@@ -1183,11 +1456,28 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                     </div>
                   </div>
                 ) : (
-                  /* Mode 2: Single 4:5 Frame Upload */
-                  <div className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-amber-300">4:5 ट्रांसपेरेंट मास्टर फ्रेम PNG</span>
-                      {newFrameAsset && <span className="text-[10px] text-emerald-400 font-bold">✓ सिलेक्टेड</span>}
+                  /* Mode 2: Single PNG Frame Upload (4:5, 1:1, 9:16) */
+                  <div className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-amber-300">
+                        सिंगल ट्रांसपेरेंट मास्टर फ्रेम PNG ({newFrameAspectRatio})
+                      </span>
+                      <div className="flex items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-800">
+                        {(['4:5', '1:1', '9:16'] as const).map((ratio) => (
+                          <button
+                            key={ratio}
+                            type="button"
+                            onClick={() => setNewFrameAspectRatio(ratio)}
+                            className={`px-2.5 py-1 rounded text-xs font-black cursor-pointer transition ${
+                              newFrameAspectRatio === ratio
+                                ? 'bg-amber-500 text-neutral-950 shadow'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {ratio}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <input
                       type="file"
@@ -1200,7 +1490,13 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                         <img src={newFrameAsset} alt="Frame Preview" className="max-h-full max-w-full object-contain" />
                       </div>
                     ) : (
-                      <p className="text-[10px] text-slate-500 text-center">1080x1350 पारदर्शी 4:5 सिंगल फ्रेम फ़ाइल</p>
+                      <p className="text-[10px] text-slate-500 text-center">
+                        {newFrameAspectRatio === '4:5'
+                          ? '1080x1350 पारदर्शी 4:5 सिंगल फ्रेम PNG'
+                          : newFrameAspectRatio === '1:1'
+                          ? '1080x1080 पारदर्शी 1:1 स्क्वायर सिंगल फ्रेम PNG'
+                          : '1080x1920 पारदर्शी 9:16 वर्टिकल सिंगल फ्रेम PNG'}
+                      </p>
                     )}
                   </div>
                 )}
@@ -1227,9 +1523,9 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
 
             {/* List of Custom Frames */}
             {frames.length === 0 ? (
-              <div className="p-8 text-center bg-slate-900/40 border border-slate-800 rounded-xl space-y-2">
+              <div className="p-6 text-center bg-slate-900/40 border border-slate-800 rounded-xl space-y-2">
                 <ImageIcon className="w-8 h-8 text-purple-400 mx-auto opacity-50" />
-                <p className="text-xs text-slate-400">आपने अभी तक कोई कस्टम फ्रेम नहीं बनाई है।</p>
+                <p className="text-xs text-slate-400">अभी तक कोई कस्टम फ्रेम नहीं बनाई गई है।</p>
                 <button
                   type="button"
                   onClick={() => setIsAddingFrame(true)}
@@ -1258,6 +1554,9 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                           ) : (
                             <ImageIcon className="w-8 h-8 text-slate-600" />
                           )}
+                          <span className="absolute top-2 left-2 px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black rounded-full">
+                            {cf.aspectRatio || '4:5'}
+                          </span>
                           {isActive && (
                             <span className="absolute top-2 right-2 px-2 py-0.5 bg-emerald-500 text-neutral-950 text-[10px] font-black rounded-full shadow">
                               सक्रिय
@@ -1267,9 +1566,50 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
 
                         <div>
                           <h5 className="text-xs font-bold text-white truncate">फ्रेम #{index + 1}: {cf.name}</h5>
-                          <span className="text-[10px] text-purple-300">रेशियो: 4:5 पोर्ट्रेट</span>
+                          <span className="text-[10px] text-purple-300">
+                            रेशियो: {cf.aspectRatio || '4:5'} {cf.userId && cf.userId !== 'general' ? `• (${cf.userId})` : ''}
+                          </span>
                         </div>
                       </div>
+
+                      {canManageFrames && (
+                        <div className="pt-2">
+                          <select
+                            defaultValue=""
+                            onChange={(e) => {
+                              const targetEmail = e.target.value;
+                              if (!targetEmail) return;
+                              saveCustomFrame({
+                                userId: targetEmail,
+                                name: cf.name,
+                                assetUrl: cf.assetUrl,
+                                headerUrl: cf.headerUrl,
+                                footerUrl: cf.footerUrl,
+                                aspectRatio: cf.aspectRatio || '4:5',
+                                frameType: cf.frameType || 'full_4_5',
+                              });
+                              assignCustomHeaderFooterToUser(targetEmail, {
+                                headerUrl: cf.headerUrl || '',
+                                footerUrl: cf.footerUrl || '',
+                                singleFrameUrl: cf.frameType !== 'header_footer' ? cf.assetUrl : '',
+                                singleFrameAspectRatio: cf.aspectRatio || '4:5',
+                                active: true,
+                              });
+                              setPlanUsers(getPlanUsers());
+                              showToast(`✅ "${cf.name}" फ्रेम ${targetEmail} की प्रोफाइल में असाइन कर दी गई!`);
+                              e.target.value = '';
+                            }}
+                            className="w-full bg-slate-950 border border-amber-500/40 text-amber-200 text-[11px] rounded-lg px-2 py-1 outline-none cursor-pointer font-bold"
+                          >
+                            <option value="">+ किसी यूज़र प्रोफाइल को असाइन करें...</option>
+                            {planUsers.map((u, uIdx) => (
+                              <option key={`${u.email}-${uIdx}`} value={u.email}>
+                                {u.name ? `${u.name} (${u.email})` : u.email}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
 
                       <div className="flex items-center gap-2 pt-3 border-t border-slate-800/80 mt-2">
                         <button
@@ -1300,6 +1640,9 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             )}
           </div>
         )}
+
+        {!isAdmin && (
+          <>
 
         {/* ========================================================================= */}
         {/* TAB 2: MY TEMPLATES (PRO & VIP)                                           */}
@@ -1661,7 +2004,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {isMasterAdmin && (
+                {canManageFrames && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1720,7 +2063,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {isMasterAdmin && (
+                {canManageFrames && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1769,7 +2112,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="text-base font-black text-white">C. स्टोरी टेम्पलेट कंट्रोल</h4>
                     <span className="px-2 py-0.5 text-[10px] bg-pink-500/20 text-pink-300 font-bold rounded-full border border-pink-500/40">
-                      9:16 वर्टिकल स्टोरीज़ • मास्टर एडमिन
+                      9:16 वर्टिकल स्टोरीज़ • एडमिन
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -1778,7 +2121,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {isMasterAdmin && (
+                {canManageFrames && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1838,11 +2181,11 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="text-base font-black text-white">D. रिपोर्टर कस्टम विज्ञापन अप्रूवल</h4>
                     <span className="px-2 py-0.5 text-[10px] bg-indigo-500/20 text-indigo-300 font-bold rounded-full border border-indigo-500/40">
-                      PRO & VIP DESK अप्रूवल
+                      PRO & VIP DESK अप्रूवल • 4:5, 1:1, 9:16
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    यूज़र्स द्वारा सबमिट किए गए ग्राफिक्स व वीडियो कस्टम हेडर/फुटर की समीक्षा व अप्रूवल
+                    यूज़र्स द्वारा सबमिट किए गए ग्राफिक्स व वीडियो कस्टम हेडर/फुटर एवं सिंगल PNG कस्टम फ्रेम (4:5, 1:1, 9:16) की समीक्षा व अप्रूवल
                   </p>
                 </div>
               </div>
@@ -1852,490 +2195,10 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             </button>
             {isApprovalExpanded && (
               <div className="p-4 sm:p-6 border-t border-indigo-500/20 bg-slate-950/40 animate-in fade-in space-y-6">
-            {/* Header info card */}
-            <div className="bg-gradient-to-r from-purple-950/60 via-slate-900 to-indigo-950/60 border border-purple-500/40 rounded-2xl p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-lg shadow-purple-600/30">
-                  <Layers className="w-6 h-6" />
-                </div>
-                <div>
-                  <h4 className="text-base font-black text-white">
-                    कस्टम हेडर व फुटर अप्रूवल व असाइनमेंट (Custom Header & Footer Manager)
-                  </h4>
-                  <p className="text-xs text-purple-200 mt-0.5">
-                    PRO व VIP DESK यूज़र्स के कस्टम हेडर एवं फुटर ग्राफिक्स की समीक्षा करें, लाइव 4:5 कार्ड प्रीव्यू देखें व एक क्लिक में अप्रूव/रिजेक्ट करें।
-                  </p>
-                </div>
-              </div>
-              <span className="px-3 py-1 bg-purple-900/80 text-purple-300 border border-purple-500/40 text-[11px] font-black rounded-lg shrink-0">
-                PRO & VIP DESK EXCLUSIVE
-              </span>
-            </div>
-
-            {/* Direct Assignment Form Card */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-amber-400" />
-                  <h5 className="text-sm font-black text-white">यूज़र को नया कस्टम हेडर / फुटर असाइन करें</h5>
-                </div>
-                <span className="text-xs text-slate-400 font-mono">कुल यूज़र्स: {planUsers.length}</span>
-              </div>
-
-              {assignCustomMsg && (
-                <div className="p-3 rounded-xl bg-emerald-950/80 border border-emerald-500 text-emerald-300 text-xs font-bold flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{assignCustomMsg}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleAssignCustomHeaderFooter} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* User Selection */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-200 mb-1.5 flex items-center justify-between">
-                      <span>1. यूज़र चुनें (Select User) *</span>
-                    </label>
-                    <select
-                      value={assignUserEmail}
-                      onChange={(e) => handleSelectUserForCustomHF(e.target.value)}
-                      className="w-full bg-slate-950 border border-purple-500/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-400 cursor-pointer font-bold"
-                      required
-                    >
-                      <option value="">-- यूज़र चुनें --</option>
-                      <optgroup label="पात्र यूज़र्स (PRO & VIP DESK)">
-                        {planUsers
-                          .filter((u) => u.tier === 'professional' || u.tier === 'ultra' || u.role === 'admin')
-                          .map((u, idx) => (
-                            <option key={`${u.email}-${idx}`} value={u.email}>
-                              ⭐ {u.name ? `${u.name} (${u.email})` : u.email} — [{u.tier ? u.tier.toUpperCase() : 'PRO'}]
-                            </option>
-                          ))}
-                      </optgroup>
-                      <optgroup label="अन्य यूज़र्स">
-                        {planUsers
-                          .filter((u) => u.tier !== 'professional' && u.tier !== 'ultra' && u.role !== 'admin')
-                          .map((u, idx) => (
-                            <option key={`${u.email}-${idx}`} value={u.email}>
-                              {u.name ? `${u.name} (${u.email})` : u.email}
-                            </option>
-                          ))}
-                      </optgroup>
-                    </select>
-                  </div>
-
-                  {/* Header Image */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-200 mb-1.5 flex items-center justify-between">
-                      <span>2. Custom Header (PNG)</span>
-                      {assignHeaderUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setAssignHeaderUrl('')}
-                          className="text-[10px] text-red-400 hover:underline cursor-pointer"
-                        >
-                          हटाएँ
-                        </button>
-                      )}
-                    </label>
-                    <div className="space-y-1.5">
-                      <input
-                        type="text"
-                        value={assignHeaderUrl}
-                        onChange={(e) => setAssignHeaderUrl(e.target.value)}
-                        placeholder="Header URL या अपलोड करें..."
-                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-400"
-                      />
-                      <div className="flex items-center gap-2">
-                        <label className="flex-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-slate-700 transition">
-                          <Upload className="w-3.5 h-3.5 text-purple-400" />
-                          <span>हेडर अपलोड</span>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            onChange={(e) => handleFileUpload(e, 'header')}
-                            className="hidden"
-                          />
-                        </label>
-                        {assignHeaderUrl && (
-                          <div className="w-10 h-7 rounded border border-purple-500/50 overflow-hidden bg-slate-950 shrink-0">
-                            <img src={assignHeaderUrl} alt="Header" className="w-full h-full object-contain" />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer Image */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-200 mb-1.5 flex items-center justify-between">
-                      <span>3. Custom Footer (PNG)</span>
-                      {assignFooterUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setAssignFooterUrl('')}
-                          className="text-[10px] text-red-400 hover:underline cursor-pointer"
-                        >
-                          हटाएँ
-                        </button>
-                      )}
-                    </label>
-                    <div className="space-y-1.5">
-                      <input
-                        type="text"
-                        value={assignFooterUrl}
-                        onChange={(e) => setAssignFooterUrl(e.target.value)}
-                        placeholder="Footer URL या अपलोड करें..."
-                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-400"
-                      />
-                      <div className="flex items-center gap-2">
-                        <label className="flex-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-slate-700 transition">
-                          <Upload className="w-3.5 h-3.5 text-purple-400" />
-                          <span>फुटर अपलोड</span>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            onChange={(e) => handleFileUpload(e, 'footer')}
-                            className="hidden"
-                          />
-                        </label>
-                        {assignFooterUrl && (
-                          <div className="w-10 h-7 rounded border border-purple-500/50 overflow-hidden bg-slate-950 shrink-0">
-                            <img src={assignFooterUrl} alt="Footer" className="w-full h-full object-contain" />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-3 border-t border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-300">स्थिति:</span>
-                    <button
-                      type="button"
-                      onClick={() => setAssignCustomActive(!assignCustomActive)}
-                      className={`px-3 py-1 rounded-xl text-xs font-black border transition flex items-center gap-1.5 cursor-pointer ${
-                        assignCustomActive
-                          ? 'bg-emerald-950 border-emerald-500 text-emerald-300'
-                          : 'bg-slate-800 border-slate-700 text-slate-400'
-                      }`}
-                    >
-                      <Power className={`w-3 h-3 ${assignCustomActive ? 'text-emerald-400' : 'text-slate-500'}`} />
-                      <span>{assignCustomActive ? 'Active (सक्रिय)' : 'Inactive (निष्क्रिय)'}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {assignHeaderUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const matched = planUsers.find((u) => u.email === assignUserEmail) || { email: assignUserEmail, name: 'यूज़र' };
-                          setPreviewUserHF({
-                            user: matched as any,
-                            headerUrl: assignHeaderUrl,
-                            footerUrl: assignFooterUrl,
-                            active: assignCustomActive,
-                          });
-                        }}
-                        className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 border border-slate-700 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5 text-blue-400" />
-                        <span>लाइव प्रिव्यू देखें</span>
-                      </button>
-                    )}
-                    <button
-                      type="submit"
-                      className="px-5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>कस्टम हेडर/फुटर सेव करें</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-
-            {/* Review List & Approvals Table */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                  <h5 className="text-base font-black text-white">कस्टम हेडर / फुटर समीक्षा एवं अनुमोदन सूची</h5>
-                </div>
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={hfSearch}
-                    onChange={(e) => setHfSearch(e.target.value)}
-                    placeholder="यूज़र नाम या ईमेल खोजें..."
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-
-              {/* Table of Users with Custom HF */}
-              <div className="overflow-x-auto rounded-xl border border-slate-800">
-                <table className="w-full text-left text-xs text-slate-300">
-                  <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-black tracking-wider border-b border-slate-800">
-                    <tr>
-                      <th className="p-3">यूज़र विवरण</th>
-                      <th className="p-3">प्लान टियर</th>
-                      <th className="p-3 text-center">हेडर इमेज</th>
-                      <th className="p-3 text-center">फुटर इमेज</th>
-                      <th className="p-3 text-center">स्थिति</th>
-                      <th className="p-3 text-right">कार्रवाई (Actions)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60 bg-slate-900/40">
-                    {(() => {
-                      const list = planUsers
-                        .map((u) => {
-                          const assigned = getAssignedCustomHeaderFooter(u.email);
-                          let profileHF: any = null;
-                          try {
-                            const pStr = localStorage.getItem(`user_profile_${u.email.toLowerCase().trim()}`);
-                            if (pStr) profileHF = JSON.parse(pStr);
-                          } catch {}
-                          const headerUrl = assigned?.headerUrl || profileHF?.customHeaderPng || '';
-                          const footerUrl = assigned?.footerUrl || profileHF?.customFooterPng || '';
-                          const hasHF = !!(headerUrl || footerUrl);
-                          const active = assigned ? assigned.active !== false : hasHF;
-                          const isPending = hasHF && !assigned;
-                          return {
-                            user: u,
-                            headerUrl,
-                            footerUrl,
-                            hasHF,
-                            active,
-                            isPending,
-                          };
-                        })
-                        .filter((item) => {
-                          if (!hfSearch.trim()) return item.hasHF || item.user.tier === 'ultra' || item.user.tier === 'professional';
-                          const q = hfSearch.toLowerCase();
-                          return (
-                            (item.user.name || '').toLowerCase().includes(q) ||
-                            (item.user.email || '').toLowerCase().includes(q) ||
-                            (item.user.username || '').toLowerCase().includes(q)
-                          );
-                        });
-
-                      if (list.length === 0) {
-                        return (
-                          <tr>
-                            <td colSpan={6} className="p-8 text-center text-slate-500 text-xs">
-                              कोई कस्टम हेडर / फुटर रिकॉर्ड नहीं मिला। ऊपर दिए गए फॉर्म से किसी भी यूज़र को असाइन करें।
-                            </td>
-                          </tr>
-                        );
-                      }
-
-                      return list.map((item, idx) => (
-                        <tr key={`${item.user.email}-${idx}`} className="hover:bg-slate-800/40 transition-colors">
-                          <td className="p-3">
-                            <div className="font-bold text-white text-xs">{item.user.name || 'यूज़र'}</div>
-                            {item.user.username && (
-                              <div className="text-[11px] font-mono text-amber-300">
-                                {item.user.username.startsWith('@') ? item.user.username : `@${item.user.username}`}
-                              </div>
-                            )}
-                            <div className="text-[10px] font-mono text-slate-400">{item.user.email}</div>
-                          </td>
-                          <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                              item.user.tier === 'ultra' ? 'bg-purple-950 text-purple-300 border border-purple-500' :
-                              item.user.tier === 'professional' ? 'bg-amber-950 text-amber-300 border border-amber-500' :
-                              'bg-slate-800 text-slate-300'
-                            }`}>
-                              {item.user.tier ? item.user.tier.toUpperCase() : 'BASIC'}
-                            </span>
-                          </td>
-                          <td className="p-3 text-center">
-                            {item.headerUrl ? (
-                              <div
-                                onClick={() => setPreviewUserHF(item)}
-                                className="w-14 h-8 mx-auto rounded border border-purple-500/40 bg-slate-950 p-0.5 overflow-hidden cursor-pointer hover:scale-105 transition"
-                                title="क्लिक करके बड़ा प्रिव्यू देखें"
-                              >
-                                <img src={item.headerUrl} alt="Header" className="w-full h-full object-contain" />
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-slate-500 italic">—</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-center">
-                            {item.footerUrl ? (
-                              <div
-                                onClick={() => setPreviewUserHF(item)}
-                                className="w-14 h-8 mx-auto rounded border border-purple-500/40 bg-slate-950 p-0.5 overflow-hidden cursor-pointer hover:scale-105 transition"
-                                title="क्लिक करके बड़ा प्रिव्यू देखें"
-                              >
-                                <img src={item.footerUrl} alt="Footer" className="w-full h-full object-contain" />
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-slate-500 italic">—</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-center whitespace-nowrap">
-                            {item.isPending ? (
-                              <span className="px-2 py-0.5 bg-amber-950 text-amber-300 border border-amber-500 rounded text-[10px] font-bold">
-                                ⏳ लंबित (Pending)
-                              </span>
-                            ) : item.active ? (
-                              <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-500 rounded text-[10px] font-bold">
-                                ✓ सक्रिय (Active)
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 bg-slate-800 text-slate-400 border border-slate-700 rounded text-[10px]">
-                                ✕ निष्क्रिय (Inactive)
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-3 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {item.hasHF && (
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewUserHF(item)}
-                                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold rounded-lg border border-slate-700 flex items-center gap-1 cursor-pointer transition"
-                                  title="4:5 कार्ड फ्रेम में लाइव प्रिव्यू देखें"
-                                >
-                                  <Eye className="w-3 h-3 text-blue-400" />
-                                  <span>प्रिव्यू</span>
-                                </button>
-                              )}
-                              {item.hasHF && !item.active && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleApproveCustomHF(item.user.email, item.headerUrl, item.footerUrl)}
-                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black rounded-lg shadow flex items-center gap-1 cursor-pointer transition active:scale-95"
-                                  title="हेडर/फुटर स्वीकृत करें"
-                                >
-                                  <Check className="w-3 h-3" />
-                                  <span>स्वीकृत (Approve)</span>
-                                </button>
-                              )}
-                              {item.hasHF && item.active && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRejectCustomHF(item.user.email)}
-                                  className="px-2 py-1 bg-slate-800 hover:bg-rose-950/60 hover:text-rose-300 text-slate-400 text-[11px] font-bold rounded-lg border border-slate-700 cursor-pointer transition"
-                                  title="अस्वीकृत या निष्क्रिय करें"
-                                >
-                                  <X className="w-3 h-3" />
-                                  <span>अस्वीकृत</span>
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleSelectUserForCustomHF(item.user.email)}
-                                className="px-2 py-1 bg-purple-950/60 hover:bg-purple-900 text-purple-300 text-[11px] font-bold rounded-lg border border-purple-500/40 cursor-pointer transition"
-                                title="एडिट फॉर्म में लोड करें"
-                              >
-                                एडिट
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ));
-                    })()}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Frame Live Preview Modal */}
-            {previewUserHF && (
-              <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-                <div className="bg-slate-900 border-2 border-purple-500/60 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <div className="flex items-center gap-2">
-                      <Layers className="w-5 h-5 text-purple-400" />
-                      <div>
-                        <h4 className="text-sm font-black text-white">4:5 कार्ड लाइव फ्रेम प्रिव्यू</h4>
-                        <span className="text-[10px] text-slate-400 font-mono">{previewUserHF.user.email}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewUserHF(null)}
-                      className="p-1 rounded-lg text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* 4:5 Aspect Ratio Card Mockup */}
-                  <div className="relative aspect-[4/5] w-full max-w-[280px] mx-auto rounded-xl overflow-hidden border-2 border-amber-500/40 shadow-2xl flex flex-col justify-between bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900">
-                    {/* Top Custom Header */}
-                    <div className="w-full bg-slate-950/80 border-b border-slate-800 flex items-center justify-center min-h-[44px]">
-                      {previewUserHF.headerUrl ? (
-                        <img src={previewUserHF.headerUrl} alt="Header" className="w-full h-12 object-contain" />
-                      ) : (
-                        <div className="text-[10px] font-bold text-slate-500 py-2">[डिफ़ॉल्ट हेडर]</div>
-                      )}
-                    </div>
-
-                    {/* Middle Sample News Content */}
-                    <div className="p-3 space-y-2 flex-1 flex flex-col justify-center text-center">
-                      <div className="inline-block mx-auto px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded uppercase">
-                        ब्रेकिंग न्यूज़
-                      </div>
-                      <h4 className="text-xs font-black text-white leading-tight">
-                        {previewUserHF.user.name || 'चैनल'} का कस्टम डिज़ाइन कार्ड प्रिव्यू
-                      </h4>
-                      <p className="text-[10px] text-slate-400 line-clamp-2">
-                        कस्टम हेडर व फुटर ग्राफ़िक्स न्यूज़ कार्ड पर इस प्रकार प्रदर्शित होंगे।
-                      </p>
-                    </div>
-
-                    {/* Bottom Custom Footer */}
-                    <div className="w-full bg-slate-950/80 border-t border-slate-800 flex items-center justify-center min-h-[44px]">
-                      {previewUserHF.footerUrl ? (
-                        <img src={previewUserHF.footerUrl} alt="Footer" className="w-full h-12 object-contain" />
-                      ) : (
-                        <div className="text-[10px] font-bold text-slate-500 py-2">[डिफ़ॉल्ट फुटर]</div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Modal Action Buttons */}
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewUserHF(null)}
-                      className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl cursor-pointer"
-                    >
-                      बंद करें
-                    </button>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleRejectCustomHF(previewUserHF.user.email)}
-                        className="px-3 py-1.5 bg-slate-800 hover:bg-rose-950/80 text-rose-300 border border-slate-700 text-xs font-bold rounded-xl cursor-pointer transition"
-                      >
-                        अस्वीकृत (Reject)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApproveCustomHF(previewUserHF.user.email, previewUserHF.headerUrl, previewUserHF.footerUrl)}
-                        className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl shadow-lg flex items-center gap-1 cursor-pointer transition active:scale-95"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>स्वीकृत करें (Approve)</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                {renderApprovalSection()}
               </div>
             )}
-                </div>
-              )}
-            </div>
+          </div>
 
             {/* 15.5 SECTION E: Central Asset Libraries */}
             <div id="admin-asset-libraries-section" className="border border-emerald-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">

@@ -967,6 +967,8 @@ export interface PlanUserRecord {
   channelLogoUrl?: string;
   assignedHeaderUrl?: string;
   assignedFooterUrl?: string;
+  assignedSingleFrameUrl?: string;
+  assignedSingleFrameAspectRatio?: '4:5' | '1:1' | '9:16';
   assignedCustomActive?: boolean;
   socialIcons?: Record<string, boolean>;
   isBlocked?: boolean;
@@ -1259,14 +1261,77 @@ export function adminUpdateUserRecord(
 
 export function assignCustomHeaderFooterToUser(
   userEmail: string,
-  data: { active: boolean; headerUrl?: string; footerUrl?: string }
+  data: {
+    active: boolean;
+    headerUrl?: string;
+    footerUrl?: string;
+    customHeaderPng?: string;
+    customFooterPng?: string;
+    singleFrameUrl?: string;
+    singleFrameAspectRatio?: '4:5' | '1:1' | '9:16';
+    singleFrame4_5Url?: string;
+    singleFrame1_1Url?: string;
+    singleFrame9_16Url?: string;
+  }
 ): boolean {
   if (typeof window === 'undefined') return false;
   try {
     const cleanEmail = userEmail.toLowerCase().trim();
     if (!cleanEmail) return false;
-    localStorage.setItem(`user_custom_hf_${cleanEmail}`, JSON.stringify(data));
-    window.dispatchEvent(new CustomEvent('custom_header_footer_assigned', { detail: { email: cleanEmail, data } }));
+    const headerUrl = data.headerUrl ?? data.customHeaderPng ?? '';
+    const footerUrl = data.footerUrl ?? data.customFooterPng ?? '';
+    const ratio: '4:5' | '1:1' | '9:16' = data.singleFrameAspectRatio || '4:5';
+    const singleFrameUrl = data.singleFrameUrl || '';
+    const normalizedPayload: CustomHeaderFooterAssignment = {
+      active: data.active,
+      headerUrl,
+      footerUrl,
+      customHeaderPng: headerUrl,
+      customFooterPng: footerUrl,
+      singleFrameUrl,
+      singleFrameAspectRatio: ratio,
+      singleFrame4_5Url: data.singleFrame4_5Url ?? (ratio === '4:5' ? singleFrameUrl : undefined),
+      singleFrame1_1Url: data.singleFrame1_1Url ?? (ratio === '1:1' ? singleFrameUrl : undefined),
+      singleFrame9_16Url: data.singleFrame9_16Url ?? (ratio === '9:16' ? singleFrameUrl : undefined),
+    };
+    localStorage.setItem(`user_custom_hf_${cleanEmail}`, JSON.stringify(normalizedPayload));
+
+    // Also update local user profile record so user sees it immediately
+    try {
+      const profKey = `user_profile_${cleanEmail}`;
+      const existingProfRaw = localStorage.getItem(profKey);
+      const profObj = existingProfRaw ? JSON.parse(existingProfRaw) : {};
+      profObj.customHeaderPng = headerUrl;
+      profObj.customFooterPng = footerUrl;
+      profObj.customSingleFramePng = singleFrameUrl;
+      profObj.customSingleFrameAspectRatio = ratio;
+      profObj.assignedCustomActive = data.active;
+      localStorage.setItem(profKey, JSON.stringify(profObj));
+    } catch {}
+
+    // If a single PNG custom frame was assigned, also add/sync it into the user's custom frames library
+    if (singleFrameUrl && data.active) {
+      import('./customFramesManager').then(({ saveCustomFrame }) => {
+        saveCustomFrame({
+          userId: cleanEmail,
+          name: `असाइन किया गया ${ratio} कस्टम फ्रेम`,
+          assetUrl: singleFrameUrl,
+          aspectRatio: ratio,
+          frameType: ratio === '1:1' ? 'full_1_1' : ratio === '9:16' ? 'full_9_16' : 'full_4_5',
+        });
+      }).catch(() => {});
+    }
+
+    // Update PlanUserRecord and sync to backend
+    adminUpdateUserRecord(cleanEmail, {
+      assignedHeaderUrl: headerUrl,
+      assignedFooterUrl: footerUrl,
+      assignedSingleFrameUrl: singleFrameUrl,
+      assignedSingleFrameAspectRatio: ratio,
+      assignedCustomActive: data.active,
+    });
+
+    window.dispatchEvent(new CustomEvent('custom_header_footer_assigned', { detail: { email: cleanEmail, data: normalizedPayload } }));
     return true;
   } catch (e) {
     console.warn('Error in assignCustomHeaderFooterToUser:', e);
@@ -1733,6 +1798,13 @@ export interface CustomHeaderFooterAssignment {
   active: boolean;
   headerUrl?: string;
   footerUrl?: string;
+  customHeaderPng?: string;
+  customFooterPng?: string;
+  singleFrameUrl?: string;
+  singleFrameAspectRatio?: '4:5' | '1:1' | '9:16';
+  singleFrame4_5Url?: string;
+  singleFrame1_1Url?: string;
+  singleFrame9_16Url?: string;
 }
 
 export interface UserFeatureEntitlementSummary {
@@ -1862,6 +1934,18 @@ export function getAssignedCustomHeaderFooter(userEmail?: string): CustomHeaderF
         if (parsed && typeof parsed === 'object') {
           return parsed;
         }
+      }
+      const matchedUser = getPlanUsers().find((u) => (u.email || '').toLowerCase().trim() === cleanEmail);
+      if (matchedUser && (matchedUser.assignedHeaderUrl || matchedUser.assignedFooterUrl || matchedUser.assignedSingleFrameUrl)) {
+        return {
+          active: matchedUser.assignedCustomActive !== false,
+          headerUrl: matchedUser.assignedHeaderUrl || '',
+          footerUrl: matchedUser.assignedFooterUrl || '',
+          customHeaderPng: matchedUser.assignedHeaderUrl || '',
+          customFooterPng: matchedUser.assignedFooterUrl || '',
+          singleFrameUrl: matchedUser.assignedSingleFrameUrl || '',
+          singleFrameAspectRatio: matchedUser.assignedSingleFrameAspectRatio || '4:5',
+        };
       }
     }
 

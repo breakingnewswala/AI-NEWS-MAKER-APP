@@ -384,12 +384,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       }
     }
 
-    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
-    const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile|CriOS/i.test(ua);
     const oAuthClientId = (FIREBASE_CONFIG as any)?.oAuthClientId || '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
 
-    // 2. Mobile Chrome synchronous OAuth 2.0 Account Selector (zero cross-origin storage partitioning loop)
-    if (isMobileBrowser && typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2) {
+    // 2. Universal Desktop & Mobile Chrome synchronous OAuth 2.0 Account Selector (bypasses Firebase IdentityToolkit App Check 401)
+    if (typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2) {
       try {
         const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
           client_id: oAuthClientId,
@@ -397,6 +395,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           callback: async (tokenResponse: any) => {
             if (tokenResponse?.access_token) {
               try {
+                safeLocalStorageSet('google_access_token', tokenResponse.access_token);
                 const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
                   headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
                 });
@@ -406,7 +405,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   return;
                 }
               } catch (fetchErr) {
-                console.warn('Google userinfo fetch error:', fetchErr);
+                console.warn('Google userinfo fetch error, trying server exchange:', fetchErr);
+                try {
+                  const srvRes = await fetch(getApiUrl('/api/auth/login'), {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${tokenResponse.access_token}`,
+                    },
+                    body: JSON.stringify({ accessToken: tokenResponse.access_token }),
+                  });
+                  if (srvRes.ok) {
+                    const srvData = await srvRes.json();
+                    if (srvData?.user?.email) {
+                      processGoogleUser(srvData.user.email, srvData.user.name, undefined, tokenResponse.access_token);
+                      return;
+                    }
+                  }
+                } catch {}
               }
             }
             setLoading(false);

@@ -91,9 +91,10 @@ export interface VideoFeedItem {
   };
 }
 
-// Persistent Content: Videos & News are preserved across deployments
+// Persistent Content: 3-Day (72-Hour) Auto-Delete Retention Window
+export const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000; // 72 hours
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-export const FOUR_DAYS_MS = SEVEN_DAYS_MS; // Backwards compatibility alias
+export const FOUR_DAYS_MS = THREE_DAYS_MS; // Updated from 4 days to 3 days (72 hours)
 
 export function isRealHindiNews(p: NewsFeedPost | any): boolean {
   if (!p || !p.id) return false;
@@ -139,12 +140,88 @@ export function isRealHindiNews(p: NewsFeedPost | any): boolean {
   return true;
 }
 
-export function filterActiveVideos(videos: VideoFeedItem[]): VideoFeedItem[] {
-  return (videos || []).filter((v) => v && v.id);
+export function isPostMatchingAssignedCategory(p: NewsFeedPost | any): boolean {
+  if (!p) return false;
+  const catText = `${p.category || ''} ${p.categoryName || ''} ${p.sourceCategoryId || ''}`.toLowerCase();
+  const rawUrl = String(p.sourceUrl || p.url || p.link || '').toLowerCase();
+  const titleAndDesc = `${p.title || ''} ${p.summary || ''} ${p.description || ''}`.toLowerCase();
+
+  // Check Madhya Pradesh category strict scope
+  if (catText.includes('मध्यप्रदेश') || catText.includes('मध्य प्रदेश') || catText.includes('madhya-pradesh') || catText.includes('madhya pradesh')) {
+    // Reject URLs belonging to other states or non-MP sections
+    if (
+      /\/(uttar-pradesh|chhattisgarh|cg-news|up-news|bihar|rajasthan|delhi|haryana|punjab|maharashtra|gujarat|jharkhand|uttarakhand|entertainment|bollywood|spiritual|astrology|rashifal|horoscope|world|international|national-news|sports|cricket|lifestyle|auto|gadgets|technology)(\/|-|$)/i.test(
+        rawUrl
+      )
+    ) {
+      return false;
+    }
+    // If from naidunia.com with a path, require /madhya-pradesh/ or MP city slug
+    if (rawUrl.includes('naidunia.com/') && !rawUrl.endsWith('naidunia.com/')) {
+      const hasMpSlug =
+        /\/(madhya-pradesh|indore|bhopal|gwalior|jabalpur|ujjain|sagar|rewa|satna|ratlam|dewas|chhindwara|khandwa|khargone|mandsaur|neemuch|vidisha|sehore|hoshangabad|narmadapuram|betul|seoni|balaghat|mandla|dindori|shahdol|umaria|anuppur|sidhi|singrauli|panna|chhatarpur|tikamgarh|niwari|damoh|katni|narsinghpur|raisen|rajgarh|shajapur|agar|jhabua|alirajpur|barwani|burhanpur|morena|bhind|datia|shivpuri|guna|ashoknagar|sheopur|maihar|mauganj|pandhurna)(\/|-|$)/i.test(
+          rawUrl
+        );
+      if (!hasMpSlug) return false;
+    }
+    // Reject headlines explicitly about UP/CG/other states or Rashifal when tagged as MP
+    const hasOtherStateHeadline =
+      /(यूपी सरकार|उत्तर प्रदेश|यूपी के|यूपी में|छत्तीसगढ़|सीजी |बिहार में|राजस्थान में|आज का राशिफल|राशिफल:|बॉलीवुड)/i.test(titleAndDesc);
+    const hasMpKeyword =
+      /(मध्य\s*प्रदेश|मध्यप्रदेश|एमपी|भोपाल|इंदौर|ग्वालियर|जबलपुर|उज्जैन|चंबल|रीवा|सतना|सागर|रतलाम|देवास|छिंदवाड़ा|खंडवा|खरगोन|मंदसौर|नीमच|विदिशा|सीहोर|नर्मदापुरम|बैतूल|सिवनी|बालाघाट|मंडला|शहडोल|सिंगरौली|छतरपुर|दमोह|कटनी|मुरैना|भिंड|शिवपुरी|गुना|मोहन यादव)/i.test(
+        titleAndDesc
+      );
+    if (hasOtherStateHeadline && !hasMpKeyword) {
+      return false;
+    }
+  }
+  return true;
 }
 
-export function filterActiveNews(posts: NewsFeedPost[]): NewsFeedPost[] {
-  return (posts || []).filter((p) => isRealHindiNews(p));
+export function getVideoTimestampMs(v: VideoFeedItem | any): number {
+  if (!v) return 0;
+  if (typeof v.createdAt === 'number' && isFinite(v.createdAt) && v.createdAt > 0) return v.createdAt;
+  if (v.createdAt) {
+    const t = new Date(v.createdAt).getTime();
+    if (!isNaN(t) && t > 0) return t;
+  }
+  if (typeof v.timestamp === 'number' && isFinite(v.timestamp) && v.timestamp > 0) return v.timestamp;
+  if (v.timestamp) {
+    const t = new Date(v.timestamp).getTime();
+    if (!isNaN(t) && t > 0) return t;
+  }
+  return 0;
+}
+
+export function filterActiveVideos(videos: VideoFeedItem[]): VideoFeedItem[] {
+  const now = Date.now();
+  return (videos || []).filter((v) => {
+    if (!v || !v.id) return false;
+    const ts = getVideoTimestampMs(v);
+    if (ts > 0 && now - ts > THREE_DAYS_MS) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function filterActiveNews(posts: NewsFeedPost[], enforceThreeDayLimit: boolean = true): NewsFeedPost[] {
+  const now = Date.now();
+  return (posts || []).filter((p) => {
+    if (!isRealHindiNews(p)) return false;
+    if (!isPostMatchingAssignedCategory(p)) return false;
+    if (enforceThreeDayLimit) {
+      const ts =
+        (typeof p.timestamp === 'number' && p.timestamp > 0 ? p.timestamp : 0) ||
+        ((p as any).publishedAt ? new Date((p as any).publishedAt).getTime() : 0) ||
+        ((p as any).createdAt ? new Date((p as any).createdAt).getTime() : 0) ||
+        0;
+      if (ts > 0 && now - ts > THREE_DAYS_MS) {
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
 export interface EPaperEditionData {
