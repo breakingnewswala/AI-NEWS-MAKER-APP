@@ -18946,6 +18946,58 @@ app.get("/api/admin/raw-news", (req, res) => {
   return res.json({ success: true, rawNews: all });
 });
 
+app.post("/api/admin/raw-news-ai-parse", async (req, res) => {
+  try {
+    if (!isAuthorizedAdmin(req)) {
+      return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही AI पार्सिंग का उपयोग कर सकते हैं" });
+    }
+    const { rawText, newsType } = req.body || {};
+    const cleanRaw = String(rawText || "").trim();
+    if (!cleanRaw) {
+      return res.status(400).json({ error: "कृपया पहले कच्चा समाचार टेक्स्ट (Raw Text) दर्ज करें" });
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `आप एक वरिष्ठ हिंदी डिजिटल न्यूज़ एडिटर हैं। नीचे दिए गए कच्चे समाचार टेक्स्ट को पढ़कर सटीक JSON आउटपुट दें (केवल शुद्ध JSON, बिना किसी markdown या अतिरिक्त टेक्स्ट के):
+{
+  "headline": "संक्षिप्त, प्रभावशाली हिंदी मुख्य हेडलाइन (अधिकतम 110 अक्षर, अंत में पूर्ण विराम नहीं)",
+  "description": "सुस्पष्ट, पठनीय हिंदी समाचार विवरण (2-3 छोटे पैराग्राफ) और अंत में एक नई लाइन में 4 से 6 प्रासंगिक हिंदी/अंग्रेजी #Hashtags (जैसे #BreakingNews #MadhyaPradesh #AINewsMaker)",
+  "location": "शहर/जिला, राज्य (यदि स्पष्ट न हो तो 'सेंट्रल डेस्क')",
+  "speakerName": "यदि कोई प्रमुख वक्ता/नेता का बयान है तो उनका नाम, अन्यथा खाली स्ट्रिंग",
+  "speakerDesignation": "वक्ता का पद/पहचान, अन्यथा खाली स्ट्रिंग",
+  "statementQuotes": ["मुख्य सटीक बयान 1 (20-30 शब्द)", "वैकल्पिक बयान 2"]
+}
+
+समाचार प्रकार: ${newsType || "image_breaking"}
+कच्चा समाचार टेक्स्ट:
+"""
+${cleanRaw.slice(0, 6000)}
+"""`;
+
+    const resp = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+      config: { responseMimeType: "application/json", temperature: 0.3 },
+    });
+
+    const rawOut = resp?.text || "";
+    const parsed = JSON.parse(rawOut);
+    return res.json({
+      success: true,
+      headline: String(parsed?.headline || "").trim(),
+      description: String(parsed?.description || "").trim(),
+      location: String(parsed?.location || "").trim(),
+      speakerName: String(parsed?.speakerName || "").trim(),
+      speakerDesignation: String(parsed?.speakerDesignation || "").trim(),
+      statementQuotes: Array.isArray(parsed?.statementQuotes)
+        ? parsed.statementQuotes.map((q: any) => String(q || "").trim()).filter(Boolean)
+        : [],
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
 app.post("/api/admin/raw-news", (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {

@@ -1627,12 +1627,47 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [rawSaving, setRawSaving] = useState(false);
   const [rawPreviewMode, setRawPreviewMode] = useState(false);
 
-  const handleParseRawText = () => {
-    if (!rawText.trim()) return;
+  const [isParsingRawAi, setIsParsingRawAi] = useState(false);
+
+  const handleParseRawText = async () => {
+    if (!rawText.trim() || isParsingRawAi) return;
+    setIsParsingRawAi(true);
+    try {
+      const authHeaders = await getAdminAuthHeadersAsync().catch(() => ({}));
+      const resp = await fetch('/api/admin/raw-news-ai-parse', {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rawText: rawText.trim(), newsType: rawNewsType }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data?.headline) setRawHeadline(data.headline);
+        if (data?.description) setRawDescription(data.description);
+        if (data?.location) setRawLocation(data.location);
+        if (rawNewsType === 'bayanbazi') {
+          if (data?.speakerName && !rawSpeakerName) setRawSpeakerName(data.speakerName);
+          if (data?.speakerDesignation && !rawSpeakerDesignation) setRawSpeakerDesignation(data.speakerDesignation);
+          if (Array.isArray(data?.statementQuotes) && data.statementQuotes.length > 0) {
+            setRawStatements([
+              data.statementQuotes[0] || '',
+              data.statementQuotes[1] || '',
+              data.statementQuotes[2] || '',
+            ]);
+          }
+        }
+        return;
+      }
+    } catch {}
+    finally {
+      setIsParsingRawAi(false);
+    }
+    // Fallback local parse with hashtags if AI fails
     const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (lines.length > 0) {
-      if (!rawHeadline) setRawHeadline(lines[0].slice(0, 120));
-      if (!rawDescription) setRawDescription(lines.slice(1).join('\n') || lines[0]);
+      setRawHeadline(lines[0].slice(0, 120));
+      const bodyText = lines.slice(1).join('\n') || lines[0];
+      const hasTags = /#\S+/.test(bodyText);
+      setRawDescription(hasTags ? bodyText : `${bodyText}\n\n#BreakingNews #HindiNews #AINewsMaker`);
     }
   };
 
@@ -1813,10 +1848,11 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         return updated;
       });
 
-      // 2. Also send to backend
-      fetch('/api/admin/raw-news', {
+      // 2. Also send to backend with Admin Auth headers & await persistence before refreshing feed
+      const adminHeaders = await getAdminAuthHeadersAsync().catch(() => ({}));
+      const saveResp = await fetch('/api/admin/raw-news', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           rawText,
           headline: finalTitle,
@@ -1834,7 +1870,11 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
           status: rawStatus,
           author: currentUser?.name || currentUser?.username || 'एडमिन',
         }),
-      }).catch(() => {});
+      });
+      if (!saveResp.ok) {
+        const errData = await saveResp.json().catch(() => ({}));
+        console.error('[RawNews] Save failed:', errData?.error || saveResp.status);
+      }
 
       setIsRawNewsModalOpen(false);
       setRawText('');
@@ -4051,14 +4091,16 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         })()}
                         {post.newsType === 'bayanbazi' && (
                           <span className="px-2 py-0.5 bg-rose-600/90 text-white text-[10px] font-black rounded-md border border-rose-400/50">
-                            🎙️ बयानबाजी (Pro/VIP)
+                            🎙️ बयानबाजी
                           </span>
                         )}
-                        {/* Category Badge with distinct visual style */}
-                        <span className={`px-2.5 py-0.5 backdrop-blur-sm ${catTheme.badgeBg} text-[11px] font-bold rounded-md flex items-center gap-1`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${catTheme.accentDot}`} />
-                          {post.categoryName}
-                        </span>
+                        {/* Category Badge with distinct visual style (avoid duplicate बयानबाजी pill) */}
+                        {!(post.newsType === 'bayanbazi' && post.categoryName === 'बयानबाजी') && (
+                          <span className={`px-2.5 py-0.5 backdrop-blur-sm ${catTheme.badgeBg} text-[11px] font-bold rounded-md flex items-center gap-1`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${catTheme.accentDot}`} />
+                            {post.categoryName}
+                          </span>
+                        )}
 
                         {/* Pre-Published Approved Editorial Badge - Admin Only */}
                         {canModerate && (post.status === 'pre_published' || (post as any).status === 'PRE_PUBLISHED' || Boolean((post as any).isPrePublished)) && (
@@ -4127,25 +4169,6 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       >
                         {cleanNewsDescription(post.summary)}
                       </p>
-
-                      {/* Additional Photos Mini Preview */}
-                      {post.additionalPhotos && post.additionalPhotos.length > 0 && (
-                        <div className="pt-1.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                          <span className="text-[10px] text-amber-400 font-bold shrink-0 flex items-center gap-1">
-                            <ImageIcon className="w-3 h-3" />
-                            <span>अन्य फोटो ({post.additionalPhotos.length}):</span>
-                          </span>
-                          {post.additionalPhotos.map((photoUrl, pIdx) => (
-                            <img
-                              key={pIdx}
-                              src={photoUrl}
-                              alt={`अतिरिक्त फोटो ${pIdx + 1}`}
-                              className="w-8 h-8 rounded object-cover border border-slate-700 shrink-0 hover:scale-110 transition cursor-pointer"
-                              title={`अतिरिक्त फोटो ${pIdx + 1}`}
-                            />
-                          ))}
-                        </div>
-                      )}
                     </div>
                   </div>
 
@@ -5496,12 +5519,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                   </label>
                   <button
                     type="button"
+                    disabled={isParsingRawAi}
                     onClick={handleParseRawText}
-                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
-                    title="टेक्स्ट से हेडलाइन व विवरण ऑटो-भरें"
+                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="AI से हेडलाइन, विवरण व #Hashtags ऑटो-भरें"
                   >
-                    <Sparkles className="w-3 h-3" />
-                    <span>ऑटो-भरें</span>
+                    <Sparkles className={`w-3 h-3 ${isParsingRawAi ? 'animate-spin' : ''}`} />
+                    <span>{isParsingRawAi ? 'AI तैयार कर रहा है...' : '✨ AI ऑटो-भरें (#Hashtags)'}</span>
                   </button>
                 </div>
                 <textarea

@@ -2786,6 +2786,18 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             <div>
               <span className="text-[10px] font-bold text-slate-300 block mb-1">बैकग्राउंड रंग बदलें (Change Background):</span>
               <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onChange({ statementBackgroundColor: undefined, statementBackgroundImageUrl: undefined })}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
+                    !card.statementBackgroundImageUrl && !card.statementBackgroundColor
+                      ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
+                      : 'border-slate-700 text-slate-300 bg-slate-900'
+                  }`}
+                >
+                  <span className="w-3 h-3 rounded-full border border-white/30 bg-gradient-to-br from-rose-700 to-slate-900" />
+                  डिफ़ॉल्ट (फ्रेम मूल)
+                </button>
                 {[
                   { label: 'लाइट (Light)', hex: '#F1F5F9' },
                   { label: 'क्रीम (Cream)', hex: '#F4ECE1' },
@@ -2814,12 +2826,34 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 const matchingBgImgs = bgLibraryItems.filter(
                   (it) => !Array.isArray(it.targetModes) || it.targetModes.length === 0 || it.targetModes.includes(activeModeKey)
                 );
-                if (matchingBgImgs.length === 0) return null;
                 return (
                   <div className="mt-2 pt-2 border-t border-rose-500/20">
-                    <span className="text-[10px] font-bold text-emerald-300 block mb-1">
-                      बैकग्राउंड लाइब्रेरी (Background Library):
-                    </span>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[10px] font-bold text-emerald-300">
+                        बैकग्राउंड लाइब्रेरी (Background Library):
+                      </span>
+                      <label className="px-2 py-0.5 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 text-[10px] font-bold cursor-pointer flex items-center gap-1">
+                        <Upload className="w-3 h-3" />
+                        <span>+ बैकग्राउंड अपलोड</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const reader = new FileReader();
+                            reader.onload = (ev) => {
+                              const dataUrl = ev.target?.result as string;
+                              if (dataUrl) onChange({ statementBackgroundImageUrl: dataUrl });
+                            };
+                            reader.readAsDataURL(f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {matchingBgImgs.length > 0 && (
                     <div className="flex items-center gap-2 overflow-x-auto pb-1">
                       {matchingBgImgs.map((bgItem) => {
                         const isSel = card.statementBackgroundImageUrl === bgItem.url;
@@ -2838,6 +2872,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         );
                       })}
                     </div>
+                    )}
                   </div>
                 );
               })()}
@@ -5251,10 +5286,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>🔒 फोटो टैग विकल्प केवल एडवांस, प्रो और वीआईपी डेस्क में उपलब्ध हैं।</span>
               </div>
-            ) : currentDynamicFrame?.watermarkConfig?.enabled === false ? (
-              <div className="p-3 bg-neutral-900 rounded-lg border border-neutral-800 text-[11px] text-neutral-500 flex items-center gap-1.5">
+            ) : (card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || currentDynamicFrame?.watermarkConfig?.enabled === false) ? (
+              <div className="p-3 bg-neutral-900 rounded-lg border border-neutral-800 text-[11px] text-neutral-500 flex items-center gap-1.5 cursor-not-allowed select-none">
                 <Lock className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
-                <span>🔒 इस फ्रेम में फोटो टैग / वॉटरमार्क बंद (OFF) है।</span>
+                <span>🔒 बयानबाजी / इस फ्रेम में AI जनरेटेड व प्रतीकात्मक फोटो टैग बंद (Locked) है।</span>
               </div>
             ) : (
             <div className="grid grid-cols-3 gap-2">
