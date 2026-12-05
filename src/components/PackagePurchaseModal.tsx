@@ -316,7 +316,12 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                       {plan.features.map((feat, idx) => (
                         <div key={idx} className="flex items-start gap-1.5 leading-snug">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                          <span>{feat}</span>
+                          <span>
+                            {String(feat || '')
+                              .replace(/(?:\s*\(99\s*Cards\s*\/\s*Day\))+(\s*\(99\s*Cards\s*\/\s*Day\))?/gi, ' (99 Cards / Day)')
+                              .replace(/(\(\d+\s*Cards\s*\/\s*Day\))(?:\s*\1)+/gi, '$1')
+                              .trim()}
+                          </span>
                         </div>
                       ))}
                     </div>

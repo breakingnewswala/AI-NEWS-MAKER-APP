@@ -747,7 +747,12 @@ function drawAuthoritativeDynamicVideoFrame(
   } else {
     // Single Headline positioned by authoritative headlineRect (clamped inside Safe Zone & balanced multi-line wrapped)
     const maxLines = (vConf.headlineLineCount === 2 ? 2 : 3) as 2 | 3;
-    const rawHRectNorm = vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxLines === 3 ? 14 : 11 };
+    const baseHRectNorm = vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxLines === 3 ? 14 : 11 };
+    const minExpandedHeightPct = maxLines === 3 ? 19.5 : 14.5;
+    const rawHRectNorm = {
+      ...baseHRectNorm,
+      height: Math.max(Number(baseHRectNorm.height || 0), minExpandedHeightPct),
+    };
     const effectiveSafeZone =
       opts.showSafeZone === false
         ? { enabled: false, topMarginPct: 0, bottomMarginPct: 0, leftMarginPct: 0, rightMarginPct: 0 }
@@ -783,14 +788,16 @@ function drawAuthoritativeDynamicVideoFrame(
 
     const scale = width / 720;
     const activeFont = opts.headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari';
+    const isRegularDevanagariFont = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFont.trim());
+    const fontVisualScale = isRegularDevanagariFont ? 1.11 : 1.0;
     const userPxBase = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
     const dynLineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * scale));
-    let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.88 : 0.96)) * scale);
+    let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.96 : 1.04) * fontVisualScale) * scale);
     const cleanText = (headline || '').replace(/\r\n/g, '\n').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
-    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor((headW - 14) / (fSize * 0.50))), maxLines);
-    while (fSize > Math.round(14 * scale) && lines.length * (fSize * 1.28 + dynLineGapPx) > headH - 12) {
+    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 10) / (fSize * 0.43))), maxLines);
+    while (fSize > Math.round(14 * scale) && lines.length * (fSize * 1.18 + dynLineGapPx) > headH - 4) {
       fSize -= 1;
-      lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor((headW - 14) / (fSize * 0.50))), maxLines);
+      lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 10) / (fSize * 0.43))), maxLines);
     }
 
     ctx.font = `900 ${fSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
@@ -804,7 +811,7 @@ function drawAuthoritativeDynamicVideoFrame(
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
 
-    const lineH = Math.round(fSize * 1.28 + dynLineGapPx);
+    const lineH = Math.round(fSize * 1.18 + dynLineGapPx);
     const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2;
     const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     lines.forEach((line, idx) => {
@@ -1542,9 +1549,10 @@ function drawVideoCompositionToCanvas(
       const sourceLines = rawLines.length > 0 ? rawLines : ['यहाँ आपकी वीडियो की हेडलाइन्स तीन लाइन में दिखाई देगी'];
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
+      const isF1RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFont.trim());
       const clampedF1Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
       const f1LineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * (width / 720)));
-      const baseF1Size = Math.max(12, Math.round(clampedF1Size * 0.36 * s));
+      const baseF1Size = Math.max(12, Math.round(clampedF1Size * 0.39 * (isF1RegDevanagari ? 1.10 : 1.0) * s));
       let fontSize = baseF1Size;
       let lines: string[] = [];
 
@@ -7133,17 +7141,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         const isF1Default = !activeHeadline || !activeHeadline.trim();
                         const f1DomMaxChars = isF1Default
                           ? 22
-                          : Math.max(14, Math.round(25 - Math.max(0, headlineFontSize - 42) * 0.16));
+                          : Math.max(16, Math.round(26 - Math.max(0, headlineFontSize - 46) * 0.12));
                         const f1DomLines = wrapBalancedHeadlineLines(
                           activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
                           f1DomMaxChars,
                           3
                         );
-                        const f1DomFontPx = Math.max(12, Math.min(24, Math.round(headlineFontSize * 0.31)));
+                        const isF1RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test((headlineFontFamily || '').trim());
+                        const f1DomFontPx = Math.max(12, Math.min(28, Math.round(headlineFontSize * 0.34 * (isF1RegDevanagari ? 1.10 : 1.0))));
                         return f1DomLines.map((line, idx) => (
                           <h3
                             key={idx}
-                            className="font-black tracking-wide leading-[1.24] break-words"
+                            className="font-black tracking-wide leading-[1.20] break-words"
                             style={{ color: f1HeadCol, fontSize: `${f1DomFontPx}px` }}
                           >
                             {renderHighlightedDomLine(line, f1HeadCol)}
@@ -7367,17 +7376,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       >
                         {(() => {
                           const f2HeadCol = headlineTextColor || '#FFFFFF';
-                          const f2DomMaxChars = Math.max(14, Math.round(25 - Math.max(0, headlineFontSize - 42) * 0.16));
+                          const f2DomMaxChars = Math.max(16, Math.round(26 - Math.max(0, headlineFontSize - 46) * 0.12));
                           const f2DomLines = wrapBalancedHeadlineLines(
                             activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
                             f2DomMaxChars,
                             2
                           );
+                          const isF2RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test((headlineFontFamily || '').trim());
                           return f2DomLines.map((line, idx) => (
                             <h3
                               key={idx}
-                              className="font-black leading-[1.24] break-words"
-                              style={{ color: f2HeadCol, fontSize: `${Math.max(12, Math.min(26, Math.round(headlineFontSize * 0.35)))}px` }}
+                              className="font-black leading-[1.20] break-words"
+                              style={{ color: f2HeadCol, fontSize: `${Math.max(12, Math.min(30, Math.round(headlineFontSize * 0.37 * (isF2RegDevanagari ? 1.10 : 1.0))))}px` }}
                             >
                               {renderHighlightedDomLine(line, f2HeadCol)}
                             </h3>
@@ -7424,8 +7434,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   const maxHeadLines = (vConf.headlineLineCount === 2 ? 2 : 3) as 2 | 3;
                   const headlineBlocks = vConf.headlineBlocks || [];
                   const ribbonLayers = vConf.ribbonLayers || [];
+                  const baseHRectConfig = vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxHeadLines === 3 ? 14 : 11 };
+                  const expandedHRectConfig = {
+                    ...baseHRectConfig,
+                    height: Math.max(Number(baseHRectConfig.height || 0), maxHeadLines === 3 ? 19.5 : 14.5),
+                  };
                   const hRect = clampRectToSafeZone(
-                    vConf.headlineRect || { x: 3, y: 76, width: 94, height: maxHeadLines === 3 ? 14 : 11 },
+                    expandedHRectConfig,
                     vConf.safeZoneConfig
                   );
                   const domCutoutClip = getInverseVideoCutoutClipPath(vRect);
@@ -7686,14 +7701,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         <div
                         className="absolute z-20 pointer-events-none flex justify-center overflow-hidden"
                         style={{
-                          left: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).x}%`,
-                          top: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).y}%`,
-                          width: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).width}%`,
-                          height: `${(showSafeZone ? hRect : (vConf.headlineRect || hRect)).height}%`,
+                          left: `${(showSafeZone ? hRect : (vConf.headlineRect ? { ...vConf.headlineRect, height: Math.max(Number(vConf.headlineRect.height || 0), maxHeadLines === 3 ? 19.5 : 14.5) } : hRect)).x}%`,
+                          top: `${(showSafeZone ? hRect : (vConf.headlineRect ? { ...vConf.headlineRect, height: Math.max(Number(vConf.headlineRect.height || 0), maxHeadLines === 3 ? 19.5 : 14.5) } : hRect)).y}%`,
+                          width: `${(showSafeZone ? hRect : (vConf.headlineRect ? { ...vConf.headlineRect, height: Math.max(Number(vConf.headlineRect.height || 0), maxHeadLines === 3 ? 19.5 : 14.5) } : hRect)).width}%`,
+                          height: `${(showSafeZone ? hRect : (vConf.headlineRect ? { ...vConf.headlineRect, height: Math.max(Number(vConf.headlineRect.height || 0), maxHeadLines === 3 ? 19.5 : 14.5) } : hRect)).height}%`,
                         }}
                       >
                         <div
-                          className={`w-full h-full rounded-lg px-2.5 pt-2 pb-1.5 flex flex-col justify-center text-center overflow-hidden ${
+                          className={`w-full h-full rounded-lg px-1.5 py-1 flex flex-col justify-center text-center overflow-hidden ${
                             vConf.headlineBgColor && vConf.headlineBgColor !== 'transparent'
                               ? ''
                               : rawDf?.primaryBackgroundAsset
@@ -7706,45 +7721,49 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 ? vConf.headlineBgColor
                                 : undefined,
                             fontFamily: `'${headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari'}', "Noto Sans Devanagari", sans-serif`,
-                            rowGap: `${Math.max(1, Math.round(headlineLineGap * 0.4))}px`,
+                            rowGap: `${Math.max(1, Math.round(headlineLineGap * 0.35))}px`,
                           }}
                         >
                           {(() => {
-                            const activeHBox = showSafeZone ? hRect : (vConf.headlineRect || hRect);
+                            const activeHBox = showSafeZone ? hRect : (vConf.headlineRect ? { ...vConf.headlineRect, height: Math.max(Number(vConf.headlineRect.height || 0), maxHeadLines === 3 ? 19.5 : 14.5) } : hRect);
                             const isDefaultPlaceholder = !activeHeadline || !activeHeadline.trim();
                             const displayHeadlineText = isDefaultPlaceholder
                               ? 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी'
                               : activeHeadline;
                             const isCompactMobile = typeof window !== 'undefined' && window.innerWidth < 640;
-                            const boxHeightPct = Math.max(8, Number(activeHBox.height || (maxHeadLines === 3 ? 17 : 12)));
+                            const boxHeightPct = Math.max(maxHeadLines === 3 ? 19.5 : 14.5, Number(activeHBox.height || (maxHeadLines === 3 ? 19.5 : 14.5)));
                             const estPreviewCanvasH = canvasRatio === '9:16'
-                              ? (isCompactMobile ? 420 : 500)
+                              ? (isCompactMobile ? 470 : 570)
                               : canvasRatio === '4:5'
-                              ? (isCompactMobile ? 340 : 410)
-                              : (isCompactMobile ? 280 : 340);
+                              ? (isCompactMobile ? 375 : 460)
+                              : (isCompactMobile ? 310 : 380);
                             const estBoxPx = (boxHeightPct / 100) * estPreviewCanvasH;
 
-                            const rawScale = maxHeadLines === 3 ? (isCompactMobile ? 0.27 : 0.32) : (isCompactMobile ? 0.31 : 0.37);
+                            const activeFontName = (headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari').trim();
+                            const isRegularDevanagariFont = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFontName);
+                            const fontVisualScale = isRegularDevanagariFont ? 1.11 : 1.0;
+
+                            const rawScale = (maxHeadLines === 3 ? (isCompactMobile ? 0.29 : 0.355) : (isCompactMobile ? 0.33 : 0.40)) * fontVisualScale;
                             let domFontPx = Math.max(
                               10,
-                              Math.min(isCompactMobile ? 20 : 28, Math.round(headlineFontSize * rawScale))
+                              Math.min(isCompactMobile ? 25 : 34, Math.round(headlineFontSize * rawScale))
                             );
                             if (isDefaultPlaceholder) {
-                              domFontPx = Math.min(domFontPx, isCompactMobile ? 16 : 20);
+                              domFontPx = Math.min(domFontPx, isCompactMobile ? 16 : 21);
                             }
                             const domMaxChars = isDefaultPlaceholder
                               ? (maxHeadLines === 3 ? 21 : 23)
-                              : Math.max(14, Math.round((maxHeadLines === 3 ? 24 : 23) - Math.max(0, headlineFontSize - 42) * 0.14));
+                              : Math.max(17, Math.round((maxHeadLines === 3 ? 27 : 26) - Math.max(0, headlineFontSize - 48) * 0.11));
                             const wrappedDomLines = wrapBalancedHeadlineLines(
                               displayHeadlineText,
                               domMaxChars,
                               maxHeadLines
                             );
                             const lineCountSafe = Math.max(1, wrappedDomLines.length);
-                            const gapBudget = Math.max(0, (lineCountSafe - 1) * Math.max(1, Math.round(headlineLineGap * 0.4)));
+                            const gapBudget = Math.max(0, (lineCountSafe - 1) * Math.max(1, Math.round(headlineLineGap * 0.35)));
                             const heightCappedFontPx = Math.max(
                               10,
-                              Math.floor((estBoxPx - 14 - gapBudget) / (lineCountSafe * 1.30))
+                              Math.floor((estBoxPx - 4 - gapBudget) / (lineCountSafe * 1.17))
                             );
                             domFontPx = Math.min(domFontPx, heightCappedFontPx);
 
@@ -7752,7 +7771,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             return wrappedDomLines.map((line, idx) => (
                               <h3
                                 key={idx}
-                                className="font-black leading-[1.24] break-words"
+                                className="font-black leading-[1.18] break-words max-w-full"
                                 style={{ color: baseCol, fontSize: `${domFontPx}px` }}
                               >
                                 {renderHighlightedDomLine(line, baseCol)}
@@ -7924,17 +7943,18 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         const isF3Default = !activeHeadline || !activeHeadline.trim();
                         const f3DomMaxChars = isF3Default
                           ? 22
-                          : Math.max(14, Math.round(26 - Math.max(0, headlineFontSize - 42) * 0.16));
+                          : Math.max(16, Math.round(26 - Math.max(0, headlineFontSize - 46) * 0.12));
                         const f3DomLines = wrapBalancedHeadlineLines(
                           activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
                           f3DomMaxChars,
                           3
                         );
+                        const isF3RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test((headlineFontFamily || '').trim());
                         return f3DomLines.map((line, idx) => (
                           <h3
                             key={idx}
-                            className="font-black leading-[1.24] break-words"
-                            style={{ color: f3HeadCol, fontSize: `${Math.max(12, Math.min(25, Math.round(headlineFontSize * 0.34)))}px` }}
+                            className="font-black leading-[1.20] break-words"
+                            style={{ color: f3HeadCol, fontSize: `${Math.max(12, Math.min(29, Math.round(headlineFontSize * 0.36 * (isF3RegDevanagari ? 1.10 : 1.0))))}px` }}
                           >
                             {renderHighlightedDomLine(line, f3HeadCol)}
                           </h3>

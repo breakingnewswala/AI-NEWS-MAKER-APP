@@ -195,9 +195,24 @@ export function hasInvalidHeadlineEnding(headline: string): boolean {
     return true;
   }
 
-  // Reject explanatory sentence endings
+  // Reject dangling bare numbers at the end (e.g. "...किसानों को कुल 806" where decimal or unit was cut off)
+  if (/(?:^|\s)[\d०-९]+(?:[.,][\d०-९]+)?\s*$/u.test(text)) {
+    return true;
+  }
+
+  // Reject unanchored pronoun/connector-starting body sentences masquerading as standalone headlines
+  // (e.g. "यह आयोजन जनजातीय गौरव...", "इस प्रक्रिया के तहत अब तक...")
+  if (
+    /^(?:यह\s+(?:आयोजन|कार्यक्रम|अभियान|व्यवस्था|प्रक्रिया|योजना|पहल|फैसला|निर्णय|कदम)|इस\s+(?:प्रक्रिया|व्यवस्था|योजना|अभियान|पहल|कार्यक्रम|नियम|प्रणाली|अवसर|मौके|दौरान|संबंध|मामले)\s+(?:के\s+तहत|के\s+अंतर्गत|के\s+माध्यम\s+से|के\s+जरिए|पर|में)|इसके\s+(?:तहत|अंतर्गत|बाद|अलावा|साथ\s+ही|माध्यम\s+से))\b/u.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
+  // Reject explanatory sentence endings and passive narrative body closings
   const sentenceEnding =
-    /(?:^|\s)(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया)\s*$/u;
+    /(?:^|\s)(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया|समर्पित रहा|समर्पित रही|उपस्थित रहे|मौजूद रहे|शामिल रहे)\s*$/u;
 
   return sentenceEnding.test(text);
 }
@@ -382,9 +397,12 @@ export function removeRedundantClauses(headline: string): string {
   let text = headline.replace(/\s+/g, " ").trim();
   if (!text) return "";
 
-  // Strip weak sentence starters like "इस नई व्यवस्था के लागू होने से...", "इससे...", "जिससे..."
-  text = text.replace(/^(?:इस\s+(?:नई\s+)?व्यवस्था\s+के\s+लागू\s+होने\s+से|इसके\s+लागू\s+होने\s+से|इसके\s+बाद|इस\s+दौरान)\s*[,:]?\s*/u, "").trim();
-  text = text.replace(/^(?:इससे|जिससे)\s+(?:बाजार\s+में|शहर\s+में|नागरिकों\s+को|आम\s+लोगों\s+को)?/u, (match, p1) => (p1 ? `${p1} ` : "")).trim();
+  // Strip weak sentence starters like "इस प्रक्रिया के तहत...", "इस नई व्यवस्था के लागू होने से...", "इससे...", "जिससे..."
+  text = text.replace(
+    /^(?:इस\s+(?:नई\s+)?(?:प्रक्रिया|व्यवस्था|योजना|अभियान|पहल|कार्यक्रम|नियम|प्रणाली)\s+के\s+(?:तहत|अंतर्गत|माध्यम\s+से|जरिए|लागू\s+होने\s+से)|इसके\s+(?:तहत|अंतर्गत|लागू\s+होने\s+से|बाद|अलावा|साथ\s+ही)|इस\s+(?:दौरान|अवसर\s+पर|मौके\s+पर|संबंध\s+में|मामले\s+में)|वहीं\s+दूसरी\s+ओर|गौरतलब\s+है\s+कि|बता\s+दें\s+कि|उल्लेखनीय\s+है\s+कि)\s*[,:]?\s*/u,
+    ""
+  ).trim();
+  text = text.replace(/^(?:इससे|जिससे)\s+(?:बाजार\s+में|शहर\s+में|नागरिकों\s+को|आम\s+लोगों\s+को)?/u, (_match, p1) => (p1 ? `${p1} ` : "")).trim();
 
   // Split by common clause separators: comma, colon
   const clauses = text.split(/[,:]\s+/).map((c) => c.trim()).filter(Boolean);
@@ -567,17 +585,24 @@ export function cleanCandidateClause(clause: string): string {
     }
   }
 
+  // Strip weak dependent pronoun/connector starters so body clauses become crisp journalistic phrases
+  text = text.replace(
+    /^(?:इस\s+(?:नई\s+)?(?:प्रक्रिया|व्यवस्था|योजना|अभियान|पहल|कार्यक्रम|नियम|प्रणाली)\s+के\s+(?:तहत|अंतर्गत|माध्यम\s+से|जरिए|लागू\s+होने\s+से)|इसके\s+(?:तहत|अंतर्गत|लागू\s+होने\s+से|बाद|अलावा|साथ\s+ही)|इस\s+(?:दौरान|अवसर\s+पर|मौके\s+पर|संबंध\s+में|मामले\s+में)|वहीं\s+दूसरी\s+ओर|गौरतलब\s+है\s+कि|बता\s+दें\s+कि|उल्लेखनीय\s+है\s+कि)\s*[,:]?\s*/u,
+    ""
+  ).trim();
+  text = text.replace(/^यह\s+(आयोजन|कार्यक्रम|अभियान|समझौता|फैसला|निर्णय)\s+/u, "$1 ").trim();
+
   // Strip explanatory verb endings if present at the end of the clause
   const sentenceEndingRegex =
-    /(?:\s+(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया|दिए गए|दिया गया|दी गई|किए गए|की गई|भेजे गए|भेजा गया|भेजी गई|बताया गया|कहा गया))$/u;
+    /(?:\s+(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया|दिए गए|दिया गया|दी गई|किए गए|की गई|भेजे गए|भेजा गया|भेजी गई|बताया गया|कहा गया|समर्पित रहा|समर्पित रही))$/u;
 
   // Strip incomplete pre-object verb fragments (e.g. "...को जारी किए" where object noun was chopped)
   const incompleteVerbRegex =
     /(?:\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|करते|होते))$/u;
 
-  // Strip dangling postpositions at the end
+  // Strip dangling postpositions or bare numbers preceded by 'कुल'/'लगभग'/'करीब' at the end
   const danglingRegex =
-    /(?:\s+(?:और|तथा|एवं|व|या|अथवा|कि|जो|जिसमें|जिसके|जिससे|जिसका|जिसकी|जिन्हें|जिसे|का|की|के|में|पर|से|को|ने|तक|हेतु|लिए|द्वारा|समेत|साथ|खिलाफ|विरुद्ध|अंतर्गत|तहत|दौरान|अनुसार|हो|होकर|हुए|हुआ|कर|गया|गई|गए|भी|तो|ही|हुई|चलते|लेकर|कहा\s+कि|बताया\s+कि))$/u;
+    /(?:\s+(?:(?:कुल|लगभग|करीब)\s+[\d०-९]+(?:[.,][\d०-९]+)?|और|तथा|एवं|व|या|अथवा|कि|जो|जिसमें|जिसके|जिससे|जिसका|जिसकी|जिन्हें|जिसे|का|की|के|में|पर|से|को|ने|तक|हेतु|लिए|द्वारा|समेत|साथ|खिलाफ|विरुद्ध|अंतर्गत|तहत|दौरान|अनुसार|हो|होकर|हुए|हुआ|कर|गया|गई|गए|भी|तो|ही|हुई|चलते|लेकर|कहा\s+कि|बताया\s+कि))$/u;
 
   let prev = "";
   while (text !== prev) {
@@ -772,17 +797,21 @@ export function regenerateHeadlineOptionFromFacts(
     candidates.push(`${loc} में ${cleanBase}`);
   }
 
-  // Angle 3: Facts from article (anchored with critical entities from baseTitle if missing)
+  // Angle 3: Facts from article (anchored with cleanBase or critical entities so body sentences never stand alone without context)
   for (const f of cleanFacts) {
     if (f !== cleanBase) {
-      if (cleanBase && checkHeadlineSimilarity(cleanBase, f) < 0.65) {
+      const simWithBase = cleanBase ? checkHeadlineSimilarity(cleanBase, f) : 1;
+      const startsWithWeakFragment = /^(?:अब\s+तक|आयोजन|कार्यक्रम|जिसमें|जहां|यहां|साथ\s+ही|वहीं)\b/u.test(f);
+      if (cleanBase && simWithBase < 0.65) {
         candidates.push(`${cleanBase}, ${f}`);
         candidates.push(`${cleanBase}: ${f}`);
       }
-      const anchoredF = ensureCriticalEntities(f);
-      candidates.push(anchoredF);
-      if (loc && !anchoredF.includes(loc)) {
-        candidates.push(`${loc}: ${anchoredF}`);
+      if (!startsWithWeakFragment && simWithBase >= 0.18) {
+        const anchoredF = ensureCriticalEntities(f);
+        candidates.push(anchoredF);
+        if (loc && !anchoredF.includes(loc)) {
+          candidates.push(`${loc}: ${anchoredF}`);
+        }
       }
     }
   }

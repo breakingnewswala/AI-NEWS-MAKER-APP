@@ -201,10 +201,11 @@ var require_server_firestore_adapter = __commonJS({
             method: "PATCH",
             headers: {
               Authorization: `Bearer ${token}`,
+              "x-goog-user-project": PROJECT_ID,
               "Content-Type": "application/json",
               "Content-Length": Buffer.byteLength(payload)
             },
-            timeout: 4e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -239,9 +240,10 @@ var require_server_firestore_adapter = __commonJS({
             path: docPath,
             method: "GET",
             headers: {
-              Authorization: `Bearer ${token}`
+              Authorization: `Bearer ${token}`,
+              "x-goog-user-project": PROJECT_ID
             },
-            timeout: 4e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -381,9 +383,10 @@ var require_server_firestore_adapter = __commonJS({
             path: docPath,
             method: "DELETE",
             headers: {
-              Authorization: `Bearer ${token}`
+              Authorization: `Bearer ${token}`,
+              "x-goog-user-project": PROJECT_ID
             },
-            timeout: 4e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -417,9 +420,10 @@ var require_server_firestore_adapter = __commonJS({
             path: docPath,
             method: "GET",
             headers: {
-              Authorization: `Bearer ${token}`
+              Authorization: `Bearer ${token}`,
+              "x-goog-user-project": PROJECT_ID
             },
-            timeout: 5e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -433,7 +437,7 @@ var require_server_firestore_adapter = __commonJS({
                     const data = fromFirestoreDoc(doc);
                     const parts = (doc.name || "").split("/");
                     const id = parts[parts.length - 1];
-                    return { id, ...data };
+                    return { ...data, id, firestoreDocId: id };
                   });
                   resolve({ success: true, documents, statusCode: res.statusCode });
                 } catch (e) {
@@ -817,798 +821,6 @@ var require_cloud_storage_service = __commonJS({
   }
 });
 
-// ../server_firestore_adapter.cjs
-var require_server_firestore_adapter2 = __commonJS({
-  "../server_firestore_adapter.cjs"(exports2, module2) {
-    var http2 = require("http");
-    var https2 = require("https");
-    var fs3 = require("fs");
-    var path3 = require("path");
-    var firebaseConfig = null;
-    try {
-      const cfgPath = path3.join(process.cwd(), "firebase-applet-config.json");
-      if (fs3.existsSync(cfgPath)) {
-        firebaseConfig = JSON.parse(fs3.readFileSync(cfgPath, "utf8"));
-      }
-    } catch {
-    }
-    var PROJECT_ID = process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId || "ai-news-maker-app";
-    var DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || firebaseConfig?.firestoreDatabaseId || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
-    var STORAGE_BUCKET = process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket || "ai-news-maker-app.firebasestorage.app";
-    var USE_FIRESTORE = process.env.USE_FIRESTORE === "true";
-    var cachedToken = null;
-    var tokenExpiry = 0;
-    function getMetadataAccessTokenInternal() {
-      return new Promise((resolve) => {
-        const req = http2.get(
-          {
-            host: "metadata.google.internal",
-            path: "/computeMetadata/v1/instance/service-accounts/default/token",
-            headers: { "Metadata-Flavor": "Google" },
-            timeout: 2500
-          },
-          (res) => {
-            let data = "";
-            res.on("data", (c) => data += c);
-            res.on("end", () => {
-              try {
-                const parsed = JSON.parse(data);
-                resolve(parsed.access_token || null);
-              } catch {
-                resolve(null);
-              }
-            });
-          }
-        );
-        req.on("error", () => resolve(null));
-        req.on("timeout", () => {
-          req.destroy();
-          resolve(null);
-        });
-      });
-    }
-    async function getMetadataAccessToken() {
-      if (cachedToken && Date.now() < tokenExpiry - 6e4) {
-        return cachedToken;
-      }
-      if (process.env.FIRESTORE_ACCESS_TOKEN) {
-        cachedToken = process.env.FIRESTORE_ACCESS_TOKEN;
-        tokenExpiry = Date.now() + 3e5;
-        return cachedToken;
-      }
-      const isCloudRuntime = Boolean(
-        process.env.K_SERVICE || process.env.FUNCTION_NAME || process.env.GAE_SERVICE || process.env.CLOUD_RUN_JOB || process.env.METADATA_SERVER_IP
-      );
-      if (isCloudRuntime || process.platform !== "win32") {
-        const metaToken = await getMetadataAccessTokenInternal();
-        if (metaToken) {
-          cachedToken = metaToken;
-          tokenExpiry = Date.now() + 3e5;
-          return cachedToken;
-        }
-      }
-      try {
-        const { execSync } = require("child_process");
-        const localToken = execSync("gcloud auth print-access-token", {
-          timeout: 12e3,
-          stdio: ["pipe", "pipe", "ignore"]
-        }).toString().trim();
-        if (localToken && localToken.startsWith("ya29.")) {
-          cachedToken = localToken;
-          tokenExpiry = Date.now() + 3e5;
-          return cachedToken;
-        }
-      } catch {
-      }
-      return null;
-    }
-    function getRuntimeServiceAccount() {
-      return new Promise((resolve) => {
-        const req = http2.get(
-          {
-            host: "metadata.google.internal",
-            path: "/computeMetadata/v1/instance/service-accounts/default/email",
-            headers: { "Metadata-Flavor": "Google" },
-            timeout: 2500
-          },
-          (res) => {
-            let data = "";
-            res.on("data", (c) => data += c);
-            res.on("end", () => resolve(data.trim() || "unknown"));
-          }
-        );
-        req.on("error", () => resolve("unknown"));
-        req.on("timeout", () => {
-          req.destroy();
-          resolve("unknown");
-        });
-      });
-    }
-    function toFirestoreField(val) {
-      if (val === null || val === void 0) return { nullValue: null };
-      if (typeof val === "boolean") return { booleanValue: val };
-      if (typeof val === "number") {
-        if (Number.isInteger(val)) return { integerValue: String(val) };
-        return { doubleValue: val };
-      }
-      if (typeof val === "string") return { stringValue: val };
-      if (Array.isArray(val)) {
-        return { arrayValue: { values: val.map(toFirestoreField) } };
-      }
-      if (typeof val === "object") {
-        const fields = {};
-        for (const [k, v] of Object.entries(val)) {
-          if (v !== void 0) fields[k] = toFirestoreField(v);
-        }
-        return { mapValue: { fields } };
-      }
-      return { stringValue: String(val) };
-    }
-    function fromFirestoreField(field) {
-      if (!field || typeof field !== "object") return null;
-      if ("stringValue" in field) return field.stringValue;
-      if ("booleanValue" in field) return field.booleanValue;
-      if ("integerValue" in field) return parseInt(field.integerValue, 10);
-      if ("doubleValue" in field) return field.doubleValue;
-      if ("nullValue" in field) return null;
-      if ("arrayValue" in field) {
-        const items = field.arrayValue?.values || [];
-        return items.map(fromFirestoreField);
-      }
-      if ("mapValue" in field) {
-        const res = {};
-        for (const [k, v] of Object.entries(field.mapValue?.fields || {})) {
-          res[k] = fromFirestoreField(v);
-        }
-        return res;
-      }
-      return null;
-    }
-    function fromFirestoreDoc(doc) {
-      if (!doc || !doc.fields) return null;
-      const res = {};
-      for (const [k, v] of Object.entries(doc.fields)) {
-        res[k] = fromFirestoreField(v);
-      }
-      return res;
-    }
-    async function firestoreWriteDoc(collection, docId, data) {
-      const token = await getMetadataAccessToken();
-      if (!token) return { success: false, error: "No access token available" };
-      const fields = {};
-      for (const [k, v] of Object.entries(data)) {
-        if (v !== void 0) fields[k] = toFirestoreField(v);
-      }
-      const payload = JSON.stringify({ fields });
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
-      return new Promise((resolve) => {
-        const req = https2.request(
-          {
-            host: "firestore.googleapis.com",
-            path: docPath,
-            method: "PATCH",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID,
-              "Content-Type": "application/json",
-              "Content-Length": Buffer.byteLength(payload)
-            },
-            timeout: 1e4
-          },
-          (res) => {
-            const chunks = [];
-            res.on("data", (d) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-            res.on("end", () => {
-              const body = Buffer.concat(chunks).toString("utf8");
-              if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-                resolve({ success: true, statusCode: res.statusCode });
-              } else {
-                resolve({ success: false, statusCode: res.statusCode, error: body });
-              }
-            });
-          }
-        );
-        req.on("error", (err) => resolve({ success: false, error: err.message }));
-        req.on("timeout", () => {
-          req.destroy();
-          resolve({ success: false, error: "timeout" });
-        });
-        req.write(payload);
-        req.end();
-      });
-    }
-    async function firestoreReadDoc(collection, docId) {
-      const token = await getMetadataAccessToken();
-      if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
-      return new Promise((resolve) => {
-        const req = https2.request(
-          {
-            host: "firestore.googleapis.com",
-            path: docPath,
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID
-            },
-            timeout: 1e4
-          },
-          (res) => {
-            const chunks = [];
-            res.on("data", (d) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-            res.on("end", () => {
-              const body = Buffer.concat(chunks).toString("utf8");
-              if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-                try {
-                  const parsed = JSON.parse(body);
-                  const data = fromFirestoreDoc(parsed);
-                  resolve({ success: true, data, rawDoc: parsed, statusCode: res.statusCode });
-                } catch {
-                  resolve({ success: true, statusCode: res.statusCode });
-                }
-              } else {
-                resolve({ success: false, statusCode: res.statusCode, error: body });
-              }
-            });
-          }
-        );
-        req.on("error", (err) => resolve({ success: false, error: err.message }));
-        req.on("timeout", () => {
-          req.destroy();
-          resolve({ success: false, error: "timeout" });
-        });
-        req.end();
-      });
-    }
-    async function uploadToFirebaseStorage(destinationPath, buffer, contentType = "image/png") {
-      const token = await getMetadataAccessToken();
-      if (!token) {
-        return { success: false, error: "No access token for Firebase Storage" };
-      }
-      const encodedPath = encodeURIComponent(destinationPath);
-      const uploadUrl = `/v0/b/${STORAGE_BUCKET}/o?name=${encodedPath}&uploadType=media`;
-      return new Promise((resolve) => {
-        const req = https2.request(
-          {
-            host: "firebasestorage.googleapis.com",
-            path: uploadUrl,
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": contentType,
-              "Content-Length": buffer.length
-            },
-            timeout: 8e3
-          },
-          (res) => {
-            const chunks = [];
-            res.on("data", (d) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-            res.on("end", () => {
-              const body = Buffer.concat(chunks).toString("utf8");
-              if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-                try {
-                  const parsed = JSON.parse(body);
-                  const publicDownloadUrl = `https://firebasestorage.googleapis.com/v0/b/${STORAGE_BUCKET}/o/${encodedPath}?alt=media`;
-                  resolve({ success: true, url: publicDownloadUrl, data: parsed });
-                } catch {
-                  resolve({ success: true });
-                }
-              } else {
-                resolve({ success: false, statusCode: res.statusCode, error: body });
-              }
-            });
-          }
-        );
-        req.on("error", (err) => resolve({ success: false, error: err.message }));
-        req.on("timeout", () => {
-          req.destroy();
-          resolve({ success: false, error: "timeout" });
-        });
-        req.write(buffer);
-        req.end();
-      });
-    }
-    async function runDiagnosticSelfTest() {
-      const sa = await getRuntimeServiceAccount();
-      const testId = `diag_ping_${Date.now()}`;
-      const testPayload = {
-        diagnosticPing: "ok",
-        testedAt: Date.now(),
-        serviceAccount: sa,
-        databaseId: DATABASE_ID
-      };
-      const writeRes = await firestoreWriteDoc("system_health", testId, testPayload);
-      if (!writeRes.success) {
-        return {
-          success: false,
-          stage: "write",
-          serviceAccount: sa,
-          databaseId: DATABASE_ID,
-          statusCode: writeRes.statusCode,
-          error: writeRes.error || "Write failed"
-        };
-      }
-      const readRes = await firestoreReadDoc("system_health", testId);
-      if (!readRes.success) {
-        return {
-          success: false,
-          stage: "read",
-          serviceAccount: sa,
-          databaseId: DATABASE_ID,
-          statusCode: readRes.statusCode,
-          error: readRes.error || "Read failed"
-        };
-      }
-      return {
-        success: true,
-        stage: "complete",
-        serviceAccount: sa,
-        databaseId: DATABASE_ID,
-        writtenId: testId,
-        verifiedData: readRes.data
-      };
-    }
-    module2.exports = {
-      PROJECT_ID,
-      DATABASE_ID,
-      STORAGE_BUCKET,
-      USE_FIRESTORE,
-      getMetadataAccessToken,
-      getRuntimeServiceAccount,
-      firestoreWriteDoc,
-      firestoreReadDoc,
-      uploadToFirebaseStorage,
-      runDiagnosticSelfTest
-    };
-    async function firestoreDeleteDoc(collection, docId) {
-      const token = await getMetadataAccessToken();
-      if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
-      return new Promise((resolve) => {
-        const req = https2.request(
-          {
-            host: "firestore.googleapis.com",
-            path: docPath,
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID
-            },
-            timeout: 1e4
-          },
-          (res) => {
-            const chunks = [];
-            res.on("data", (d) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-            res.on("end", () => {
-              const body = Buffer.concat(chunks).toString("utf8");
-              if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-                resolve({ success: true, statusCode: res.statusCode });
-              } else {
-                resolve({ success: false, statusCode: res.statusCode, error: body });
-              }
-            });
-          }
-        );
-        req.on("error", (err) => resolve({ success: false, error: err.message }));
-        req.on("timeout", () => {
-          req.destroy();
-          resolve({ success: false, error: "timeout" });
-        });
-        req.end();
-      });
-    }
-    async function firestoreListDocs(collection, pageSize = 100) {
-      const token = await getMetadataAccessToken();
-      if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}?pageSize=${pageSize}`;
-      return new Promise((resolve) => {
-        const req = https2.request(
-          {
-            host: "firestore.googleapis.com",
-            path: docPath,
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID
-            },
-            timeout: 1e4
-          },
-          (res) => {
-            const chunks = [];
-            res.on("data", (d) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-            res.on("end", () => {
-              const body = Buffer.concat(chunks).toString("utf8");
-              if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-                try {
-                  const parsed = JSON.parse(body);
-                  const documents = (parsed.documents || []).map((doc) => {
-                    const data = fromFirestoreDoc(doc);
-                    const parts = (doc.name || "").split("/");
-                    const id = parts[parts.length - 1];
-                    return { ...data, id, firestoreDocId: id };
-                  });
-                  resolve({ success: true, documents, statusCode: res.statusCode });
-                } catch (e) {
-                  resolve({ success: false, error: e.message });
-                }
-              } else {
-                resolve({ success: false, statusCode: res.statusCode, error: body });
-              }
-            });
-          }
-        );
-        req.on("error", (err) => resolve({ success: false, error: err.message }));
-        req.on("timeout", () => {
-          req.destroy();
-          resolve({ success: false, error: "timeout" });
-        });
-        req.end();
-      });
-    }
-    module2.exports.firestoreDeleteDoc = firestoreDeleteDoc;
-    module2.exports.firestoreListDocs = firestoreListDocs;
-    async function atomicCoinTransaction(walletKey, amount, type, description, newsItemId = "", newsTitle = "") {
-      const cleanKey = (walletKey || "").toLowerCase().trim();
-      if (!cleanKey) return { success: false, error: "Invalid walletKey" };
-      const numAmount = Math.max(0, Number(amount) || 0);
-      const readRes = await firestoreReadDoc("wallets", cleanKey);
-      const currentWallet = readRes.success && readRes.data ? readRes.data : {
-        walletKey: cleanKey,
-        coinBalance: 0,
-        pendingCoins: 0,
-        totalEarnedCoins: 0
-      };
-      const currentBalance = Number(currentWallet.coinBalance) || 0;
-      let newBalance = currentBalance;
-      if (type === "debit") {
-        if (currentBalance < numAmount) {
-          return {
-            success: false,
-            insufficientCoins: true,
-            currentBalance,
-            requiredCoins: numAmount,
-            error: "Insufficient coins"
-          };
-        }
-        newBalance = currentBalance - numAmount;
-      } else if (type === "credit") {
-        newBalance = currentBalance + numAmount;
-        currentWallet.totalEarnedCoins = (Number(currentWallet.totalEarnedCoins) || 0) + numAmount;
-      }
-      currentWallet.coinBalance = newBalance;
-      currentWallet.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-      const walletRes = await firestoreWriteDoc("wallets", cleanKey, currentWallet);
-      if (!walletRes.success) return { success: false, error: walletRes.error };
-      const txId = `tx_${type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const txPayload = {
-        id: txId,
-        transactionId: txId,
-        userId: cleanKey,
-        userEmail: cleanKey,
-        newsItemId: String(newsItemId || ""),
-        newsTitle: String(newsTitle || ""),
-        description: String(description || `${type.toUpperCase()} ${numAmount} coins`),
-        type,
-        amount: numAmount,
-        timestamp: Date.now(),
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      await firestoreWriteDoc("wallet_transactions", txId, txPayload);
-      return {
-        success: true,
-        txId,
-        balance: newBalance,
-        coinsDeducted: type === "debit" ? numAmount : 0,
-        coinsCredited: type === "credit" ? numAmount : 0
-      };
-    }
-    async function atomicRecordPayment(orderId, paymentData) {
-      const cleanOrderId = String(orderId || "").trim();
-      if (!cleanOrderId) return { success: false, error: "Invalid orderId" };
-      const paymentDoc = {
-        ...paymentData,
-        orderId: cleanOrderId,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      const payRes = await firestoreWriteDoc("payment_transactions", cleanOrderId, paymentDoc);
-      if (!payRes.success) return { success: false, error: payRes.error };
-      const email = (paymentData.customerEmail || "").toLowerCase().trim();
-      if (email && (paymentData.orderStatus === "PAID" || paymentData.orderStatus === "SUCCESS")) {
-        const tier = (paymentData.planKey || paymentData.planId || "pro").toLowerCase().replace("plan_", "").trim();
-        const planName = String(paymentData.planName || tier.toUpperCase()).trim();
-        const durationDays = Number(paymentData.durationDays) || 365;
-        await atomicUpdateMembership(email, tier, planName, durationDays);
-      }
-      return { success: true, orderId: cleanOrderId };
-    }
-    async function atomicUpdateMembership(email, tier, planName, durationDays = 365) {
-      const cleanEmail = (email || "").toLowerCase().trim();
-      if (!cleanEmail) return { success: false, error: "Invalid email" };
-      const userRes = await firestoreReadDoc("users", cleanEmail);
-      const existingUser = userRes.success && userRes.data ? userRes.data : {
-        email: cleanEmail,
-        role: "user",
-        createdAt: Date.now()
-      };
-      const now = Date.now();
-      const expiresAt = now + durationDays * 864e5;
-      const updatedUser = {
-        ...existingUser,
-        tier: String(tier || "basic").toLowerCase().trim(),
-        planName: String(planName || tier.toUpperCase()).trim(),
-        activatedAt: now,
-        expiresAt,
-        isProfileLocked: true,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      await firestoreWriteDoc("users", cleanEmail, updatedUser);
-      return { success: true, email: cleanEmail, tier, planName, expiresAt };
-    }
-    module2.exports.atomicCoinTransaction = atomicCoinTransaction;
-    module2.exports.atomicRecordPayment = atomicRecordPayment;
-    module2.exports.atomicUpdateMembership = atomicUpdateMembership;
-  }
-});
-
-// ../cloud_storage_service.cjs
-var require_cloud_storage_service2 = __commonJS({
-  "../cloud_storage_service.cjs"(exports2, module2) {
-    var fs3 = require("fs");
-    var path3 = require("path");
-    var https2 = require("https");
-    var { getMetadataAccessToken } = require_server_firestore_adapter2();
-    var httpsAgent = new https2.Agent({
-      keepAlive: true,
-      maxSockets: 25
-    });
-    var CloudStorageService = class {
-      constructor(options = {}) {
-        this.projectId = options.projectId || process.env.GOOGLE_CLOUD_PROJECT || "ai-news-maker-app";
-        this.bucketName = options.bucketName || process.env.GCS_BUCKET_NAME || "ai-news-maker-app.firebasestorage.app";
-        this.useGcs = options.useGcs !== void 0 ? Boolean(options.useGcs) : process.env.USE_GCS !== "false";
-        this.localUploadsDir = options.localUploadsDir || path3.join(process.cwd(), "public", "uploads");
-        this.webLocalUploadsDir = path3.join(process.cwd(), "web_studio", "public", "uploads");
-      }
-      async getAccessToken() {
-        return await getMetadataAccessToken();
-      }
-      isGcsActive() {
-        return Boolean(this.useGcs && this.bucketName);
-      }
-      /**
-       * Upload or save a media file buffer to Google Cloud Storage (and local disk cache)
-       * @param {Object} params
-       * @param {Buffer} params.buffer - File buffer
-       * @param {string} params.filename - Desired filename
-       * @param {string} params.contentType - MIME type
-       * @param {string} params.category - 'logos' | 'screenshots' | 'videos' | 'thumbnails' | 'fonts' | 'support' | 'music' | 'branding' | 'avatars'
-       * @param {boolean} [params.publicRead=true] - Set object ACL to publicRead
-       */
-      async saveMedia(params) {
-        const { buffer, filename, contentType = "application/octet-stream", category = "misc", publicRead = true } = params;
-        if (!buffer || !Buffer.isBuffer(buffer)) {
-          throw new Error("Valid media buffer is required for saveMedia");
-        }
-        if (!filename) {
-          throw new Error("Filename is required for saveMedia");
-        }
-        const gcsPath = `uploads/${category}/${filename}`;
-        const localDir = path3.join(this.localUploadsDir, category);
-        const localFilePath = path3.join(localDir, filename);
-        try {
-          fs3.mkdirSync(localDir, { recursive: true });
-          fs3.writeFileSync(localFilePath, buffer);
-          const webDir = path3.join(this.webLocalUploadsDir, category);
-          fs3.mkdirSync(webDir, { recursive: true });
-          fs3.writeFileSync(path3.join(webDir, filename), buffer);
-        } catch (localErr) {
-          console.warn(`[CloudStorageService] Warning: Could not write local cache file:`, localErr.message);
-        }
-        const localRelativeUrl = `/uploads/${category}/${filename}`;
-        const canonicalPublicGcsUrl = `https://storage.googleapis.com/${this.bucketName}/${gcsPath}`;
-        if (!this.isGcsActive()) {
-          return {
-            success: true,
-            url: localRelativeUrl,
-            localUrl: localRelativeUrl,
-            publicGcsUrl: null,
-            gcsPath,
-            storageProvider: "local",
-            filename,
-            size: buffer.length,
-            contentType
-          };
-        }
-        try {
-          const token = await this.getAccessToken();
-          if (!token) {
-            console.warn(`[CloudStorageService] No GCS token available. Fallback to local storage: ${localRelativeUrl}`);
-            return {
-              success: true,
-              url: localRelativeUrl,
-              localUrl: localRelativeUrl,
-              publicGcsUrl: canonicalPublicGcsUrl,
-              gcsPath,
-              storageProvider: "local_fallback",
-              filename,
-              size: buffer.length,
-              contentType
-            };
-          }
-          let uploadEndpoint = `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(this.bucketName)}/o?uploadType=media&name=${encodeURIComponent(gcsPath)}`;
-          if (publicRead) {
-            uploadEndpoint += "&predefinedAcl=publicRead";
-          }
-          const uploadResult = await new Promise((resolve, reject) => {
-            const uReq = https2.request(
-              uploadEndpoint,
-              {
-                method: "POST",
-                agent: httpsAgent,
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  "Content-Type": contentType,
-                  "Content-Length": buffer.length
-                },
-                timeout: 18e4
-              },
-              (res) => {
-                const chunks = [];
-                res.on("data", (d) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-                res.on("end", () => {
-                  const body = Buffer.concat(chunks).toString("utf8");
-                  if (res.statusCode >= 200 && res.statusCode < 300) {
-                    try {
-                      const parsed = JSON.parse(body);
-                      resolve(parsed);
-                    } catch {
-                      resolve({ status: res.statusCode });
-                    }
-                  } else {
-                    reject(new Error(`GCS Upload failed with HTTP ${res.statusCode}: ${body.slice(0, 200)}`));
-                  }
-                });
-              }
-            );
-            uReq.on("error", (err) => reject(err));
-            uReq.on("timeout", () => {
-              uReq.destroy();
-              reject(new Error("GCS upload timed out after 180000ms"));
-            });
-            uReq.write(buffer);
-            uReq.end();
-          });
-          return {
-            success: true,
-            url: canonicalPublicGcsUrl,
-            publicGcsUrl: canonicalPublicGcsUrl,
-            localUrl: localRelativeUrl,
-            gcsPath,
-            bucket: this.bucketName,
-            storageProvider: "gcs",
-            filename,
-            size: buffer.length,
-            contentType,
-            generation: uploadResult?.generation
-          };
-        } catch (gcsErr) {
-          console.error(`[CloudStorageService] GCS upload error:`, gcsErr.message);
-          return {
-            success: true,
-            url: localRelativeUrl,
-            localUrl: localRelativeUrl,
-            publicGcsUrl: canonicalPublicGcsUrl,
-            gcsPath,
-            storageProvider: "local_fallback",
-            warning: `GCS upload failed: ${gcsErr.message}`,
-            filename,
-            size: buffer.length,
-            contentType
-          };
-        }
-      }
-      /**
-       * Delete a media file from Google Cloud Storage (and local disk cache)
-       * @param {Object} params
-       * @param {string} [params.url] - URL of the file
-       * @param {string} [params.gcsPath] - Direct GCS path e.g. uploads/logos/abc.png
-       * @param {string} [params.category] - File category
-       * @param {string} [params.filename] - Filename
-       */
-      async deleteMedia(params) {
-        let { url, gcsPath, category, filename } = params;
-        if (!gcsPath && url) {
-          if (url.includes(`storage.googleapis.com/${this.bucketName}/`)) {
-            gcsPath = url.split(`storage.googleapis.com/${this.bucketName}/`)[1];
-          } else if (url.startsWith("/uploads/")) {
-            gcsPath = url.replace(/^\//, "");
-          }
-        }
-        if (!gcsPath && category && filename) {
-          gcsPath = `uploads/${category}/${filename}`;
-        }
-        if (!gcsPath) {
-          throw new Error("Could not determine gcsPath or URL for deleteMedia");
-        }
-        try {
-          const parts = gcsPath.split("/");
-          if (parts.length >= 3 && parts[0] === "uploads") {
-            const cat = parts[1];
-            const fn = parts[2];
-            const p1 = path3.join(this.localUploadsDir, cat, fn);
-            const p2 = path3.join(this.webLocalUploadsDir, cat, fn);
-            if (fs3.existsSync(p1)) fs3.unlinkSync(p1);
-            if (fs3.existsSync(p2)) fs3.unlinkSync(p2);
-          }
-        } catch (err) {
-          console.warn(`[CloudStorageService] Warning: Could not remove local cache:`, err.message);
-        }
-        if (!this.isGcsActive()) {
-          return { success: true, storageProvider: "local" };
-        }
-        try {
-          const token = await this.getAccessToken();
-          if (!token) return { success: true, warning: "No token to delete GCS object" };
-          const deleteEndpoint = `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(this.bucketName)}/o/${encodeURIComponent(gcsPath)}`;
-          await new Promise((resolve, reject) => {
-            const dReq = https2.request(
-              deleteEndpoint,
-              {
-                method: "DELETE",
-                agent: httpsAgent,
-                headers: { Authorization: `Bearer ${token}` },
-                timeout: 1e4
-              },
-              (res) => {
-                if (res.statusCode === 204 || res.statusCode === 200 || res.statusCode === 404) {
-                  resolve();
-                } else {
-                  reject(new Error(`GCS Delete returned status ${res.statusCode}`));
-                }
-              }
-            );
-            dReq.on("error", (err) => reject(err));
-            dReq.on("timeout", () => {
-              dReq.destroy();
-              resolve();
-            });
-            dReq.end();
-          });
-          return { success: true, gcsPath, storageProvider: "gcs" };
-        } catch (delErr) {
-          console.warn(`[CloudStorageService] Warning on GCS delete:`, delErr.message);
-          return { success: true, warning: delErr.message };
-        }
-      }
-      /**
-       * Express middleware to serve or redirect /uploads/:category/:filename seamlessly.
-       * If file exists on local disk, it passes through to express.static.
-       * If file does NOT exist on local disk (e.g. fresh Cloud Run instance),
-       * it 302 redirects directly to GCS or streams it.
-       */
-      createUploadsMiddleware() {
-        return (req, res, next) => {
-          const rawPath = req.path.replace(/^\//, "");
-          const localFilePath = path3.join(this.localUploadsDir, rawPath);
-          if (fs3.existsSync(localFilePath)) {
-            return next();
-          }
-          if (this.isGcsActive()) {
-            const gcsRedirectUrl = `https://storage.googleapis.com/${this.bucketName}/uploads/${rawPath}`;
-            return res.redirect(302, gcsRedirectUrl);
-          }
-          next();
-        };
-      }
-    };
-    var defaultCloudStorageService = new CloudStorageService();
-    module2.exports = {
-      CloudStorageService,
-      defaultCloudStorageService
-    };
-  }
-});
-
 // firestore_database_service.cjs
 var require_firestore_database_service = __commonJS({
   "firestore_database_service.cjs"(exports2, module2) {
@@ -1618,2415 +830,6 @@ var require_firestore_database_service = __commonJS({
     var path3 = require("path");
     var crypto2 = require("crypto");
     var adapter = require_server_firestore_adapter();
-    var httpsAgent = new https2.Agent({
-      keepAlive: true,
-      maxSockets: 20,
-      keepAliveMsecs: 6e4
-    });
-    var httpAgent = new http2.Agent({
-      keepAlive: true,
-      maxSockets: 20,
-      keepAliveMsecs: 6e4
-    });
-    function sanitizePlanCatalogEntry(plan) {
-      if (!plan || typeof plan !== "object") return { sanitized: plan, changed: false };
-      const idL = String(plan.id || "").toLowerCase().trim();
-      const keyL = String(plan.planKey || "").toLowerCase().trim();
-      const isVip = idL === "ultra" || idL === "vip" || idL === "vip_desk" || idL === "enterprise" || keyL === "vip desk" || keyL === "vip" || keyL === "ultra";
-      const expectedMax = isVip ? 99 : idL === "professional" || idL === "pro" || keyL === "pro" ? 50 : idL === "advanced" || idL === "advance" || keyL === "advance" ? 25 : idL === "basic" || keyL === "basic" ? 10 : null;
-      let changed = false;
-      const sanitized = { ...plan };
-      const rawMax = Number(sanitized.maxGraphicsPerDay ?? sanitized.dailyDownloadLimit ?? 0);
-      if (expectedMax !== null && (!Number.isFinite(rawMax) || rawMax <= 0 || rawMax >= 999 || isVip && rawMax !== 99)) {
-        sanitized.maxGraphicsPerDay = expectedMax;
-        if ("dailyDownloadLimit" in sanitized) sanitized.dailyDownloadLimit = expectedMax;
-        changed = true;
-      }
-      if (isVip && sanitized.unlimited === true) {
-        sanitized.unlimited = false;
-        changed = true;
-      }
-      if (isVip) {
-        const cleanTag = String(sanitized.tagline || "").replace(/99999|असीमित डाउनलोड्स/gi, "99 \u0926\u0948\u0928\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921\u094D\u0938");
-        if (cleanTag !== (sanitized.tagline || "")) {
-          sanitized.tagline = cleanTag;
-          changed = true;
-        }
-        if (String(sanitized.badge || "").includes("\u0905\u0938\u0940\u092E\u093F\u0924 \u092A\u093E\u0935\u0930")) {
-          sanitized.badge = "\u0935\u0940\u0906\u0908\u092A\u0940 \u092A\u093E\u0935\u0930 35% OFF";
-          changed = true;
-        }
-        if (Array.isArray(sanitized.features)) {
-          const nextFeatures = sanitized.features.map(
-            (ft) => typeof ft === "string" ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, "99").replace(/99\s*दैनिक ग्राफिक डाउनलोड्स/gi, "99 \u0926\u0948\u0928\u093F\u0915 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921\u094D\u0938 (99 Cards / Day)") : ft
-          );
-          if (JSON.stringify(nextFeatures) !== JSON.stringify(sanitized.features)) {
-            sanitized.features = nextFeatures;
-            changed = true;
-          }
-        }
-      }
-      return { sanitized, changed };
-    }
-    var CentralFirestoreDatabaseService = class {
-      constructor(options = {}) {
-        this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || "ai-news-maker-app";
-        this.databaseId = options.databaseId || options.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
-        this.useFirestore = options.useFirestore !== void 0 ? options.useFirestore : process.env.USE_FIRESTORE === "true" || adapter.USE_FIRESTORE || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
-        this.cache = {
-          users: /* @__PURE__ */ new Map(),
-          news: /* @__PURE__ */ new Map(),
-          videos: /* @__PURE__ */ new Map(),
-          wallets: /* @__PURE__ */ new Map(),
-          walletTransactions: /* @__PURE__ */ new Map(),
-          frameUnlocks: /* @__PURE__ */ new Map(),
-          payments: /* @__PURE__ */ new Map(),
-          rssSources: /* @__PURE__ */ new Map(),
-          channels: /* @__PURE__ */ new Map(),
-          categories: /* @__PURE__ */ new Map(),
-          templateConfigs: /* @__PURE__ */ new Map(),
-          plans: /* @__PURE__ */ new Map(),
-          coupons: /* @__PURE__ */ new Map(),
-          music: /* @__PURE__ */ new Map(),
-          systemConfig: /* @__PURE__ */ new Map(),
-          notifications: /* @__PURE__ */ new Map(),
-          auditLogs: [],
-          drafts: /* @__PURE__ */ new Map(),
-          credentials: /* @__PURE__ */ new Map(),
-          tombstones: /* @__PURE__ */ new Set()
-        };
-        this.isInitialized = false;
-        this.initializationPromise = null;
-        this.cacheTtl = {
-          news: 60 * 1e3,
-          videos: 60 * 1e3,
-          rssSources: 120 * 1e3,
-          channels: 120 * 1e3,
-          plans: 300 * 1e3,
-          coupons: 300 * 1e3,
-          categories: 300 * 1e3,
-          templateConfigs: 300 * 1e3,
-          systemConfig: 60 * 1e3,
-          notifications: 30 * 1e3,
-          limitIncrease: 60 * 1e3,
-          support: 60 * 1e3,
-          ...options.cacheTtl || {}
-        };
-        this.cacheTimestamps = /* @__PURE__ */ new Map();
-      }
-      setDatabaseId(dbId) {
-        this.databaseId = dbId;
-      }
-      setUseFirestore(flag) {
-        this.useFirestore = Boolean(flag);
-      }
-      // Explicit cache invalidation (Task 1)
-      invalidateCache(collection, docId = null) {
-        if (docId) {
-          const cleanId = String(docId).toLowerCase().trim();
-          if (this.cache[collection] instanceof Map) {
-            this.cache[collection].delete(cleanId);
-          }
-          this.cacheTimestamps.delete(`${collection}:${cleanId}`);
-        } else {
-          if (this.cache[collection] instanceof Map) {
-            this.cache[collection].clear();
-          }
-          this.cacheTimestamps.delete(collection);
-        }
-      }
-      // Check if cache entry has not exceeded its TTL
-      isCacheValid(collection, key = null) {
-        const ttl = this.cacheTtl[collection] || 6e4;
-        const lookupKey = key ? `${collection}:${String(key).toLowerCase().trim()}` : collection;
-        const ts = this.cacheTimestamps.get(lookupKey);
-        if (!ts) return false;
-        return Date.now() - ts < ttl;
-      }
-      _getTransportInfo() {
-        const emu = process.env.FIRESTORE_EMULATOR_HOST;
-        if (emu) {
-          const parts = emu.split(":");
-          return {
-            isEmulator: true,
-            transport: http2,
-            host: parts[0] || "127.0.0.1",
-            port: parts[1] ? parseInt(parts[1], 10) : 8080,
-            agent: httpAgent
-          };
-        }
-        return {
-          isEmulator: false,
-          transport: https2,
-          host: "firestore.googleapis.com",
-          port: 443,
-          agent: httpsAgent
-        };
-      }
-      async getAccessToken() {
-        if (process.env.FIRESTORE_EMULATOR_HOST) return "owner";
-        return adapter.getMetadataAccessToken();
-      }
-      async _requestFirestore({ method = "GET", path: path4, body = null, headers = {}, timeout = 6e3 }) {
-        const transportInfo = this._getTransportInfo();
-        const token = await this.getAccessToken();
-        if (!token) return { success: false, error: "No access token available" };
-        const reqHeaders = {
-          Authorization: `Bearer ${token}`,
-          ...headers
-        };
-        if (body) {
-          reqHeaders["Content-Type"] = "application/json";
-          reqHeaders["Content-Length"] = Buffer.byteLength(body);
-        }
-        return new Promise((resolve) => {
-          const req = transportInfo.transport.request(
-            {
-              host: transportInfo.host,
-              port: transportInfo.port,
-              path: path4,
-              method,
-              headers: reqHeaders,
-              agent: transportInfo.agent,
-              timeout
-            },
-            (res) => {
-              const chunks = [];
-              res.on("data", (d) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-              res.on("end", () => {
-                const resBody = Buffer.concat(chunks).toString("utf8");
-                resolve({
-                  success: res.statusCode >= 200 && res.statusCode < 300,
-                  statusCode: res.statusCode,
-                  body: resBody
-                });
-              });
-            }
-          );
-          req.on("timeout", () => {
-            req.destroy();
-            resolve({ success: false, statusCode: 408, error: "Request timeout" });
-          });
-          req.on("error", (e) => resolve({ success: false, error: e.message }));
-          if (body) req.write(body);
-          req.end();
-        });
-      }
-      async _execFirestoreGet(docPath) {
-        const res = await this._requestFirestore({
-          method: "GET",
-          path: docPath,
-          timeout: 6e3
-        });
-        if (res.success) {
-          try {
-            const parsed = JSON.parse(res.body);
-            return { success: true, doc: parsed, updateTime: parsed.updateTime };
-          } catch (e) {
-            return { success: false, error: e.message };
-          }
-        } else if (res.statusCode === 404) {
-          return { success: true, notFound: true };
-        } else {
-          return { success: false, statusCode: res.statusCode, error: res.body };
-        }
-      }
-      // Authoritative transactional document read via batchGet POST body
-      async _readDocInTransaction(collection, docId, transactionId) {
-        const docName = `projects/${this.projectId}/databases/${this.databaseId}/documents/${collection}/${docId}`;
-        const path4 = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents:batchGet`;
-        const payload = JSON.stringify({
-          documents: [docName],
-          transaction: transactionId
-        });
-        const res = await this._requestFirestore({
-          method: "POST",
-          path: path4,
-          body: payload,
-          timeout: 6e3
-        });
-        if (res.success) {
-          try {
-            const parsed = JSON.parse(res.body);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              const entry = parsed[0];
-              if (entry.found) {
-                return {
-                  success: true,
-                  doc: entry.found,
-                  data: this._fromFirestoreDoc(entry.found),
-                  updateTime: entry.found.updateTime
-                };
-              } else if (entry.missing) {
-                return { success: true, notFound: true };
-              }
-            }
-            return { success: true, notFound: true };
-          } catch (e) {
-            return { success: false, error: e.message };
-          }
-        }
-        return { success: false, statusCode: res.statusCode, error: res.body };
-      }
-      // Begin Firestore REST atomic transaction (Task 3)
-      async beginTransaction() {
-        if (!this.useFirestore) return { success: false, error: "Firestore disabled" };
-        const docPath = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents:beginTransaction`;
-        const res = await this._requestFirestore({
-          method: "POST",
-          path: docPath,
-          body: JSON.stringify({ options: { readWrite: {} } }),
-          timeout: 6e3
-        });
-        if (res.success) {
-          try {
-            const parsed = JSON.parse(res.body);
-            return { success: true, transaction: parsed.transaction };
-          } catch (e) {
-            return { success: false, error: e.message };
-          }
-        }
-        return { success: false, error: `beginTransaction failed (${res.statusCode}): ${res.body}` };
-      }
-      // Commit Firestore REST atomic transaction (Task 3)
-      async commitTransaction(transactionId, writes = []) {
-        if (!this.useFirestore) return { success: false, error: "Firestore disabled" };
-        const docPath = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents:commit`;
-        const payload = JSON.stringify({
-          transaction: transactionId,
-          writes
-        });
-        const res = await this._requestFirestore({
-          method: "POST",
-          path: docPath,
-          body: payload,
-          timeout: 8e3
-        });
-        if (res.success) {
-          try {
-            const parsed = JSON.parse(res.body);
-            return { success: true, data: parsed };
-          } catch (e) {
-            return { success: true };
-          }
-        }
-        return { success: false, statusCode: res.statusCode, error: `commit failed (${res.statusCode}): ${res.body}` };
-      }
-      // Rollback Firestore REST atomic transaction (Task 3)
-      async rollbackTransaction(transactionId) {
-        if (!this.useFirestore || !transactionId) return;
-        const docPath = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents:rollback`;
-        const payload = JSON.stringify({ transaction: transactionId });
-        await this._requestFirestore({
-          method: "POST",
-          path: docPath,
-          body: payload,
-          timeout: 4e3
-        });
-      }
-      // Generic document read
-      async readDoc(collection, docId) {
-        if (!this.useFirestore) {
-          return { success: false, error: "Firestore is disabled" };
-        }
-        const docPath = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents/${collection}/${encodeURIComponent(docId)}`;
-        const res = await this._requestFirestore({
-          method: "GET",
-          path: docPath,
-          timeout: 5e3
-        });
-        if (res.success) {
-          try {
-            const parsed = JSON.parse(res.body);
-            const data = this._fromFirestoreDoc(parsed);
-            return { success: true, data, statusCode: res.statusCode };
-          } catch (err) {
-            return { success: false, error: err.message, statusCode: res.statusCode };
-          }
-        }
-        return { success: false, statusCode: res.statusCode, error: `Doc not found or error (${res.statusCode})` };
-      }
-      // Generic document write
-      async writeDoc(collection, docId, data) {
-        if (!this.useFirestore) {
-          return { success: false, error: "Firestore is disabled" };
-        }
-        const fields = {};
-        for (const [k, v] of Object.entries(data)) {
-          if (v !== void 0) fields[k] = this._toFirestoreField(v);
-        }
-        const payload = JSON.stringify({ fields });
-        const docPath = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents/${collection}/${encodeURIComponent(docId)}`;
-        const res = await this._requestFirestore({
-          method: "PATCH",
-          path: docPath,
-          body: payload,
-          timeout: 5e3
-        });
-        return { success: res.success, statusCode: res.statusCode, error: res.success ? void 0 : res.body };
-      }
-      // Generic document delete
-      async deleteDoc(collection, docId) {
-        if (!this.useFirestore) {
-          return { success: false, error: "Firestore is disabled" };
-        }
-        const docPath = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents/${collection}/${encodeURIComponent(docId)}`;
-        const res = await this._requestFirestore({
-          method: "DELETE",
-          path: docPath,
-          timeout: 5e3
-        });
-        return { success: res.success, statusCode: res.statusCode };
-      }
-      // Generic list documents with complete nextPageToken pagination loop (Task 5)
-      async listDocs(collection, pageSize = 300) {
-        if (!this.useFirestore) {
-          return { success: false, error: "Firestore is disabled", documents: [] };
-        }
-        const allDocuments = [];
-        const seenIds = /* @__PURE__ */ new Set();
-        let pageToken = "";
-        const safePageSize = Math.min(500, Math.max(10, pageSize));
-        do {
-          let docPath = `/v1/projects/${this.projectId}/databases/${this.databaseId}/documents/${collection}?pageSize=${safePageSize}`;
-          if (pageToken) {
-            docPath += `&pageToken=${encodeURIComponent(pageToken)}`;
-          }
-          const res = await this._requestFirestore({
-            method: "GET",
-            path: docPath,
-            timeout: 1e4
-          });
-          if (res.success) {
-            try {
-              const parsed = JSON.parse(res.body);
-              const docs = (parsed.documents || []).map((d) => {
-                const docId = d.name ? d.name.split("/").pop() : "";
-                const data = this._fromFirestoreDoc(d);
-                return { id: docId, docId, ...data };
-              });
-              for (const doc of docs) {
-                if (doc.id && !seenIds.has(doc.id)) {
-                  seenIds.add(doc.id);
-                  allDocuments.push(doc);
-                }
-              }
-              pageToken = parsed.nextPageToken || "";
-            } catch (err) {
-              pageToken = "";
-            }
-          } else {
-            if (allDocuments.length > 0) break;
-            return { success: false, error: `List failed (${res.statusCode})`, documents: [] };
-          }
-        } while (pageToken);
-        return { success: true, documents: allDocuments, totalCount: allDocuments.length };
-      }
-      // --- INITIALIZATION & CACHE WARM-UP ---
-      async initialize() {
-        if (this.initializationPromise) return this.initializationPromise;
-        this.initializationPromise = this._doInitialize();
-        return this.initializationPromise;
-      }
-      async _doInitialize() {
-        if (!this.useFirestore) {
-          console.log("\u2139\uFE0F [CentralDB] Running in Local Development mode (USE_FIRESTORE=false)");
-          this.isInitialized = true;
-          return true;
-        }
-        console.log(`\u{1F680} [CentralDB] Initializing Live Firestore Cache (DB: ${this.databaseId})...`);
-        try {
-          const uRes = await this.listDocs("users", 300);
-          if (uRes.success) {
-            this.cache.users.clear();
-            uRes.documents.forEach((u) => {
-              this.cache.users.set(u.id, u);
-              if (u.email) this.cache.users.set(u.email.toLowerCase().trim(), u);
-              if (u.userId) this.cache.users.set(u.userId.toLowerCase().trim(), u);
-            });
-            console.log(`  \u2713 Loaded ${uRes.documents.length} users into live cache`);
-          }
-          const tRes = await this.listDocs("tombstoned_users", 500);
-          if (tRes.success) {
-            if (!this.cache.tombstones) this.cache.tombstones = /* @__PURE__ */ new Set();
-            this.cache.tombstones.clear();
-            tRes.documents.forEach((t) => {
-              if (t.identifier) this.cache.tombstones.add(t.identifier.toLowerCase().trim());
-              if (t.id) this.cache.tombstones.add(t.id.toLowerCase().trim());
-            });
-          }
-          const nRes = await this.listDocs("news_posts", 300);
-          if (nRes.success) {
-            this.cache.news.clear();
-            nRes.documents.forEach((n) => this.cache.news.set(n.id, n));
-            console.log(`  \u2713 Loaded ${nRes.documents.length} news posts into live cache`);
-          }
-          const vRes = await this.listDocs("videos", 200);
-          if (vRes.success) {
-            if (!this.cache.videos) this.cache.videos = /* @__PURE__ */ new Map();
-            this.cache.videos.clear();
-            vRes.documents.forEach((v) => this.cache.videos.set(v.id, v));
-            console.log(`  \u2713 Loaded ${vRes.documents.length} videos into live cache`);
-          }
-          const wRes = await this.listDocs("wallets", 300);
-          if (wRes.success) {
-            this.cache.wallets.clear();
-            wRes.documents.forEach((w) => this.cache.wallets.set(w.id || w.walletKey, w));
-            console.log(`  \u2713 Loaded ${wRes.documents.length} wallets into live cache`);
-          }
-          const rRes = await this.listDocs("rss_sources", 100);
-          if (rRes.success) {
-            this.cache.rssSources.clear();
-            rRes.documents.forEach((s) => this.cache.rssSources.set(s.id, s));
-            console.log(`  \u2713 Loaded ${rRes.documents.length} RSS sources into live cache`);
-          }
-          const chRes = await this.listDocs("restricted_channels", 200);
-          if (chRes.success) {
-            this.cache.channels.clear();
-            chRes.documents.forEach((ch) => this.cache.channels.set(ch.id, ch));
-            console.log(`  \u2713 Loaded ${chRes.documents.length} channels/portals into live cache`);
-          }
-          const pRes = await this.listDocs("plans_catalog", 50);
-          if (pRes.success) {
-            this.cache.plans.clear();
-            for (const rawPlan of pRes.documents) {
-              const { sanitized, changed } = sanitizePlanCatalogEntry(rawPlan);
-              this.cache.plans.set(sanitized.id || rawPlan.id, sanitized);
-              if (changed) {
-                const docKey = (sanitized.docId || rawPlan.docId || sanitized.planKey || sanitized.id || "plan").toLowerCase().trim();
-                this.writeDoc("plans_catalog", docKey, sanitized).catch(() => {
-                });
-              }
-            }
-          }
-          const cRes = await this.listDocs("package_coupons", 50);
-          if (cRes.success) {
-            this.cache.coupons.clear();
-            cRes.documents.forEach((c) => this.cache.coupons.set(c.id, c));
-          }
-          const payRes = await this.listDocs("payment_transactions", 500);
-          if (payRes.success) {
-            if (!this.cache.payments) this.cache.payments = /* @__PURE__ */ new Map();
-            this.cache.payments.clear();
-            payRes.documents.forEach((p) => {
-              const id = p.orderId || p.id || p.docId;
-              if (id) this.cache.payments.set(id, p);
-            });
-            console.log(`  \u2713 Loaded ${payRes.documents.length} payment transactions into live cache`);
-          }
-          const catRes = await this.listDocs("news_categories", 100);
-          if (catRes.success) {
-            this.cache.categories.clear();
-            catRes.documents.forEach((cat) => this.cache.categories.set(cat.id, cat));
-          }
-          const tplRes = await this.listDocs("news_template_configs", 50);
-          if (tplRes.success) {
-            this.cache.templateConfigs.clear();
-            tplRes.documents.forEach((tpl) => this.cache.templateConfigs.set(tpl.id, tpl));
-          }
-          const sysRes = await this.listDocs("system_config", 50);
-          if (sysRes.success) {
-            this.cache.systemConfig.clear();
-            sysRes.documents.forEach((cfg) => this.cache.systemConfig.set(cfg.id, cfg));
-          }
-          const anrRes = await this.readDoc("admin_notifications_read", "global");
-          if (anrRes.success && anrRes.data && Array.isArray(anrRes.data.readIds)) {
-            this.cache.systemConfig.set("admin_notifs_read", anrRes.data.readIds);
-            this.cacheTimestamps.set("systemConfig:admin_notifs_read", Date.now());
-            console.log(`  \u2713 Loaded ${anrRes.data.readIds.length} admin read notification IDs into live cache`);
-          }
-          this.isInitialized = true;
-          console.log("\u2705 [CentralDB] Live Firestore Cache Ready.\n");
-          return true;
-        } catch (err) {
-          console.error("\u274C [CentralDB] Initialization error:", err.message);
-          this.isInitialized = false;
-          return false;
-        }
-      }
-      // --- USER PROFILE OPERATIONS ---
-      _isMasterAdminIdentifier(id) {
-        if (!id) return false;
-        const clean = String(id).toLowerCase().trim();
-        return clean === "breakingnewswala.com@gmail.com" || clean === "usr_627265616b69" || clean === "admin";
-      }
-      async getUser(idOrEmail) {
-        if (!idOrEmail) return null;
-        const clean = idOrEmail.toLowerCase().trim();
-        const isMasterAdmin = this._isMasterAdminIdentifier(clean);
-        if (this.useFirestore) {
-          if (this.cache.users.has(clean)) {
-            return this.cache.users.get(clean);
-          }
-          if (isMasterAdmin) {
-            if (this.cache.users.has("breakingnewswala.com@gmail.com")) {
-              return this.cache.users.get("breakingnewswala.com@gmail.com");
-            }
-            if (this.cache.users.has("usr_627265616b69")) {
-              return this.cache.users.get("usr_627265616b69");
-            }
-          }
-          const read = await this.readDoc("users", clean);
-          if (read.success && read.data) {
-            let user = read.data;
-            if (isMasterAdmin) {
-              const altKey = clean === "usr_627265616b69" ? "breakingnewswala.com@gmail.com" : "usr_627265616b69";
-              const altRead = await this.readDoc("users", altKey);
-              if (altRead.success && altRead.data) {
-                user = { ...altRead.data, ...user, email: "breakingnewswala.com@gmail.com", userId: "usr_627265616b69", uid: "usr_627265616b69", role: "superadmin" };
-              }
-            }
-            this.cache.users.set(clean, user);
-            if (isMasterAdmin) {
-              this.cache.users.set("breakingnewswala.com@gmail.com", user);
-              this.cache.users.set("usr_627265616b69", user);
-              this.cache.users.set("admin", user);
-            }
-            return user;
-          }
-          const allUsers = await this.listUsers();
-          const match = allUsers.find(
-            (u) => u.email && u.email.toLowerCase().trim() === clean || u.userId && u.userId.toLowerCase().trim() === clean || u.uid && u.uid.toLowerCase().trim() === clean || u.id && u.id.toLowerCase().trim() === clean
-          );
-          if (match) {
-            this.cache.users.set(clean, match);
-            return match;
-          }
-          return null;
-        } else {
-          const profiles = this._loadLocalJson("user_profiles_db.json", {});
-          return profiles[clean] || Object.values(profiles).find((p) => (p.email || "").toLowerCase().trim() === clean) || null;
-        }
-      }
-      async saveUser(idOrEmail, userData) {
-        if (!idOrEmail) return { success: false, error: "User identifier required" };
-        const clean = idOrEmail.toLowerCase().trim();
-        const isMasterAdmin = this._isMasterAdminIdentifier(clean) || this._isMasterAdminIdentifier(userData.email) || this._isMasterAdminIdentifier(userData.userId) || this._isMasterAdminIdentifier(userData.uid);
-        let payload = {
-          ...userData,
-          docId: clean,
-          updatedAt: Date.now()
-        };
-        if (isMasterAdmin) {
-          payload = {
-            ...payload,
-            email: "breakingnewswala.com@gmail.com",
-            userId: payload.userId || "usr_627265616b69",
-            uid: payload.uid || payload.userId || "usr_627265616b69",
-            role: "superadmin",
-            tier: "ultra"
-          };
-        }
-        if (this.useFirestore) {
-          this.cache.users.set(clean, payload);
-          if (payload.email) this.cache.users.set(payload.email.toLowerCase().trim(), payload);
-          if (payload.userId) this.cache.users.set(payload.userId.toLowerCase().trim(), payload);
-          if (payload.uid) this.cache.users.set(payload.uid.toLowerCase().trim(), payload);
-          if (isMasterAdmin) {
-            this.cache.users.set("breakingnewswala.com@gmail.com", payload);
-            this.cache.users.set("usr_627265616b69", payload);
-            this.cache.users.set("admin", payload);
-            await Promise.all([
-              this.writeDoc("users", "breakingnewswala.com@gmail.com", { ...payload, docId: "breakingnewswala.com@gmail.com" }),
-              this.writeDoc("users", "usr_627265616b69", { ...payload, docId: "usr_627265616b69" })
-            ]);
-            return { success: true };
-          } else {
-            const res = await this.writeDoc("users", clean, payload);
-            return res;
-          }
-        } else {
-          const profiles = this._loadLocalJson("user_profiles_db.json", {});
-          profiles[clean] = payload;
-          if (isMasterAdmin) {
-            profiles["breakingnewswala.com@gmail.com"] = payload;
-            profiles["usr_627265616b69"] = payload;
-          }
-          this._saveLocalJson("user_profiles_db.json", profiles);
-          return { success: true };
-        }
-      }
-      async deleteUser(idOrEmail) {
-        if (!idOrEmail) return { success: false, error: "User identifier required" };
-        const clean = idOrEmail.toLowerCase().trim();
-        if (this._isMasterAdminIdentifier(clean)) {
-          return { success: false, error: "Cannot delete master admin" };
-        }
-        if (!this.cache.tombstones) this.cache.tombstones = /* @__PURE__ */ new Set();
-        this.cache.tombstones.add(clean);
-        if (this.useFirestore) {
-          const keysToDelete = [];
-          for (const [k, u] of this.cache.users.entries()) {
-            const uEmail = (u.email || "").toLowerCase().trim();
-            const uId = (u.userId || u.id || u.uid || "").toLowerCase().trim();
-            const uDocId = (u.docId || "").toLowerCase().trim();
-            if (k === clean || uEmail === clean || uId === clean || uDocId === clean) {
-              keysToDelete.push(k);
-              if (uDocId) keysToDelete.push(uDocId);
-              if (uId) keysToDelete.push(uId);
-              if (uEmail) keysToDelete.push(uEmail);
-            }
-          }
-          keysToDelete.push(clean);
-          const uniqueKeys = Array.from(new Set(keysToDelete));
-          for (const k of uniqueKeys) {
-            this.cache.users.delete(k);
-            await this.deleteDoc("users", k).catch(() => {
-            });
-          }
-          const cleanTombKey = `tomb_${clean.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
-          const tombstonePayload = {
-            identifier: clean,
-            deletedAt: Date.now(),
-            docId: cleanTombKey
-          };
-          await this.writeDoc("tombstoned_users", cleanTombKey, tombstonePayload).catch(() => {
-          });
-          this.cacheTimestamps.set("users", Date.now());
-          return { success: true };
-        } else {
-          const profiles = this._loadLocalJson("user_profiles_db.json", {});
-          delete profiles[clean];
-          this._saveLocalJson("user_profiles_db.json", profiles);
-          return { success: true };
-        }
-      }
-      async listUsers() {
-        if (this.useFirestore) {
-          let docs = [];
-          const rawList = this.cache.users.size > 0 ? Array.from(this.cache.users.values()) : (await this.listDocs("users", 300)).documents || [];
-          const unique = /* @__PURE__ */ new Map();
-          for (const u of rawList) {
-            const email = (u?.email || "").toLowerCase().trim();
-            const isMA = this._isMasterAdminIdentifier(email) || this._isMasterAdminIdentifier(u?.userId) || this._isMasterAdminIdentifier(u?.id);
-            const key = isMA ? "breakingnewswala.com@gmail.com" : email || u?.id || u?.docId || u?.userId;
-            if (key && !unique.has(key)) {
-              unique.set(key, u);
-            } else if (isMA && unique.has(key)) {
-              unique.set(key, { ...unique.get(key), ...u });
-            }
-          }
-          docs = Array.from(unique.values());
-          const tombstones = this.cache.tombstones || /* @__PURE__ */ new Set();
-          return docs.filter((u) => {
-            const uEmail = (u.email || "").toLowerCase().trim();
-            const uId = (u.userId || u.id || u.uid || "").toLowerCase().trim();
-            return !tombstones.has(uEmail) && !tombstones.has(uId);
-          });
-        } else {
-          const profiles = this._loadLocalJson("user_profiles_db.json", {});
-          return Object.values(profiles);
-        }
-      }
-      // --- NEWS POSTS OPERATIONS ---
-      async getNewsPosts(options = {}) {
-        if (this.useFirestore) {
-          let posts = [];
-          const cacheValid = this.isCacheValid("news");
-          if (this.cache.news.size > 0 && !options.forceRemote && cacheValid) {
-            posts = Array.from(this.cache.news.values());
-          } else {
-            const res = await this.listDocs("news_posts", 100);
-            posts = res.documents || [];
-            this.cache.news.clear();
-            posts.forEach((p) => this.cache.news.set(p.id, p));
-            this.cacheTimestamps.set("news", Date.now());
-          }
-          return posts;
-        } else {
-          return this._loadLocalJson("news_database.json", []);
-        }
-      }
-      async saveNewsPost(postId, postData) {
-        if (!postId) return { success: false, error: "News post ID required" };
-        const cleanId = String(postId).trim();
-        const payload = {
-          ...postData,
-          id: cleanId,
-          docId: cleanId,
-          updatedAt: Date.now()
-        };
-        if (this.useFirestore) {
-          this.cache.news.set(cleanId, payload);
-          this.cacheTimestamps.set("news", Date.now());
-          const res = await this.writeDoc("news_posts", cleanId, payload);
-          return res;
-        } else {
-          const news = this._loadLocalJson("news_database.json", []);
-          const idx = news.findIndex((n) => n.id === cleanId);
-          if (idx >= 0) news[idx] = payload;
-          else news.unshift(payload);
-          this._saveLocalJson("news_database.json", news);
-          return { success: true };
-        }
-      }
-      async deleteNewsPost(postId) {
-        if (!postId) return { success: false, error: "News post ID required" };
-        const cleanId = String(postId).trim();
-        if (this.useFirestore) {
-          this.cache.news.delete(cleanId);
-          this.cacheTimestamps.set("news", Date.now());
-          const res = await this.deleteDoc("news_posts", cleanId);
-          return res;
-        } else {
-          const news = this._loadLocalJson("news_database.json", []);
-          const filtered = news.filter((n) => n.id !== cleanId);
-          this._saveLocalJson("news_database.json", filtered);
-          return { success: true };
-        }
-      }
-      // --- VIDEOS & REELS OPERATIONS ---
-      async getVideos(options = {}) {
-        if (this.useFirestore) {
-          let videos = [];
-          const cacheValid = this.isCacheValid("videos");
-          if (this.cache.videos && this.cache.videos.size > 0 && !options.forceRemote && cacheValid) {
-            videos = Array.from(this.cache.videos.values());
-          } else {
-            const res = await this.listDocs("videos", 200);
-            videos = res.documents || [];
-            if (!this.cache.videos) this.cache.videos = /* @__PURE__ */ new Map();
-            this.cache.videos.clear();
-            videos.forEach((v) => this.cache.videos.set(v.id, v));
-            this.cacheTimestamps.set("videos", Date.now());
-          }
-          return videos;
-        } else {
-          return this._loadLocalJson("videos_database.json", []);
-        }
-      }
-      async saveVideo(videoData) {
-        if (!videoData || !videoData.id) return { success: false, error: "Video ID required" };
-        const cleanId = String(videoData.id).trim();
-        const safeVideoUrl = typeof videoData.videoUrl === "string" && videoData.videoUrl.startsWith("data:video/") && videoData.videoUrl.length > 2e5 ? "" : videoData.videoUrl;
-        if (!safeVideoUrl) {
-          return { success: false, error: "Video URL missing or inline binary too large for database" };
-        }
-        const safeThumbUrl = typeof videoData.thumbnailUrl === "string" && videoData.thumbnailUrl.startsWith("data:image/") && videoData.thumbnailUrl.length > 35e4 ? "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop" : videoData.thumbnailUrl;
-        const payload = {
-          ...videoData,
-          videoUrl: safeVideoUrl,
-          thumbnailUrl: safeThumbUrl,
-          id: cleanId,
-          docId: cleanId,
-          updatedAt: Date.now()
-        };
-        if (this.useFirestore) {
-          if (!this.cache.videos) this.cache.videos = /* @__PURE__ */ new Map();
-          this.cache.videos.set(cleanId, payload);
-          this.cacheTimestamps.set("videos", Date.now());
-          const res = await this.writeDoc("videos", cleanId, payload);
-          return res;
-        } else {
-          const videos = this._loadLocalJson("videos_database.json", []);
-          const idx = videos.findIndex((v) => v.id === cleanId);
-          if (idx >= 0) videos[idx] = payload;
-          else videos.unshift(payload);
-          this._saveLocalJson("videos_database.json", videos);
-          return { success: true };
-        }
-      }
-      async deleteVideo(videoId) {
-        if (!videoId) return { success: false, error: "Video ID required" };
-        const cleanId = String(videoId).trim();
-        if (this.useFirestore) {
-          if (this.cache.videos) this.cache.videos.delete(cleanId);
-          this.cacheTimestamps.set("videos", Date.now());
-          const res = await this.deleteDoc("videos", cleanId);
-          return res;
-        } else {
-          const videos = this._loadLocalJson("videos_database.json", []);
-          const filtered = videos.filter((v) => v.id !== cleanId);
-          this._saveLocalJson("videos_database.json", filtered);
-          return { success: true };
-        }
-      }
-      // --- WALLET & REWARDS OPERATIONS ---
-      async getWallet(walletKey) {
-        if (!walletKey) return { walletKey: "", coinBalance: 0 };
-        const cleanKey = walletKey.toLowerCase().trim();
-        if (this.useFirestore) {
-          if (this.cache.wallets.has(cleanKey)) {
-            return this.cache.wallets.get(cleanKey);
-          }
-          const read = await this.readDoc("wallets", cleanKey);
-          if (read.success && read.data) {
-            this.cache.wallets.set(cleanKey, read.data);
-            return read.data;
-          }
-          return { walletKey: cleanKey, coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
-        } else {
-          const db = this._loadLocalJson("rewards_database.json", {});
-          return db.wallets && db.wallets[cleanKey] || { walletKey: cleanKey, coinBalance: 0 };
-        }
-      }
-      // True Atomic Wallet Transaction with ACID guarantees (Task 3)
-      async atomicCoinTransaction(walletKey, amount, type, description, newsItemId = "", newsTitle = "", customTxId = null) {
-        const cleanKey = (walletKey || "").toLowerCase().trim();
-        if (!cleanKey) return { success: false, error: "Invalid walletKey" };
-        const numAmount = Math.max(0, Number(amount) || 0);
-        if (this.useFirestore) {
-          const maxRetries = 3;
-          for (let attempt = 0; attempt < maxRetries; attempt++) {
-            const txRes = await this.beginTransaction();
-            if (!txRes.success || !txRes.transaction) {
-              break;
-            }
-            const transactionId = txRes.transaction;
-            const docRes = await this._readDocInTransaction("wallets", cleanKey, transactionId);
-            let currentWallet = { walletKey: cleanKey, coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
-            let updateTime = null;
-            if (docRes.success && docRes.doc) {
-              currentWallet = this._fromFirestoreDoc(docRes.doc);
-              updateTime = docRes.updateTime;
-            }
-            const currentBalance = Number(currentWallet.coinBalance) || 0;
-            let newBalance = currentBalance;
-            if (type === "debit") {
-              if (currentBalance < numAmount) {
-                await this.rollbackTransaction(transactionId);
-                return {
-                  success: false,
-                  insufficientCoins: true,
-                  currentBalance,
-                  requiredCoins: numAmount,
-                  error: `\u0938\u093F\u0915\u094D\u0915\u0947 \u0905\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0939\u0948\u0902 (\u0935\u0930\u094D\u0924\u092E\u093E\u0928: ${currentBalance}, \u0906\u0935\u0936\u094D\u092F\u0915: ${numAmount})`
-                };
-              }
-              newBalance = currentBalance - numAmount;
-            } else if (type === "credit") {
-              newBalance = currentBalance + numAmount;
-              currentWallet.totalEarnedCoins = (Number(currentWallet.totalEarnedCoins) || 0) + numAmount;
-            }
-            const txId2 = customTxId || `tx_${type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-            currentWallet.coinBalance = newBalance;
-            currentWallet.updatedAt = Date.now();
-            const walletFields = {};
-            for (const [k, v] of Object.entries(currentWallet)) {
-              if (v !== void 0) walletFields[k] = this._toFirestoreField(v);
-            }
-            const txPayload = {
-              id: txId2,
-              transactionId: txId2,
-              userId: cleanKey,
-              userEmail: cleanKey,
-              newsItemId: String(newsItemId || ""),
-              newsTitle: String(newsTitle || ""),
-              description: String(description || `${type.toUpperCase()} ${numAmount} coins`),
-              type,
-              amount: numAmount,
-              balanceAfter: newBalance,
-              timestamp: Date.now(),
-              createdAt: (/* @__PURE__ */ new Date()).toISOString()
-            };
-            const txFields = {};
-            for (const [k, v] of Object.entries(txPayload)) {
-              if (v !== void 0) txFields[k] = this._toFirestoreField(v);
-            }
-            const writes = [
-              {
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/wallets/${cleanKey}`,
-                  fields: walletFields
-                },
-                currentDocument: updateTime ? { updateTime } : { exists: false }
-              },
-              {
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/wallet_transactions/${txId2}`,
-                  fields: txFields
-                },
-                currentDocument: { exists: false }
-              }
-            ];
-            const commitRes = await this.commitTransaction(transactionId, writes);
-            if (commitRes.success) {
-              this.cache.wallets.set(cleanKey, currentWallet);
-              this.cache.walletTransactions.set(txId2, txPayload);
-              return {
-                success: true,
-                txId: txId2,
-                balance: newBalance,
-                coinsDeducted: type === "debit" ? numAmount : 0,
-                coinsCredited: type === "credit" ? numAmount : 0
-              };
-            } else if (commitRes.statusCode === 409 || String(commitRes.error || "").includes("conflict") || String(commitRes.error || "").includes("ABORTED")) {
-              await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
-              continue;
-            } else {
-              await this.rollbackTransaction(transactionId);
-              return { success: false, error: commitRes.error || "Commit failed" };
-            }
-          }
-        }
-        const db = this._loadLocalJson("rewards_database.json", { wallets: {}, transactions: [] });
-        const current = db.wallets[cleanKey] || { walletKey: cleanKey, coinBalance: 0 };
-        if (type === "debit") {
-          if (current.coinBalance < numAmount) return { success: false, insufficientCoins: true, balance: current.coinBalance };
-          current.coinBalance -= numAmount;
-        } else {
-          current.coinBalance += numAmount;
-        }
-        db.wallets[cleanKey] = current;
-        const txId = customTxId || `tx_${Date.now()}`;
-        db.transactions.unshift({ id: txId, userId: cleanKey, type, amount: numAmount, description });
-        this._saveLocalJson("rewards_database.json", db);
-        return { success: true, balance: current.coinBalance, txId };
-      }
-      // --- PAYMENT OPERATIONS ---
-      async recordPayment(orderId, paymentData) {
-        if (!orderId) return { success: false, error: "OrderId required" };
-        const cleanId = String(orderId).trim();
-        const existing = this.cache.payments.get(cleanId) || {};
-        const payload = {
-          ...existing,
-          ...paymentData,
-          orderId: cleanId,
-          docId: cleanId,
-          updatedAt: Date.now()
-        };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("payment_transactions", cleanId, payload);
-          if (res.success) this.cache.payments.set(cleanId, payload);
-          return res;
-        } else {
-          const payments = this._loadLocalJson("payments_transactions_db.json", []);
-          const idx = payments.findIndex((p) => p.orderId === cleanId);
-          if (idx >= 0) payments[idx] = payload;
-          else payments.unshift(payload);
-          this._saveLocalJson("payments_transactions_db.json", payments);
-          return { success: true };
-        }
-      }
-      async getPayments(userEmail = "") {
-        if (this.useFirestore) {
-          if (this.cache.payments && this.cache.payments.size > 0) {
-            const all = Array.from(this.cache.payments.values());
-            if (userEmail) {
-              const clean = userEmail.toLowerCase().trim();
-              return all.filter((p) => (p.userEmail || p.customerEmail || "").toLowerCase().trim() === clean);
-            }
-            return all;
-          }
-          const res = await this.listDocs("payment_transactions", 500);
-          const docs = res.documents || [];
-          if (!this.cache.payments) this.cache.payments = /* @__PURE__ */ new Map();
-          docs.forEach((p) => {
-            const id = p.orderId || p.id || p.docId;
-            if (id) this.cache.payments.set(id, p);
-          });
-          if (userEmail) {
-            const clean = userEmail.toLowerCase().trim();
-            return docs.filter((p) => (p.userEmail || p.customerEmail || "").toLowerCase().trim() === clean);
-          }
-          return docs;
-        } else {
-          const payments = this._loadLocalJson("payments_transactions_db.json", []);
-          if (userEmail) {
-            const clean = userEmail.toLowerCase().trim();
-            return payments.filter((p) => (p.userEmail || p.customerEmail || "").toLowerCase().trim() === clean);
-          }
-          return payments;
-        }
-      }
-      // --- RSS SOURCES OPERATIONS ---
-      async getRssSources() {
-        if (this.useFirestore) {
-          if (this.cache.rssSources.size > 0) {
-            return Array.from(this.cache.rssSources.values());
-          }
-          const res = await this.listDocs("rss_sources", 100);
-          const docs = res.documents || [];
-          docs.forEach((s) => this.cache.rssSources.set(s.id, s));
-          return docs;
-        } else {
-          return this._loadLocalJson("rss_sources_database.json", []);
-        }
-      }
-      async saveRssSource(sourceId, sourceData) {
-        if (!sourceId) return { success: false, error: "Source ID required" };
-        const cleanId = String(sourceId).trim();
-        const payload = { ...sourceData, id: cleanId, docId: cleanId, updatedAt: Date.now() };
-        if (this.useFirestore) {
-          this.cache.rssSources.set(cleanId, payload);
-          const res = await this.writeDoc("rss_sources", cleanId, payload);
-          return res;
-        } else {
-          const sources = this._loadLocalJson("rss_sources_database.json", []);
-          const idx = sources.findIndex((s) => s.id === cleanId);
-          if (idx >= 0) sources[idx] = payload;
-          else sources.push(payload);
-          this._saveLocalJson("rss_sources_database.json", sources);
-          return { success: true };
-        }
-      }
-      async deleteRssSource(sourceId) {
-        if (!sourceId) return { success: false, error: "Source ID required" };
-        const cleanId = String(sourceId).trim();
-        if (this.useFirestore) {
-          this.cache.rssSources.delete(cleanId);
-          const res = await this.deleteDoc("rss_sources", cleanId);
-          return res;
-        } else {
-          const sources = this._loadLocalJson("rss_sources_database.json", []);
-          const filtered = sources.filter((s) => s.id !== cleanId);
-          this._saveLocalJson("rss_sources_database.json", filtered);
-          return { success: true };
-        }
-      }
-      // --- RESTRICTED CHANNELS / PORTAL DIRECTORY OPERATIONS ---
-      async getChannels() {
-        if (this.useFirestore) {
-          if (this.cache.channels && this.cache.channels.size > 0) {
-            return Array.from(this.cache.channels.values());
-          }
-          const res = await this.listDocs("restricted_channels", 200);
-          const docs = res.documents || [];
-          if (!this.cache.channels) this.cache.channels = /* @__PURE__ */ new Map();
-          docs.forEach((c) => this.cache.channels.set(c.id, c));
-          return docs;
-        } else {
-          return this._loadLocalJson("restricted_channels_db.json", []);
-        }
-      }
-      async saveChannel(channelId, payload) {
-        if (!channelId || !payload) return { success: false, error: "Channel ID and payload required" };
-        const cleanId = String(channelId).trim();
-        if (this.useFirestore) {
-          if (!this.cache.channels) this.cache.channels = /* @__PURE__ */ new Map();
-          this.cache.channels.set(cleanId, payload);
-          const res = await this.writeDoc("restricted_channels", cleanId, payload);
-          return res;
-        } else {
-          const channels = this._loadLocalJson("restricted_channels_db.json", []);
-          const idx = channels.findIndex((c) => c.id === cleanId);
-          if (idx >= 0) channels[idx] = payload;
-          else channels.push(payload);
-          this._saveLocalJson("restricted_channels_db.json", channels);
-          return { success: true };
-        }
-      }
-      async deleteChannel(channelId) {
-        if (!channelId) return { success: false, error: "Channel ID required" };
-        const cleanId = String(channelId).trim();
-        if (this.useFirestore) {
-          if (this.cache.channels) this.cache.channels.delete(cleanId);
-          const res = await this.deleteDoc("restricted_channels", cleanId);
-          return res;
-        } else {
-          const channels = this._loadLocalJson("restricted_channels_db.json", []);
-          const filtered = channels.filter((c) => c.id !== cleanId);
-          this._saveLocalJson("restricted_channels_db.json", filtered);
-          return { success: true };
-        }
-      }
-      // --- PLANS & COUPONS ---
-      async getPlans() {
-        const canonicalOrder = { basic: 1, advanced: 2, advance: 2, professional: 3, pro: 3, ultra: 4, vip: 4, enterprise: 4 };
-        let list = [];
-        if (this.useFirestore) {
-          if (this.cache.plans.size > 0) {
-            list = Array.from(this.cache.plans.values());
-          } else {
-            const res = await this.listDocs("plans_catalog", 50);
-            list = res.documents || [];
-          }
-        } else {
-          list = this._loadLocalJson("plans_catalog_database.json", []);
-        }
-        return list.map((p) => sanitizePlanCatalogEntry(p).sanitized).sort((a, b) => {
-          const orderA = canonicalOrder[(a.id || a.planKey || "").toLowerCase()] || 99;
-          const orderB = canonicalOrder[(b.id || b.planKey || "").toLowerCase()] || 99;
-          return orderA - orderB;
-        });
-      }
-      async getCoupons() {
-        if (this.useFirestore) {
-          if (this.cache.coupons.size > 0) return Array.from(this.cache.coupons.values());
-          const res = await this.listDocs("package_coupons", 50);
-          return res.documents || [];
-        } else {
-          return this._loadLocalJson("package_coupons_db.json", []);
-        }
-      }
-      async saveCoupon(code, couponData) {
-        if (!code) return { success: false, error: "Coupon code required" };
-        const clean = String(code).toUpperCase().trim();
-        const payload = { ...couponData, code: clean, docId: clean, updatedAt: Date.now() };
-        if (this.useFirestore) {
-          this.cache.coupons.set(clean, payload);
-          const res = await this.writeDoc("package_coupons", clean, payload);
-          return res;
-        } else {
-          const list = this._loadLocalJson("package_coupons_db.json", []);
-          const idx = list.findIndex((c) => (c.code || "").toUpperCase() === clean);
-          if (idx >= 0) list[idx] = payload;
-          else list.push(payload);
-          this._saveLocalJson("package_coupons_db.json", list);
-          return { success: true };
-        }
-      }
-      async deleteCoupon(code) {
-        if (!code) return { success: false, error: "Coupon code required" };
-        const clean = String(code).toUpperCase().trim();
-        if (this.useFirestore) {
-          this.cache.coupons.delete(clean);
-          const res = await this.deleteDoc("package_coupons", clean);
-          return res;
-        } else {
-          const list = this._loadLocalJson("package_coupons_db.json", []);
-          const filtered = list.filter((c) => (c.code || "").toUpperCase() !== clean);
-          this._saveLocalJson("package_coupons_db.json", filtered);
-          return { success: true };
-        }
-      }
-      // --- CATEGORIES & TEMPLATES ---
-      async getCategories() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("categories") && this.cache.categories.size > 0) return Array.from(this.cache.categories.values());
-          const res = await this.listDocs("news_categories", 100);
-          const docs = res.documents || [];
-          this.cache.categories.clear();
-          docs.forEach((c) => this.cache.categories.set(c.id, c));
-          this.cacheTimestamps.set("categories", Date.now());
-          return docs;
-        } else {
-          return this._loadLocalJson("categories_database.json", []);
-        }
-      }
-      async saveCategories(categoriesList) {
-        if (!Array.isArray(categoriesList)) return { success: false, error: "Array required" };
-        if (this.useFirestore) {
-          this.cache.categories.clear();
-          for (const cat of categoriesList) {
-            if (cat && cat.id) {
-              const payload = { ...cat, docId: cat.id, updatedAt: Date.now() };
-              this.cache.categories.set(cat.id, payload);
-              await this.writeDoc("news_categories", cat.id, payload);
-            }
-          }
-          this.cacheTimestamps.set("categories", Date.now());
-          return { success: true };
-        } else {
-          this._saveLocalJson("categories_database.json", categoriesList);
-          return { success: true };
-        }
-      }
-      async getTemplateConfigs() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("templateConfigs") && this.cache.templateConfigs.size > 0) {
-            const dict2 = {};
-            for (const [k, v] of this.cache.templateConfigs.entries()) dict2[k] = v;
-            return dict2;
-          }
-          const res = await this.listDocs("news_template_configs", 50);
-          const dict = {};
-          this.cache.templateConfigs.clear();
-          (res.documents || []).forEach((d) => {
-            dict[d.id] = d;
-            this.cache.templateConfigs.set(d.id, d);
-          });
-          this.cacheTimestamps.set("templateConfigs", Date.now());
-          return dict;
-        } else {
-          return this._loadLocalJson("news_template_configs.json", {});
-        }
-      }
-      async saveTemplateConfig(configId, configData) {
-        const cleanId = String(configId || configData?.id).trim();
-        const payload = { ...configData, id: cleanId, docId: cleanId, updatedAt: Date.now() };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("news_template_configs", cleanId, payload);
-          this.cache.templateConfigs.set(cleanId, payload);
-          this.cacheTimestamps.set("templateConfigs", Date.now());
-          return res;
-        } else {
-          const configs = this._loadLocalJson("news_template_configs.json", {});
-          configs[cleanId] = payload;
-          this._saveLocalJson("news_template_configs.json", configs);
-          return { success: true };
-        }
-      }
-      // --- DRAFTS & NOTIFICATIONS ---
-      async getDrafts(userEmail = "") {
-        if (this.useFirestore) {
-          const res = await this.listDocs("user_drafts", 200);
-          const docs = res.documents || [];
-          if (userEmail) {
-            const clean = userEmail.toLowerCase().trim();
-            return docs.filter((d) => (d.userEmail || "").toLowerCase().trim() === clean);
-          }
-          return docs;
-        } else {
-          const drafts = this._loadLocalJson("drafts_database.json", []);
-          if (userEmail) {
-            const clean = userEmail.toLowerCase().trim();
-            return drafts.filter((d) => (d.userEmail || "").toLowerCase().trim() === clean);
-          }
-          return drafts;
-        }
-      }
-      async saveDraft(draftId, draftData) {
-        if (!draftId) return { success: false, error: "Draft ID required" };
-        const cleanId = String(draftId).trim();
-        const payload = { ...draftData, id: cleanId, docId: cleanId, updatedAt: Date.now() };
-        if (this.useFirestore) {
-          this.cache.drafts.set(cleanId, payload);
-          const res = await this.writeDoc("user_drafts", cleanId, payload);
-          return res;
-        } else {
-          const drafts = this._loadLocalJson("drafts_database.json", []);
-          const idx = drafts.findIndex((d) => d.id === cleanId);
-          if (idx >= 0) drafts[idx] = payload;
-          else drafts.push(payload);
-          this._saveLocalJson("drafts_database.json", drafts);
-          return { success: true };
-        }
-      }
-      // --- DISTRIBUTED HEADLINE REGENERATION LOCK (Task A / Phase 3.0B-S) ---
-      /**
-       * Atomically acquires a distributed lock for draft headline regeneration.
-       * Ensures that:
-       * 1. If draft was already regenerated (status === 'completed'), rejects unless matching generationRequestId for idempotent replay.
-       * 2. If another instance is currently regenerating (status === 'in_progress' and now < leaseExpiresAt), rejects with 409 Conflict.
-       * 3. If lock is expired (leaseExpiresAt <= now), allows takeover.
-       * 4. Acquires lease with unique lockId and 60-second TTL.
-       */
-      async acquireDraftRegenerationLock(draftId, userId, generationRequestId = "") {
-        if (!draftId) return { success: false, error: "draftId is required" };
-        const cleanDraftId = String(draftId).trim();
-        const cleanUserId = String(userId || "").trim();
-        const cleanReqId = String(generationRequestId || "").trim();
-        const now = Date.now();
-        const leaseDurationMs = 6e4;
-        const newLockId = `lock_${cleanDraftId}_${now}_${Math.random().toString(36).slice(2, 8)}`;
-        if (this.useFirestore) {
-          const maxRetries = 5;
-          for (let attempt = 0; attempt < maxRetries; attempt++) {
-            const txRes = await this.beginTransaction();
-            if (!txRes.success || !txRes.transaction) {
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 40 * (attempt + 1) + jitter));
-              continue;
-            }
-            const transactionId = txRes.transaction;
-            const docRes = await this._readDocInTransaction("draft_regeneration_locks", cleanDraftId, transactionId);
-            if (!docRes.success) {
-              await this.rollbackTransaction(transactionId);
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 40 * (attempt + 1) + jitter));
-              continue;
-            }
-            let existingLock = null;
-            let updateTime = null;
-            if (docRes.doc) {
-              existingLock = this._fromFirestoreDoc(docRes.doc);
-              updateTime = docRes.updateTime;
-            }
-            if (existingLock) {
-              if (existingLock.status === "completed" || existingLock.regenerationUsed) {
-                await this.rollbackTransaction(transactionId);
-                if (cleanReqId && existingLock.generationRequestId === cleanReqId && Array.isArray(existingLock.headlines)) {
-                  return {
-                    success: true,
-                    idempotentReplay: true,
-                    headlines: existingLock.headlines,
-                    lockId: existingLock.lockId
-                  };
-                }
-                return {
-                  success: false,
-                  alreadyUsed: true,
-                  conflict: true,
-                  error: "\u0907\u0938 \u0928\u094D\u092F\u0942\u091C\u093C \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0930\u0940\u091C\u0947\u0928\u0930\u0947\u0936\u0928 (Single-Use) \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u092A\u0939\u0932\u0947 \u0939\u0940 \u0915\u093F\u092F\u093E \u091C\u093E \u091A\u0941\u0915\u093E \u0939\u0948\u0964"
-                };
-              }
-              const leaseExpiresAt = Number(existingLock.leaseExpiresAt) || 0;
-              if (existingLock.status === "in_progress" && now < leaseExpiresAt) {
-                await this.rollbackTransaction(transactionId);
-                return {
-                  success: false,
-                  inFlight: true,
-                  conflict: true,
-                  error: "\u0907\u0938 \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092A\u0941\u0928\u0930\u094D\u091C\u0928\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E \u092A\u0939\u0932\u0947 \u0938\u0947 \u091C\u093E\u0930\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E \u0915\u0930\u0947\u0902\u0964"
-                };
-              }
-            }
-            const lockPayload = {
-              draftId: cleanDraftId,
-              userId: cleanUserId,
-              generationRequestId: cleanReqId,
-              lockId: newLockId,
-              status: "in_progress",
-              acquiredAt: now,
-              leaseExpiresAt: now + leaseDurationMs,
-              updatedAt: now
-            };
-            const fields = {};
-            for (const [k, v] of Object.entries(lockPayload)) {
-              if (v !== void 0) fields[k] = this._toFirestoreField(v);
-            }
-            const writes = [
-              {
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/draft_regeneration_locks/${cleanDraftId}`,
-                  fields
-                },
-                currentDocument: updateTime ? { updateTime } : { exists: false }
-              }
-            ];
-            const commitRes = await this.commitTransaction(transactionId, writes);
-            if (commitRes.success) {
-              return { success: true, lockId: newLockId, leaseExpiresAt: now + leaseDurationMs };
-            } else if (commitRes.statusCode === 409 || commitRes.statusCode === 400 || commitRes.error && (commitRes.error.includes("ABORTED") || commitRes.error.includes("FAILED_PRECONDITION") || commitRes.error.includes("ALREADY_EXISTS") || commitRes.error.includes("conflict"))) {
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 40 * (attempt + 1) + jitter));
-              continue;
-            } else {
-              return { success: false, error: commitRes.error || "Lock acquisition failed" };
-            }
-          }
-          return {
-            success: false,
-            conflict: true,
-            inFlight: true,
-            error: "\u0907\u0938 \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092A\u0941\u0928\u0930\u094D\u091C\u0928\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E \u092A\u0939\u0932\u0947 \u0938\u0947 \u091C\u093E\u0930\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E \u0915\u0930\u0947\u0902\u0964"
-          };
-        } else {
-          const locksDb = this._loadLocalJson("draft_regeneration_locks_db.json", {});
-          const existing = locksDb[cleanDraftId];
-          if (existing) {
-            if (existing.status === "completed" || existing.regenerationUsed) {
-              if (cleanReqId && existing.generationRequestId === cleanReqId && Array.isArray(existing.headlines)) {
-                return {
-                  success: true,
-                  idempotentReplay: true,
-                  headlines: existing.headlines,
-                  lockId: existing.lockId
-                };
-              }
-              return {
-                success: false,
-                alreadyUsed: true,
-                conflict: true,
-                error: "\u0907\u0938 \u0928\u094D\u092F\u0942\u091C\u093C \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0930\u0940\u091C\u0947\u0928\u0930\u0947\u0936\u0928 (Single-Use) \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u092A\u0939\u0932\u0947 \u0939\u0940 \u0915\u093F\u092F\u093E \u091C\u093E \u091A\u0941\u0915\u093E \u0939\u0948\u0964"
-              };
-            }
-            const leaseExpiresAt = Number(existing.leaseExpiresAt) || 0;
-            if (existing.status === "in_progress" && now < leaseExpiresAt) {
-              return {
-                success: false,
-                inFlight: true,
-                conflict: true,
-                error: "\u0907\u0938 \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092A\u0941\u0928\u0930\u094D\u091C\u0928\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E \u092A\u0939\u0932\u0947 \u0938\u0947 \u091C\u093E\u0930\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u094D\u0930\u0924\u0940\u0915\u094D\u0937\u093E \u0915\u0930\u0947\u0902\u0964"
-              };
-            }
-          }
-          const drafts = this._loadLocalJson("drafts_database.json", []);
-          const existingDraft = drafts.find((d) => d.id === cleanDraftId);
-          if (existingDraft && existingDraft.regenerationUsed) {
-            if (cleanReqId && existingDraft.generationRequestId === cleanReqId && Array.isArray(existingDraft.regeneratedHeadlines)) {
-              return {
-                success: true,
-                idempotentReplay: true,
-                headlines: existingDraft.regeneratedHeadlines,
-                lockId: existingDraft.id
-              };
-            }
-            return {
-              success: false,
-              alreadyUsed: true,
-              conflict: true,
-              error: "\u0907\u0938 \u0928\u094D\u092F\u0942\u091C\u093C \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0930\u0940\u091C\u0947\u0928\u0930\u0947\u0936\u0928 (Single-Use) \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u092A\u0939\u0932\u0947 \u0939\u0940 \u0915\u093F\u092F\u093E \u091C\u093E \u091A\u0941\u0915\u093E \u0939\u0948\u0964"
-            };
-          }
-          locksDb[cleanDraftId] = {
-            draftId: cleanDraftId,
-            userId: cleanUserId,
-            generationRequestId: cleanReqId,
-            lockId: newLockId,
-            status: "in_progress",
-            acquiredAt: now,
-            leaseExpiresAt: now + leaseDurationMs,
-            updatedAt: now
-          };
-          this._saveLocalJson("draft_regeneration_locks_db.json", locksDb);
-          return { success: true, lockId: newLockId, leaseExpiresAt: now + leaseDurationMs };
-        }
-      }
-      /**
-       * Completes a draft headline regeneration.
-       * Atomically validates lockId ownership, debits requiredCoins, marks lock as completed,
-       * and persists headlines.
-       */
-      async completeDraftRegenerationLock(draftId, lockId, walletKey, requiredCoins, generatedHeadlines, generationRequestId = "") {
-        if (!draftId || !lockId) return { success: false, error: "draftId and lockId are required" };
-        const cleanDraftId = String(draftId).trim();
-        const cleanLockId = String(lockId).trim();
-        const cleanWalletKey = String(walletKey || "").toLowerCase().trim();
-        const numCoins = Math.max(0, Number(requiredCoins) || 0);
-        const now = Date.now();
-        if (this.useFirestore) {
-          const maxRetries = 5;
-          for (let attempt = 0; attempt < maxRetries; attempt++) {
-            const txRes = await this.beginTransaction();
-            if (!txRes.success || !txRes.transaction) {
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 40 * (attempt + 1) + jitter));
-              continue;
-            }
-            const transactionId = txRes.transaction;
-            const lockRes = await this._readDocInTransaction("draft_regeneration_locks", cleanDraftId, transactionId);
-            if (!lockRes.success) {
-              await this.rollbackTransaction(transactionId);
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 40 * (attempt + 1) + jitter));
-              continue;
-            }
-            let existingLock = lockRes.doc ? this._fromFirestoreDoc(lockRes.doc) : null;
-            let lockUpdateTime = lockRes.updateTime;
-            if (!existingLock || existingLock.lockId !== cleanLockId) {
-              await this.rollbackTransaction(transactionId);
-              return { success: false, error: "Lock ID mismatch; ownership lost" };
-            }
-            if (existingLock.status === "completed" || existingLock.regenerationUsed) {
-              await this.rollbackTransaction(transactionId);
-              if (generationRequestId && existingLock.generationRequestId === generationRequestId && Array.isArray(existingLock.headlines)) {
-                return {
-                  success: true,
-                  idempotentReplay: true,
-                  headlines: existingLock.headlines,
-                  lockId: existingLock.lockId,
-                  coinsDeducted: 0
-                };
-              }
-              return {
-                success: false,
-                alreadyUsed: true,
-                conflict: true,
-                error: "\u0907\u0938 \u0928\u094D\u092F\u0942\u091C\u093C \u0921\u094D\u0930\u093E\u092B\u094D\u091F \u092A\u0930 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0930\u0940\u091C\u0947\u0928\u0930\u0947\u0936\u0928 (Single-Use) \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u092A\u0939\u0932\u0947 \u0939\u0940 \u0915\u093F\u092F\u093E \u091C\u093E \u091A\u0941\u0915\u093E \u0939\u0948\u0964"
-              };
-            }
-            let currentBalance = 0;
-            let walletUpdateTime = null;
-            let currentWallet = { walletKey: cleanWalletKey, coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
-            if (numCoins > 0 && cleanWalletKey) {
-              const walletRes = await this._readDocInTransaction("wallets", cleanWalletKey, transactionId);
-              if (!walletRes.success) {
-                await this.rollbackTransaction(transactionId);
-                await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
-                continue;
-              }
-              if (walletRes.doc) {
-                currentWallet = this._fromFirestoreDoc(walletRes.doc);
-                walletUpdateTime = walletRes.updateTime;
-              }
-              currentBalance = Number(currentWallet.coinBalance) || 0;
-              if (currentBalance < numCoins) {
-                await this.rollbackTransaction(transactionId);
-                await this.releaseDraftRegenerationLock(cleanDraftId, cleanLockId);
-                return {
-                  success: false,
-                  insufficientCoins: true,
-                  currentBalance,
-                  requiredCoins: numCoins,
-                  error: `\u0938\u093F\u0915\u094D\u0915\u0947 \u0905\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0939\u0948\u0902 (\u0935\u0930\u094D\u0924\u092E\u093E\u0928: ${currentBalance}, \u0906\u0935\u0936\u094D\u092F\u0915: ${numCoins})`
-                };
-              }
-            }
-            const draftRes = await this._readDocInTransaction("user_drafts", cleanDraftId, transactionId);
-            let draftData = draftRes.doc ? this._fromFirestoreDoc(draftRes.doc) : null;
-            let draftUpdateTime = draftRes.updateTime;
-            const newBalance = Math.max(0, currentBalance - numCoins);
-            const txId = `tx_regen_${cleanDraftId}_${now}`;
-            const lockPayload = {
-              draftId: cleanDraftId,
-              lockId: cleanLockId,
-              status: "completed",
-              regenerationUsed: true,
-              generationRequestId: String(generationRequestId || ""),
-              headlines: generatedHeadlines,
-              coinsDeducted: numCoins,
-              completedAt: now,
-              updatedAt: now
-            };
-            const lockFields = {};
-            for (const [k, v] of Object.entries(lockPayload)) {
-              if (v !== void 0) lockFields[k] = this._toFirestoreField(v);
-            }
-            const writes = [
-              {
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/draft_regeneration_locks/${cleanDraftId}`,
-                  fields: lockFields
-                },
-                currentDocument: lockUpdateTime ? { updateTime: lockUpdateTime } : { exists: true }
-              }
-            ];
-            if (numCoins > 0 && cleanWalletKey) {
-              currentWallet.coinBalance = newBalance;
-              currentWallet.updatedAt = now;
-              const walletFields = {};
-              for (const [k, v] of Object.entries(currentWallet)) {
-                if (v !== void 0) walletFields[k] = this._toFirestoreField(v);
-              }
-              writes.push({
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/wallets/${cleanWalletKey}`,
-                  fields: walletFields
-                },
-                currentDocument: walletUpdateTime ? { updateTime: walletUpdateTime } : { exists: false }
-              });
-              const txPayload = {
-                id: txId,
-                transactionId: txId,
-                userId: cleanWalletKey,
-                userEmail: cleanWalletKey,
-                newsItemId: cleanDraftId,
-                newsTitle: "5 \u0928\u0908 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938",
-                description: `5 \u0928\u0908 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u091C\u0928\u0930\u0947\u0936\u0928 (Single-Use Draft ${cleanDraftId}): -${numCoins} \u0915\u0949\u0907\u0928\u094D\u0938`,
-                type: "debit",
-                amount: numCoins,
-                coins: numCoins,
-                balanceAfter: newBalance,
-                timestamp: now,
-                createdAt: new Date(now).toISOString(),
-                status: "completed"
-              };
-              const txFields = {};
-              for (const [k, v] of Object.entries(txPayload)) {
-                if (v !== void 0) txFields[k] = this._toFirestoreField(v);
-              }
-              writes.push({
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/wallet_transactions/${txId}`,
-                  fields: txFields
-                },
-                currentDocument: { exists: false }
-              });
-            }
-            if (draftData) {
-              draftData.regenerationUsed = true;
-              draftData.regeneratedHeadlines = generatedHeadlines;
-              draftData.generationRequestId = String(generationRequestId || "");
-              draftData.updatedAt = now;
-              const draftFields = {};
-              for (const [k, v] of Object.entries(draftData)) {
-                if (v !== void 0) draftFields[k] = this._toFirestoreField(v);
-              }
-              writes.push({
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/user_drafts/${cleanDraftId}`,
-                  fields: draftFields
-                },
-                currentDocument: draftUpdateTime ? { updateTime: draftUpdateTime } : { exists: true }
-              });
-            }
-            const commitRes = await this.commitTransaction(transactionId, writes);
-            if (commitRes.success) {
-              return {
-                success: true,
-                newBalance,
-                coinsDeducted: numCoins,
-                headlines: generatedHeadlines,
-                transactionId: txId
-              };
-            } else if (commitRes.statusCode === 409 || commitRes.statusCode === 400 || commitRes.error && (commitRes.error.includes("ABORTED") || commitRes.error.includes("FAILED_PRECONDITION") || commitRes.error.includes("conflict"))) {
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 40 * (attempt + 1) + jitter));
-              continue;
-            } else {
-              return { success: false, error: commitRes.error || "Commit failed during draft completion" };
-            }
-          }
-          return { success: false, error: "Transaction contention during draft completion" };
-        } else {
-          const locksDb = this._loadLocalJson("draft_regeneration_locks_db.json", {});
-          const existing = locksDb[cleanDraftId];
-          if (existing && existing.lockId && existing.lockId !== cleanLockId) {
-            return { success: false, error: "Lock ID mismatch; ownership lost" };
-          }
-          let newBalance = 0;
-          if (numCoins > 0 && cleanWalletKey) {
-            const rDb = this._loadLocalJson("rewards_database.json", { wallets: {}, transactions: [] });
-            if (!rDb.wallets) rDb.wallets = {};
-            if (!rDb.wallets[cleanWalletKey]) {
-              rDb.wallets[cleanWalletKey] = { coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
-            }
-            const currentBal = rDb.wallets[cleanWalletKey].coinBalance || 0;
-            if (currentBal < numCoins) {
-              await this.releaseDraftRegenerationLock(cleanDraftId, cleanLockId);
-              return {
-                success: false,
-                insufficientCoins: true,
-                currentBalance: currentBal,
-                requiredCoins: numCoins,
-                error: `\u0938\u093F\u0915\u094D\u0915\u0947 \u0905\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0939\u0948\u0902 (\u0935\u0930\u094D\u0924\u092E\u093E\u0928: ${currentBal}, \u0906\u0935\u0936\u094D\u092F\u0915: ${numCoins})`
-              };
-            }
-            newBalance = currentBal - numCoins;
-            rDb.wallets[cleanWalletKey].coinBalance = newBalance;
-            const txId = `tx_regen_${cleanDraftId}_${now}`;
-            if (!Array.isArray(rDb.transactions)) rDb.transactions = [];
-            rDb.transactions.unshift({
-              id: txId,
-              transactionId: txId,
-              userId: cleanWalletKey,
-              userEmail: cleanWalletKey,
-              newsItemId: cleanDraftId,
-              newsTitle: "5 \u0928\u0908 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938",
-              description: `5 \u0928\u0908 \u0939\u0947\u0921\u0932\u093E\u0907\u0928\u094D\u0938 \u091C\u0928\u0930\u0947\u0936\u0928: -${numCoins} \u0915\u0949\u0907\u0928\u094D\u0938`,
-              type: "debit",
-              amount: numCoins,
-              coins: numCoins,
-              balanceAfter: newBalance,
-              timestamp: now,
-              createdAt: new Date(now).toISOString(),
-              status: "completed"
-            });
-            this._saveLocalJson("rewards_database.json", rDb);
-          }
-          locksDb[cleanDraftId] = {
-            draftId: cleanDraftId,
-            lockId: cleanLockId,
-            status: "completed",
-            regenerationUsed: true,
-            generationRequestId: String(generationRequestId || ""),
-            headlines: generatedHeadlines,
-            coinsDeducted: numCoins,
-            completedAt: now,
-            updatedAt: now
-          };
-          this._saveLocalJson("draft_regeneration_locks_db.json", locksDb);
-          const drafts = this._loadLocalJson("drafts_database.json", []);
-          const d = drafts.find((x) => x.id === cleanDraftId);
-          if (d) {
-            d.regenerationUsed = true;
-            d.regeneratedHeadlines = generatedHeadlines;
-            d.generationRequestId = generationRequestId;
-            d.updatedAt = now;
-            this._saveLocalJson("drafts_database.json", drafts);
-          }
-          return {
-            success: true,
-            newBalance,
-            coinsDeducted: numCoins,
-            headlines: generatedHeadlines
-          };
-        }
-      }
-      /**
-       * Releases an acquired lock if the regeneration failed or encountered an error.
-       * Ensures the user is NOT locked out and ZERO coins are deducted.
-       */
-      async releaseDraftRegenerationLock(draftId, lockId) {
-        if (!draftId) return;
-        const cleanDraftId = String(draftId).trim();
-        const cleanLockId = String(lockId || "").trim();
-        if (this.useFirestore) {
-          try {
-            const read = await this.readDoc("draft_regeneration_locks", cleanDraftId);
-            if (read.success && read.data) {
-              if (!cleanLockId || read.data.lockId === cleanLockId) {
-                if (read.data.status === "in_progress") {
-                  await this.deleteDoc("draft_regeneration_locks", cleanDraftId);
-                }
-              }
-            }
-          } catch {
-          }
-        } else {
-          const locksDb = this._loadLocalJson("draft_regeneration_locks_db.json", {});
-          const existing = locksDb[cleanDraftId];
-          if (existing && (!cleanLockId || existing.lockId === cleanLockId)) {
-            if (existing.status === "in_progress") {
-              delete locksDb[cleanDraftId];
-              this._saveLocalJson("draft_regeneration_locks_db.json", locksDb);
-            }
-          }
-        }
-      }
-      // --- DAILY GRAPHIC DOWNLOAD TRANSACTION (Task B / Phase 3.0B-S) ---
-      /**
-       * PHASE 3.0B-U: Unified Atomic Download Token Consumption and Daily Graphic Quota Deduction
-       * 
-       * Atomically in ONE Firestore Transaction:
-       * 1. Checks download_tokens/${tokenHash}:
-       *    - If consumed: checks if downloadRequestId matches (idempotent retry). If not, aborts with replayDetected: true.
-       * 2. Checks token signature, expiry (10m TTL), and user bindings.
-       * 3. Checks daily_graphic_downloads/${userKey}_${dateStr}:
-       *    - If downloadRequestId already in processedRequestIds: returns idempotent: true.
-       *    - If count >= maxAllowed: aborts with quotaExceeded: true.
-       * 4. Atomically commits in a SINGLE Firestore REST commit:
-       *    - download_tokens/${tokenHash} with status: 'consumed', precondition { exists: false }.
-       *    - daily_graphic_downloads/${userKey}_${dateStr} with count: count + 1, processedRequestIds.
-       * 
-       * Guarantees 100% replay immunity across independent instances, and zero quota decrement on failure.
-       */
-      async transactCompleteDownloadExport(userKey, dateStr, downloadRequestId = "", maxAllowed = 10, tokenInfo = {}, downloadDetails = {}) {
-        const cleanKey = String(userKey || "").toLowerCase().trim();
-        const cleanDate = String(dateStr || "").trim();
-        const cleanReqId = String(downloadRequestId || "").trim() || `req_${cleanKey}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        const limit = Math.max(1, Number(maxAllowed) || 10);
-        const docId = `${cleanKey}_${cleanDate}`;
-        const now = Date.now();
-        const rawToken = typeof tokenInfo === "string" ? tokenInfo : tokenInfo?.token || downloadDetails?.token || "";
-        const cleanToken = String(rawToken || "").trim();
-        const cleanCard = String(tokenInfo?.cardId || downloadDetails?.cardId || "").trim();
-        const authSecret = tokenInfo?.authSecret || process.env.SESSION_SECRET || process.env.JWT_SECRET || "";
-        let tokenHash = "";
-        let tokenExpiresAt = now + 10 * 60 * 1e3;
-        if (cleanToken) {
-          const parts = cleanToken.split(".");
-          if (parts.length !== 4 || parts[0] !== "dlt") {
-            return {
-              success: false,
-              invalidToken: true,
-              reason: "Malformed download token format",
-              error: "Malformed download token format"
-            };
-          }
-          tokenExpiresAt = parseInt(parts[1], 10);
-          const nonce = parts[2];
-          const providedSig = parts[3];
-          if (isNaN(tokenExpiresAt) || now > tokenExpiresAt) {
-            return {
-              success: false,
-              expired: true,
-              reason: "Download token has expired (10m TTL)",
-              error: "Download token has expired (10m TTL)"
-            };
-          }
-          tokenHash = crypto2.createHash("sha256").update(cleanToken).digest("hex");
-        }
-        const verifyTokenSig = () => {
-          if (!cleanToken) return true;
-          const parts = cleanToken.split(".");
-          const nonce = parts[2];
-          const providedSig = parts[3];
-          const candidateDates = [cleanDate, ""];
-          const candidateReqs = [cleanReqId, ""];
-          const candidateCards = [cleanCard, ""];
-          for (const d of candidateDates) {
-            for (const r of candidateReqs) {
-              for (const c of candidateCards) {
-                const payload = `${cleanKey}:${d}:${r}:${c}:${tokenExpiresAt}:${nonce}`;
-                const expSig = crypto2.createHmac("sha256", authSecret).update(payload).digest("hex");
-                try {
-                  if (crypto2.timingSafeEqual(Buffer.from(providedSig, "hex"), Buffer.from(expSig, "hex"))) {
-                    return true;
-                  }
-                } catch {
-                }
-              }
-            }
-          }
-          return false;
-        };
-        if (this.useFirestore) {
-          const maxRetries = 5;
-          for (let attempt = 0; attempt < maxRetries; attempt++) {
-            const txRes = await this.beginTransaction();
-            if (!txRes.success || !txRes.transaction) {
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 50 * (attempt + 1) + jitter));
-              continue;
-            }
-            const transactionId = txRes.transaction;
-            let tokenDocRes = null;
-            if (tokenHash) {
-              tokenDocRes = await this._readDocInTransaction("download_tokens", tokenHash, transactionId);
-              if (!tokenDocRes.success) {
-                await this.rollbackTransaction(transactionId);
-                const jitter = Math.floor(Math.random() * 80);
-                await new Promise((r) => setTimeout(r, 50 * (attempt + 1) + jitter));
-                continue;
-              }
-            }
-            const quotaDocRes = await this._readDocInTransaction("daily_graphic_downloads", docId, transactionId);
-            if (!quotaDocRes.success) {
-              await this.rollbackTransaction(transactionId);
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 50 * (attempt + 1) + jitter));
-              continue;
-            }
-            if (tokenDocRes && tokenDocRes.doc) {
-              const tokenData = this._fromFirestoreDoc(tokenDocRes.doc);
-              if (tokenData.status === "consumed") {
-                if (cleanReqId && tokenData.downloadRequestId === cleanReqId) {
-                  await this.rollbackTransaction(transactionId);
-                  const curCount = quotaDocRes.doc ? Number(this._fromFirestoreDoc(quotaDocRes.doc).count) || 0 : 0;
-                  return {
-                    success: true,
-                    idempotent: true,
-                    count: curCount,
-                    remaining: Math.max(0, limit - curCount),
-                    dateStr: cleanDate,
-                    tokenHash
-                  };
-                }
-                await this.rollbackTransaction(transactionId);
-                return {
-                  success: false,
-                  replayDetected: true,
-                  reason: "Token already consumed (replay detected)",
-                  error: "Token already consumed (replay detected)",
-                  tokenHash
-                };
-              }
-            }
-            if (cleanToken && !verifyTokenSig()) {
-              await this.rollbackTransaction(transactionId);
-              return {
-                success: false,
-                invalidSignature: true,
-                reason: "Invalid cryptographic token signature",
-                error: "Invalid cryptographic token signature"
-              };
-            }
-            let existingRecord = { userKey: cleanKey, date: cleanDate, count: 0, processedRequestIds: [] };
-            let updateTime = null;
-            if (quotaDocRes.doc) {
-              existingRecord = this._fromFirestoreDoc(quotaDocRes.doc);
-              updateTime = quotaDocRes.updateTime;
-            }
-            const currentCount = Number(existingRecord.count) || 0;
-            const reqList = Array.isArray(existingRecord.processedRequestIds) ? [...existingRecord.processedRequestIds] : [];
-            if (cleanReqId && reqList.includes(cleanReqId)) {
-              await this.rollbackTransaction(transactionId);
-              return {
-                success: true,
-                idempotent: true,
-                count: currentCount,
-                remaining: Math.max(0, limit - currentCount),
-                dateStr: cleanDate,
-                tokenHash
-              };
-            }
-            if (currentCount >= limit) {
-              await this.rollbackTransaction(transactionId);
-              return {
-                success: false,
-                quotaExceeded: true,
-                count: currentCount,
-                remaining: 0,
-                dateStr: cleanDate,
-                error: "\u0906\u091C \u0915\u093E \u0906\u092A\u0915\u093E \u0926\u0948\u0928\u093F\u0915 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u094B\u091F\u093E \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u0917\u092F\u093E \u0939\u0948\u0964 \u0928\u092F\u093E \u0915\u094B\u091F\u093E \u0915\u0932 \u092A\u0941\u0928\u0903 \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u094B\u0917\u093E\u0964",
-                tokenHash
-              };
-            }
-            const newCount = currentCount + 1;
-            if (cleanReqId) reqList.push(cleanReqId);
-            const writes = [];
-            if (tokenHash) {
-              const tokenRecord = {
-                tokenHash,
-                userKey: cleanKey,
-                dateStr: cleanDate,
-                downloadRequestId: cleanReqId,
-                cardId: cleanCard,
-                expiresAt: tokenExpiresAt,
-                consumedAt: now,
-                status: "consumed",
-                updatedAt: now
-              };
-              const tokenFields = {};
-              for (const [k, v] of Object.entries(tokenRecord)) {
-                if (v !== void 0) tokenFields[k] = this._toFirestoreField(v);
-              }
-              writes.push({
-                update: {
-                  name: `projects/${this.projectId}/databases/${this.databaseId}/documents/download_tokens/${tokenHash}`,
-                  fields: tokenFields
-                },
-                currentDocument: { exists: false }
-              });
-            }
-            const newRecord = {
-              userKey: cleanKey,
-              date: cleanDate,
-              count: newCount,
-              processedRequestIds: reqList.slice(-100),
-              lastDownloadAt: now,
-              updatedAt: now,
-              ...downloadDetails || {}
-            };
-            const fields = {};
-            for (const [k, v] of Object.entries(newRecord)) {
-              if (v !== void 0 && k !== "token" && k !== "tokenInfo") fields[k] = this._toFirestoreField(v);
-            }
-            writes.push({
-              update: {
-                name: `projects/${this.projectId}/databases/${this.databaseId}/documents/daily_graphic_downloads/${docId}`,
-                fields
-              },
-              currentDocument: updateTime ? { updateTime } : { exists: false }
-            });
-            const commitRes = await this.commitTransaction(transactionId, writes);
-            if (commitRes.success) {
-              return {
-                success: true,
-                idempotent: false,
-                count: newCount,
-                remaining: Math.max(0, limit - newCount),
-                dateStr: cleanDate,
-                tokenHash
-              };
-            } else if (commitRes.statusCode === 409 || commitRes.statusCode === 400 || commitRes.error && (commitRes.error.includes("ABORTED") || commitRes.error.includes("ALREADY_EXISTS") || commitRes.error.includes("FAILED_PRECONDITION") || commitRes.error.includes("already exists") || commitRes.error.includes("conflict"))) {
-              const jitter = Math.floor(Math.random() * 80);
-              await new Promise((r) => setTimeout(r, 50 * (attempt + 1) + jitter));
-              continue;
-            } else {
-              return { success: false, error: commitRes.error || "Download transaction failed" };
-            }
-          }
-          return { success: false, error: "Download transaction aborted due to contention" };
-        } else {
-          const tokensDb = this._loadLocalJson("download_tokens_database.json", {});
-          const dailyDb = this._loadLocalJson("daily_downloads_database.json", {});
-          if (tokenHash) {
-            const existingToken = tokensDb[tokenHash];
-            if (existingToken && existingToken.status === "consumed") {
-              if (cleanReqId && existingToken.downloadRequestId === cleanReqId) {
-                const curCount = dailyDb[docId]?.count || 0;
-                return {
-                  success: true,
-                  idempotent: true,
-                  count: curCount,
-                  remaining: Math.max(0, limit - curCount),
-                  dateStr: cleanDate,
-                  tokenHash
-                };
-              }
-              return {
-                success: false,
-                replayDetected: true,
-                reason: "Token already consumed (replay detected)",
-                error: "Token already consumed (replay detected)",
-                tokenHash
-              };
-            }
-          }
-          if (cleanToken && !verifyTokenSig()) {
-            return {
-              success: false,
-              invalidSignature: true,
-              reason: "Invalid cryptographic token signature",
-              error: "Invalid cryptographic token signature"
-            };
-          }
-          const existingQuota = dailyDb[docId] || { userKey: cleanKey, date: cleanDate, count: 0, processedRequestIds: [] };
-          const currentCount = Number(existingQuota.count) || 0;
-          const reqList = Array.isArray(existingQuota.processedRequestIds) ? [...existingQuota.processedRequestIds] : [];
-          if (cleanReqId && reqList.includes(cleanReqId)) {
-            return {
-              success: true,
-              idempotent: true,
-              count: currentCount,
-              remaining: Math.max(0, limit - currentCount),
-              dateStr: cleanDate,
-              tokenHash
-            };
-          }
-          if (currentCount >= limit) {
-            return {
-              success: false,
-              quotaExceeded: true,
-              count: currentCount,
-              remaining: 0,
-              dateStr: cleanDate,
-              error: "\u0906\u091C \u0915\u093E \u0906\u092A\u0915\u093E \u0926\u0948\u0928\u093F\u0915 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u094B\u091F\u093E \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u0917\u092F\u093E \u0939\u0948\u0964 \u0928\u092F\u093E \u0915\u094B\u091F\u093E \u0915\u0932 \u092A\u0941\u0928\u0903 \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u094B\u0917\u093E\u0964",
-              tokenHash
-            };
-          }
-          const newCount = currentCount + 1;
-          if (cleanReqId) reqList.push(cleanReqId);
-          if (tokenHash) {
-            tokensDb[tokenHash] = {
-              tokenHash,
-              userKey: cleanKey,
-              dateStr: cleanDate,
-              downloadRequestId: cleanReqId,
-              cardId: cleanCard,
-              expiresAt: tokenExpiresAt,
-              consumedAt: now,
-              status: "consumed",
-              updatedAt: now
-            };
-            this._saveLocalJson("download_tokens_database.json", tokensDb);
-          }
-          dailyDb[docId] = {
-            userKey: cleanKey,
-            date: cleanDate,
-            count: newCount,
-            processedRequestIds: reqList.slice(-100),
-            lastDownloadAt: now,
-            updatedAt: now,
-            ...downloadDetails || {}
-          };
-          this._saveLocalJson("daily_downloads_database.json", dailyDb);
-          return {
-            success: true,
-            idempotent: false,
-            count: newCount,
-            remaining: Math.max(0, limit - newCount),
-            dateStr: cleanDate,
-            tokenHash
-          };
-        }
-      }
-      /**
-       * Transactionally checks and records a daily graphic download quota usage.
-       * Backward-compatible wrapper delegating to transactCompleteDownloadExport.
-       */
-      async transactDailyGraphicDownload(userKey, dateStr, downloadRequestId = "", maxAllowed = 10, downloadDetails = {}) {
-        return this.transactCompleteDownloadExport(
-          userKey,
-          dateStr,
-          downloadRequestId,
-          maxAllowed,
-          downloadDetails?.tokenInfo || downloadDetails?.token || {},
-          downloadDetails
-        );
-      }
-      // --- AUDIT LOGGING ---
-      async logAdminAction(action, adminEmail, details = {}) {
-        const logEntry = {
-          id: `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          action,
-          adminEmail: (adminEmail || "admin").toLowerCase().trim(),
-          details,
-          timestamp: Date.now()
-        };
-        if (this.useFirestore) {
-          await this.writeDoc("admin_audit_logs", logEntry.id, logEntry);
-        }
-        this.cache.auditLogs.unshift(logEntry);
-        const existing = this._loadLocalJson("admin_audit_log.json", []);
-        existing.unshift(logEntry);
-        if (existing.length > 200) existing.length = 200;
-        this._saveLocalJson("admin_audit_log.json", existing);
-      }
-      // --- SECONDARY STORE OPERATIONS (Task 2: Secondary JSON Stores) ---
-      // 1. Notifications
-      async getNotifications(limit = 100) {
-        if (this.useFirestore) {
-          if (this.isCacheValid("notifications") && this.cache.notifications.size > 0) {
-            return Array.from(this.cache.notifications.values()).slice(0, limit);
-          }
-          const res = await this.listDocs("notifications", limit);
-          const list = res.documents || [];
-          this.cache.notifications.clear();
-          list.forEach((n) => this.cache.notifications.set(n.id, n));
-          this.cacheTimestamps.set("notifications", Date.now());
-          return list;
-        } else {
-          const data = this._loadLocalJson("notifications_database.json", { notifications: [] });
-          return (data.notifications || []).slice(0, limit);
-        }
-      }
-      async saveNotification(id, notifData) {
-        const cleanId = String(id || `notif_${Date.now()}`).trim();
-        const payload = {
-          ...notifData,
-          id: cleanId,
-          docId: cleanId,
-          updatedAt: Date.now()
-        };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("notifications", cleanId, payload);
-          if (res.success) {
-            this.cache.notifications.set(cleanId, payload);
-            this.cacheTimestamps.set(`notifications:${cleanId}`, Date.now());
-          }
-          return res;
-        } else {
-          const data = this._loadLocalJson("notifications_database.json", { notifications: [] });
-          const idx = data.notifications.findIndex((n) => n.id === cleanId);
-          if (idx >= 0) data.notifications[idx] = payload;
-          else data.notifications.unshift(payload);
-          this._saveLocalJson("notifications_database.json", data);
-          return { success: true };
-        }
-      }
-      // 2. Limit Increase Requests
-      async getLimitIncreaseRequests() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("limitIncrease") && this.cache.systemConfig.has("limit_increase_requests")) {
-            return this.cache.systemConfig.get("limit_increase_requests");
-          }
-          const res = await this.listDocs("limit_increase_requests", 300);
-          const list = res.documents || [];
-          this.cache.systemConfig.set("limit_increase_requests", list);
-          this.cacheTimestamps.set("limitIncrease", Date.now());
-          return list;
-        } else {
-          return this._loadLocalJson("limit_increase_requests.json", []);
-        }
-      }
-      async saveLimitIncreaseRequest(reqData) {
-        const id = String(reqData?.id || `req_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`);
-        const payload = { ...reqData, id, docId: id, createdAt: reqData?.createdAt || Date.now() };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("limit_increase_requests", id, payload);
-          this.invalidateCache("limitIncrease");
-          return res;
-        } else {
-          const list = this._loadLocalJson("limit_increase_requests.json", []);
-          list.unshift(payload);
-          this._saveLocalJson("limit_increase_requests.json", list);
-          return { success: true };
-        }
-      }
-      // 3. Support Requests
-      async getSupportRequests() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("support") && this.cache.systemConfig.has("support_requests")) {
-            return this.cache.systemConfig.get("support_requests");
-          }
-          const res = await this.listDocs("support_requests", 300);
-          const list = res.documents || [];
-          this.cache.systemConfig.set("support_requests", list);
-          this.cacheTimestamps.set("support", Date.now());
-          return list;
-        } else {
-          const data = this._loadLocalJson("support_requests_database.json", { requests: [] });
-          return data.requests || [];
-        }
-      }
-      async saveSupportRequest(reqData) {
-        const id = String(reqData?.id || `sup_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`);
-        const payload = { ...reqData, id, docId: id, createdAt: reqData?.createdAt || Date.now() };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("support_requests", id, payload);
-          this.invalidateCache("support");
-          return res;
-        } else {
-          const data = this._loadLocalJson("support_requests_database.json", { requests: [] });
-          const idx = data.requests.findIndex((r) => r.id === id);
-          if (idx >= 0) data.requests[idx] = payload;
-          else data.requests.unshift(payload);
-          this._saveLocalJson("support_requests_database.json", data);
-          return { success: true };
-        }
-      }
-      // 4. AI Features Config
-      async getAiFeaturesConfig() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("systemConfig", "ai_features_config") && this.cache.systemConfig.has("ai_features_config")) {
-            return this.cache.systemConfig.get("ai_features_config");
-          }
-          const res = await this.readDoc("system_config", "ai_features_config");
-          if (res.success && res.data) {
-            this.cache.systemConfig.set("ai_features_config", res.data);
-            this.cacheTimestamps.set("system_config:ai_features_config", Date.now());
-            return res.data;
-          }
-          return null;
-        } else {
-          return this._loadLocalJson("ai_features_config.json", null);
-        }
-      }
-      async saveAiFeaturesConfig(configData) {
-        const payload = {
-          ...configData,
-          docId: "ai_features_config",
-          updatedAt: Date.now()
-        };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("system_config", "ai_features_config", payload);
-          if (res.success) {
-            this.cache.systemConfig.set("ai_features_config", payload);
-            this.cacheTimestamps.set("system_config:ai_features_config", Date.now());
-          }
-          return res;
-        } else {
-          this._saveLocalJson("ai_features_config.json", payload);
-          return { success: true };
-        }
-      }
-      // 5. Admin Branding (Category D)
-      async getAdminBranding() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("systemConfig", "admin_branding") && this.cache.systemConfig.has("admin_branding")) {
-            return this.cache.systemConfig.get("admin_branding");
-          }
-          const res = await this.readDoc("admin_settings", "branding");
-          if (res.success && res.data) {
-            this.cache.systemConfig.set("admin_branding", res.data);
-            this.cacheTimestamps.set("systemConfig:admin_branding", Date.now());
-            return res.data;
-          }
-          return null;
-        } else {
-          return this._loadLocalJson("admin_branding_db.json", null);
-        }
-      }
-      async saveAdminBranding(data) {
-        const payload = {
-          ...data,
-          id: "branding",
-          docId: "branding",
-          updatedAt: Date.now()
-        };
-        if (this.useFirestore) {
-          this.cache.systemConfig.set("admin_branding", payload);
-          this.cacheTimestamps.set("systemConfig:admin_branding", Date.now());
-          const res = await this.writeDoc("admin_settings", "branding", payload);
-          return res;
-        } else {
-          this._saveLocalJson("admin_branding_db.json", payload);
-          return { success: true };
-        }
-      }
-      // 6. Custom Frames (Category D)
-      async getCustomFrames() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("systemConfig", "custom_frames") && this.cache.systemConfig.has("custom_frames")) {
-            return this.cache.systemConfig.get("custom_frames");
-          }
-          const res = await this.listDocs("custom_frames", 300);
-          const list = res.documents || [];
-          this.cache.systemConfig.set("custom_frames", list);
-          this.cacheTimestamps.set("systemConfig:custom_frames", Date.now());
-          return list;
-        } else {
-          return this._loadLocalJson("custom_frames_db.json", []);
-        }
-      }
-      async saveCustomFrame(frameId, frameData) {
-        const cleanId = String(frameId || frameData?.id).trim();
-        const payload = { ...frameData, id: cleanId, docId: cleanId, updatedAt: Date.now() };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("custom_frames", cleanId, payload);
-          this.invalidateCache("systemConfig", "custom_frames");
-          return res;
-        } else {
-          const list = this._loadLocalJson("custom_frames_db.json", []);
-          const idx = list.findIndex((f) => f.id === cleanId);
-          if (idx >= 0) list[idx] = payload;
-          else list.push(payload);
-          this._saveLocalJson("custom_frames_db.json", list);
-          return { success: true };
-        }
-      }
-      // 7. Admin Notifications Read (Category C)
-      async getAdminNotificationsRead() {
-        if (this.useFirestore) {
-          if (this.isCacheValid("systemConfig", "admin_notifs_read") && this.cache.systemConfig.has("admin_notifs_read")) {
-            return this.cache.systemConfig.get("admin_notifs_read");
-          }
-          const res = await this.readDoc("admin_notifications_read", "global");
-          if (res.success && res.data && Array.isArray(res.data.readIds)) {
-            this.cache.systemConfig.set("admin_notifs_read", res.data.readIds);
-            this.cacheTimestamps.set("systemConfig:admin_notifs_read", Date.now());
-            return res.data.readIds;
-          }
-          return [];
-        } else {
-          return this._loadLocalJson("admin_notifications_read_db.json", []);
-        }
-      }
-      async saveAdminNotificationsRead(ids) {
-        const readArray = Array.from(ids || []);
-        const payload = { id: "global", docId: "global", readIds: readArray, updatedAt: Date.now() };
-        if (this.useFirestore) {
-          const res = await this.writeDoc("admin_notifications_read", "global", payload);
-          this.cache.systemConfig.set("admin_notifs_read", readArray);
-          this.cacheTimestamps.set("systemConfig:admin_notifs_read", Date.now());
-          return res;
-        } else {
-          this._saveLocalJson("admin_notifications_read_db.json", readArray);
-          return { success: true };
-        }
-      }
-      // --- INTERNAL HELPER ENCODERS / DECODERS ---
-      _toFirestoreField(val) {
-        if (val === null || val === void 0) return { nullValue: null };
-        if (typeof val === "boolean") return { booleanValue: val };
-        if (typeof val === "number") {
-          if (Number.isInteger(val)) return { integerValue: val.toString() };
-          return { doubleValue: val };
-        }
-        if (typeof val === "string") return { stringValue: val };
-        if (Array.isArray(val)) {
-          return { arrayValue: { values: val.map((item) => this._toFirestoreField(item)) } };
-        }
-        if (typeof val === "object") {
-          const fields = {};
-          for (const [k, v] of Object.entries(val)) {
-            if (v !== void 0) fields[k] = this._toFirestoreField(v);
-          }
-          return { mapValue: { fields } };
-        }
-        return { stringValue: String(val) };
-      }
-      _fromFirestoreField(f) {
-        if (!f) return null;
-        if ("stringValue" in f) return f.stringValue;
-        if ("integerValue" in f) return parseInt(f.integerValue, 10);
-        if ("doubleValue" in f) return parseFloat(f.doubleValue);
-        if ("booleanValue" in f) return f.booleanValue;
-        if ("nullValue" in f) return null;
-        if ("timestampValue" in f) return f.timestampValue;
-        if ("arrayValue" in f) {
-          return (f.arrayValue.values || []).map((v) => this._fromFirestoreField(v));
-        }
-        if ("mapValue" in f) {
-          const res = {};
-          for (const [k, v] of Object.entries(f.mapValue.fields || {})) {
-            res[k] = this._fromFirestoreField(v);
-          }
-          return res;
-        }
-        return null;
-      }
-      _fromFirestoreDoc(doc) {
-        if (!doc || !doc.fields) return null;
-        const res = {};
-        for (const [k, v] of Object.entries(doc.fields)) {
-          res[k] = this._fromFirestoreField(v);
-        }
-        return res;
-      }
-      _loadLocalJson(file, fallback = null) {
-        try {
-          const p = path3.resolve(process.cwd(), file);
-          if (fs3.existsSync(p)) return JSON.parse(fs3.readFileSync(p, "utf8"));
-        } catch {
-        }
-        return fallback;
-      }
-      _saveLocalJson(file, data) {
-        try {
-          const p = path3.resolve(process.cwd(), file);
-          const dir = path3.dirname(p);
-          if (!fs3.existsSync(dir)) fs3.mkdirSync(dir, { recursive: true });
-          fs3.writeFileSync(p, JSON.stringify(data, null, 2), "utf8");
-          return true;
-        } catch {
-          return false;
-        }
-      }
-    };
-    var centralDb2 = new CentralFirestoreDatabaseService();
-    module2.exports = {
-      CentralFirestoreDatabaseService,
-      centralDb: centralDb2,
-      sanitizePlanCatalogEntry
-    };
-  }
-});
-
-// ../firestore_database_service.cjs
-var require_firestore_database_service2 = __commonJS({
-  "../firestore_database_service.cjs"(exports2, module2) {
-    var http2 = require("http");
-    var https2 = require("https");
-    var fs3 = require("fs");
-    var path3 = require("path");
-    var crypto2 = require("crypto");
-    var adapter = require_server_firestore_adapter2();
     var httpsAgent = new https2.Agent({
       keepAlive: true,
       maxSockets: 20,
@@ -6460,163 +3263,6 @@ var require_firestore_database_service2 = __commonJS({
       centralDb: centralDb2,
       sanitizePlanCatalogEntry
     };
-  }
-});
-
-// ../migrate_json_to_firestore.cjs
-var require_migrate_json_to_firestore = __commonJS({
-  "../migrate_json_to_firestore.cjs"(exports2, module2) {
-    var fs3 = require("fs");
-    var path3 = require("path");
-    var adapter = fs3.existsSync("./web_studio/server_firestore_adapter.cjs") ? require_server_firestore_adapter() : require_server_firestore_adapter2();
-    function backupSourceDatabases() {
-      const timestamp = Date.now();
-      const backupDir = path3.resolve(process.cwd(), `backups_phase5/migration_pre_backup_${timestamp}`);
-      try {
-        fs3.mkdirSync(backupDir, { recursive: true });
-        const filesToBackup = [
-          "user_profiles_db.json",
-          "news_database.json",
-          "rss_sources_database.json",
-          "drafts_database.json",
-          "account_deletion_requests.json"
-        ];
-        let copied = 0;
-        for (const f of filesToBackup) {
-          if (fs3.existsSync(f)) {
-            fs3.copyFileSync(f, path3.join(backupDir, f));
-            copied++;
-          }
-        }
-        console.log(`[Backup] Successfully created snapshot of ${copied} database files in ${backupDir}`);
-        return { success: true, backupDir, copied };
-      } catch (err) {
-        console.error("[Backup Failed] Aborting migration:", err.message);
-        return { success: false, error: err.message };
-      }
-    }
-    async function migrate({ dryRun = true } = {}) {
-      console.log(`=== Starting JSON-to-Firestore Migration (DRY_RUN=${dryRun}) ===`);
-      console.log("Project:", adapter.PROJECT_ID);
-      console.log("Database:", adapter.DATABASE_ID);
-      if (!dryRun) {
-        const backupRes = backupSourceDatabases();
-        if (!backupRes.success) {
-          throw new Error(`Migration aborted: Backup creation failed (${backupRes.error})`);
-        }
-      } else {
-        console.log("[Dry Run Mode] No writes, modifications or destructive operations will occur.");
-      }
-      const stats = {
-        users: { total: 0, wouldCreate: 0, wouldSkip: 0, conflicts: 0 },
-        news: { total: 0, wouldCreate: 0, wouldSkip: 0, conflicts: 0 },
-        rss: { total: 0, wouldCreate: 0, wouldSkip: 0, conflicts: 0 },
-        deletionRequests: { total: 0, wouldCreate: 0, wouldSkip: 0, conflicts: 0 }
-      };
-      if (fs3.existsSync("user_profiles_db.json")) {
-        const users = JSON.parse(fs3.readFileSync("user_profiles_db.json", "utf8") || "{}");
-        const userKeys = Object.keys(users);
-        stats.users.total = userKeys.length;
-        for (const [key, profile] of Object.entries(users)) {
-          const docId = (profile.uid || profile.userId || key).toLowerCase().trim();
-          let existing = { success: false };
-          try {
-            existing = await adapter.firestoreReadDoc("users", docId);
-          } catch (e) {
-            existing = { success: false, error: e.message };
-          }
-          if (existing.success && existing.data) {
-            stats.users.wouldSkip++;
-            console.log(`  [User] Skip: Document '${docId}' already exists in Firestore`);
-          } else {
-            stats.users.wouldCreate++;
-            if (!dryRun) {
-              const res = await adapter.firestoreWriteDoc("users", docId, {
-                ...profile,
-                docId,
-                migratedAt: Date.now()
-              });
-              if (!res.success) {
-                console.error(`  [User Error] Failed to write docId ${docId}:`, res.error);
-              }
-            }
-          }
-        }
-      }
-      if (fs3.existsSync("news_database.json")) {
-        const posts = JSON.parse(fs3.readFileSync("news_database.json", "utf8") || "[]");
-        stats.news.total = posts.length;
-        for (const p of posts) {
-          const docId = p.id;
-          if (!docId) {
-            stats.news.conflicts++;
-            continue;
-          }
-          let existing = { success: false };
-          try {
-            existing = await adapter.firestoreReadDoc("news_posts", docId);
-          } catch (e) {
-            existing = { success: false, error: e.message };
-          }
-          if (existing.success && existing.data) {
-            stats.news.wouldSkip++;
-          } else {
-            stats.news.wouldCreate++;
-            if (!dryRun) {
-              const res = await adapter.firestoreWriteDoc("news_posts", docId, {
-                ...p,
-                migratedAt: Date.now()
-              });
-              if (!res.success) {
-                console.error(`  [News Error] Failed to write docId ${docId}:`, res.error);
-              }
-            }
-          }
-        }
-      }
-      if (fs3.existsSync("account_deletion_requests.json")) {
-        const delReqs = JSON.parse(fs3.readFileSync("account_deletion_requests.json", "utf8") || "[]");
-        stats.deletionRequests.total = delReqs.length;
-        for (const r of delReqs) {
-          const docId = r.id || `DEL_${Date.now()}`;
-          let existing = { success: false };
-          try {
-            existing = await adapter.firestoreReadDoc("account_deletion_requests", docId);
-          } catch (e) {
-            existing = { success: false, error: e.message };
-          }
-          if (existing.success && existing.data) {
-            stats.deletionRequests.wouldSkip++;
-          } else {
-            stats.deletionRequests.wouldCreate++;
-            if (!dryRun) {
-              await adapter.firestoreWriteDoc("account_deletion_requests", docId, {
-                ...r,
-                migratedAt: Date.now()
-              });
-            }
-          }
-        }
-      }
-      console.log("=== Migration Summary Report ===");
-      console.log("Users:", stats.users);
-      console.log("News Posts:", stats.news);
-      console.log("Account Deletions:", stats.deletionRequests);
-      console.log(`Dry Run Complete (Writes Performed: ${dryRun ? 0 : "Yes"})`);
-      return stats;
-    }
-    if (require.main === module2) {
-      const isLive = process.argv.includes("--live");
-      migrate({ dryRun: !isLive }).then((stats) => {
-        console.log("Finished with stats:", stats);
-        process.exit(0);
-      }).catch((err) => {
-        console.error("Migration failed:", err);
-        process.exit(1);
-      });
-    } else {
-      module2.exports = { migrate, backupSourceDatabases };
-    }
   }
 });
 
@@ -12979,7 +9625,15 @@ function hasInvalidHeadlineEnding(headline) {
   if (/(?:^|\s)(?!(?:सरसों|परसों|बरसों)\s*$)[\u0900-\u097F]{2,}ों\s*$/u.test(text)) {
     return true;
   }
-  const sentenceEnding = /(?:^|\s)(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया)\s*$/u;
+  if (/(?:^|\s)[\d०-९]+(?:[.,][\d०-९]+)?\s*$/u.test(text)) {
+    return true;
+  }
+  if (/^(?:यह\s+(?:आयोजन|कार्यक्रम|अभियान|व्यवस्था|प्रक्रिया|योजना|पहल|फैसला|निर्णय|कदम)|इस\s+(?:प्रक्रिया|व्यवस्था|योजना|अभियान|पहल|कार्यक्रम|नियम|प्रणाली|अवसर|मौके|दौरान|संबंध|मामले)\s+(?:के\s+तहत|के\s+अंतर्गत|के\s+माध्यम\s+से|के\s+जरिए|पर|में)|इसके\s+(?:तहत|अंतर्गत|बाद|अलावा|साथ\s+ही|माध्यम\s+से))\b/u.test(
+    text
+  )) {
+    return true;
+  }
+  const sentenceEnding = /(?:^|\s)(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया|समर्पित रहा|समर्पित रही|उपस्थित रहे|मौजूद रहे|शामिल रहे)\s*$/u;
   return sentenceEnding.test(text);
 }
 function validateHeadline(headline, optionIndex, sourcePublisherNames = []) {
@@ -13099,8 +9753,11 @@ function removeRedundantClauses(headline) {
   if (!headline || typeof headline !== "string") return "";
   let text = headline.replace(/\s+/g, " ").trim();
   if (!text) return "";
-  text = text.replace(/^(?:इस\s+(?:नई\s+)?व्यवस्था\s+के\s+लागू\s+होने\s+से|इसके\s+लागू\s+होने\s+से|इसके\s+बाद|इस\s+दौरान)\s*[,:]?\s*/u, "").trim();
-  text = text.replace(/^(?:इससे|जिससे)\s+(?:बाजार\s+में|शहर\s+में|नागरिकों\s+को|आम\s+लोगों\s+को)?/u, (match, p1) => p1 ? `${p1} ` : "").trim();
+  text = text.replace(
+    /^(?:इस\s+(?:नई\s+)?(?:प्रक्रिया|व्यवस्था|योजना|अभियान|पहल|कार्यक्रम|नियम|प्रणाली)\s+के\s+(?:तहत|अंतर्गत|माध्यम\s+से|जरिए|लागू\s+होने\s+से)|इसके\s+(?:तहत|अंतर्गत|लागू\s+होने\s+से|बाद|अलावा|साथ\s+ही)|इस\s+(?:दौरान|अवसर\s+पर|मौके\s+पर|संबंध\s+में|मामले\s+में)|वहीं\s+दूसरी\s+ओर|गौरतलब\s+है\s+कि|बता\s+दें\s+कि|उल्लेखनीय\s+है\s+कि)\s*[,:]?\s*/u,
+    ""
+  ).trim();
+  text = text.replace(/^(?:इससे|जिससे)\s+(?:बाजार\s+में|शहर\s+में|नागरिकों\s+को|आम\s+लोगों\s+को)?/u, (_match, p1) => p1 ? `${p1} ` : "").trim();
   const clauses = text.split(/[,:]\s+/).map((c) => c.trim()).filter(Boolean);
   if (clauses.length <= 1) {
     return cleanCandidateClause(text);
@@ -13279,9 +9936,14 @@ function cleanCandidateClause(clause) {
       text = text.replace(pat, dev);
     }
   }
-  const sentenceEndingRegex = /(?:\s+(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया|दिए गए|दिया गया|दी गई|किए गए|की गई|भेजे गए|भेजा गया|भेजी गई|बताया गया|कहा गया))$/u;
+  text = text.replace(
+    /^(?:इस\s+(?:नई\s+)?(?:प्रक्रिया|व्यवस्था|योजना|अभियान|पहल|कार्यक्रम|नियम|प्रणाली)\s+के\s+(?:तहत|अंतर्गत|माध्यम\s+से|जरिए|लागू\s+होने\s+से)|इसके\s+(?:तहत|अंतर्गत|लागू\s+होने\s+से|बाद|अलावा|साथ\s+ही)|इस\s+(?:दौरान|अवसर\s+पर|मौके\s+पर|संबंध\s+में|मामले\s+में)|वहीं\s+दूसरी\s+ओर|गौरतलब\s+है\s+कि|बता\s+दें\s+कि|उल्लेखनीय\s+है\s+कि)\s*[,:]?\s*/u,
+    ""
+  ).trim();
+  text = text.replace(/^यह\s+(आयोजन|कार्यक्रम|अभियान|समझौता|फैसला|निर्णय)\s+/u, "$1 ").trim();
+  const sentenceEndingRegex = /(?:\s+(?:है|हैं|था|थी|थे|थीं|होगा|होगी|होंगे|होंगी|रहेगा|रहेगी|किया गया|किया गया है|किया जाएगा|की जाएगी|उपलब्ध कराई जाएगी|बैठक के दौरान लिया|लिया गया|दिए गए|दिया गया|दी गई|किए गए|की गई|भेजे गए|भेजा गया|भेजी गई|बताया गया|कहा गया|समर्पित रहा|समर्पित रही))$/u;
   const incompleteVerbRegex = /(?:\s+(?:जारी\s+किए|जारी\s+किया|जारी\s+की|दर्ज\s+किए|दर्ज\s+किया|दर्ज\s+की|शुरू\s+किए|शुरू\s+किया|शुरू\s+की|करने|होने|देने|लेने|लगाने|बनाने|चलाने|भेजने|रखने|करते|होते))$/u;
-  const danglingRegex = /(?:\s+(?:और|तथा|एवं|व|या|अथवा|कि|जो|जिसमें|जिसके|जिससे|जिसका|जिसकी|जिन्हें|जिसे|का|की|के|में|पर|से|को|ने|तक|हेतु|लिए|द्वारा|समेत|साथ|खिलाफ|विरुद्ध|अंतर्गत|तहत|दौरान|अनुसार|हो|होकर|हुए|हुआ|कर|गया|गई|गए|भी|तो|ही|हुई|चलते|लेकर|कहा\s+कि|बताया\s+कि))$/u;
+  const danglingRegex = /(?:\s+(?:(?:कुल|लगभग|करीब)\s+[\d०-९]+(?:[.,][\d०-९]+)?|और|तथा|एवं|व|या|अथवा|कि|जो|जिसमें|जिसके|जिससे|जिसका|जिसकी|जिन्हें|जिसे|का|की|के|में|पर|से|को|ने|तक|हेतु|लिए|द्वारा|समेत|साथ|खिलाफ|विरुद्ध|अंतर्गत|तहत|दौरान|अनुसार|हो|होकर|हुए|हुआ|कर|गया|गई|गए|भी|तो|ही|हुई|चलते|लेकर|कहा\s+कि|बताया\s+कि))$/u;
   let prev = "";
   while (text !== prev) {
     prev = text;
@@ -13416,14 +10078,18 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   }
   for (const f of cleanFacts) {
     if (f !== cleanBase) {
-      if (cleanBase && checkHeadlineSimilarity(cleanBase, f) < 0.65) {
+      const simWithBase = cleanBase ? checkHeadlineSimilarity(cleanBase, f) : 1;
+      const startsWithWeakFragment = /^(?:अब\s+तक|आयोजन|कार्यक्रम|जिसमें|जहां|यहां|साथ\s+ही|वहीं)\b/u.test(f);
+      if (cleanBase && simWithBase < 0.65) {
         candidates.push(`${cleanBase}, ${f}`);
         candidates.push(`${cleanBase}: ${f}`);
       }
-      const anchoredF = ensureCriticalEntities(f);
-      candidates.push(anchoredF);
-      if (loc && !anchoredF.includes(loc)) {
-        candidates.push(`${loc}: ${anchoredF}`);
+      if (!startsWithWeakFragment && simWithBase >= 0.18) {
+        const anchoredF = ensureCriticalEntities(f);
+        candidates.push(anchoredF);
+        if (loc && !anchoredF.includes(loc)) {
+          candidates.push(`${loc}: ${anchoredF}`);
+        }
       }
     }
   }
@@ -14430,7 +11096,7 @@ try {
   cloudStorage = csMod.defaultCloudStorageService;
 } catch (e) {
   try {
-    const csMod = require_cloud_storage_service2();
+    const csMod = require("../cloud_storage_service.cjs");
     cloudStorage = csMod.defaultCloudStorageService;
   } catch {
   }
@@ -14441,7 +11107,7 @@ try {
   centralDb = serviceMod.centralDb;
 } catch (e) {
   try {
-    const serviceMod = require_firestore_database_service2();
+    const serviceMod = require("../firestore_database_service.cjs");
     centralDb = serviceMod.centralDb;
   } catch {
   }
@@ -16741,8 +13407,135 @@ function isArticleDeletedByTombstone(article, tombstones) {
   }
   return false;
 }
+function normalizeCategoryWebUrl(rawUrl, category) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return trimmed;
+  const catLower = String(category || "").toLowerCase();
+  const isMp = catLower.includes("\u092E\u0927\u094D\u092F\u092A\u094D\u0930\u0926\u0947\u0936") || catLower.includes("\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936") || catLower.includes("madhya-pradesh") || catLower.includes("madhya pradesh");
+  if (isMp && /^https?:\/\/(www\.)?naidunia\.com\/?$/i.test(trimmed)) {
+    return "https://www.naidunia.com/madhya-pradesh";
+  }
+  return trimmed;
+}
+function isArticleMatchingCategoryScope(articleUrl, baseUrl, sourceCategory, title, summary) {
+  const rawUrl = String(articleUrl || "").trim().toLowerCase();
+  const rawBase = String(baseUrl || "").trim().toLowerCase();
+  const catText = String(sourceCategory || "").toLowerCase();
+  const textLower = `${title || ""} ${summary || ""}`.toLowerCase();
+  try {
+    if (rawBase.startsWith("http") && rawUrl.startsWith("http")) {
+      const baseParsed = new URL(rawBase);
+      const artParsed = new URL(rawUrl);
+      const baseHost = baseParsed.hostname.replace(/^www\./, "");
+      const artHost = artParsed.hostname.replace(/^www\./, "");
+      const baseSegments = baseParsed.pathname.split("/").filter(Boolean);
+      const artSegments = artParsed.pathname.split("/").filter(Boolean);
+      if (baseHost === artHost && baseSegments.length >= 1) {
+        const primarySection = baseSegments[0].toLowerCase();
+        const genericPrefixes = /* @__PURE__ */ new Set(["news", "hindi", "latest", "feed", "rss", "api", "index.html"]);
+        if (!genericPrefixes.has(primarySection) && primarySection.length > 2 && artSegments.length >= 1) {
+          const artSection = artSegments[0].toLowerCase();
+          if (artSection !== primarySection) {
+            const mpCitySlugs = /* @__PURE__ */ new Set([
+              "madhya-pradesh",
+              "indore",
+              "bhopal",
+              "gwalior",
+              "jabalpur",
+              "ujjain",
+              "sagar",
+              "rewa",
+              "satna",
+              "ratlam",
+              "dewas",
+              "chhindwara",
+              "khandwa",
+              "khargone",
+              "mandsaur",
+              "neemuch",
+              "vidisha",
+              "sehore",
+              "hoshangabad",
+              "narmadapuram",
+              "betul",
+              "seoni",
+              "balaghat",
+              "mandla",
+              "dindori",
+              "shahdol",
+              "umaria",
+              "anuppur",
+              "sidhi",
+              "singrauli",
+              "panna",
+              "chhatarpur",
+              "tikamgarh",
+              "niwari",
+              "damoh",
+              "katni",
+              "narsinghpur",
+              "raisen",
+              "rajgarh",
+              "shajapur",
+              "agar",
+              "jhabua",
+              "alirajpur",
+              "barwani",
+              "burhanpur",
+              "morena",
+              "bhind",
+              "datia",
+              "shivpuri",
+              "guna",
+              "ashoknagar",
+              "sheopur",
+              "maihar",
+              "mauganj",
+              "pandhurna"
+            ]);
+            if (primarySection === "madhya-pradesh") {
+              if (!mpCitySlugs.has(artSection)) return false;
+            } else {
+              return false;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+  }
+  if (catText.includes("\u092E\u0927\u094D\u092F\u092A\u094D\u0930\u0926\u0947\u0936") || catText.includes("\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936") || catText.includes("madhya-pradesh") || catText.includes("madhya pradesh")) {
+    if (/\/(uttar-pradesh|chhattisgarh|cg-news|up-news|bihar|rajasthan|delhi|haryana|punjab|maharashtra|gujarat|jharkhand|uttarakhand|entertainment|bollywood|spiritual|astrology|rashifal|horoscope|world|international|national-news|sports|cricket|lifestyle|auto|gadgets|technology)(\/|-|$)/i.test(
+      rawUrl
+    )) {
+      return false;
+    }
+    if (rawUrl.includes("naidunia.com/") && !rawUrl.endsWith("naidunia.com/")) {
+      const hasMpSlug = /\/(madhya-pradesh|indore|bhopal|gwalior|jabalpur|ujjain|sagar|rewa|satna|ratlam|dewas|chhindwara|khandwa|khargone|mandsaur|neemuch|vidisha|sehore|hoshangabad|narmadapuram|betul|seoni|balaghat|mandla|dindori|shahdol|umaria|anuppur|sidhi|singrauli|panna|chhatarpur|tikamgarh|niwari|damoh|katni|narsinghpur|raisen|rajgarh|shajapur|agar|jhabua|alirajpur|barwani|burhanpur|morena|bhind|datia|shivpuri|guna|ashoknagar|sheopur|maihar|mauganj|pandhurna)(\/|-|$)/i.test(
+        rawUrl
+      );
+      if (!hasMpSlug) return false;
+    }
+    const hasOtherStateHeadline = /(यूपी सरकार|उत्तर प्रदेश|यूपी के|यूपी में|छत्तीसगढ़|सीजी |बिहार में|राजस्थान में|आज का राशिफल|राशिफल:|बॉलीवुड)/i.test(textLower);
+    const hasMpKeyword = /(मध्य\s*प्रदेश|मध्यप्रदेश|एमपी|भोपाल|इंदौर|ग्वालियर|जबलपुर|उज्जैन|चंबल|रीवा|सतना|सागर|रतलाम|देवास|छिंदवाड़ा|खंडवा|खरगोन|मंदसौर|नीमच|विदिशा|सीहोर|नर्मदापुरम|बैतूल|सिवनी|बालाघाट|मंडला|शहडोल|सिंगरौली|छतरपुर|दमोह|कटनी|मुरैना|भिंड|शिवपुरी|गुना|मोहन यादव)/i.test(
+      textLower
+    );
+    if (hasOtherStateHeadline && !hasMpKeyword) {
+      return false;
+    }
+  }
+  return true;
+}
+function isMismatchedCategoryPost(p) {
+  if (!p) return false;
+  const catText = `${p.category || ""} ${p.categoryName || ""} ${p.sourceCategoryId || ""}`;
+  const rawUrl = String(p.sourceUrl || p.url || p.link || "");
+  const baseUrl = String(p.sourceFeedUrl || "");
+  return !isArticleMatchingCategoryScope(rawUrl, baseUrl, catText, p.title || p.headline, p.summary || p.description);
+}
 function isDummyWirePost(p) {
   if (!p) return true;
+  if (isMismatchedCategoryPost(p)) return true;
   const channel = String(p.sourceChannel || p.channelName || p.source || "").toLowerCase();
   const id = String(p.id || "").toLowerCase();
   const title = String(p.title || p.headline || "").toLowerCase();
@@ -16785,7 +13578,18 @@ function loadNewsDatabase() {
     }
     const deletedIds2 = loadDeletedNewsIds();
     const list = Array.from(centralDb.cache.news.values());
-    const cleaned = list.filter((p) => p && p.id && p.id !== "[object Object]" && p.title && !String(p.id).startsWith("live-post-") && p.id !== "news_1793391037097" && p.id !== "post-1794408875881" && !deletedIds2.has(p.id) && !isDummyWirePost(p));
+    const cleaned = list.filter((p) => {
+      if (!p || !p.id || p.id === "[object Object]" || !p.title || String(p.id).startsWith("live-post-") || p.id === "news_1793391037097" || p.id === "post-1794408875881" || deletedIds2.has(p.id)) {
+        return false;
+      }
+      if (isDummyWirePost(p)) {
+        centralDb.cache.news.delete(p.id);
+        centralDb.deleteNewsPost(String(p.id)).catch(() => {
+        });
+        return false;
+      }
+      return true;
+    });
     return cleaned;
   }
   const deletedIds = loadDeletedNewsIds();
@@ -17030,7 +13834,15 @@ app.get("/api/news-posts", async (req, res) => {
     ...activeSources.map((s) => (s.url || "").trim().toLowerCase()).filter(Boolean),
     ...activeSources.map((s) => (s.originalWebUrl || "").trim().toLowerCase()).filter(Boolean)
   ]);
+  const retentionCfg = loadHomeFeedRetentionConfig();
   const activePosts = posts.filter((p) => {
+    const postTime = Number(p.timestamp) || (p.publishedAt ? new Date(p.publishedAt).getTime() : 0) || (p.createdAt ? new Date(p.createdAt).getTime() : 0) || 0;
+    if (retentionCfg.enabled && postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
+      return false;
+    }
+    if (isMismatchedCategoryPost(p)) {
+      return false;
+    }
     if ((p.approvalStatus === "REJECTED" || p.status === "REJECTED" || p.status === "rejected") && !isAdmin) {
       return false;
     }
@@ -17108,14 +13920,8 @@ app.get("/api/news-posts", async (req, res) => {
         return false;
       }
     }
-    const retentionCfg = loadHomeFeedRetentionConfig();
-    const postTime = Number(p.timestamp) || now;
-    if (retentionCfg.enabled && !includePending) {
-      if (postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
-        return false;
-      }
-    }
-    const expiresAt = p.expiresAt || postTime + THREE_DAYS_MS;
+    const effectivePostTime = postTime || now;
+    const expiresAt = p.expiresAt || effectivePostTime + THREE_DAYS_MS;
     if (now > expiresAt && !includePending) return false;
     if ((p.approvalStatus === "PENDING_APPROVAL" || p.status === "PENDING_APPROVAL" || p.status === "pending") && !includePending) {
       return false;
@@ -17125,7 +13931,7 @@ app.get("/api/news-posts", async (req, res) => {
     }
     return true;
   });
-  if (activePosts.length < 20) {
+  if (activePosts.length < 20 && !retentionCfg.enabled) {
     const activeIds = new Set(activePosts.map((p) => p.id));
     const backfillCandidates = posts.filter((p) => {
       if (String(p.id).startsWith("live-post-") || String(p.id).startsWith("editorial-seed-")) return false;
@@ -19986,24 +16792,52 @@ var USERS_DB_FILE = import_path2.default.join(process.cwd(), "users_accounts_db.
 var NOTIFICATIONS_DB_FILE = import_path2.default.join(process.cwd(), "notifications_database.json");
 var TRIAL_LEDGER_FILE = import_path2.default.join(process.cwd(), "used_trial_identities_ledger.json");
 function loadTrialLedger() {
+  let ledger = {};
   try {
     if (import_fs2.default.existsSync(TRIAL_LEDGER_FILE)) {
-      return JSON.parse(import_fs2.default.readFileSync(TRIAL_LEDGER_FILE, "utf-8")) || {};
+      ledger = JSON.parse(import_fs2.default.readFileSync(TRIAL_LEDGER_FILE, "utf-8")) || {};
     }
   } catch (e) {
     console.error("Error reading used_trial_identities_ledger.json:", e);
   }
-  return {};
+  try {
+    if (centralDb && centralDb.useFirestore && centralDb.cache?.systemConfig?.has("used_trial_identities_ledger")) {
+      const remoteLedger = centralDb.cache.systemConfig.get("used_trial_identities_ledger");
+      if (remoteLedger && typeof remoteLedger === "object") {
+        for (const [k, v] of Object.entries(remoteLedger)) {
+          if (v && typeof v === "object" && Number(v.trialStartedAt) > 0) {
+            const existing = ledger[k];
+            if (!existing || Number(v.trialStartedAt) < Number(existing.trialStartedAt)) {
+              ledger[k] = v;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+  }
+  return ledger;
 }
 function recordTrialLedger(email, phone, trialStartedAt, trialEndsAt) {
   try {
     const ledger = loadTrialLedger();
     const cleanEm = (email || "").toLowerCase().trim();
     const cleanPh = (phone || "").replace(/\D/g, "").slice(-10);
-    const entry = { trialStartedAt, trialEndsAt, email: cleanEm, phone: cleanPh };
+    const existingEntry = cleanEm && ledger[cleanEm] || (cleanPh && cleanPh.length === 10 ? ledger[`phone_${cleanPh}`] : null);
+    const effectiveStart = existingEntry && Number(existingEntry.trialStartedAt) > 0 ? Math.min(Number(existingEntry.trialStartedAt), trialStartedAt) : trialStartedAt;
+    const maxEnds = effectiveStart + TRIAL_DURATION_MS;
+    const effectiveEnds = Math.min(trialEndsAt || maxEnds, maxEnds);
+    const entry = { trialStartedAt: effectiveStart, trialEndsAt: effectiveEnds, email: cleanEm, phone: cleanPh };
     if (cleanEm) ledger[cleanEm] = entry;
     if (cleanPh && cleanPh.length === 10) ledger[`phone_${cleanPh}`] = entry;
     import_fs2.default.writeFileSync(TRIAL_LEDGER_FILE, JSON.stringify(ledger, null, 2), "utf-8");
+    if (centralDb && centralDb.useFirestore) {
+      centralDb.cache?.systemConfig?.set("used_trial_identities_ledger", ledger);
+      if (typeof centralDb.writeDoc === "function") {
+        centralDb.writeDoc("system_config", "used_trial_identities_ledger", ledger).catch(() => {
+        });
+      }
+    }
   } catch (e) {
     console.error("Error writing used_trial_identities_ledger.json:", e);
   }
@@ -20515,6 +17349,15 @@ function syncUserToProfiles(u) {
       blockedBy: u.blockedBy || null,
       blockedReason: u.blockedReason || null,
       isLocked: Boolean(u.isLocked),
+      isProfileComplete: Boolean(u.isProfileComplete ?? allProfiles[cleanKey]?.isProfileComplete),
+      createdAt: u.createdAt || allProfiles[cleanKey]?.createdAt || u.trialStartedAt || Date.now(),
+      trialStartedAt: u.trialStartedAt || allProfiles[cleanKey]?.trialStartedAt || u.createdAt || allProfiles[cleanKey]?.createdAt || Date.now(),
+      trialEndsAt: u.trialEndsAt || allProfiles[cleanKey]?.trialEndsAt || (u.trialStartedAt || u.createdAt || Date.now()) + TRIAL_DURATION_MS,
+      isTrialExpired: u.isTrialExpired !== void 0 ? Boolean(u.isTrialExpired) : Boolean(allProfiles[cleanKey]?.isTrialExpired),
+      hasActivePaidPlan: u.hasActivePaidPlan !== void 0 ? Boolean(u.hasActivePaidPlan) : Boolean(allProfiles[cleanKey]?.hasActivePaidPlan),
+      activatedAt: u.activatedAt || allProfiles[cleanKey]?.activatedAt,
+      expiresAt: u.expiresAt || allProfiles[cleanKey]?.expiresAt,
+      activatedVia: u.activatedVia || allProfiles[cleanKey]?.activatedVia,
       updatedAt: Date.now()
     };
     if (u.email) {
@@ -20551,9 +17394,19 @@ function registerOrUpdateUserAuthoritative(userPayload) {
   const rawReqUser = (userPayload.username || "").toString().trim().replace(/^@+/, "");
   if (idx >= 0) {
     const existing = users[idx];
-    const preservedTrialStart = existing.trialStartedAt || existing.createdAt || now;
+    const ledger = loadTrialLedger();
+    const existingPhoneForLedger = (existing.mobileNumber || existing.mobile || userPayload.mobileNumber || userPayload.mobile || "").toString().replace(/\D/g, "").slice(-10);
+    const ledgerEntry = cleanEmail && ledger[cleanEmail] || (existingPhoneForLedger.length === 10 ? ledger[`phone_${existingPhoneForLedger}`] : null);
+    const candidateStarts = [
+      Number(existing.trialStartedAt || 0),
+      Number(existing.createdAt || 0),
+      Number(ledgerEntry?.trialStartedAt || 0),
+      Number(userPayload.trialStartedAt || 0),
+      Number(userPayload.createdAt || 0)
+    ].filter((t) => Number.isFinite(t) && t > 1e12);
+    const preservedTrialStart = candidateStarts.length > 0 ? Math.min(...candidateStarts) : now;
     const maxPreservedEnds = preservedTrialStart + TRIAL_DURATION_MS;
-    const preservedTrialEnds = Math.min(existing.trialEndsAt || maxPreservedEnds, maxPreservedEnds);
+    const preservedTrialEnds = Math.min(existing.trialEndsAt || ledgerEntry?.trialEndsAt || maxPreservedEnds, maxPreservedEnds);
     const safeUsername = rawReqUser || existing.username || (cleanEmail === "admin.ainewsmaker@gmail.com" ? "AI News Maker" : isBreakingNewsWala ? "breakingnewswala" : cleanGenerateUsername(void 0, userPayload.fullName || userPayload.name, existing.username));
     const safeIncomingLogo = userPayload.channelLogoUrl || existing.channelLogoUrl || "";
     const safeIncomingLogoPng = userPayload.channelLogoPngUrl || existing.channelLogoPngUrl || existing.channelLogoUrl || userPayload.channelLogoUrl || "";
@@ -20622,30 +17475,40 @@ function registerOrUpdateUserAuthoritative(userPayload) {
       isBlocked: Boolean(existing.isBlocked),
       blockedAt: existing.blockedAt,
       blockedBy: existing.blockedBy,
-      createdAt: existing.createdAt || now,
+      createdAt: existing.createdAt || preservedTrialStart,
       trialStartedAt: preservedTrialStart,
       trialEndsAt: preservedTrialEnds,
-      isTrialExpired: isSuper || (userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== "basic" ? false : Date.now() >= preservedTrialEnds,
+      isTrialExpired: isSuper || (userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== "basic" || existing.hasActivePaidPlan ? false : Boolean(existing.isTrialExpired || Date.now() >= preservedTrialEnds),
       lastLoginAt: now,
       activatedAt: existing.activatedAt || (isSuper ? now : preservedTrialStart),
-      expiresAt: existing.expiresAt && existing.expiresAt > now ? existing.expiresAt : isSuper ? 2107057518060 : (userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== "basic" ? now + 365 * 864e5 : preservedTrialEnds,
+      expiresAt: existing.expiresAt && existing.expiresAt > now && (existing.hasActivePaidPlan || (userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== "basic") ? existing.expiresAt : isSuper ? 2107057518060 : (userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== "basic" ? now + 365 * 864e5 : preservedTrialEnds,
       activatedVia: existing.activatedVia || (isSuper ? "Super Admin Preset" : "Google Registration")
     };
     users[idx] = updatedRecord;
-    recordTrialLedger(cleanEmail, newNormPhone, preservedTrialStart, preservedTrialEnds);
+    recordTrialLedger(cleanEmail, newNormPhone || oldNormPhone, preservedTrialStart, preservedTrialEnds);
   } else {
     const ledger = loadTrialLedger();
     const cleanPhone = (userPayload.mobileNumber || userPayload.mobile || userPayload.whatsappNumber || "").toString().replace(/\D/g, "").slice(-10);
     const existingLedger = cleanEmail && ledger[cleanEmail] || (cleanPhone.length === 10 ? ledger[`phone_${cleanPhone}`] : null);
-    let newTrialStart = now;
-    let newTrialEnds = now + TRIAL_DURATION_MS;
-    if (existingLedger && existingLedger.trialStartedAt) {
-      newTrialStart = existingLedger.trialStartedAt;
-      const maxLedgerEnds = newTrialStart + TRIAL_DURATION_MS;
-      newTrialEnds = Math.min(existingLedger.trialEndsAt || maxLedgerEnds, maxLedgerEnds);
-    } else {
-      recordTrialLedger(cleanEmail, cleanPhone, newTrialStart, newTrialEnds);
+    let existingProfileStart = 0;
+    try {
+      const profiles = loadProfilesDatabase();
+      const pMatch = cleanEmail && profiles[cleanEmail] || Object.values(profiles).find((p) => p?.email && p.email.toLowerCase().trim() === cleanEmail);
+      if (pMatch) {
+        existingProfileStart = Number(pMatch.trialStartedAt || pMatch.createdAt || 0);
+      }
+    } catch {
     }
+    const candidateNewStarts = [
+      Number(existingLedger?.trialStartedAt || 0),
+      existingProfileStart,
+      Number(userPayload.trialStartedAt || 0),
+      Number(userPayload.createdAt || 0)
+    ].filter((t) => Number.isFinite(t) && t > 1e12);
+    let newTrialStart = candidateNewStarts.length > 0 ? Math.min(...candidateNewStarts) : now;
+    let maxLedgerEnds = newTrialStart + TRIAL_DURATION_MS;
+    let newTrialEnds = Math.min(existingLedger?.trialEndsAt || userPayload.trialEndsAt || maxLedgerEnds, maxLedgerEnds);
+    recordTrialLedger(cleanEmail, cleanPhone, newTrialStart, newTrialEnds);
     const safeUsername = rawReqUser || (cleanEmail === "admin.ainewsmaker@gmail.com" ? "AI News Maker" : isBreakingNewsWala ? "breakingnewswala" : cleanGenerateUsername(void 0, userPayload.fullName || userPayload.name));
     const deterministicUserId = userPayload.userId || userPayload.uid || (cleanEmail ? `usr_${Buffer.from(cleanEmail).toString("hex").slice(0, 16)}` : `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
     const isNewlyExpired = isSuper || userPayload.tier && userPayload.tier !== "basic" ? false : now >= newTrialEnds;
@@ -21238,9 +18101,14 @@ function parseVideoDurationSec(val) {
   return isFinite(num) && num > 0 ? num : 0;
 }
 function sortAndFilterVideos(videos, deletedSet) {
+  const now = Date.now();
   const validVideos = (videos || []).filter((v) => {
     if (!v || !v.id) return false;
     if (deletedSet.has(v.id)) return false;
+    const vTime = Number(v.createdAt) || (v.timestamp ? new Date(v.timestamp).getTime() : 0) || Number(v.updatedAt) || 0;
+    if (vTime > 0 && now - vTime > EXACT_THREE_DAYS_MS) {
+      return false;
+    }
     return true;
   });
   validVideos.sort((a, b) => {
@@ -21340,28 +18208,75 @@ function saveVideosDatabase(videos) {
 }
 function runThreeDayFeedRetentionCleanup() {
   try {
-    const config = loadHomeFeedRetentionConfig();
-    if (!config.enabled) return;
     const now = Date.now();
-    const newsPosts = loadNewsDatabase();
-    if (newsPosts.length > 0) {
-      const activeNews = newsPosts.filter((p) => {
-        if (!p || !p.id) return false;
-        const postTime = Number(p.timestamp) || 0;
-        if (postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
-          return false;
+    const config = loadHomeFeedRetentionConfig();
+    if (config.enabled) {
+      const newsPosts = loadNewsDatabase();
+      if (newsPosts.length > 0) {
+        const activeNews = newsPosts.filter((p) => {
+          if (!p || !p.id) return false;
+          if (isMismatchedCategoryPost(p)) return false;
+          const postTime = Number(p.timestamp) || (p.publishedAt ? new Date(p.publishedAt).getTime() : 0) || (p.createdAt ? new Date(p.createdAt).getTime() : 0) || 0;
+          if (postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
+            return false;
+          }
+          return true;
+        });
+        if (activeNews.length !== newsPosts.length) {
+          saveNewsDatabase(activeNews);
         }
-        return true;
-      });
-      if (activeNews.length !== newsPosts.length && activeNews.length > 0) {
-        saveNewsDatabase(activeNews);
       }
+    }
+    try {
+      let allVideos = [];
+      if (centralDb && centralDb.useFirestore && centralDb.isInitialized && centralDb.cache?.videos?.size > 0) {
+        allVideos = Array.from(centralDb.cache.videos.values());
+      } else {
+        const locations = resolveAllDatabaseLocations("videos_database.json");
+        for (const loc of locations) {
+          if (import_fs2.default.existsSync(loc)) {
+            const parsed = JSON.parse(import_fs2.default.readFileSync(loc, "utf-8"));
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              allVideos = parsed;
+              break;
+            }
+          }
+        }
+      }
+      if (allVideos.length > 0) {
+        const expiredVideoIds = [];
+        const activeVids = allVideos.filter((v) => {
+          if (!v || !v.id) return false;
+          const vTime = Number(v.createdAt) || (v.timestamp ? new Date(v.timestamp).getTime() : 0) || Number(v.updatedAt) || 0;
+          if (vTime > 0 && now - vTime > EXACT_THREE_DAYS_MS) {
+            expiredVideoIds.push(v.id);
+            return false;
+          }
+          return true;
+        });
+        if (expiredVideoIds.length > 0) {
+          if (centralDb && centralDb.useFirestore) {
+            for (const vidId of expiredVideoIds) {
+              centralDb.cache?.videos?.delete(vidId);
+              if (typeof centralDb.deleteVideo === "function") {
+                centralDb.deleteVideo(vidId).catch(() => {
+                });
+              }
+            }
+          }
+          saveVideosDatabase(activeVids);
+        }
+      }
+    } catch (vidCleanErr) {
+      console.warn("Video 3-day retention cleanup notice:", vidCleanErr?.message || vidCleanErr);
     }
   } catch (err) {
     console.error("Error in runThreeDayFeedRetentionCleanup:", err?.message || err);
   }
 }
-setInterval(runThreeDayFeedRetentionCleanup, 30 * 60 * 1e3);
+setTimeout(runThreeDayFeedRetentionCleanup, 2e3);
+setTimeout(runThreeDayFeedRetentionCleanup, 1e4);
+setInterval(runThreeDayFeedRetentionCleanup, 15 * 60 * 1e3);
 app.get(["/api/admin/home-feed-retention", "/api/home-feed-retention"], (_req, res) => {
   const config = loadHomeFeedRetentionConfig();
   return res.json({ success: true, ...config });
@@ -24247,7 +21162,7 @@ function extractImageFromHtmlSnippet(snippet, baseUrl) {
   }
   return "";
 }
-function extractArticlesFromSingleHtml(html, baseUrl, limit = 60) {
+function extractArticlesFromSingleHtml(html, baseUrl, limit = 60, sourceCategory) {
   const items = [];
   const seenLinks = /* @__PURE__ */ new Set();
   const seenTitles = /* @__PURE__ */ new Set();
@@ -24262,6 +21177,10 @@ function extractArticlesFromSingleHtml(html, baseUrl, limit = 60) {
     try {
       const resolvedLink = new URL(cleanHref, baseUrl).toString();
       if (isPrivateOrInternalUrl(resolvedLink)) return false;
+      const cleanDesc = desc ? decodeHtmlEntities(desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 320) : cleanH;
+      if (!isArticleMatchingCategoryScope(resolvedLink, baseUrl, sourceCategory, cleanH, cleanDesc)) {
+        return false;
+      }
       const canonicalLink = resolvedLink.split("#")[0].replace(/\/+$/, "").toLowerCase();
       const titleKey = cleanH.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
       if (!titleKey || seenLinks.has(canonicalLink) || seenTitles.has(titleKey)) return false;
@@ -24277,7 +21196,7 @@ function extractArticlesFromSingleHtml(html, baseUrl, limit = 60) {
       items.push({
         title: cleanH,
         link: resolvedLink,
-        description: desc ? decodeHtmlEntities(desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 320) : cleanH,
+        description: cleanDesc,
         imageUrl: validImg,
         pubDate: new Date(effectiveTs).toUTCString(),
         timestamp: effectiveTs
@@ -24388,7 +21307,7 @@ function extractArticlesFromSingleHtml(html, baseUrl, limit = 60) {
   }
   return items;
 }
-function parseNewsSitemapXml(xmlText, baseUrl, cutoffMs, limit = 60) {
+function parseNewsSitemapXml(xmlText, baseUrl, cutoffMs, limit = 60, sourceCategory) {
   const results = [];
   const seen = /* @__PURE__ */ new Set();
   const urlBlocks = xmlText.match(/<url[\s\S]*?<\/url>/gi) || [];
@@ -24404,6 +21323,9 @@ function parseNewsSitemapXml(xmlText, baseUrl, cutoffMs, limit = 60) {
     const titleM = block.match(/<news:title>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/news:title>/i);
     let title = titleM ? decodeHtmlEntities((titleM[1] || titleM[2] || "").trim()) : "";
     if (!title || title.length < 10) continue;
+    if (!isArticleMatchingCategoryScope(loc, baseUrl, sourceCategory, title, title)) {
+      continue;
+    }
     const imgM = block.match(/<image:loc>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/image:loc>/i);
     const imgUrl = imgM ? (imgM[1] || imgM[2] || "").trim() : "";
     const canon = loc.split("#")[0].replace(/\/+$/, "").toLowerCase();
@@ -24420,11 +21342,12 @@ function parseNewsSitemapXml(xmlText, baseUrl, cutoffMs, limit = 60) {
   }
   return results;
 }
-function extractDeepCandidateSubpages(html, baseUrl) {
+function extractDeepCandidateSubpages(html, baseUrl, sourceCategory) {
   const candidates = [];
   const seen = /* @__PURE__ */ new Set();
   const baseObj = new URL(baseUrl);
   const baseCanon = baseUrl.split("#")[0].replace(/\/+$/, "").toLowerCase();
+  const basePathPrefix = baseObj.pathname.replace(/\/+$/, "").toLowerCase();
   seen.add(baseCanon);
   const pushCandidate = (href) => {
     try {
@@ -24432,6 +21355,10 @@ function extractDeepCandidateSubpages(html, baseUrl) {
       if (isPrivateOrInternalUrl(resolved)) return;
       const u = new URL(resolved);
       if (u.hostname.replace(/^www\./, "").toLowerCase() !== baseObj.hostname.replace(/^www\./, "").toLowerCase()) return;
+      if (basePathPrefix && basePathPrefix !== "/" && !u.pathname.toLowerCase().startsWith(basePathPrefix)) {
+        return;
+      }
+      if (!isArticleMatchingCategoryScope(resolved, baseUrl, sourceCategory)) return;
       const canon = resolved.split("#")[0].replace(/\/+$/, "").toLowerCase();
       if (seen.has(canon) || isIndividualArticleUrl(resolved)) return;
       seen.add(canon);
@@ -24447,19 +21374,20 @@ function extractDeepCandidateSubpages(html, baseUrl) {
     const href = (m[1] || "").trim();
     const label = decodeHtmlEntities((m[2] || "").replace(/<[^>]+>/g, " ").trim()).toLowerCase();
     if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
-    if (/\/(latest|taaza|taza|breaking|national|india|madhya-pradesh|state|city|news|page\/2)(\/|$|\?)/i.test(href) || /ताजा|ताज़ा|ब्रेकिंग|देश|मध्य\s*प्रदेश|राज्य|प्रमुख|latest/i.test(label)) {
+    if (/\/(page\/2|madhya-pradesh)(\/|$|\?)/i.test(href) || !basePathPrefix && (/\/(latest|taaza|taza|breaking|national|india|state|city|news)(\/|$|\?)/i.test(href) || /ताजा|ताज़ा|ब्रेकिंग|प्रमुख|latest/i.test(label))) {
       pushCandidate(href);
     }
   }
   return candidates.slice(0, 4);
 }
-async function scrapeDeepArticlesFromWebPage(rawUrl, _category, channelName, preloadedHtml, maxItems = 60) {
+async function scrapeDeepArticlesFromWebPage(rawInputUrl, category, channelName, preloadedHtml, maxItems = 60) {
+  const rawUrl = normalizeCategoryWebUrl(rawInputUrl, category);
   const browserHeaders = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 AI-News-Maker/1.0",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "hi,en-US;q=0.9,en;q=0.8"
   };
-  let html = preloadedHtml || "";
+  let html = preloadedHtml && rawUrl === rawInputUrl ? preloadedHtml : "";
   if (!html) {
     if (isPrivateOrInternalUrl(rawUrl)) {
       return { items: [], channelTitle: channelName || rawUrl, html: "" };
@@ -24482,6 +21410,7 @@ async function scrapeDeepArticlesFromWebPage(rawUrl, _category, channelName, pre
   const cutoff72h = Date.now() - 72 * 3600 * 1e3;
   const pushUnique = (art) => {
     if (merged.length >= maxItems) return;
+    if (!isArticleMatchingCategoryScope(art.link, rawUrl, category, art.title, art.description)) return;
     const canon = art.link.split("#")[0].replace(/\/+$/, "").toLowerCase();
     const titleKey = art.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
     if (!canon || !titleKey || seenLinks.has(canon) || seenTitles.has(titleKey)) return;
@@ -24490,7 +21419,7 @@ async function scrapeDeepArticlesFromWebPage(rawUrl, _category, channelName, pre
     seenTitles.add(titleKey);
     merged.push(art);
   };
-  for (const it of extractArticlesFromSingleHtml(html, rawUrl, maxItems)) {
+  for (const it of extractArticlesFromSingleHtml(html, rawUrl, maxItems, category)) {
     pushUnique(it);
   }
   if (merged.length < 25) {
@@ -24503,18 +21432,18 @@ async function scrapeDeepArticlesFromWebPage(rawUrl, _category, channelName, pre
         if (!r.ok) return [];
         const xml = await r.text();
         if (!xml.includes("<urlset") && !xml.includes("<url>")) return [];
-        return parseNewsSitemapXml(xml, rawUrl, cutoff24h, 45);
+        return parseNewsSitemapXml(xml, rawUrl, cutoff24h, 45, category);
       } catch {
         return [];
       }
     });
-    const subpageUrls = extractDeepCandidateSubpages(html, rawUrl).slice(0, 3);
+    const subpageUrls = extractDeepCandidateSubpages(html, rawUrl, category).slice(0, 3);
     const subpagePromises = subpageUrls.map(async (subUrl) => {
       try {
         const r = await fetch(subUrl, { headers: browserHeaders, signal: AbortSignal.timeout(5e3) });
         if (!r.ok) return [];
         const subHtml = await r.text();
-        return extractArticlesFromSingleHtml(subHtml, subUrl, 30);
+        return extractArticlesFromSingleHtml(subHtml, subUrl, 30, category);
       } catch {
         return [];
       }
@@ -24582,6 +21511,10 @@ async function parseRssItemsFromXml(xmlText, source, knownFilter, maxItems = MAX
       const link = linkMatch ? (linkMatch[1] || linkMatch[2] || "").trim() : source.url;
       const descMatch = itemXml.match(/<description[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/description>/i) || itemXml.match(/<summary[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/summary>/i) || itemXml.match(/<content[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/content>/i);
       const rawDesc = descMatch ? decodeHtmlEntities(descMatch[1] || descMatch[2] || "") : "";
+      const baseWebUrl = normalizeCategoryWebUrl(source.originalWebUrl || source.url, source.category);
+      if (!isArticleMatchingCategoryScope(link, baseWebUrl, source.category, rawTitle, rawDesc)) {
+        return null;
+      }
       const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || itemXml.match(/<dc:date>([\s\S]*?)<\/dc:date>/i) || itemXml.match(/<published>([\s\S]*?)<\/published>/i) || itemXml.match(/<updated>([\s\S]*?)<\/updated>/i);
       const pubDateStr = pubDateMatch ? pubDateMatch[1].trim() : "";
       let timestamp = Date.now();
@@ -25339,15 +22272,17 @@ app.get("/api/rss/web-feed", async (req, res) => {
     let record = GENERATED_WEB_RSS_FEEDS.get(feedId);
     const allSources = loadRssSourcesDatabase();
     const matchedSource = allSources.find((s) => s.url && s.url.includes(feedId) || s.id === feedId);
-    const targetWebUrl = record?.sourceUrl || matchedSource?.originalWebUrl || (matchedSource?.url && !matchedSource.url.includes("/api/rss/web-feed") ? matchedSource.url : "");
-    const isStale = !record || Date.now() - (record.updatedAt || record.createdAt || 0) > 5 * 60 * 1e3 || req.query.refresh === "1";
+    const rawTargetWebUrl = record?.sourceUrl || matchedSource?.originalWebUrl || (matchedSource?.url && !matchedSource.url.includes("/api/rss/web-feed") ? matchedSource.url : "");
+    const effectiveCategory = record?.category || matchedSource?.category || "\u0926\u0947\u0936";
+    const targetWebUrl = normalizeCategoryWebUrl(rawTargetWebUrl, effectiveCategory);
+    const isStale = !record || record.sourceUrl !== targetWebUrl || Date.now() - (record.updatedAt || record.createdAt || 0) > 5 * 60 * 1e3 || req.query.refresh === "1";
     if (isStale && targetWebUrl && !isPrivateOrInternalUrl(targetWebUrl)) {
       try {
         const refreshed = await refreshGeneratedWebRssFeed(
           feedId,
           targetWebUrl,
           record?.channelTitle || matchedSource?.name || "Web Feed",
-          record?.category || matchedSource?.category || "\u0926\u0947\u0936"
+          effectiveCategory
         );
         if (refreshed) record = refreshed;
       } catch {
@@ -26639,21 +23574,22 @@ app.get(["/api/user-profile", "/api/user/profile"], (req, res) => {
     const trialLedgerData = loadTrialLedger();
     const ledgerMatch = cleanProfileEmail && trialLedgerData[cleanProfileEmail] || cleanProfilePhone && trialLedgerData[`phone_${cleanProfilePhone}`];
     if (ledgerMatch && ledgerMatch.trialStartedAt) {
-      if (!match.trialStartedAt) match.trialStartedAt = ledgerMatch.trialStartedAt;
-      if (!match.trialEndsAt) match.trialEndsAt = ledgerMatch.trialEndsAt;
+      match.trialStartedAt = match.trialStartedAt ? Math.min(match.trialStartedAt, ledgerMatch.trialStartedAt) : ledgerMatch.trialStartedAt;
+      const maxEnds = match.trialStartedAt + TRIAL_DURATION_MS;
+      match.trialEndsAt = Math.min(match.trialEndsAt || ledgerMatch.trialEndsAt || maxEnds, maxEnds);
     } else {
       if (!match.trialStartedAt) {
-        match.trialStartedAt = match.createdAt || mMatch && mMatch.createdAt || Date.now();
+        match.trialStartedAt = mMatch && (mMatch.trialStartedAt || mMatch.createdAt) || match.createdAt || Date.now();
       }
-      if (!match.trialEndsAt) {
-        match.trialEndsAt = match.trialStartedAt + 7 * 864e5;
-      }
+      const maxEnds = match.trialStartedAt + TRIAL_DURATION_MS;
+      match.trialEndsAt = match.trialEndsAt ? Math.min(match.trialEndsAt, maxEnds) : maxEnds;
       if (cleanProfileEmail || cleanProfilePhone) {
         recordTrialLedger(cleanProfileEmail, cleanProfilePhone, match.trialStartedAt, match.trialEndsAt);
       }
     }
     safeProfile.trialStartedAt = match.trialStartedAt;
     safeProfile.trialEndsAt = match.trialEndsAt;
+    safeProfile.isTrialExpired = mMatch && mMatch.hasActivePaidPlan || match.tier && match.tier !== "basic" ? false : Boolean(mMatch && mMatch.isTrialExpired || Date.now() >= match.trialEndsAt);
     const caller = req.user || getAuthenticatedUser(req);
     const callerEmail = (caller?.email || "").toLowerCase().trim();
     const callerUid = (caller?.userId || caller?.uid || "").toLowerCase().trim();
@@ -26889,9 +23825,14 @@ app.post(["/api/user-profile", "/api/user/profile"], async (req, res) => {
       socialLinks: profile.socialLinks ? { ...existing.socialLinks || {}, ...profile.socialLinks } : existing.socialLinks,
       customHeaderPng: profile.customHeaderPng !== void 0 ? profile.customHeaderPng : existing.customHeaderPng,
       customFooterPng: isProOrVipUser ? profile.customFooterPng !== void 0 ? profile.customFooterPng : existing.customFooterPng : void 0,
-      createdAt: existing.createdAt || profile.createdAt || Date.now(),
-      trialStartedAt: existing.trialStartedAt || profile.trialStartedAt || existing.createdAt || profile.createdAt || Date.now(),
-      trialEndsAt: existing.trialEndsAt || profile.trialEndsAt || (existing.trialStartedAt || profile.trialStartedAt || existing.createdAt || profile.createdAt || Date.now()) + 7 * 864e5,
+      createdAt: matchedMasterUser?.createdAt || existing.createdAt || profile.createdAt || Date.now(),
+      trialStartedAt: matchedMasterUser?.trialStartedAt || existing.trialStartedAt || matchedMasterUser?.createdAt || existing.createdAt || profile.trialStartedAt || profile.createdAt || Date.now(),
+      trialEndsAt: (() => {
+        const tStart = matchedMasterUser?.trialStartedAt || existing.trialStartedAt || matchedMasterUser?.createdAt || existing.createdAt || profile.trialStartedAt || profile.createdAt || Date.now();
+        const maxEnds = tStart + TRIAL_DURATION_MS;
+        const rawEnds = matchedMasterUser?.trialEndsAt || existing.trialEndsAt || profile.trialEndsAt || maxEnds;
+        return Math.min(rawEnds, maxEnds);
+      })(),
       updatedAt: Date.now()
     };
     if (!isAdmin && existing.logoApprovalStatus === "approved" && (existing.activeLogoUrl || existing.channelLogoUrl)) {
@@ -29361,7 +26302,15 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
           socialIcons: existing?.socialIcons || profileData?.socialIcons || { youtube: true, facebook: true, instagram: true, twitter: true, x: true, linkedin: true },
           isProfileLocked: isSuper || isSubAdmin ? false : Boolean(isProfileComplete && existing?.isProfileLocked),
           isProfileComplete: isSuper || isSubAdmin ? true : isProfileComplete,
-          profileStatus: isSuper || isSubAdmin ? "active" : isProfileComplete ? "active" : "incomplete"
+          profileStatus: isSuper || isSubAdmin ? "active" : isProfileComplete ? "active" : "incomplete",
+          createdAt: registeredUser?.createdAt || existing?.createdAt || registeredUser?.trialStartedAt || existing?.trialStartedAt,
+          trialStartedAt: registeredUser?.trialStartedAt || existing?.trialStartedAt || registeredUser?.createdAt || existing?.createdAt,
+          trialEndsAt: registeredUser?.trialEndsAt || existing?.trialEndsAt,
+          isTrialExpired: registeredUser?.isTrialExpired ?? existing?.isTrialExpired,
+          hasActivePaidPlan: registeredUser?.hasActivePaidPlan ?? existing?.hasActivePaidPlan,
+          activatedAt: registeredUser?.activatedAt || existing?.activatedAt,
+          expiresAt: registeredUser?.expiresAt || existing?.expiresAt,
+          activatedVia: registeredUser?.activatedVia || existing?.activatedVia
         };
         savedUser = registerOrUpdateUserAuthoritative(userPayload);
       } finally {
@@ -35396,7 +32345,7 @@ app.get("/api/admin/diagnostic/firestore-test", async (req, res) => {
     try {
       adapter = require_server_firestore_adapter();
     } catch {
-      adapter = require_server_firestore_adapter();
+      adapter = require("../web_studio/server_firestore_adapter.cjs");
     }
     const result = await adapter.runDiagnosticSelfTest();
     return res.json({
@@ -35415,7 +32364,7 @@ app.post("/api/admin/migration/run-firestore-sync", async (req, res) => {
     if (!authCheck.authorized) {
       return res.status(authCheck.status || 401).json({ error: authCheck.error });
     }
-    const { migrate } = require_migrate_json_to_firestore();
+    const { migrate } = require("../migrate_json_to_firestore.cjs");
     const isLive = req.body && req.body.live === true;
     const result = await migrate({ dryRun: !isLive });
     return res.json({
@@ -35691,7 +32640,12 @@ function generate5BalancedHeadlineOptions(primaryTitle, factSentences = [], loca
     }
   };
   addOptionIfDistinct(cleanBase);
-  const validFacts = (factSentences || []).map((s) => sanitizeHeadlineClean(s)).filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s));
+  const validFacts = (factSentences || []).map((s) => cleanCandidateClause(sanitizeHeadlineClean(s))).map((s) => {
+    if (!s) return "";
+    const isUnanchoredBody = /^(?:अब\s+तक|आयोजन|कार्यक्रम|जिसमें|जहां|यहां|साथ\s+ही|वहीं)\b/u.test(s) || checkHeadlineSimilarity(cleanBase, s) < 0.16;
+    const combined = isUnanchoredBody && cleanBase && !s.includes(cleanBase) ? `${cleanBase}, ${s}` : s;
+    return trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(combined)), 32, 195);
+  }).filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s) && !hasInvalidHeadlineEnding(s));
   for (const fact of validFacts) {
     if (uniqueOptions.length >= 5) break;
     addOptionIfDistinct(fact);
@@ -35951,7 +32905,7 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
   if (safeHeadlines.length > 0) rawSources.push(...safeHeadlines);
   const rawBaseText = typeof baseOrContext === "string" && baseOrContext.trim() ? baseOrContext.trim() : typeof contextOrBase === "string" && contextOrBase.trim() ? contextOrBase.trim() : safeHeadlines[0] || "";
   const baseText = sanitizeHeadlineClean(rawBaseText) || safeHeadlines[0] || "";
-  const factsList = rawSources.flatMap((f) => f.split(/[।\n\.\r]+/)).map((s) => cleanCandidateClause(s)).filter((s) => s.length >= 45 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
+  const factsList = rawSources.flatMap((f) => f.split(/[।\n\r]+|(?<!\d)\.(?!\d)/)).map((s) => cleanCandidateClause(s)).filter((s) => s.length >= 45 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
   const workingHeadlines = [...safeHeadlines];
   if (workingHeadlines.length < 5 && baseText) {
     const supp = generate5BalancedHeadlineOptions(baseText, factsList, location);
@@ -39606,12 +36560,20 @@ function normalizePlanCatalogEntry(plan) {
     }
     if (Array.isArray(normalized.features)) {
       const nextFeatures = normalized.features.map(
-        (ft) => typeof ft === "string" ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, "99") : ft
+        (ft) => typeof ft === "string" ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, "99").replace(/(?:\s*\(99\s*Cards\s*\/\s*Day\))+(\s*\(99\s*Cards\s*\/\s*Day\))?/gi, " (99 Cards / Day)").replace(/(\(\d+\s*Cards\s*\/\s*Day\))(?:\s*\1)+/gi, "$1").replace(/\s{2,}/g, " ").trim() : ft
       );
       if (JSON.stringify(nextFeatures) !== JSON.stringify(normalized.features)) {
         normalized.features = nextFeatures;
         changed = true;
       }
+    }
+  } else if (Array.isArray(normalized.features)) {
+    const nextFeatures = normalized.features.map(
+      (ft) => typeof ft === "string" ? ft.replace(/(?:\s*\(99\s*Cards\s*\/\s*Day\))+(\s*\(99\s*Cards\s*\/\s*Day\))?/gi, " (99 Cards / Day)").replace(/(\(\d+\s*Cards\s*\/\s*Day\))(?:\s*\1)+/gi, "$1").replace(/\s{2,}/g, " ").trim() : ft
+    );
+    if (JSON.stringify(nextFeatures) !== JSON.stringify(normalized.features)) {
+      normalized.features = nextFeatures;
+      changed = true;
     }
   }
   return { normalized, changed };

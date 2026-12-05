@@ -45,6 +45,7 @@ import { ChannelProfile } from '../types';
 import { LogoCropperModal } from './LogoCropperModal';
 import {
   getUserSubscription,
+  fetchAuthoritativeSubscription,
   savePrimaryMobileNumber,
   activateFreeTrial,
   registerOrUpdateUser,
@@ -888,7 +889,6 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   // 1. Google User Success Handler (Handles Existing User vs New Google User -> Direct Home Feed)
   const handleGoogleUserSuccess = async (email: string, name?: string, picture?: string, idToken?: string) => {
     googleSignInLockRef.current = false;
-    activateFreeTrial();
     safeLocalStorageRemove('user_explicitly_logged_out');
     safeLocalStorageRemove('show_auth_welcome_screen');
     try {
@@ -1022,6 +1022,12 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                 isBlocked: Boolean(found.isBlocked),
                 isProfileComplete: found.isProfileComplete,
                 whatsappMarketingConsent: found.whatsappMarketingConsent,
+                createdAt: found.createdAt,
+                trialStartedAt: found.trialStartedAt,
+                trialEndsAt: found.trialEndsAt,
+                expiresAt: found.expiresAt,
+                isTrialExpired: found.isTrialExpired,
+                hasActivePaidPlan: found.hasActivePaidPlan,
               };
               if (found.isBlocked) {
                 isAccountBlocked = true;
@@ -1030,6 +1036,30 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
           }
         }
       } catch {}
+    }
+
+    // Persist authoritative trial timestamps from serverProfile if present so re-login NEVER restarts an existing or expired 3-day trial
+    if (serverProfile?.trialStartedAt || serverProfile?.createdAt) {
+      const authoritativeStart = Number(serverProfile.trialStartedAt || serverProfile.createdAt);
+      if (authoritativeStart > 0) {
+        safeLocalStorageSet(`user_trial_start_${cleanEmail}`, String(authoritativeStart));
+        safeLocalStorageSet('ai_news_maker_trial_start', String(authoritativeStart));
+        const max3DayEnds = authoritativeStart + 3 * 24 * 60 * 60 * 1000;
+        const authoritativeEnds = serverProfile.trialEndsAt
+          ? Math.min(Number(serverProfile.trialEndsAt), max3DayEnds)
+          : max3DayEnds;
+        safeLocalStorageSet(`user_trial_ends_${cleanEmail}`, String(authoritativeEnds));
+        if (!serverProfile.hasActivePaidPlan && (!serverProfile.tier || serverProfile.tier === 'basic')) {
+          safeLocalStorageSet('ai_news_maker_plan_expires_at', String(authoritativeEnds));
+          if (serverProfile.isTrialExpired || Date.now() >= authoritativeEnds) {
+            safeLocalStorageSet(`user_trial_expired_${cleanEmail}`, 'true');
+            safeLocalStorageSet('user_trial_expired', 'true');
+          } else {
+            safeLocalStorageRemove(`user_trial_expired_${cleanEmail}`);
+            safeLocalStorageRemove('user_trial_expired');
+          }
+        }
+      }
     }
 
     // =========================================================================
@@ -1268,6 +1298,25 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       }
       ensureAuthToken().catch(() => {});
 
+      const preservedTier = isAdmin ? 'ultra' : (serverProfile?.tier || parsedProfile?.tier || 'basic');
+      const preservedTrialStart = Number(serverProfile?.trialStartedAt || serverProfile?.createdAt || parsedProfile?.trialStartedAt || parsedProfile?.createdAt || 0) || undefined;
+      const preservedTrialEnds = Number(serverProfile?.trialEndsAt || parsedProfile?.trialEndsAt || 0) || (preservedTrialStart ? preservedTrialStart + 3 * 24 * 60 * 60 * 1000 : undefined);
+      const preservedIsExpired = Boolean(
+        !isAdmin &&
+        preservedTier === 'basic' &&
+        !serverProfile?.hasActivePaidPlan &&
+        (serverProfile?.isTrialExpired || (preservedTrialEnds && Date.now() >= preservedTrialEnds))
+      );
+
+      (finalProfile as any).createdAt = serverProfile?.createdAt || parsedProfile?.createdAt || preservedTrialStart;
+      (finalProfile as any).trialStartedAt = preservedTrialStart;
+      (finalProfile as any).trialEndsAt = preservedTrialEnds;
+      (finalProfile as any).isTrialExpired = preservedIsExpired;
+      (finalProfile as any).hasActivePaidPlan = Boolean(isAdmin || preservedTier !== 'basic' || serverProfile?.hasActivePaidPlan);
+      (finalProfile as any).tier = preservedTier;
+      safeLocalStorageSet('user_channel_profile', JSON.stringify(finalProfile));
+      safeLocalStorageSet(`user_profile_${cleanEmail}`, JSON.stringify(finalProfile));
+
       registerOrUpdateUser({
         email: cleanEmail,
         username: finalProfile.username,
@@ -1275,11 +1324,19 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         mobile: finalProfile.mobileNumber,
         channelName: finalProfile.channelNameHi,
         channelLogoUrl: finalProfile.channelLogoUrl,
-        tier: isAdmin ? 'ultra' : 'basic',
+        tier: preservedTier as any,
         role: googleUser.role,
         isLocked: !isAdmin,
         isProfileComplete: true,
+        createdAt: (finalProfile as any).createdAt,
+        trialStartedAt: preservedTrialStart,
+        trialEndsAt: preservedTrialEnds,
+        expiresAt: serverProfile?.expiresAt || preservedTrialEnds,
+        isTrialExpired: preservedIsExpired,
+        hasActivePaidPlan: (finalProfile as any).hasActivePaidPlan,
       });
+
+      fetchAuthoritativeSubscription(cleanEmail).catch(() => {});
 
       // Background sync to server to preserve login state and profile across restarts
       try {
@@ -1295,7 +1352,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             mobile: finalProfile.mobileNumber,
             channelName: finalProfile.channelNameHi,
             channelLogoUrl: finalProfile.channelLogoUrl,
-            tier: isAdmin ? 'ultra' : 'basic',
+            tier: preservedTier,
             role: googleUser.role,
             isProfileComplete: true,
           }),
@@ -1310,6 +1367,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       setIsLoggingIn(false);
       return;
     }
+
+    // Only activate 3-day trial if this user has no prior trial timeline on server or local storage
+    activateFreeTrial(cleanEmail);
 
     // NEW Google user or incomplete profile: Register immediately in Users Manager & Send to Step 2
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
@@ -2080,9 +2140,8 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         const userEmail = (currentUser?.email || tempRegisteredUser?.email || '').toLowerCase().trim();
         savePrimaryMobileNumber(primaryMobileNumber.trim(), userEmail);
       }
-      activateFreeTrial();
-
       const activeEmail = (currentUser?.email || tempRegisteredUser?.email || "").toLowerCase().trim();
+      activateFreeTrial(activeEmail || undefined);
       const isSuper = isUserSuperAdmin(activeEmail);
       const isAdm = isSuper || (currentUser?.role === "admin") || (tempRegisteredUser?.role === "admin");
 

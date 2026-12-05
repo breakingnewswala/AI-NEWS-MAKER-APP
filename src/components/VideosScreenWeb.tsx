@@ -1430,15 +1430,50 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 onClick={() => handlePlayOrOpenVideo(vid)}
                 className="w-full h-full relative cursor-pointer group"
               >
-                <img
-                  src={vid.thumbnailUrl}
-                  alt={vid.title}
-                  onError={(e) => {
-                    e.currentTarget.src =
-                      'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop';
-                  }}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
-                />
+                {(!vid.thumbnailUrl || vid.thumbnailUrl.includes('photo-1541872703-74c5e44368f9')) &&
+                vid.videoUrl &&
+                !vid.videoUrl.includes('youtube.com') &&
+                !vid.videoUrl.includes('youtu.be') ? (
+                  <video
+                    src={vid.videoUrl.includes('#t=') ? vid.videoUrl : `${vid.videoUrl}#t=0.8`}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    onLoadedData={(e) => {
+                      try {
+                        if (e.currentTarget.currentTime < 0.1 && isFinite(e.currentTarget.duration) && e.currentTarget.duration > 1) {
+                          e.currentTarget.currentTime = 0.8;
+                        }
+                      } catch {}
+                    }}
+                    className="w-full h-full object-cover pointer-events-none group-hover:scale-105 transition-transform duration-500 opacity-95 group-hover:opacity-100"
+                  />
+                ) : (
+                  <img
+                    src={vid.thumbnailUrl}
+                    alt={vid.title}
+                    onError={(e) => {
+                      if (vid.videoUrl && !vid.videoUrl.includes('youtube.com') && !vid.videoUrl.includes('youtu.be')) {
+                        const parent = e.currentTarget.parentElement;
+                        if (parent && !parent.querySelector('video[data-fallback-thumb="1"]')) {
+                          e.currentTarget.style.display = 'none';
+                          const vEl = document.createElement('video');
+                          vEl.setAttribute('data-fallback-thumb', '1');
+                          vEl.src = vid.videoUrl.includes('#t=') ? vid.videoUrl : `${vid.videoUrl}#t=0.8`;
+                          vEl.preload = 'metadata';
+                          vEl.muted = true;
+                          vEl.playsInline = true;
+                          vEl.className = 'w-full h-full object-cover pointer-events-none group-hover:scale-105 transition-transform duration-500';
+                          parent.insertBefore(vEl, e.currentTarget);
+                          return;
+                        }
+                      }
+                      e.currentTarget.src =
+                        'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop';
+                    }}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
+                  />
+                )}
                 <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors flex items-center justify-center">
                   <div className="w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
                     <Play className="w-5 h-5 ml-1 fill-white" />
@@ -2037,15 +2072,35 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                         </div>
                       ) : (
                         <div onClick={() => handlePlayOrOpenVideo(vid)} className="w-full h-full relative cursor-pointer group">
-                          <img
-                            src={vid.thumbnailUrl}
-                            alt={vid.title}
-                            onError={(e) => {
-                              e.currentTarget.src =
-                                'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop';
-                            }}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
+                          {(!vid.thumbnailUrl || vid.thumbnailUrl.includes('photo-1541872703-74c5e44368f9')) &&
+                          vid.videoUrl &&
+                          !vid.videoUrl.includes('youtube.com') &&
+                          !vid.videoUrl.includes('youtu.be') ? (
+                            <video
+                              src={vid.videoUrl.includes('#t=') ? vid.videoUrl : `${vid.videoUrl}#t=0.8`}
+                              preload="metadata"
+                              muted
+                              playsInline
+                              onLoadedData={(e) => {
+                                try {
+                                  if (e.currentTarget.currentTime < 0.1 && isFinite(e.currentTarget.duration) && e.currentTarget.duration > 1) {
+                                    e.currentTarget.currentTime = 0.8;
+                                  }
+                                } catch {}
+                              }}
+                              className="w-full h-full object-cover pointer-events-none group-hover:scale-105 transition-transform duration-500"
+                            />
+                          ) : (
+                            <img
+                              src={vid.thumbnailUrl}
+                              alt={vid.title}
+                              onError={(e) => {
+                                e.currentTarget.src =
+                                  'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop';
+                              }}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            />
+                          )}
                           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/30 flex items-center justify-center">
                             <div className="w-11 h-11 rounded-full bg-red-600/95 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
                               <Play className="w-5 h-5 ml-0.5 fill-white" />
@@ -3626,15 +3681,28 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                                 : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'
                             }`}
                           >
-                            <img
-                              src={vid.thumbnailUrl}
-                              alt={vid.title}
-                              onError={(e) => {
-                                e.currentTarget.src =
-                                  'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=400&auto=format&fit=crop';
-                              }}
-                              className="w-16 h-12 rounded-xl object-cover bg-black shrink-0 border border-slate-700"
-                            />
+                            {(!vid.thumbnailUrl || vid.thumbnailUrl.includes('photo-1541872703-74c5e44368f9')) &&
+                            vid.videoUrl &&
+                            !vid.videoUrl.includes('youtube.com') &&
+                            !vid.videoUrl.includes('youtu.be') ? (
+                              <video
+                                src={vid.videoUrl.includes('#t=') ? vid.videoUrl : `${vid.videoUrl}#t=0.8`}
+                                preload="metadata"
+                                muted
+                                playsInline
+                                className="w-16 h-12 rounded-xl object-cover bg-black shrink-0 border border-slate-700 pointer-events-none"
+                              />
+                            ) : (
+                              <img
+                                src={vid.thumbnailUrl}
+                                alt={vid.title}
+                                onError={(e) => {
+                                  e.currentTarget.src =
+                                    'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=400&auto=format&fit=crop';
+                                }}
+                                className="w-16 h-12 rounded-xl object-cover bg-black shrink-0 border border-slate-700"
+                              />
+                            )}
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 {vid.isHighlighted && (

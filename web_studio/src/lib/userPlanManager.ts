@@ -255,6 +255,16 @@ const STORAGE_KEY_ADMIN_TEST_PLAN = 'ai_news_maker_admin_test_plan_tier'; // 'ba
 // ==========================================
 // 1. PLANS CATALOG MANAGEMENT (FOR ADMIN)
 // ==========================================
+export function sanitizePlanFeatureText(ft: string): string {
+  if (typeof ft !== 'string') return '';
+  return ft
+    .replace(/99999|असीमित\s*\(Unlimited\)/gi, '99')
+    .replace(/(?:\s*\(99\s*Cards\s*\/\s*Day\))+(\s*\(99\s*Cards\s*\/\s*Day\))?/gi, ' (99 Cards / Day)')
+    .replace(/(\(\d+\s*Cards\s*\/\s*Day\))(?:\s*\1)+/gi, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export async function syncPlansCatalogFromBackend(): Promise<PlanFeatureDetail[]> {
   if (typeof window === 'undefined') return sortPlansByCanonicalOrder(DEFAULT_PLAN_DETAILS);
   try {
@@ -583,8 +593,13 @@ function mergeMissingCanonicalPlans(rawPlans: PlanFeatureDetail[]): PlanFeatureD
     const canon = toCanonId(p);
     if (!canon || seenCanonIds.has(canon)) continue;
     seenCanonIds.add(canon);
-    // Normalize legacy 99999 / unlimited placeholder cards on VIP DESK to 99 cards/day
+    // Normalize legacy 99999 / unlimited placeholder cards and deduplicate repeated (99 Cards / Day) on all plans
     const normalizedPlan = { ...p };
+    if (Array.isArray(normalizedPlan.features)) {
+      normalizedPlan.features = normalizedPlan.features.map((ft: string) =>
+        typeof ft === 'string' ? sanitizePlanFeatureText(ft) : ft
+      );
+    }
     if (canon === 'ultra') {
       const rawMax = Number(normalizedPlan.maxGraphicsPerDay ?? normalizedPlan.dailyDownloadLimit ?? 99);
       if (!Number.isFinite(rawMax) || rawMax >= 999) {
@@ -592,11 +607,6 @@ function mergeMissingCanonicalPlans(rawPlans: PlanFeatureDetail[]): PlanFeatureD
         normalizedPlan.dailyDownloadLimit = 99;
       }
       normalizedPlan.tagline = (normalizedPlan.tagline || '').replace(/99999|असीमित डाउनलोड्स/g, '99 कार्ड्स प्रतिदिन');
-      if (Array.isArray(normalizedPlan.features)) {
-        normalizedPlan.features = normalizedPlan.features.map((ft: string) =>
-          typeof ft === 'string' ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, '99') : ft
-        );
-      }
     }
     result.push(normalizedPlan);
   }
@@ -625,7 +635,12 @@ export function getPlansCatalog(): PlanFeatureDetail[] {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length >= 1) {
-        return sortPlansByCanonicalOrder(mergeMissingCanonicalPlans(parsed));
+        const sanitized = sortPlansByCanonicalOrder(mergeMissingCanonicalPlans(parsed));
+        const sanitizedJson = JSON.stringify(sanitized);
+        if (sanitizedJson !== saved) {
+          localStorage.setItem(STORAGE_KEY_PLANS_CONFIG, sanitizedJson);
+        }
+        return sanitized;
       }
     }
   } catch (e) {
@@ -637,14 +652,15 @@ export function getPlansCatalog(): PlanFeatureDetail[] {
 export function savePlansCatalog(plans: PlanFeatureDetail[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY_PLANS_CONFIG, JSON.stringify(plans));
+    const cleaned = sortPlansByCanonicalOrder(mergeMissingCanonicalPlans(plans));
+    localStorage.setItem(STORAGE_KEY_PLANS_CONFIG, JSON.stringify(cleaned));
     window.dispatchEvent(new CustomEvent('ai_news_plans_updated'));
 
     // Authoritative backend sync
     fetch(getApiUrl('/api/admin/plans'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ plans }),
+      body: JSON.stringify({ plans: cleaned }),
     }).catch((e) => console.warn('Failed to sync plans to backend:', e));
   } catch (e) {
     console.warn('Error saving plans catalog:', e);
@@ -1059,7 +1075,6 @@ export const DEFAULT_GUARANTEED_PLAN_USERS: PlanUserRecord[] = [
     mobileNumber: '9826001122',
     isBlocked: false,
     isLocked: false,
-    createdAt: 1791820000000,
   },
 ];
 
@@ -1459,10 +1474,10 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
     Boolean(matchedUser?.planName && matchedUser.planName !== 'BASIC' && matchedUser.planName !== 'TRIAL');
 
   const planDetail = getPlanDetail(storedTier);
-  let expiresAt = (matchedUser?.expiresAt && parseDateToTimestamp(matchedUser.expiresAt))
+  let expiresAt = (isUpgradedPlan && matchedUser?.expiresAt && parseDateToTimestamp(matchedUser.expiresAt))
     ? parseDateToTimestamp(matchedUser.expiresAt)!
     : (parseDateToTimestamp(matchedUser?.trialEndsAt) ||
-       parseDateToTimestamp(userProfileData?.expiresAt) ||
+       (isUpgradedPlan ? parseDateToTimestamp(userProfileData?.expiresAt) : null) ||
        parseDateToTimestamp(userProfileData?.trialEndsAt) ||
        (() => {
         const userExpiryKey = activeEmail ? `user_trial_ends_${activeEmail.toLowerCase().trim()}` : null;
@@ -1485,14 +1500,13 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
         }
         const expiresAtStr = localStorage.getItem('ai_news_maker_plan_expires_at');
         const parsed = parseDateToTimestamp(expiresAtStr);
-        // Do NOT fall back to global expired keys if parsed timestamp is in the past while user is active
         const isGlobalExpired = parsed ? parsed <= now : true;
         const isTrialOnly = !isUpgradedPlan;
         const maxTrialEnd = startTime + TRIAL_DURATION_MS;
         let computed: number;
         if (parsed && !isGlobalExpired && !isTrialOnly && parsed <= startTime + (planDetail.durationDays || 30) * 24 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000) {
           computed = parsed;
-        } else if (parsed && !isGlobalExpired && isTrialOnly && parsed <= maxTrialEnd + 60 * 60 * 1000) {
+        } else if (parsed && isTrialOnly && parsed <= maxTrialEnd + 60 * 60 * 1000 && parsed >= startTime) {
           computed = parsed;
         } else {
           // Strict 3-day trial duration for non-upgraded trial users (do NOT use 30-day catalog basic duration)
@@ -1573,7 +1587,12 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
   const maxAllowedTrialEnd = startTime + TRIAL_DURATION_MS;
   const effectiveTrialEnd = expiresAt > maxAllowedTrialEnd ? maxAllowedTrialEnd : expiresAt;
   const msRemaining = Math.max(0, effectiveTrialEnd - now);
-  const isExpired = msRemaining <= 0;
+  const explicitlyExpired = Boolean(
+    matchedUser?.isTrialExpired === true ||
+    userProfileData?.isTrialExpired === true ||
+    (activeEmail && localStorage.getItem(`user_trial_expired_${activeEmail}`) === 'true')
+  );
+  const isExpired = explicitlyExpired || msRemaining <= 0;
   const daysRemaining = isExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.max(1, Math.ceil(msRemaining / (24 * 60 * 60 * 1000))));
   const hoursRemaining = isExpired ? 0 : Math.floor((msRemaining % (24 * 3600 * 1000)) / (3600 * 1000));
   const minutesRemaining = isExpired ? 0 : Math.floor((msRemaining % (3600 * 1000)) / (60 * 1000));
@@ -1593,7 +1612,7 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
     tier: effectiveTier,
     planName: effectivePlanName,
     trialStartedAt: startTime,
-    trialEndsAt: expiresAt,
+    trialEndsAt: effectiveTrialEnd,
     isTrialActive,
     isProTrial: false,
     isTrialExpired: isExpired,
@@ -1608,7 +1627,7 @@ export function getUserSubscription(targetEmail?: string): UserSubscriptionInfo 
     blockedReason: (matchedUser as any)?.blockedReason || (activeEmail ? localStorage.getItem(`user_blocked_reason_${activeEmail}`) : null) || 'व्यवस्थापक नीति उल्लंघन अथवा अनधिकृत गतिविधि के कारण आपका खाता ब्लॉक किया गया है।',
     primaryMobile: primaryMobile.trim() || undefined,
     isMobileLocked,
-    expiresAt,
+    expiresAt: effectiveTrialEnd,
     activatedViaPromoCode: promoUsed,
   };
 }
@@ -1777,9 +1796,30 @@ export function savePrimaryMobileNumber(phone: string, email?: string): boolean 
   return false;
 }
 
-// Activate 3-Day Free Trial (Trial Plan = VIP DESK, ₹6,499 Value)
-export function activateFreeTrial(): UserSubscriptionInfo {
+// Activate 3-Day Free Trial (Strict One-Time Rule: NEVER restarts or overwrites an existing user's trial timeline)
+export function activateFreeTrial(targetEmail?: string): UserSubscriptionInfo {
   if (typeof window !== 'undefined') {
+    const cleanEmail = (targetEmail || '').toLowerCase().trim();
+    const userTrialStartKey = cleanEmail ? `user_trial_start_${cleanEmail}` : null;
+    const userTrialEndsKey = cleanEmail ? `user_trial_ends_${cleanEmail}` : null;
+    const userExpiredKey = cleanEmail ? `user_trial_expired_${cleanEmail}` : null;
+
+    const existingUserStart = userTrialStartKey ? localStorage.getItem(userTrialStartKey) : null;
+    const existingUserEnds = userTrialEndsKey ? localStorage.getItem(userTrialEndsKey) : null;
+    const isAlreadyExpired = userExpiredKey ? localStorage.getItem(userExpiredKey) === 'true' : false;
+    const matched = cleanEmail ? getPlanUsers().find(u => u.email && u.email.toLowerCase().trim() === cleanEmail) : null;
+
+    if (
+      isAlreadyExpired ||
+      matched?.isTrialExpired ||
+      matched?.trialStartedAt ||
+      matched?.createdAt ||
+      (existingUserStart && Number(existingUserStart) > 0) ||
+      (existingUserEnds && Number(existingUserEnds) > 0)
+    ) {
+      return getUserSubscription(cleanEmail || undefined);
+    }
+
     const existingStart = localStorage.getItem(STORAGE_KEY_TRIAL_START);
     const existingExpiry = localStorage.getItem('ai_news_maker_plan_expires_at');
     if (!existingStart || !existingExpiry) {
@@ -1789,9 +1829,11 @@ export function activateFreeTrial(): UserSubscriptionInfo {
       localStorage.setItem('ai_news_maker_is_trial', 'true');
       localStorage.setItem(STORAGE_KEY_TRIAL_START, now.toString());
       localStorage.setItem('ai_news_maker_plan_expires_at', expiry.toString());
+      if (userTrialStartKey) localStorage.setItem(userTrialStartKey, now.toString());
+      if (userTrialEndsKey) localStorage.setItem(userTrialEndsKey, expiry.toString());
     }
   }
-  return getUserSubscription();
+  return getUserSubscription(targetEmail);
 }
 
 export interface CustomHeaderFooterAssignment {
@@ -2093,10 +2135,20 @@ export function registerOrUpdateUser(userData: {
   isLocked?: boolean;
   username?: string;
   tier?: UserPlanTier;
+  planName?: PlanKeyName | string;
   role?: 'superadmin' | 'admin' | 'reporter' | 'user' | string;
   userId?: string;
   uid?: string;
   profileIncomplete?: boolean;
+  isProfileComplete?: boolean;
+  createdAt?: number;
+  trialStartedAt?: number;
+  trialEndsAt?: number;
+  expiresAt?: number;
+  activatedAt?: number;
+  activatedVia?: string;
+  isTrialExpired?: boolean;
+  hasActivePaidPlan?: boolean;
 }): void {
   if (typeof window === 'undefined') return;
   try {
@@ -2115,31 +2167,87 @@ export function registerOrUpdateUser(userData: {
       ? rawUser
       : (effectiveName ? effectiveName.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 20) : `user_${Date.now().toString().slice(-4)}`);
 
+    const storedStartRaw = localStorage.getItem(`user_trial_start_${cleanEmail}`);
+    const storedEndsRaw = localStorage.getItem(`user_trial_ends_${cleanEmail}`);
+    const storedStart = storedStartRaw ? Number(storedStartRaw) : 0;
+    const storedEnds = storedEndsRaw ? Number(storedEndsRaw) : 0;
+
     if (idx >= 0) {
+      const existing = users[idx];
+      const preservedTrialStart =
+        existing.trialStartedAt ||
+        userData.trialStartedAt ||
+        existing.createdAt ||
+        userData.createdAt ||
+        (storedStart > 0 ? storedStart : undefined);
+      const maxTrialEnds = preservedTrialStart ? preservedTrialStart + TRIAL_DURATION_MS : undefined;
+      const rawEnds =
+        existing.trialEndsAt ||
+        userData.trialEndsAt ||
+        (storedEnds > 0 ? storedEnds : undefined) ||
+        maxTrialEnds;
+      const preservedTrialEnds = (rawEnds && maxTrialEnds) ? Math.min(rawEnds, maxTrialEnds) : rawEnds;
+      const effectiveTier = isSuper
+        ? 'ultra'
+        : ((existing.tier && existing.tier !== 'basic') ? existing.tier : (userData.tier || existing.tier || 'basic'));
+      const isPaid = Boolean(
+        isSuper ||
+        effectiveTier !== 'basic' ||
+        existing.hasActivePaidPlan ||
+        userData.hasActivePaidPlan
+      );
+      const isExpiredTrial = !isPaid && Boolean(
+        existing.isTrialExpired ||
+        userData.isTrialExpired ||
+        (preservedTrialEnds && Date.now() >= preservedTrialEnds)
+      );
+
       updatedRecord = {
-        ...users[idx],
+        ...existing,
         email: cleanEmail,
-        name: effectiveName || users[idx].name,
-        username: rawUser || users[idx].username || cleanUsername,
-        role: users[idx].role || assignedRole,
-        channelName: effectiveChannelName || users[idx].channelName,
-        channelLogoUrl: userData.channelLogoUrl !== undefined ? userData.channelLogoUrl : users[idx].channelLogoUrl,
-        mobile: effectiveMobile || users[idx].mobile,
-        accountType: userData.accountType || users[idx].accountType,
-        defaultLocation: userData.defaultLocation || users[idx].defaultLocation,
-        district: userData.district || users[idx].district,
-        isProfileLocked: userData.isLocked !== undefined ? userData.isLocked : users[idx].isProfileLocked,
+        name: effectiveName || existing.name,
+        username: rawUser || existing.username || cleanUsername,
+        role: existing.role || assignedRole,
+        tier: effectiveTier,
+        planName: isSuper ? 'VIP DESK' : ((userData.planName as PlanKeyName) || existing.planName || 'BASIC'),
+        channelName: effectiveChannelName || existing.channelName,
+        channelLogoUrl: userData.channelLogoUrl !== undefined ? userData.channelLogoUrl : existing.channelLogoUrl,
+        mobile: effectiveMobile || existing.mobile,
+        accountType: userData.accountType || existing.accountType,
+        defaultLocation: userData.defaultLocation || existing.defaultLocation,
+        district: userData.district || existing.district,
+        isProfileLocked: userData.isLocked !== undefined ? userData.isLocked : existing.isProfileLocked,
+        createdAt: existing.createdAt || userData.createdAt || preservedTrialStart,
+        trialStartedAt: preservedTrialStart,
+        trialEndsAt: preservedTrialEnds,
+        isTrialExpired: isExpiredTrial,
+        hasActivePaidPlan: isPaid,
+        expiresAt: isPaid ? (userData.expiresAt || existing.expiresAt) : preservedTrialEnds,
       };
       users[idx] = updatedRecord;
     } else {
+      const now = Date.now();
+      const initialTrialStart =
+        userData.trialStartedAt ||
+        userData.createdAt ||
+        (storedStart > 0 ? storedStart : now);
+      const maxInitialEnds = initialTrialStart + TRIAL_DURATION_MS;
+      const rawInitialEnds =
+        userData.trialEndsAt ||
+        (storedEnds > 0 ? storedEnds : maxInitialEnds);
+      const initialTrialEnds = Math.min(rawInitialEnds, maxInitialEnds);
+      const effectiveTier = isSuper ? 'ultra' : (userData.tier || 'basic');
+      const isPaid = Boolean(isSuper || effectiveTier !== 'basic' || userData.hasActivePaidPlan);
+      const isExpiredTrial = !isPaid && Boolean(userData.isTrialExpired || now >= initialTrialEnds);
+
       updatedRecord = {
-        userId: userData.userId || userData.uid || `user-${Date.now()}`,
+        userId: userData.userId || userData.uid || `user-${now}`,
         email: cleanEmail,
         name: effectiveName,
         username: cleanUsername,
         role: assignedRole,
-        tier: isSuper ? 'ultra' : (userData.tier || 'basic'),
-        planName: isSuper ? 'VIP DESK' : 'BASIC',
+        tier: effectiveTier,
+        planName: isSuper ? 'VIP DESK' : ((userData.planName as PlanKeyName) || 'BASIC'),
         channelName: effectiveChannelName,
         channelLogoUrl: userData.channelLogoUrl || '',
         mobile: effectiveMobile,
@@ -2147,9 +2255,16 @@ export function registerOrUpdateUser(userData: {
         defaultLocation: userData.defaultLocation || (userData.district ? `${userData.district}${userData.state ? `, ${userData.state}` : ''}` : ''),
         district: userData.district || '',
         isProfileLocked: userData.isLocked !== undefined ? userData.isLocked : true,
-        activatedAt: Date.now(),
-        expiresAt: Date.now() + (isSuper ? 3650 : 7) * 24 * 60 * 60 * 1000,
-        activatedVia: isSuper ? 'Super Admin Preset' : 'Profile Registration',
+        createdAt: userData.createdAt || initialTrialStart,
+        trialStartedAt: initialTrialStart,
+        trialEndsAt: initialTrialEnds,
+        isTrialExpired: isExpiredTrial,
+        hasActivePaidPlan: isPaid,
+        activatedAt: userData.activatedAt || initialTrialStart,
+        expiresAt: isSuper
+          ? now + 3650 * 24 * 60 * 60 * 1000
+          : (isPaid ? (userData.expiresAt || now + 30 * 24 * 60 * 60 * 1000) : initialTrialEnds),
+        activatedVia: isSuper ? 'Super Admin Preset' : (userData.activatedVia || 'Profile Registration'),
       };
       users.push(updatedRecord);
     }
@@ -2746,15 +2861,47 @@ export async function fetchAuthoritativeSubscription(email?: string): Promise<Us
           return current;
         }
 
-        // Persist authoritative trial timestamps for the current email
+        // Persist authoritative trial timestamps and expiration status for the current email
         if (sub.trialStartedAt) {
-          try { localStorage.setItem(`user_trial_start_${cleanEmail}`, String(sub.trialStartedAt)); } catch {}
+          try {
+            localStorage.setItem(`user_trial_start_${cleanEmail}`, String(sub.trialStartedAt));
+            localStorage.setItem(STORAGE_KEY_TRIAL_START, String(sub.trialStartedAt));
+          } catch {}
         }
         if (sub.trialEndsAt) {
-          try { localStorage.setItem(`user_trial_ends_${cleanEmail}`, String(sub.trialEndsAt)); } catch {}
+          try {
+            localStorage.setItem(`user_trial_ends_${cleanEmail}`, String(sub.trialEndsAt));
+            if (!sub.hasActivePaidPlan) {
+              localStorage.setItem('ai_news_maker_plan_expires_at', String(sub.trialEndsAt));
+            }
+          } catch {}
         }
+        try {
+          if (sub.isTrialExpired && !sub.hasActivePaidPlan) {
+            localStorage.setItem(`user_trial_expired_${cleanEmail}`, 'true');
+            localStorage.setItem('user_trial_expired', 'true');
+          } else {
+            localStorage.removeItem(`user_trial_expired_${cleanEmail}`);
+            localStorage.removeItem('user_trial_expired');
+          }
+        } catch {}
 
-        // Authoritative synchronization with local state (ONLY persist upgraded tier when paid plan is active)
+        // Also sync authoritative trial/plan timestamps into user_profile_${cleanEmail} and STORAGE_KEY_ASSIGNED_USERS
+        try {
+          const profKey = `user_profile_${cleanEmail}`;
+          const profRaw = localStorage.getItem(profKey);
+          if (profRaw) {
+            const profObj = JSON.parse(profRaw);
+            if (sub.trialStartedAt) profObj.trialStartedAt = sub.trialStartedAt;
+            if (sub.trialEndsAt) profObj.trialEndsAt = sub.trialEndsAt;
+            profObj.isTrialExpired = Boolean(sub.isTrialExpired);
+            profObj.hasActivePaidPlan = Boolean(sub.hasActivePaidPlan);
+            if (sub.expiresAt) profObj.expiresAt = sub.expiresAt;
+            localStorage.setItem(profKey, JSON.stringify(profObj));
+          }
+        } catch {}
+
+        // Authoritative synchronization with local state
         if (sub.tier && sub.tier !== 'basic' && sub.hasActivePaidPlan) {
           localStorage.setItem(STORAGE_KEY_TIER, sub.tier);
           const exp = sub.expiresAt && sub.expiresAt > Date.now() ? sub.expiresAt : (Date.now() + 365 * 86400000);
@@ -2768,13 +2915,21 @@ export async function fetchAuthoritativeSubscription(email?: string): Promise<Us
               users[idx].tier = sub.tier;
               users[idx].planName = sub.planName;
               users[idx].expiresAt = exp;
+              users[idx].hasActivePaidPlan = true;
+              users[idx].isTrialExpired = false;
+              if (sub.trialStartedAt) users[idx].trialStartedAt = sub.trialStartedAt;
+              if (sub.trialEndsAt) users[idx].trialEndsAt = sub.trialEndsAt;
             } else {
               users.push({
+                userId: `user-${cleanEmail}`,
                 email: cleanEmail,
                 tier: sub.tier,
                 planName: sub.planName,
                 expiresAt: exp,
-                assignedAt: Date.now(),
+                hasActivePaidPlan: true,
+                isTrialExpired: false,
+                trialStartedAt: sub.trialStartedAt,
+                trialEndsAt: sub.trialEndsAt,
               });
             }
             localStorage.setItem(STORAGE_KEY_ASSIGNED_USERS, JSON.stringify(users));
@@ -2784,6 +2939,21 @@ export async function fetchAuthoritativeSubscription(email?: string): Promise<Us
         } else if (!sub.hasActivePaidPlan) {
           try {
             localStorage.setItem(STORAGE_KEY_TIER, 'basic');
+            const raw = localStorage.getItem(STORAGE_KEY_ASSIGNED_USERS);
+            const users: PlanUserRecord[] = raw ? JSON.parse(raw) : [];
+            const idx = users.findIndex(u => u.email && u.email.toLowerCase().trim() === cleanEmail);
+            if (idx >= 0) {
+              users[idx].tier = 'basic';
+              users[idx].planName = 'BASIC';
+              users[idx].hasActivePaidPlan = false;
+              users[idx].isTrialExpired = Boolean(sub.isTrialExpired);
+              if (sub.trialStartedAt) users[idx].trialStartedAt = sub.trialStartedAt;
+              if (sub.trialEndsAt) {
+                users[idx].trialEndsAt = sub.trialEndsAt;
+                users[idx].expiresAt = sub.trialEndsAt;
+              }
+              localStorage.setItem(STORAGE_KEY_ASSIGNED_USERS, JSON.stringify(users));
+            }
           } catch {}
           window.dispatchEvent(new CustomEvent('ai_news_user_plan_updated', { detail: sub }));
         }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { registerOrUpdateUser } from '../lib/userPlanManager';
+import { registerOrUpdateUser, fetchAuthoritativeSubscription } from '../lib/userPlanManager';
 import { safeLocalStorageSet } from '../lib/storageUtils';
 import { getApiUrl, getAuthHeaders, setAuthToken, isTokenExpired } from '../lib/apiConfig';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
@@ -272,6 +272,27 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               setAuthToken(data.token);
               (user as any).token = data.token;
             }
+            if (data.user.trialStartedAt || data.user.createdAt) {
+              const tStart = Number(data.user.trialStartedAt || data.user.createdAt);
+              if (tStart > 0) {
+                localStorage.setItem(`user_trial_start_${cleanEmail}`, String(tStart));
+                const maxEnds = tStart + 3 * 24 * 60 * 60 * 1000;
+                const tEnds = data.user.trialEndsAt ? Math.min(Number(data.user.trialEndsAt), maxEnds) : maxEnds;
+                localStorage.setItem(`user_trial_ends_${cleanEmail}`, String(tEnds));
+                if (!data.user.hasActivePaidPlan && (!data.user.tier || data.user.tier === 'basic')) {
+                  if (data.user.isTrialExpired || Date.now() >= tEnds) {
+                    localStorage.setItem(`user_trial_expired_${cleanEmail}`, 'true');
+                  } else {
+                    localStorage.removeItem(`user_trial_expired_${cleanEmail}`);
+                  }
+                }
+              }
+            }
+            (user as any).createdAt = data.user.createdAt;
+            (user as any).trialStartedAt = data.user.trialStartedAt;
+            (user as any).trialEndsAt = data.user.trialEndsAt;
+            (user as any).isTrialExpired = data.user.isTrialExpired;
+            (user as any).hasActivePaidPlan = data.user.hasActivePaidPlan;
             localStorage.removeItem('user_explicitly_logged_out');
           }
 
@@ -312,7 +333,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             tier: effectiveTier,
             planName: isSuper || isAdmin ? 'VIP DESK' : (tierPlanNames[effectiveTier] || 'BASIC'),
             isLocked: Boolean((isSuper || isAdmin) || (isServerProfileComplete && !isAdmin && !isSuper)),
+            createdAt: (user as any).createdAt,
+            trialStartedAt: (user as any).trialStartedAt,
+            trialEndsAt: (user as any).trialEndsAt,
+            isTrialExpired: (user as any).isTrialExpired,
+            hasActivePaidPlan: (user as any).hasActivePaidPlan,
           });
+          fetchAuthoritativeSubscription(cleanEmail).catch(() => {});
         } catch (gRegErr) {
           console.warn('Error syncing Google user in LoginModal:', gRegErr);
         }

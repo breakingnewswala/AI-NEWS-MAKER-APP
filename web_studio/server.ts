@@ -7277,14 +7277,30 @@ const NOTIFICATIONS_DB_FILE = path.join(process.cwd(), "notifications_database.j
 const TRIAL_LEDGER_FILE = path.join(process.cwd(), "used_trial_identities_ledger.json");
 
 function loadTrialLedger(): Record<string, { trialStartedAt: number; trialEndsAt: number; email: string; phone?: string }> {
+  let ledger: Record<string, { trialStartedAt: number; trialEndsAt: number; email: string; phone?: string }> = {};
   try {
     if (fs.existsSync(TRIAL_LEDGER_FILE)) {
-      return JSON.parse(fs.readFileSync(TRIAL_LEDGER_FILE, "utf-8")) || {};
+      ledger = JSON.parse(fs.readFileSync(TRIAL_LEDGER_FILE, "utf-8")) || {};
     }
   } catch (e) {
     console.error("Error reading used_trial_identities_ledger.json:", e);
   }
-  return {};
+  try {
+    if (centralDb && centralDb.useFirestore && centralDb.cache?.systemConfig?.has("used_trial_identities_ledger")) {
+      const remoteLedger = centralDb.cache.systemConfig.get("used_trial_identities_ledger");
+      if (remoteLedger && typeof remoteLedger === "object") {
+        for (const [k, v] of Object.entries(remoteLedger as Record<string, any>)) {
+          if (v && typeof v === "object" && Number(v.trialStartedAt) > 0) {
+            const existing = ledger[k];
+            if (!existing || Number(v.trialStartedAt) < Number(existing.trialStartedAt)) {
+              ledger[k] = v as any;
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+  return ledger;
 }
 
 function recordTrialLedger(email: string, phone: string | undefined, trialStartedAt: number, trialEndsAt: number) {
@@ -7292,10 +7308,22 @@ function recordTrialLedger(email: string, phone: string | undefined, trialStarte
     const ledger = loadTrialLedger();
     const cleanEm = (email || '').toLowerCase().trim();
     const cleanPh = (phone || '').replace(/\D/g, '').slice(-10);
-    const entry = { trialStartedAt, trialEndsAt, email: cleanEm, phone: cleanPh };
+    const existingEntry = (cleanEm && ledger[cleanEm]) || (cleanPh && cleanPh.length === 10 ? ledger[`phone_${cleanPh}`] : null);
+    const effectiveStart = (existingEntry && Number(existingEntry.trialStartedAt) > 0)
+      ? Math.min(Number(existingEntry.trialStartedAt), trialStartedAt)
+      : trialStartedAt;
+    const maxEnds = effectiveStart + TRIAL_DURATION_MS;
+    const effectiveEnds = Math.min(trialEndsAt || maxEnds, maxEnds);
+    const entry = { trialStartedAt: effectiveStart, trialEndsAt: effectiveEnds, email: cleanEm, phone: cleanPh };
     if (cleanEm) ledger[cleanEm] = entry;
     if (cleanPh && cleanPh.length === 10) ledger[`phone_${cleanPh}`] = entry;
     fs.writeFileSync(TRIAL_LEDGER_FILE, JSON.stringify(ledger, null, 2), "utf-8");
+    if (centralDb && centralDb.useFirestore) {
+      centralDb.cache?.systemConfig?.set("used_trial_identities_ledger", ledger);
+      if (typeof centralDb.writeDoc === "function") {
+        centralDb.writeDoc("system_config", "used_trial_identities_ledger", ledger).catch(() => {});
+      }
+    }
   } catch (e) {
     console.error("Error writing used_trial_identities_ledger.json:", e);
   }
@@ -7941,6 +7969,15 @@ function syncUserToProfiles(u: AuthoritativeUser) {
       blockedBy: u.blockedBy || null,
       blockedReason: u.blockedReason || null,
       isLocked: Boolean(u.isLocked),
+      isProfileComplete: Boolean((u as any).isProfileComplete ?? allProfiles[cleanKey]?.isProfileComplete),
+      createdAt: u.createdAt || allProfiles[cleanKey]?.createdAt || u.trialStartedAt || Date.now(),
+      trialStartedAt: u.trialStartedAt || allProfiles[cleanKey]?.trialStartedAt || u.createdAt || allProfiles[cleanKey]?.createdAt || Date.now(),
+      trialEndsAt: u.trialEndsAt || allProfiles[cleanKey]?.trialEndsAt || ((u.trialStartedAt || u.createdAt || Date.now()) + TRIAL_DURATION_MS),
+      isTrialExpired: u.isTrialExpired !== undefined ? Boolean(u.isTrialExpired) : Boolean((allProfiles[cleanKey] as any)?.isTrialExpired),
+      hasActivePaidPlan: u.hasActivePaidPlan !== undefined ? Boolean(u.hasActivePaidPlan) : Boolean((allProfiles[cleanKey] as any)?.hasActivePaidPlan),
+      activatedAt: u.activatedAt || (allProfiles[cleanKey] as any)?.activatedAt,
+      expiresAt: u.expiresAt || (allProfiles[cleanKey] as any)?.expiresAt,
+      activatedVia: u.activatedVia || (allProfiles[cleanKey] as any)?.activatedVia,
       updatedAt: Date.now(),
     };
     // Purge duplicate aliases for the same email in user_profiles_db
@@ -7988,9 +8025,19 @@ function registerOrUpdateUserAuthoritative(userPayload: any): AuthoritativeUser 
 
   if (idx >= 0) {
     const existing = users[idx];
-    const preservedTrialStart = existing.trialStartedAt || existing.createdAt || now;
+    const ledger = loadTrialLedger();
+    const existingPhoneForLedger = (existing.mobileNumber || existing.mobile || userPayload.mobileNumber || userPayload.mobile || '').toString().replace(/\D/g, '').slice(-10);
+    const ledgerEntry = (cleanEmail && ledger[cleanEmail]) || (existingPhoneForLedger.length === 10 ? ledger[`phone_${existingPhoneForLedger}`] : null);
+    const candidateStarts = [
+      Number(existing.trialStartedAt || 0),
+      Number(existing.createdAt || 0),
+      Number(ledgerEntry?.trialStartedAt || 0),
+      Number(userPayload.trialStartedAt || 0),
+      Number(userPayload.createdAt || 0),
+    ].filter((t) => Number.isFinite(t) && t > 1000000000000);
+    const preservedTrialStart = candidateStarts.length > 0 ? Math.min(...candidateStarts) : now;
     const maxPreservedEnds = preservedTrialStart + TRIAL_DURATION_MS;
-    const preservedTrialEnds = Math.min(existing.trialEndsAt || maxPreservedEnds, maxPreservedEnds);
+    const preservedTrialEnds = Math.min(existing.trialEndsAt || ledgerEntry?.trialEndsAt || maxPreservedEnds, maxPreservedEnds);
 
     const safeUsername = rawReqUser || existing.username || (cleanEmail === 'admin.ainewsmaker@gmail.com'
       ? 'AI News Maker'
@@ -8069,33 +8116,42 @@ function registerOrUpdateUserAuthoritative(userPayload: any): AuthoritativeUser 
       isBlocked: Boolean(existing.isBlocked),
       blockedAt: existing.blockedAt,
       blockedBy: existing.blockedBy,
-      createdAt: existing.createdAt || now,
+      createdAt: existing.createdAt || preservedTrialStart,
       trialStartedAt: preservedTrialStart,
       trialEndsAt: preservedTrialEnds,
-      isTrialExpired: isSuper || ((userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== 'basic') ? false : (Date.now() >= preservedTrialEnds),
+      isTrialExpired: isSuper || ((userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== 'basic') || existing.hasActivePaidPlan ? false : Boolean(existing.isTrialExpired || Date.now() >= preservedTrialEnds),
       lastLoginAt: now,
       activatedAt: existing.activatedAt || (isSuper ? now : preservedTrialStart),
-      expiresAt: existing.expiresAt && existing.expiresAt > now ? existing.expiresAt : (isSuper ? 2107057518060 : (((userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== 'basic') ? (now + 365 * 86400000) : preservedTrialEnds)),
+      expiresAt: existing.expiresAt && existing.expiresAt > now && (existing.hasActivePaidPlan || ((userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== 'basic')) ? existing.expiresAt : (isSuper ? 2107057518060 : (((userPayload.tier || existing.tier) && (userPayload.tier || existing.tier) !== 'basic') ? (now + 365 * 86400000) : preservedTrialEnds)),
       activatedVia: existing.activatedVia || (isSuper ? 'Super Admin Preset' : 'Google Registration'),
     };
     users[idx] = updatedRecord;
-    recordTrialLedger(cleanEmail, newNormPhone, preservedTrialStart, preservedTrialEnds);
+    recordTrialLedger(cleanEmail, newNormPhone || oldNormPhone, preservedTrialStart, preservedTrialEnds);
   } else {
     const ledger = loadTrialLedger();
     const cleanPhone = (userPayload.mobileNumber || userPayload.mobile || userPayload.whatsappNumber || '').toString().replace(/\D/g, '').slice(-10);
     const existingLedger = (cleanEmail && ledger[cleanEmail]) || (cleanPhone.length === 10 ? ledger[`phone_${cleanPhone}`] : null);
+    let existingProfileStart = 0;
+    try {
+      const profiles = loadProfilesDatabase();
+      const pMatch = (cleanEmail && profiles[cleanEmail]) || Object.values(profiles).find((p: any) => p?.email && p.email.toLowerCase().trim() === cleanEmail);
+      if (pMatch) {
+        existingProfileStart = Number(pMatch.trialStartedAt || pMatch.createdAt || 0);
+      }
+    } catch {}
 
-    let newTrialStart = now;
-    let newTrialEnds = now + TRIAL_DURATION_MS;
+    const candidateNewStarts = [
+      Number(existingLedger?.trialStartedAt || 0),
+      existingProfileStart,
+      Number(userPayload.trialStartedAt || 0),
+      Number(userPayload.createdAt || 0),
+    ].filter((t) => Number.isFinite(t) && t > 1000000000000);
 
-    if (existingLedger && existingLedger.trialStartedAt) {
-      // Identity already registered before: strictly preserve original timeline capped at 3-day trial
-      newTrialStart = existingLedger.trialStartedAt;
-      const maxLedgerEnds = newTrialStart + TRIAL_DURATION_MS;
-      newTrialEnds = Math.min(existingLedger.trialEndsAt || maxLedgerEnds, maxLedgerEnds);
-    } else {
-      recordTrialLedger(cleanEmail, cleanPhone, newTrialStart, newTrialEnds);
-    }
+    let newTrialStart = candidateNewStarts.length > 0 ? Math.min(...candidateNewStarts) : now;
+    let maxLedgerEnds = newTrialStart + TRIAL_DURATION_MS;
+    let newTrialEnds = Math.min(existingLedger?.trialEndsAt || userPayload.trialEndsAt || maxLedgerEnds, maxLedgerEnds);
+
+    recordTrialLedger(cleanEmail, cleanPhone, newTrialStart, newTrialEnds);
 
     const safeUsername = rawReqUser || (cleanEmail === 'admin.ainewsmaker@gmail.com'
       ? 'AI News Maker'
@@ -15222,21 +15278,24 @@ app.get(["/api/user-profile", "/api/user/profile"], (req, res) => {
     const trialLedgerData = loadTrialLedger();
     const ledgerMatch = (cleanProfileEmail && trialLedgerData[cleanProfileEmail]) || (cleanProfilePhone && trialLedgerData[`phone_${cleanProfilePhone}`]);
     if (ledgerMatch && ledgerMatch.trialStartedAt) {
-      if (!match.trialStartedAt) match.trialStartedAt = ledgerMatch.trialStartedAt;
-      if (!match.trialEndsAt) match.trialEndsAt = ledgerMatch.trialEndsAt;
+      match.trialStartedAt = match.trialStartedAt ? Math.min(match.trialStartedAt, ledgerMatch.trialStartedAt) : ledgerMatch.trialStartedAt;
+      const maxEnds = match.trialStartedAt + TRIAL_DURATION_MS;
+      match.trialEndsAt = Math.min(match.trialEndsAt || ledgerMatch.trialEndsAt || maxEnds, maxEnds);
     } else {
       if (!match.trialStartedAt) {
-        match.trialStartedAt = match.createdAt || (mMatch && mMatch.createdAt) || Date.now();
+        match.trialStartedAt = (mMatch && (mMatch.trialStartedAt || mMatch.createdAt)) || match.createdAt || Date.now();
       }
-      if (!match.trialEndsAt) {
-        match.trialEndsAt = match.trialStartedAt + 7 * 86400000;
-      }
+      const maxEnds = match.trialStartedAt + TRIAL_DURATION_MS;
+      match.trialEndsAt = match.trialEndsAt ? Math.min(match.trialEndsAt, maxEnds) : maxEnds;
       if (cleanProfileEmail || cleanProfilePhone) {
         recordTrialLedger(cleanProfileEmail, cleanProfilePhone, match.trialStartedAt, match.trialEndsAt);
       }
     }
     safeProfile.trialStartedAt = match.trialStartedAt;
     safeProfile.trialEndsAt = match.trialEndsAt;
+    safeProfile.isTrialExpired = (mMatch && mMatch.hasActivePaidPlan) || (match.tier && match.tier !== 'basic')
+      ? false
+      : Boolean((mMatch && mMatch.isTrialExpired) || Date.now() >= match.trialEndsAt);
     const caller = (req as any).user || getAuthenticatedUser(req);
     const callerEmail = (caller?.email || '').toLowerCase().trim();
     const callerUid = (caller?.userId || caller?.uid || '').toLowerCase().trim();
@@ -15571,9 +15630,14 @@ app.post(["/api/user-profile", "/api/user/profile"], async (req, res) => {
       customFooterPng: isProOrVipUser
         ? (profile.customFooterPng !== undefined ? profile.customFooterPng : existing.customFooterPng)
         : undefined,
-      createdAt: existing.createdAt || profile.createdAt || Date.now(),
-      trialStartedAt: existing.trialStartedAt || profile.trialStartedAt || existing.createdAt || profile.createdAt || Date.now(),
-      trialEndsAt: existing.trialEndsAt || profile.trialEndsAt || ((existing.trialStartedAt || profile.trialStartedAt || existing.createdAt || profile.createdAt || Date.now()) + 7 * 86400000),
+      createdAt: matchedMasterUser?.createdAt || existing.createdAt || profile.createdAt || Date.now(),
+      trialStartedAt: matchedMasterUser?.trialStartedAt || existing.trialStartedAt || matchedMasterUser?.createdAt || existing.createdAt || profile.trialStartedAt || profile.createdAt || Date.now(),
+      trialEndsAt: (() => {
+        const tStart = matchedMasterUser?.trialStartedAt || existing.trialStartedAt || matchedMasterUser?.createdAt || existing.createdAt || profile.trialStartedAt || profile.createdAt || Date.now();
+        const maxEnds = tStart + TRIAL_DURATION_MS;
+        const rawEnds = matchedMasterUser?.trialEndsAt || existing.trialEndsAt || profile.trialEndsAt || maxEnds;
+        return Math.min(rawEnds, maxEnds);
+      })(),
       updatedAt: Date.now(),
     };
 
@@ -18480,6 +18544,14 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
           isProfileLocked: isSuper || isSubAdmin ? false : Boolean(isProfileComplete && existing?.isProfileLocked),
           isProfileComplete: isSuper || isSubAdmin ? true : isProfileComplete,
           profileStatus: isSuper || isSubAdmin ? "active" : (isProfileComplete ? "active" : "incomplete"),
+          createdAt: registeredUser?.createdAt || existing?.createdAt || registeredUser?.trialStartedAt || existing?.trialStartedAt,
+          trialStartedAt: registeredUser?.trialStartedAt || existing?.trialStartedAt || registeredUser?.createdAt || existing?.createdAt,
+          trialEndsAt: registeredUser?.trialEndsAt || existing?.trialEndsAt,
+          isTrialExpired: registeredUser?.isTrialExpired ?? (existing as any)?.isTrialExpired,
+          hasActivePaidPlan: registeredUser?.hasActivePaidPlan ?? (existing as any)?.hasActivePaidPlan,
+          activatedAt: registeredUser?.activatedAt || (existing as any)?.activatedAt,
+          expiresAt: registeredUser?.expiresAt || (existing as any)?.expiresAt,
+          activatedVia: registeredUser?.activatedVia || (existing as any)?.activatedVia,
         };
 
         savedUser = registerOrUpdateUserAuthoritative(userPayload);
@@ -26727,8 +26799,14 @@ export function generate5BalancedHeadlineOptions(
   addOptionIfDistinct(cleanBase);
 
   const validFacts = (factSentences || [])
-    .map((s) => sanitizeHeadlineClean(s))
-    .filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s));
+    .map((s) => cleanCandidateClause(sanitizeHeadlineClean(s)))
+    .map((s) => {
+      if (!s) return "";
+      const isUnanchoredBody = /^(?:अब\s+तक|आयोजन|कार्यक्रम|जिसमें|जहां|यहां|साथ\s+ही|वहीं)\b/u.test(s) || checkHeadlineSimilarity(cleanBase, s) < 0.16;
+      const combined = isUnanchoredBody && cleanBase && !s.includes(cleanBase) ? `${cleanBase}, ${s}` : s;
+      return trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(combined)), 32, 195);
+    })
+    .filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s) && !hasInvalidHeadlineEnding(s));
 
   // Option 2 & 3: तथ्य-केंद्रित व परिणाम-केंद्रित हेडलाइन (Key fact & impact from article)
   for (const fact of validFacts) {
@@ -27110,7 +27188,7 @@ export function fitHeadlinesTo5TierRanges(
   const baseText = sanitizeHeadlineClean(rawBaseText) || safeHeadlines[0] || '';
 
   const factsList = rawSources
-    .flatMap((f: string) => f.split(/[।\n\.\r]+/))
+    .flatMap((f: string) => f.split(/[।\n\r]+|(?<!\d)\.(?!\d)/))
     .map((s: string) => cleanCandidateClause(s))
     .filter((s: string) => s.length >= 45 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
 
@@ -31497,13 +31575,32 @@ function normalizePlanCatalogEntry(plan: any): { normalized: any; changed: boole
     if (Array.isArray(normalized.features)) {
       const nextFeatures = normalized.features.map((ft: any) =>
         typeof ft === 'string'
-          ? ft.replace(/99999|असीमित\s*\(Unlimited\)/gi, '99')
+          ? ft
+              .replace(/99999|असीमित\s*\(Unlimited\)/gi, '99')
+              .replace(/(?:\s*\(99\s*Cards\s*\/\s*Day\))+(\s*\(99\s*Cards\s*\/\s*Day\))?/gi, ' (99 Cards / Day)')
+              .replace(/(\(\d+\s*Cards\s*\/\s*Day\))(?:\s*\1)+/gi, '$1')
+              .replace(/\s{2,}/g, ' ')
+              .trim()
           : ft
       );
       if (JSON.stringify(nextFeatures) !== JSON.stringify(normalized.features)) {
         normalized.features = nextFeatures;
         changed = true;
       }
+    }
+  } else if (Array.isArray(normalized.features)) {
+    const nextFeatures = normalized.features.map((ft: any) =>
+      typeof ft === 'string'
+        ? ft
+            .replace(/(?:\s*\(99\s*Cards\s*\/\s*Day\))+(\s*\(99\s*Cards\s*\/\s*Day\))?/gi, ' (99 Cards / Day)')
+            .replace(/(\(\d+\s*Cards\s*\/\s*Day\))(?:\s*\1)+/gi, '$1')
+            .replace(/\s{2,}/g, ' ')
+            .trim()
+        : ft
+    );
+    if (JSON.stringify(nextFeatures) !== JSON.stringify(normalized.features)) {
+      normalized.features = nextFeatures;
+      changed = true;
     }
   }
   return { normalized, changed };

@@ -2236,8 +2236,8 @@ export function fitHeadlinesTo5TierRanges(
   const baseText = sanitizeHeadlineClean(rawBaseText) || rawBaseText;
 
   const factsList = rawSources
-    .flatMap((f: string) => f.split(/[।\n\.\r]+/))
-    .map((s: string) => sanitizeHeadlineClean(s))
+    .flatMap((f: string) => f.split(/[।\n\r]+|(?<!\d)\.(?!\d)/))
+    .map((s: string) => cleanCandidateClause(sanitizeHeadlineClean(s)))
     .filter((s: string) => s.length >= 45 && !hasBlockedMediaBrand(s, sourcePublisherNames) && !hasInvalidHeadlineEnding(s));
 
   const workingHeadlines = [...safeHeadlines];
@@ -2389,10 +2389,16 @@ export function generate5BalancedHeadlineOptions(
     : cleanBase;
   addOptionIfDistinct(angle1Base, 0.90, 18, 110);
 
-  // Extract clean, bounded fact sentences from source article (ignore tiny body fragments for headline slots)
+  // Extract clean, bounded fact sentences from source article (anchor dependent clauses with cleanBase so body sentences never stand alone without context)
   const validFacts = (factSentences || [])
-    .map((s) => clampToEditorialBounds(s, 24, 180))
-    .filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s));
+    .map((s) => cleanCandidateClause(s))
+    .map((s) => {
+      if (!s) return '';
+      const isUnanchoredBody = /^(?:अब\s+तक|आयोजन|कार्यक्रम|जिसमें|जहां|यहां|साथ\s+ही|वहीं)\b/u.test(s) || checkHeadlineSimilarity(cleanBase, s) < 0.16;
+      const combined = isUnanchoredBody && cleanBase && !s.includes(cleanBase) ? `${cleanBase}, ${s}` : s;
+      return clampToEditorialBounds(combined, 28, 185);
+    })
+    .filter((s) => s.length >= 45 && countHeadlineVisibleCharacters(s) <= 200 && !BYLINE_REGEX.test(s) && !hasInvalidHeadlineEnding(s));
 
   // Angle 2: Factual & Informative style (14-18 words, ~100-130 chars)
   if (validFacts.length > 0) {
