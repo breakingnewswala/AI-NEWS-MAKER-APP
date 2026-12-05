@@ -920,11 +920,38 @@ export const AdminTemplatePlanManager: React.FC<AdminTemplatePlanManagerProps> =
                   )}
                 </div>
 
-                {/* Name & Description */}
+                {/* Name & Inline Category Switcher */}
                 <h5 className="text-sm font-bold text-white line-clamp-1">{item.name}</h5>
-                <p className="text-xs text-slate-400 line-clamp-2 mt-1 leading-relaxed">
-                  {item.description}
-                </p>
+                <div className="mt-1.5">
+                  <select
+                    value={item.category}
+                    onChange={async (e) => {
+                      const nextCat = e.target.value as CanonicalFrameCategory;
+                      const df = dynamicFrames.find((d) => d.id === item.id);
+                      if (df) {
+                        const token = await getAuthToken();
+                        const updated: DynamicFrameTemplate = {
+                          ...df,
+                          designCategory: nextCat as any,
+                          targetCategory: nextCat as any,
+                          updatedAt: Date.now(),
+                        };
+                        await saveDynamicFrameToApi(updated, token || undefined);
+                        setDynamicFrames((prev) => prev.map((d) => (d.id === item.id ? updated : d)));
+                      } else {
+                        setTemplateConfig(item.id, { category: nextCat });
+                      }
+                    }}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-amber-300 font-bold cursor-pointer"
+                    title="फ्रेम की श्रेणी बदलें"
+                  >
+                    {CANONICAL_FRAME_CATEGORIES.filter((c) => c !== 'TEST_FRAMES').map((c) => (
+                      <option key={c} value={c}>
+                        📂 {CATEGORY_HINDI_MAP[c] || c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
                 {/* Action for Test Frames: Approve and Publish */}
                 {isTestFrame && (

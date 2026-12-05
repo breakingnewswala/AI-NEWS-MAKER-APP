@@ -2956,6 +2956,32 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             <button
               type="button"
               onClick={() => {
+                const raw = (card.headline || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+                if (!raw) return;
+                const words = raw.split(' ').filter(Boolean);
+                const linesCount = words.length >= 12 ? 4 : words.length >= 7 ? 3 : 2;
+                const chunkSize = Math.ceil(words.length / linesCount);
+                const balancedLines: string[] = [];
+                for (let i = 0; i < words.length; i += chunkSize) {
+                  balancedLines.push(words.slice(i, i + chunkSize).join(' '));
+                }
+                const balancedText = balancedLines.join('\n');
+                const autoSize = raw.length > 90 ? 44 : raw.length > 65 ? 50 : raw.length > 40 ? 58 : 66;
+                onChange({
+                  headline: balancedText,
+                  formattedHeadline: balancedText,
+                  headlineFontSize: autoSize,
+                });
+              }}
+              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-lg text-xs flex items-center gap-1 shadow transition-all cursor-pointer"
+              title="हेडलाइन की लाइनें व फ़ॉन्ट साइज ऑटो-बैलेंस करें"
+            >
+              <span>⚖️ टेक्स्ट बैलेंस</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 const single = (card.headline || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
                 onChange({
                   headline: single,
@@ -3497,7 +3523,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
         </div>
 
-        {/* Advanced Custom Text Overlays (Custom Fonts, Colors & Badges) */}
+        {/* Advanced Custom Text Overlays (Hidden if dynamic frame has no custom text slot) */}
+        {(!currentDynamicFrame || currentDynamicFrame.textSlots?.some((t) => t.role === 'custom')) && (
         <div className="bg-neutral-950/80 border border-neutral-800 rounded-xl p-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
@@ -3828,6 +3855,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Step 3 Nav Buttons */}
         {renderMobileStepNavigation(3)}
@@ -3959,31 +3987,40 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                               const refs = corners.map((idx) => [data[idx * 4], data[idx * 4 + 1], data[idx * 4 + 2]]);
                               const matches = (idx: number) => {
                                 const r = data[idx * 4], g = data[idx * 4 + 1], b = data[idx * 4 + 2];
-                                return refs.some((c) => (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2 < 3600);
+                                return refs.some((c) => (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2 < 1800);
                               };
                               for (const s of seeds) {
                                 if (!visited[s] && matches(s)) { visited[s] = 1; queue[tail++] = s; }
                               }
+                              let removedCount = 0;
                               while (head < tail) {
                                 const cur = queue[head++];
                                 const cx = cur % w, cy = (cur - cx) / w;
                                 const cr = data[cur * 4], cg = data[cur * 4 + 1], cb = data[cur * 4 + 2];
                                 data[cur * 4 + 3] = 0;
+                                removedCount++;
                                 const nbs = [cx > 0 ? cur - 1 : -1, cx < w - 1 ? cur + 1 : -1, cy > 0 ? cur - w : -1, cy < h - 1 ? cur + w : -1];
                                 for (let n = 0; n < 4; n++) {
                                   const nb = nbs[n];
                                   if (nb >= 0 && !visited[nb]) {
                                     const d = (data[nb * 4] - cr) ** 2 + (data[nb * 4 + 1] - cg) ** 2 + (data[nb * 4 + 2] - cb) ** 2;
-                                    if (d < 900 || matches(nb)) { visited[nb] = 1; queue[tail++] = nb; }
+                                    if (d < 450 && matches(nb)) { visited[nb] = 1; queue[tail++] = nb; }
                                   }
                                 }
+                              }
+                              if (removedCount / (w * h) > 0.78) {
+                                alert('इस फोटो का बैकग्राउंड विषय से बहुत मिलता-जुलता है — कृपया स्पष्ट बैकग्राउंड वाली फोटो या PNG चुनें।');
+                                return;
                               }
                               ctx.putImageData(imgData, 0, 0);
                               const pngUrl = canvas.toDataURL('image/png');
                               onChange({ photoUrl: pngUrl, images: { ...card.images, main: pngUrl } });
                             } catch {}
                           };
-                          img.src = srcUrl;
+                          const proxiedSrc = srcUrl.startsWith('http') && !srcUrl.includes('/api/proxy-image')
+                            ? `/api/proxy-image?url=${encodeURIComponent(srcUrl)}`
+                            : srcUrl;
+                          img.src = proxiedSrc;
                         }}
                         className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
                       >
@@ -5073,6 +5110,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <div className="p-3 bg-neutral-900 rounded-lg border border-neutral-800 text-[11px] text-amber-300 flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>🔒 फोटो टैग विकल्प केवल एडवांस, प्रो और वीआईपी डेस्क में उपलब्ध हैं।</span>
+              </div>
+            ) : currentDynamicFrame?.watermarkConfig?.enabled === false ? (
+              <div className="p-3 bg-neutral-900 rounded-lg border border-neutral-800 text-[11px] text-neutral-500 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+                <span>🔒 इस फ्रेम में फोटो टैग / वॉटरमार्क बंद (OFF) है।</span>
               </div>
             ) : (
             <div className="grid grid-cols-3 gap-2">

@@ -1106,6 +1106,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [isStatementFrame, setIsStatementFrame] = useState<boolean>(
     initialFrame?.isStatementFrame || initialFrame?.newsFrameCategory === 'bayanbazi' || initialFrameType === 'statement' || false
   );
+  const [lockedBoxRatio, setLockedBoxRatio] = useState<'free' | '16:9' | '4:3' | '9:16' | '4:5' | '1:1'>('free');
   const [speakerBoxRect, setSpeakerBoxRect] = useState<NormalizedRect>(
     initialFrame?.statementOptions?.speakerBoxRect || { x: 52, y: 48, width: 42, height: 11 }
   );
@@ -2179,6 +2180,24 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           newRect.y = initialLayerRect.y + dyPct;
           newRect.height = potentialH;
         }
+      }
+
+      // Enforce Fixed Aspect Ratio Lock on Photo/Video boxes when resizing from corners
+      if (
+        dragHandle !== 'move' &&
+        lockedBoxRatio !== 'free' &&
+        (selectedLayer.type === 'photo' || selectedLayer.id === 'layer_main_video' || selectedLayer.id === 'layer_secondary_video')
+      ) {
+        const canvasAr = selectedRatio === '9:16' ? 9 / 16 : selectedRatio === '4:5' ? 4 / 5 : selectedRatio === '4:3' ? 4 / 3 : 1;
+        const targetAr = lockedBoxRatio === '16:9' ? 16 / 9 : lockedBoxRatio === '4:3' ? 4 / 3 : lockedBoxRatio === '9:16' ? 9 / 16 : lockedBoxRatio === '4:5' ? 4 / 5 : 1;
+        const lockedH = (newRect.width * canvasAr) / targetAr;
+        if (newRect.y + lockedH <= maxY && lockedH >= 3) {
+          newRect.height = Math.round(lockedH * 10) / 10;
+        } else {
+          const clampedH = Math.min(maxY - newRect.y, Math.max(3, lockedH));
+          newRect.height = Math.round(clampedH * 10) / 10;
+          newRect.width = Math.round(((clampedH * targetAr) / canvasAr) * 10) / 10;
+        }
       } else if (dragHandle === 'nw') {
         const potentialW = initialLayerRect.width - dxPct;
         const potentialH = initialLayerRect.height - dyPct;
@@ -2189,6 +2208,24 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         if (potentialH > 3 && initialLayerRect.y + dyPct >= 0) {
           newRect.y = initialLayerRect.y + dyPct;
           newRect.height = potentialH;
+        }
+      }
+
+      // Enforce Fixed Aspect Ratio Lock on Photo/Video boxes when resizing from corners
+      if (
+        dragHandle !== 'move' &&
+        lockedBoxRatio !== 'free' &&
+        (selectedLayer.type === 'photo' || selectedLayer.id === 'layer_main_video' || selectedLayer.id === 'layer_secondary_video')
+      ) {
+        const canvasAr = selectedRatio === '9:16' ? 9 / 16 : selectedRatio === '4:5' ? 4 / 5 : selectedRatio === '4:3' ? 4 / 3 : 1;
+        const targetAr = lockedBoxRatio === '16:9' ? 16 / 9 : lockedBoxRatio === '4:3' ? 4 / 3 : lockedBoxRatio === '9:16' ? 9 / 16 : lockedBoxRatio === '4:5' ? 4 / 5 : 1;
+        const lockedH = (newRect.width * canvasAr) / targetAr;
+        if (newRect.y + lockedH <= maxY && lockedH >= 3) {
+          newRect.height = Math.round(lockedH * 10) / 10;
+        } else {
+          const clampedH = Math.min(maxY - newRect.y, Math.max(3, lockedH));
+          newRect.height = Math.round(clampedH * 10) / 10;
+          newRect.width = Math.round(((clampedH * targetAr) / canvasAr) * 10) / 10;
         }
       }
 
@@ -5786,11 +5823,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     />
                   ) : null}
 
-                  {/* Safe Zone Visual Overlay */}
+                  {/* Safe Zone Visual Overlay (Always Top Layer zIndex: 45) */}
                   {safeZoneConfig.enabled && (
                     <div
-                      className="absolute border-2 border-dashed border-cyan-400/70 pointer-events-none z-10"
+                      className="absolute border-2 border-dashed border-cyan-400/80 pointer-events-none"
                       style={{
+                        zIndex: 45,
                         top: `${safeZoneConfig.topMarginPct}%`,
                         bottom: `${safeZoneConfig.bottomMarginPct}%`,
                         left: `${safeZoneConfig.leftMarginPct}%`,
@@ -6306,6 +6344,77 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </div>
                     )}
 
+                    {/* Photo & Video Box Fix Ratio Lock + Layer Position (Behind BG vs In Front of BG) */}
+                    {(activeLayer.type === 'photo' || activeLayer.id === 'layer_main_video' || activeLayer.id === 'layer_secondary_video') && (
+                      <div className="p-2.5 bg-slate-900 border border-emerald-500/30 rounded-lg space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-emerald-300 font-bold">
+                            📐 बॉक्स Fix रेशियो लॉक (Corner Resize लॉक):
+                          </span>
+                          <span className="text-[9px] font-mono text-emerald-400">{lockedBoxRatio.toUpperCase()}</span>
+                        </div>
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
+                          {(['free', '16:9', '4:3', '9:16', '4:5', '1:1'] as const).map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => {
+                                setLockedBoxRatio(r);
+                                if (r !== 'free') {
+                                  const canvasAr = selectedRatio === '9:16' ? 9 / 16 : selectedRatio === '4:5' ? 4 / 5 : selectedRatio === '4:3' ? 4 / 3 : 1;
+                                  const targetAr = r === '16:9' ? 16 / 9 : r === '4:3' ? 4 / 3 : r === '9:16' ? 9 / 16 : r === '4:5' ? 4 / 5 : 1;
+                                  const newH = Math.min(100 - activeLayer.rect.y, Math.max(5, Math.round(((activeLayer.rect.width * canvasAr) / targetAr) * 10) / 10));
+                                  updateActiveLayerRect({ height: newH });
+                                }
+                              }}
+                              className={`py-1 rounded border text-[9px] font-bold cursor-pointer ${
+                                lockedBoxRatio === r
+                                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black'
+                                  : 'bg-slate-950 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              {r === 'free' ? 'Free' : r}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-amber-300 font-bold">लेयर पोज़ीशन:</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setLayers((prev) => prev.map((l) => (l.id === activeLayer.id ? { ...l, zIndex: 1 } : l)))}
+                              className={`px-2 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${
+                                activeLayer.zIndex < 10 ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-950 text-slate-400 border-slate-700'
+                              }`}
+                            >
+                              BG के पीछे (z:1)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLayers((prev) => prev.map((l) => (l.id === activeLayer.id ? { ...l, zIndex: 14 } : l)))}
+                              className={`px-2 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${
+                                activeLayer.zIndex >= 10 ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-950 text-slate-400 border-slate-700'
+                              }`}
+                            >
+                              BG के सामने (z:14)
+                            </button>
+                          </div>
+                        </div>
+                        {primaryBackgroundAsset && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPrimaryBackgroundAsset('');
+                              setPrimaryBackgroundMode('solid');
+                            }}
+                            className="w-full py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 text-[10px] font-bold cursor-pointer"
+                          >
+                            🧹 फिक्स बैकग्राउंड हटाएं (मल्टी-बैकग्राउंड लाइब्रेरी के लिए)
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {/* Main Video Window Inspector Controls */}
                     {activeLayer.id === 'layer_main_video' && (
                       <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg space-y-2">
@@ -6716,7 +6825,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </div>
                     </div>
 
-                    {/* Fit vs Crop Cards */}
+                    {/* Fit vs Crop Cards (Hidden in Double Video Mode — uses fixed dual windows) */}
+                    {isDoubleVideo ? (
+                      <div className="p-3 bg-purple-950/30 border border-purple-500/40 rounded-xl text-xs text-purple-200 font-bold">
+                        🎬 डबल वीडियो मोड सक्रिय: इसमें दोनों वीडियो (Video 1 और Video 2) अपनी फिक्स डुअल विंडोज़ में चलते हैं — सिंगल-वीडियो Fit/Crop और Top/Bottom स्थिति नियंत्रण डिसेबल हैं।
+                      </div>
+                    ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                       <div
                         onClick={() => setVideoDisplayMode('fit')}
@@ -6762,6 +6876,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         </div>
                       </div>
                     </div>
+                    )}
                   </div>
 
                   {/* 2. Placement Presets & Numeric Controls */}

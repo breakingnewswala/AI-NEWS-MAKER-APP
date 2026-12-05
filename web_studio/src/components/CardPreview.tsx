@@ -975,14 +975,17 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         if (!df) return null;
         const effectiveSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
         if (!effectiveSlots || effectiveSlots.length === 0) return null;
-        const isPhotoSecondLayer = Boolean(
-          df.isStatementFrame ||
-          df.newsFrameCategory === 'bayanbazi' ||
-          card.newsType === 'bayanbazi' ||
-          df.newsFrameCategory === 'package_frame' ||
-          df.designCategory === 'Package Frames' ||
-          df.designCategory === 'Package Frame'
-        );
+        const explicitPhotoLayerZ = df.layers?.find((l) => l.type === 'photo')?.zIndex;
+        const isPhotoSecondLayer = explicitPhotoLayerZ !== undefined
+          ? explicitPhotoLayerZ >= 10
+          : Boolean(
+              df.isStatementFrame ||
+              df.newsFrameCategory === 'bayanbazi' ||
+              card.newsType === 'bayanbazi' ||
+              df.newsFrameCategory === 'package_frame' ||
+              df.designCategory === 'Package Frames' ||
+              df.designCategory === 'Package Frame'
+            );
         return (
           <div className="absolute inset-0 pointer-events-none overflow-hidden select-none" style={{ zIndex: isPhotoSecondLayer ? 14 : 1 }}>
             {effectiveSlots.map((slot, sIdx) => {
@@ -1056,14 +1059,22 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   }}
                 >
                   <img
-                    src={src}
+                    src={getProxiedImageUrl(src)}
+                    crossOrigin="anonymous"
                     alt={slot.name || `Photo Slot ${sIdx + 1}`}
                     className="w-full h-full"
                     style={{
                       objectFit: (slot.cropMode as any) || 'cover',
                       ...slotCropStyle,
                     }}
-                    onError={handleImgError}
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (target.src.includes('/api/proxy-image') && src && !src.includes('/api/proxy-image')) {
+                        target.src = src;
+                        return;
+                      }
+                      handleImgError(e);
+                    }}
                   />
                 </div>
               );
@@ -2350,15 +2361,20 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       </span>
                     </div>
                   )}
-                  {df.statementOptions?.speakerBoxRect && (card.speakerName || df.statementOptions?.speakerName || card.speakerDesignation || df.statementOptions?.speakerDesignation) && (
+                  {(() => {
+                    const speakerRect = df.statementOptions?.speakerBoxRect || { x: 48, y: 46, width: 46, height: 12 };
+                    if (!(card.speakerName || df.statementOptions?.speakerName || card.speakerDesignation || df.statementOptions?.speakerDesignation)) {
+                      return null;
+                    }
+                    return (
                     <div
                       className="absolute flex flex-col items-center justify-center text-center px-2 pointer-events-none select-none overflow-hidden leading-tight"
                       style={{
                         zIndex: 26,
-                        left: `${df.statementOptions.speakerBoxRect.x}%`,
-                        top: `${df.statementOptions.speakerBoxRect.y}%`,
-                        width: `${df.statementOptions.speakerBoxRect.width}%`,
-                        height: `${df.statementOptions.speakerBoxRect.height}%`,
+                        left: `${speakerRect.x}%`,
+                        top: `${speakerRect.y}%`,
+                        width: `${speakerRect.width}%`,
+                        height: `${speakerRect.height}%`,
                       }}
                     >
                       {(card.speakerName || df.statementOptions?.speakerName) && (
@@ -2390,7 +2406,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         </span>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
                 </>
               )}
             </div>
@@ -4337,7 +4354,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         </div>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Dynamic Story & Highlights / Multi-Column Section */}
                   <div className="flex-1 min-h-0 overflow-hidden mb-1 flex flex-col">

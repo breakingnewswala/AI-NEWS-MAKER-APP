@@ -882,11 +882,36 @@ export const AdminVideoTemplateControl: React.FC<AdminVideoTemplateControlProps>
                   </span>
                 </div>
 
-                {/* Name & Description */}
+                {/* Name & Inline Video Category Switcher */}
                 <h5 className="text-sm font-bold text-white line-clamp-1">{frame.nameHi || frame.name}</h5>
-                <p className="text-xs text-slate-400 line-clamp-2 mt-1 leading-relaxed">
-                  {frame.description}
-                </p>
+                <div className="mt-1.5">
+                  <select
+                    value={(frame as any).designCategory || 'Regular Frame'}
+                    onChange={async (e) => {
+                      const nextCat = e.target.value;
+                      const df = dynamicVideoFrames.find((d) => d.id === frame.id);
+                      if (df) {
+                        const token = await getAuthToken();
+                        const updated: DynamicFrameTemplate = {
+                          ...df,
+                          designCategory: nextCat as any,
+                          targetCategory: nextCat as any,
+                          updatedAt: Date.now(),
+                        };
+                        await saveDynamicFrameToApi(updated, token || undefined);
+                        setDynamicVideoFrames((prev) => prev.map((d) => (d.id === frame.id ? updated : d)));
+                      }
+                    }}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-amber-300 font-bold cursor-pointer"
+                    title="वीडियो फ्रेम की श्रेणी बदलें"
+                  >
+                    {['Regular Frame', 'Clean Frame', 'Three Line Frame', 'Two Line Frame', 'Double Video', 'Viral Frame'].map((c) => (
+                      <option key={c} value={c}>
+                        📂 {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
                 {/* Controls: Tier & Coins */}
                 <div className="mt-3 pt-2.5 border-t border-slate-800/80 grid grid-cols-2 gap-2 text-xs">

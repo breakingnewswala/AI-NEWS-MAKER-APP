@@ -670,6 +670,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [adminVideoFile, setAdminVideoFile] = useState<File | null>(null);
   const [adminVideoUrl, setAdminVideoUrl] = useState('');
   const [adminIsDoubleVideo, setAdminIsDoubleVideo] = useState(false);
+  const [adminVideo1SourceRatio, setAdminVideo1SourceRatio] = useState<'16:9' | '9:16' | '4:5' | '1:1' | '4:3'>('16:9');
+  const [adminVideo2SourceRatio, setAdminVideo2SourceRatio] = useState<'16:9' | '9:16' | '4:5' | '1:1' | '4:3'>('16:9');
   const [adminSecondaryVideoFile, setAdminSecondaryVideoFile] = useState<File | null>(null);
   const [adminSecondaryVideoUrl, setAdminSecondaryVideoUrl] = useState('');
   const [adminSecondaryDuration, setAdminSecondaryDuration] = useState<number>(0);
@@ -2469,13 +2471,35 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 {/* Video 2 Uploader (Strictly shown when Double Video is active) */}
                 {adminIsDoubleVideo && (
                   <div className="pt-3 border-t border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-black text-purple-300">वीडियो 2 (Secondary Video — वीडियो 1 के समान अवधि आवश्यक):</span>
-                      {adminSecondaryVideoUrl ? (
-                        <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                          <CheckCircle className="w-3.5 h-3.5" /> वीडियो 2 तैयार है
-                        </span>
-                      ) : null}
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] text-slate-400 font-bold">वीडियो 1 / वीडियो 2 रेशियो:</span>
+                        <select
+                          value={adminVideo1SourceRatio}
+                          onChange={(e) => setAdminVideo1SourceRatio(e.target.value as any)}
+                          className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-amber-300 font-bold"
+                          title="वीडियो 1 का मूल रेशियो"
+                        >
+                          <option value="16:9">V1: 16:9</option>
+                          <option value="9:16">V1: 9:16</option>
+                          <option value="4:5">V1: 4:5</option>
+                          <option value="1:1">V1: 1:1</option>
+                          <option value="4:3">V1: 4:3</option>
+                        </select>
+                        <select
+                          value={adminVideo2SourceRatio}
+                          onChange={(e) => setAdminVideo2SourceRatio(e.target.value as any)}
+                          className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-purple-300 font-bold"
+                          title="वीडियो 2 का मूल रेशियो"
+                        >
+                          <option value="16:9">V2: 16:9</option>
+                          <option value="9:16">V2: 9:16</option>
+                          <option value="4:5">V2: 4:5</option>
+                          <option value="1:1">V2: 1:1</option>
+                          <option value="4:3">V2: 4:3</option>
+                        </select>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label className="p-3 border-2 border-dashed border-purple-500/40 hover:border-purple-400 rounded-xl bg-slate-900/60 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition text-center">

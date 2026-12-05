@@ -3348,8 +3348,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       const isFrameDoubleVideo = Boolean(df.rawDynamicFrame?.isDoubleVideo || df.rawDynamicFrame?.videoConfig?.isDoubleVideo);
       if (isCurrentDoubleVideo !== isFrameDoubleVideo) return false;
       const mode = (df as any).videoTargetMode || 'quick_video';
-      // In Admin Test Frames, allow matching across modes so Admin can inspect & test every created test frame cleanly
-      if (!isPendingTest && mode !== currentMode) return false;
+      // In Admin Test Frames or Double Video mode, allow matching across modes so every published Double Video frame appears
+      if (!isPendingTest && !isCurrentDoubleVideo && mode !== currentMode) return false;
       if (aspect === '4:5') return df.canvasRatio === '4:5' || df.canvasRatio === '9:16';
       if (aspect === '9:16') return df.canvasRatio === '9:16';
       if (aspect === '1:1') return df.canvasRatio === '1:1';
