@@ -39,6 +39,11 @@ export interface NewsFeedPost {
   coinValue?: number;
   coinCost?: number;
   restrictedPlans?: string[];
+  newsType?: 'text_breaking' | 'image_breaking' | 'bayanbazi';
+  statementQuotes?: string[];
+  subheadline?: string;
+  speakerName?: string;
+  speakerDesignation?: string;
 }
 
 export interface VideoFeedItem {
@@ -73,6 +78,9 @@ export interface VideoFeedItem {
   isOnly4_5?: boolean;
   isFullVisibilityAvailable?: boolean;
   compatibleFrameIds?: string[];
+  isDoubleVideo?: boolean;
+  secondaryVideoUrl?: string;
+  durationSeconds?: number;
   sourceDimensions?: {
     width: number;
     height: number;

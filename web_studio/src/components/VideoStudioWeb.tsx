@@ -153,6 +153,7 @@ function getSavedProfile(): ChannelProfile | null {
 
 interface DrawCompositionOptions {
   video: HTMLVideoElement | null;
+  secondaryVideo?: HTMLVideoElement | null;
   selectedFrameId: string;
   headline: string;
   subHeadline: string;
@@ -469,6 +470,49 @@ function drawAuthoritativeDynamicVideoFrame(
           ctx.fillStyle = '#1e293b';
           ctx.fillRect(vx, vy, vw, vh);
         }
+      }
+    }
+
+    // Draw Secondary Video Window in Double Video Mode (strictly in back media layer)
+    if (vConf.isDoubleVideo && vConf.secondaryVideoRect) {
+      const svRect = vConf.secondaryVideoRect;
+      const svx = Math.round((svRect.x / 100) * width);
+      const svy = Math.round((svRect.y / 100) * height);
+      const svw = Math.max(10, Math.round((svRect.width / 100) * width));
+      const svh = Math.max(10, Math.round((svRect.height / 100) * height));
+      if (!opts.preserveLastFrame) {
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(svx, svy, svw, svh);
+      }
+      const secVid = opts.secondaryVideo;
+      if (secVid && secVid.readyState >= 2) {
+        try {
+          const sNatW = secVid.videoWidth || 720;
+          const sNatH = secVid.videoHeight || 1280;
+          const sAsp = sNatW / sNatH;
+          const wAsp = svw / svh;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(svx, svy, svw, svh);
+          ctx.clip();
+          if (isCrop) {
+            let sx = 0, sy = 0, sw = sNatW, sh = sNatH;
+            if (sAsp > wAsp) {
+              sw = Math.round(sNatH * wAsp);
+              sx = Math.round((sNatW - sw) / 2);
+            } else {
+              sh = Math.round(sNatW / wAsp);
+              sy = Math.round(0.15 * Math.max(0, sNatH - sh));
+            }
+            ctx.drawImage(secVid, sx, sy, sw, sh, svx, svy, svw, svh);
+          } else {
+            let dw = svw, dh = svh;
+            if (sAsp > wAsp) dh = Math.round(svw / sAsp);
+            else dw = Math.round(svh * sAsp);
+            ctx.drawImage(secVid, svx + Math.round((svw - dw) / 2), svy + Math.round((svh - dh) / 2), dw, dh);
+          }
+          ctx.restore();
+        } catch {}
       }
     }
   }
@@ -3297,9 +3341,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         isTestFrame: false,
       }));
 
+    const isCurrentDoubleVideo = Boolean(initialVideo?.isDoubleVideo);
     const dynamicMatching = dynamicConvertedVideoFrames.filter((df) => {
       const isPendingTest = Boolean((df as any).isTestFrame);
       if (isPendingTest && !isAdminViewer) return false;
+      const isFrameDoubleVideo = Boolean(df.rawDynamicFrame?.isDoubleVideo || df.rawDynamicFrame?.videoConfig?.isDoubleVideo);
+      if (isCurrentDoubleVideo !== isFrameDoubleVideo) return false;
       const mode = (df as any).videoTargetMode || 'quick_video';
       // In Admin Test Frames, allow matching across modes so Admin can inspect & test every created test frame cleanly
       if (!isPendingTest && mode !== currentMode) return false;
@@ -3312,7 +3359,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
     const seen = new Set<string>();
     const combined: (VideoFrameDefinition & { designCategory?: string; isTestFrame?: boolean })[] = [];
-    for (const f of [...dynamicMatching, ...builtin]) {
+    const sourcePool = isCurrentDoubleVideo ? dynamicMatching : [...dynamicMatching, ...builtin];
+    for (const f of sourcePool) {
       if (!seen.has(f.id)) {
         seen.add(f.id);
         combined.push(f);
@@ -4985,6 +5033,36 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [isTransitionActive, setIsTransitionActive] = useState<boolean>(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const secondaryVideoRef = useRef<HTMLVideoElement>(null);
+
+  // Sync secondaryVideoRef with primary videoRef in Double Video mode
+  useEffect(() => {
+    const primary = videoRef.current;
+    const secondary = secondaryVideoRef.current;
+    if (!primary || !secondary) return;
+    const syncPlay = () => {
+      try {
+        if (Math.abs(primary.currentTime - secondary.currentTime) > 0.15) {
+          secondary.currentTime = primary.currentTime;
+        }
+        secondary.play().catch(() => {});
+      } catch {}
+    };
+    const syncPause = () => {
+      try { secondary.pause(); } catch {}
+    };
+    const syncSeek = () => {
+      try { secondary.currentTime = primary.currentTime; } catch {}
+    };
+    primary.addEventListener('play', syncPlay);
+    primary.addEventListener('pause', syncPause);
+    primary.addEventListener('seeked', syncSeek);
+    return () => {
+      primary.removeEventListener('play', syncPlay);
+      primary.removeEventListener('pause', syncPause);
+      primary.removeEventListener('seeked', syncSeek);
+    };
+  }, [initialVideo?.isDoubleVideo, initialVideo?.secondaryVideoUrl, selectedFrameId]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const additionalClipInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -7494,6 +7572,40 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           renderVideoPlaceholder()
                         )}
                       </div>
+
+                      {/* Layer 1B (Double Video Mode): Secondary Video Window strictly in back media layer */}
+                      {vConf?.isDoubleVideo && vConf?.secondaryVideoRect && (
+                        <div
+                          className="absolute overflow-hidden bg-black flex items-center justify-center"
+                          style={{
+                            zIndex: 1,
+                            left: `${vConf.secondaryVideoRect.x}%`,
+                            top: `${vConf.secondaryVideoRect.y}%`,
+                            width: `${vConf.secondaryVideoRect.width}%`,
+                            height: `${vConf.secondaryVideoRect.height}%`,
+                          }}
+                        >
+                          {initialVideo?.secondaryVideoUrl ? (
+                            <video
+                              key={`dyn-sec-vid-${selectedFrameId}-${initialVideo.secondaryVideoUrl}`}
+                              ref={secondaryVideoRef}
+                              src={initialVideo.secondaryVideoUrl}
+                              preload="auto"
+                              playsInline
+                              loop
+                              muted
+                              crossOrigin="anonymous"
+                              className="w-full h-full"
+                              style={{
+                                objectFit: isCrop ? 'cover' : 'contain',
+                                filter: getVideoFilterCss(videoColorFilter),
+                              }}
+                            />
+                          ) : (
+                            renderVideoPlaceholder()
+                          )}
+                        </div>
+                      )}
 
                       {/* Layer 2 (Middle): Primary Frame Overlay Artwork (transparent PNG cutouts preserve curved corners cleanly above video) */}
                       {rawDf?.primaryBackgroundAsset && (

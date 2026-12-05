@@ -947,24 +947,28 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         aspectRatio: aspectCssRatio,
       }}
     >
-      {/* 0. BASE BACKGROUND FOR DYNAMIC FRAMES */}
+      {/* 0. BASE BACKGROUND FOR DYNAMIC FRAMES (Supports changeable Bayanbazi / Statement backgrounds at zIndex: 0) */}
       {(() => {
         if (!df) return null;
+        const isStatement = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+        const bgHex = isStatement
+          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '#C81E1E')
+          : (df.primaryBackgroundHex || '#0B1329');
         return (
           <div
-            className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none"
-            style={{ backgroundColor: df.primaryBackgroundHex || '#0B1329' }}
+            className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+            style={{ zIndex: 0, backgroundColor: bgHex }}
           />
         );
       })()}
 
-      {/* 0B. DYNAMIC FRAME PHOTO SLOTS (Layer 1: Bottom under PNG Artwork) */}
+      {/* 0B. DYNAMIC FRAME PHOTO SLOTS (Core Rule: Always deepest back media layer zIndex: 1 under shadows & PNG Artwork) */}
       {(() => {
         if (!df) return null;
         const effectiveSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
         if (!effectiveSlots || effectiveSlots.length === 0) return null;
         return (
-          <div className="absolute inset-0 z-5 pointer-events-none overflow-hidden select-none">
+          <div className="absolute inset-0 pointer-events-none overflow-hidden select-none" style={{ zIndex: 1 }}>
             {effectiveSlots.map((slot, sIdx) => {
               const defaultAsset = slot.defaultAssetUrl || (sIdx === 0
                 ? (df.id === 'df_testing_1_double'
@@ -1012,6 +1016,14 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               const slotPosKey = slot.id || (sIdx === 0 ? 'main' : sIdx === 1 ? 'second' : sIdx === 2 ? 'third' : sIdx === 3 ? 'fourth' : `slot_${sIdx}`);
               const slotCrop = card.imagePositions?.[slotPosKey] || (sIdx === 0 ? (card.imagePositions?.main || card.imagePosition) : undefined);
               const slotCropStyle = getImageStyle(slotCrop);
+              const useTopBlend = Boolean(
+                slot.topEdgeBlend ||
+                df.statementOptions?.topEdgeBlend ||
+                ((df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && !slot.bgRemoval)
+              );
+              const topBlendMask = useTopBlend
+                ? 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 12%, rgba(0,0,0,1) 26%, rgba(0,0,0,1) 100%)'
+                : undefined;
 
               return (
                 <div
@@ -1023,6 +1035,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     width: `${slot.rect.width}%`,
                     height: `${slot.rect.height}%`,
                     borderRadius: slot.borderRadius ? `${slot.borderRadius}px` : undefined,
+                    WebkitMaskImage: topBlendMask,
+                    maskImage: topBlendMask,
                   }}
                 >
                   <img
@@ -1137,13 +1151,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         );
       })()}
 
-      {/* 0C. DYNAMIC FRAME PANEL B PNG ARTWORK OVERLAY (Layer 2: On top of photo, preserving transparent cutouts & curves) */}
+      {/* 0C. DYNAMIC FRAME PANEL B PNG ARTWORK OVERLAY (Layer 2: Always above photo slots zIndex: 1, preserving transparent cutouts & shadows) */}
       {(() => {
         if (!df) return null;
         const bgUrl = df.primaryBackgroundAsset;
         if (!bgUrl) return null;
         return (
-          <div className="absolute inset-0 z-12 overflow-hidden pointer-events-none select-none">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" style={{ zIndex: 12 }}>
             <img
               key={`df-bg-${df.id}-${bgUrl}`}
               src={getProxiedImageUrl(bgUrl)}
@@ -2284,6 +2298,78 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   </div>
                 );
               })()}
+
+              {/* Bayanbazi / Statement Subheadline & Unified Speaker Name + Designation Box */}
+              {(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && (
+                <>
+                  {df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (
+                    <div
+                      className="absolute flex items-center justify-center text-center px-2 pointer-events-none select-none overflow-hidden"
+                      style={{
+                        zIndex: 25,
+                        left: `${df.statementOptions.subheadlineRect.x}%`,
+                        top: `${df.statementOptions.subheadlineRect.y}%`,
+                        width: `${df.statementOptions.subheadlineRect.width}%`,
+                        height: `${df.statementOptions.subheadlineRect.height}%`,
+                      }}
+                    >
+                      <span
+                        className="font-bold leading-snug line-clamp-2 drop-shadow-sm"
+                        style={{
+                          fontSize: `${Math.max(11, Math.round(18 * previewScale))}px`,
+                          color: (() => {
+                            const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
+                            return bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' ? '#1E293B' : '#FFFFFF';
+                          })(),
+                        }}
+                      >
+                        {card.subHeadline || df.statementOptions?.subheadlineText}
+                      </span>
+                    </div>
+                  )}
+                  {df.statementOptions?.speakerBoxRect && (card.speakerName || df.statementOptions?.speakerName || card.speakerDesignation || df.statementOptions?.speakerDesignation) && (
+                    <div
+                      className="absolute flex flex-col items-center justify-center text-center px-2 pointer-events-none select-none overflow-hidden leading-tight"
+                      style={{
+                        zIndex: 26,
+                        left: `${df.statementOptions.speakerBoxRect.x}%`,
+                        top: `${df.statementOptions.speakerBoxRect.y}%`,
+                        width: `${df.statementOptions.speakerBoxRect.width}%`,
+                        height: `${df.statementOptions.speakerBoxRect.height}%`,
+                      }}
+                    >
+                      {(card.speakerName || df.statementOptions?.speakerName) && (
+                        <span
+                          className="font-black truncate max-w-full drop-shadow-sm"
+                          style={{
+                            fontSize: `${Math.max(12, Math.round(20 * previewScale))}px`,
+                            color: (() => {
+                              const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
+                              return bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' ? '#0F172A' : '#FFFFFF';
+                            })(),
+                          }}
+                        >
+                          - {card.speakerName || df.statementOptions?.speakerName}
+                        </span>
+                      )}
+                      {(card.speakerDesignation || df.statementOptions?.speakerDesignation) && (
+                        <span
+                          className="font-semibold truncate max-w-full mt-0.5"
+                          style={{
+                            fontSize: `${Math.max(9, Math.round(14 * previewScale))}px`,
+                            color: (() => {
+                              const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
+                              return bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' ? '#475569' : '#FDE68A';
+                            })(),
+                          }}
+                        >
+                          {card.speakerDesignation || df.statementOptions?.speakerDesignation}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           );
         })()

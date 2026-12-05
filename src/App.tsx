@@ -677,6 +677,9 @@ export default function App() {
 
   useEffect(() => {
     const handleBreakingAlertEvent = (e: any) => {
+      if (currentTabRef.current === 'studio' || currentTabRef.current === 'generator') {
+        return;
+      }
       if (e?.detail) {
         setBreakingNewsAlert(e.detail);
       }
@@ -3848,6 +3851,19 @@ export default function App() {
       setShowPackagePurchaseModal(true);
       return;
     }
+    if (post.newsType === 'text_breaking' && post.timestamp && Date.now() - post.timestamp > 60 * 60 * 1000) {
+      showToast('⏳ यह टेक्स्ट ब्रेकिंग न्यूज़ 60 मिनट (1 घंटे) से पुरानी हो चुकी है और अब ग्राफिक निर्माण के लिए सक्रिय नहीं है।');
+      return;
+    }
+    if (post.newsType === 'bayanbazi' && !isAdminUser) {
+      const tier = String(userSubscription?.tier || userSubscription?.planName || 'basic').toLowerCase();
+      const isProOrVip = ['pro', 'professional', 'vip', 'vip desk', 'ultra'].includes(tier);
+      if (!isProOrVip) {
+        showToast('🔒 बयानबाजी (Statement Studio) केवल Pro और VIP Desk प्लान यूज़र्स के लिए उपलब्ध है। कृपया अपना प्लान अपग्रेड करें।');
+        setShowPackagePurchaseModal(true);
+        return;
+      }
+    }
     isGraphicDownloadedRef.current = false;
     hasUnsavedGraphicRef.current = true;
     // Priority 4: Prevent accidental credit/quota consumption upon simple navigation. Quota is consumed on export.
@@ -4188,6 +4204,11 @@ export default function App() {
             location: effectiveLoc || prev.location || '',
             category: post.categoryName,
             summary: formattedCaption,
+            newsType: post.newsType,
+            subHeadline: post.subheadline || prev.subHeadline,
+            speakerName: post.speakerName || prev.speakerName,
+            speakerDesignation: post.speakerDesignation || prev.speakerDesignation,
+            statementQuotes: post.statementQuotes || prev.statementQuotes,
             images: {
               ...prev.images,
               main: primaryPhoto,
@@ -4364,6 +4385,15 @@ export default function App() {
       showToast('🔒 आपका ट्रायल समाप्त हो चुका है। वीडियो बनाने के लिए कृपया पैकेज सब्सक्राइब करें।');
       setShowPackagePurchaseModal(true);
       return false;
+    }
+    if (vid.isDoubleVideo && !isAdminUser) {
+      const tier = String(userSubscription?.tier || userSubscription?.planName || 'basic').toLowerCase();
+      const isProOrVip = ['pro', 'professional', 'vip', 'vip desk', 'ultra'].includes(tier);
+      if (!isProOrVip) {
+        showToast('🔒 डबल वीडियो फीचर केवल Pro और VIP Desk प्लान यूज़र्स के लिए है। कृपया अपना प्लान अपग्रेड करें।');
+        setShowPackagePurchaseModal(true);
+        return false;
+      }
     }
     if (currentUser?.email) {
       try {

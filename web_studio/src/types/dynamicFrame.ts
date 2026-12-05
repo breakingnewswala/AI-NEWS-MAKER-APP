@@ -4,6 +4,7 @@
 
 export type FrameMode = 'photo' | 'video';
 export type DynamicFrameType = 'graphic' | 'video' | 'story';
+export type NewsFrameCategory = 'text_breaking' | 'image_breaking' | 'bayanbazi';
 
 export type VideoWindowAspectRatio = '9:16' | '16:9' | '4:5' | '4:3' | '1:1' | 'custom';
 export type VideoFooterPlacement = 'bottom' | 'top' | 'header' | 'custom';
@@ -77,6 +78,9 @@ export interface VideoOverlayAsset {
 export interface VideoFrameConfig {
   displayMode: 'fit' | 'crop'; // Choice A: 'fit' (Full Video), Choice B: 'crop' (Crop Video to visible region)
   videoRect: NormalizedRect;
+  isDoubleVideo?: boolean;
+  secondaryVideoRect?: NormalizedRect;
+  supportedVideoAspectRatios?: VideoWindowAspectRatio[];
   footerPosition: 'bottom' | 'top' | 'header' | 'custom'; // Movable video footer
   footerRect?: NormalizedRect; // Independent custom positioning for footer
   footerBgColor?: string;
@@ -364,6 +368,7 @@ export interface PhotoSlotConfig {
   border?: { color: string; width: number };
   shadow?: boolean;
   bgRemoval?: boolean; // True for foreground cutout ONLY
+  topEdgeBlend?: boolean; // Softly blends top edge of footer photo into background
   aspectRatioLabel?: string; // e.g. "16:9", "1:1", "4:5", "Free"
   rotation?: number; // 0, 90, 180, 270
 }
@@ -382,7 +387,7 @@ export interface PhotoLayoutVariantConfig {
 export interface TextSlotConfig {
   id: string;
   name: string;
-  role: 'headline' | 'secondary_headline' | 'quote' | 'speaker_name' | 'speaker_designation' | 'kicker' | 'location' | 'custom';
+  role: 'headline' | 'secondary_headline' | 'quote' | 'speaker_name' | 'speaker_designation' | 'speaker_box' | 'kicker' | 'location' | 'custom';
   rect: NormalizedRect;
   fontFamily: string;
   fontSize: number;
@@ -569,6 +574,7 @@ export interface FooterConfig {
   enforcePermanentFooter: boolean; // Always true to protect AI News Maker footer
   footerBgColor?: string;
   footerTextColor?: string;
+  footerIconColor?: string;
   footerIconStyle?: 'color' | 'dark' | 'neutral' | 'white' | 'black' | 'auto';
   footerWidthPct?: number; // 70% to 100% (default 100%)
   footerAlignment?: 'center' | 'left' | 'right';
@@ -627,6 +633,7 @@ export interface StatementOptions {
   speakerName?: string;
   speakerDesignation?: string;
   quoteText?: string;
+  subheadlineText?: string;
   solidBackgroundHex?: string;
   backgroundMode?: StatementBackgroundMode;
   curatedBackgroundId?: string;
@@ -636,6 +643,10 @@ export interface StatementOptions {
   cutoutPosition?: 'left' | 'right'; // Left or Right positioning for statement cutout
   cutoutScale?: number;
   cutoutOffset?: { x: number; y: number };
+  speakerBoxRect?: NormalizedRect;
+  subheadlineRect?: NormalizedRect;
+  allowBackgroundSwitch?: boolean;
+  topEdgeBlend?: boolean;
 }
 
 export type PrimaryBackgroundMode = 'image' | 'solid';
@@ -686,7 +697,9 @@ export interface DynamicFrameTemplate {
   // Typography configurations
   typographyConfig?: TypographyConfig;
 
-  // Statement / Bayaanbaazi specific options
+  // Statement / Bayaanbaazi & News Category specific options
+  newsFrameCategory?: NewsFrameCategory;
+  isDoubleVideo?: boolean;
   isStatementFrame?: boolean;
   statementOptions?: StatementOptions;
 

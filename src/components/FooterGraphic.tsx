@@ -218,13 +218,14 @@ export const FooterGraphic: React.FC<FooterGraphicProps> = ({
     )
   );
 
-  const useCustomSvgIcons = Boolean(footerConfig);
+  const customSvgIconColor = footerConfig?.footerIconColor;
+  const useCustomSvgIcons = Boolean(footerConfig) || Boolean(customSvgIconColor) || isTransparentMode;
   const resolvedCustomSvgTone = useCustomSvgIcons
     ? resolveCustomFooterIconTone(effectiveBgColor, footerConfig?.footerIconStyle || footerIconStyle)
     : null;
   const resolveFooterIconSrc = (plat: string) =>
     resolvedCustomSvgTone
-      ? getCustomFooterSocialSvgDataUrl(plat, resolvedCustomSvgTone, effectiveBgColor)
+      ? getCustomFooterSocialSvgDataUrl(plat, resolvedCustomSvgTone, effectiveBgColor, customSvgIconColor)
       : getSocialIconSrc(plat);
 
   // Reusable Element Components

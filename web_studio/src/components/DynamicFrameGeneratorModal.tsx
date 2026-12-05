@@ -69,6 +69,7 @@ import {
   StatementOptions,
   StatementBackgroundMode,
   FrameMode,
+  NewsFrameCategory,
   PHOTO_ALLOWED_ASPECT_RATIOS,
   VIDEO_ALLOWED_ASPECT_RATIOS,
   PhotoLayoutMode,
@@ -1092,8 +1093,34 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     userTier === 'vip desk' ||
     userTier === 'ultra';
 
-  // Statement / Bayaanbaazi settings
-  const [isStatementFrame, setIsStatementFrame] = useState<boolean>(initialFrame?.isStatementFrame || false);
+  // Statement / Bayaanbaazi & Photo 3-Mode settings
+  const [newsFrameCategory, setNewsFrameCategory] = useState<NewsFrameCategory>(
+    initialFrame?.newsFrameCategory || (initialFrame?.isStatementFrame || initialFrameType === 'statement' ? 'bayanbazi' : 'image_breaking')
+  );
+  const [isDoubleVideo, setIsDoubleVideo] = useState<boolean>(
+    initialFrame?.isDoubleVideo || initialFrame?.videoConfig?.isDoubleVideo || false
+  );
+  const [secondaryVideoRect, setSecondaryVideoRect] = useState<NormalizedRect>(
+    initialFrame?.videoConfig?.secondaryVideoRect || { x: 0, y: 55, width: 100, height: 35 }
+  );
+  const [isStatementFrame, setIsStatementFrame] = useState<boolean>(
+    initialFrame?.isStatementFrame || initialFrame?.newsFrameCategory === 'bayanbazi' || initialFrameType === 'statement' || false
+  );
+  const [speakerBoxRect, setSpeakerBoxRect] = useState<NormalizedRect>(
+    initialFrame?.statementOptions?.speakerBoxRect || { x: 52, y: 48, width: 42, height: 11 }
+  );
+  const [subheadlineRect, setSubheadlineRect] = useState<NormalizedRect>(
+    initialFrame?.statementOptions?.subheadlineRect || { x: 8, y: 38, width: 84, height: 11 }
+  );
+  const [sampleSpeakerName, setSampleSpeakerName] = useState<string>(
+    initialFrame?.statementOptions?.speakerName || 'नेहा बोरा'
+  );
+  const [sampleSpeakerDesignation, setSampleSpeakerDesignation] = useState<string>(
+    initialFrame?.statementOptions?.speakerDesignation || 'राष्ट्रीय अध्यक्ष, AISA'
+  );
+  const [sampleSubheadline, setSampleSubheadline] = useState<string>(
+    initialFrame?.statementOptions?.subheadlineText || 'परिसीमन विधेयक के पक्ष में TMC के 20 सांसदों के वोट करने पर बयान'
+  );
   const [statementBgMode, setStatementBgMode] = useState<StatementBackgroundMode>(
     initialFrame?.statementOptions?.backgroundMode || 'solid'
   );
@@ -1356,7 +1383,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const syncElementsToLayers = () => {
     const newLayers: FrameLayer[] = [];
 
-    // Background layer (if statement frame and photo mode)
+    // Background layer (if statement frame and photo mode) - zIndex: 0
     if (isStatementFrame && generatorMode === 'photo') {
       newLayers.push({
         id: 'layer_bg',
@@ -1365,23 +1392,34 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         rect: { x: 0, y: 0, width: 100, height: 100 - footerConfig.footerHeightRatio * 100 },
         visible: true,
         locked: true,
-        zIndex: 1,
+        zIndex: 0,
       });
     }
 
-    // Photo or Video layers
+    // Core Layering Invariant: Photo or Video slots are ALWAYS locked to the deepest media layer (zIndex: 1)
     if (generatorMode === 'video') {
       newLayers.push({
         id: 'layer_main_video',
-        name: `मुख्य वीडियो (${videoWindowRatio})`,
+        name: isDoubleVideo ? `वीडियो 1 (Top/Primary)` : `मुख्य वीडियो (${videoWindowRatio})`,
         type: 'photo',
         rect: videoRect,
         visible: true,
         locked: false,
-        zIndex: 5,
+        zIndex: 1,
       });
+      if (isDoubleVideo) {
+        newLayers.push({
+          id: 'layer_secondary_video',
+          name: `वीडियो 2 (Bottom/Secondary)`,
+          type: 'photo',
+          rect: secondaryVideoRect,
+          visible: true,
+          locked: false,
+          zIndex: 1,
+        });
+      }
     } else {
-      photoSlots.forEach((slot, idx) => {
+      photoSlots.forEach((slot) => {
         newLayers.push({
           id: `layer_photo_${slot.id}`,
           name: slot.name,
@@ -1389,7 +1427,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           rect: slot.rect,
           visible: true,
           locked: false,
-          zIndex: 5 + idx,
+          zIndex: 1,
         });
       });
     }
@@ -1431,6 +1469,26 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           zIndex: 15 + idx,
         });
       });
+      if (isStatementFrame || newsFrameCategory === 'bayanbazi') {
+        newLayers.push({
+          id: 'layer_subheadline',
+          name: 'सब-हेडलाइन (Subheadline)',
+          type: 'text',
+          rect: subheadlineRect,
+          visible: true,
+          locked: false,
+          zIndex: 17,
+        });
+        newLayers.push({
+          id: 'layer_speaker_box',
+          name: 'नाम व उपनाम (Speaker Box)',
+          type: 'text',
+          rect: speakerBoxRect,
+          visible: true,
+          locked: false,
+          zIndex: 18,
+        });
+      }
     }
 
     // Ribbon layers (Photo Mode ONLY — Removed from Video Frame Generator)
@@ -2163,6 +2221,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         }
         if (cur.id === 'layer_main_video') {
           setVideoRect(newRect);
+        }
+        if (cur.id === 'layer_secondary_video') {
+          setSecondaryVideoRect(newRect);
+        }
+        if (cur.id === 'layer_subheadline') {
+          setSubheadlineRect(newRect);
+        }
+        if (cur.id === 'layer_speaker_box') {
+          setSpeakerBoxRect(newRect);
         }
         if (cur.id.startsWith('layer_ribbon_')) {
           const ribId = cur.id.replace('layer_ribbon_', '');
@@ -3237,7 +3304,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       primaryBackgroundMode: 'image',
       primaryBackgroundHex,
       previewImageUrl: primaryBackgroundAsset || sampleImage,
-      primaryFooterColor: footerMode === 'png_footer' ? 'transparent' : primaryFooterColor,
+      primaryFooterColor: (footerMode === 'png_footer' || footerConfig.isTransparentBg) ? 'transparent' : primaryFooterColor,
       bannedFooterColor: footerMode === 'branding' ? (bannedFooterColors[0] || '') : '',
       bannedFooterColors: footerMode === 'branding' ? bannedFooterColors : [],
       footerMode,
@@ -3270,11 +3337,11 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         ...footerConfig,
         enforcePermanentFooter: true,
         footerMode,
-        isTransparentBg: footerMode === 'png_footer',
+        isTransparentBg: Boolean(footerMode === 'png_footer' || footerConfig.isTransparentBg),
         customFooterPngUrl: footerMode === 'png_footer' ? (pngFooterUrl || undefined) : undefined,
-        primaryFooterColor: footerMode === 'png_footer' ? 'transparent' : primaryFooterColor,
+        primaryFooterColor: (footerMode === 'png_footer' || footerConfig.isTransparentBg) ? 'transparent' : primaryFooterColor,
         bannedFooterColor: footerMode === 'branding' ? bannedFooterColor : '',
-        footerBgColor: footerMode === 'png_footer' ? 'transparent' : (primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF'),
+        footerBgColor: (footerMode === 'png_footer' || footerConfig.isTransparentBg) ? 'transparent' : (primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF'),
       },
       photoSlots: isVideo ? [] : photoSlots,
       photoLayoutVariants: isVideo ? [] : layoutVariants,
@@ -3329,19 +3396,31 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       safeZoneConfig,
       layers,
       isLayoutLocked,
-      isStatementFrame: isVideo ? false : isStatementFrame,
+      newsFrameCategory: isVideo ? undefined : newsFrameCategory,
+      isDoubleVideo: isVideo ? isDoubleVideo : false,
+      isStatementFrame: isVideo ? false : (isStatementFrame || newsFrameCategory === 'bayanbazi'),
       statementOptions: {
+        speakerName: sampleSpeakerName,
+        speakerDesignation: sampleSpeakerDesignation,
+        subheadlineText: sampleSubheadline,
         solidBackgroundHex: statementBgColor,
         backgroundMode: statementBgMode,
         curatedBackgroundId: curatedBgId,
         aiPrompt: aiBgPrompt,
         cutoutPosition: statementCutoutPos,
+        speakerBoxRect,
+        subheadlineRect,
+        allowBackgroundSwitch: true,
+        topEdgeBlend: newsFrameCategory === 'bayanbazi' || isStatementFrame,
       },
       // Video Pro Extended Manifest
       videoConfig: isVideo
         ? {
             displayMode: videoDisplayMode,
             videoRect: videoRect || { x: 0, y: videoFooterPosition === 'top' ? 20 : 12, width: 100, height: 76 },
+            isDoubleVideo,
+            secondaryVideoRect: isDoubleVideo ? secondaryVideoRect : undefined,
+            supportedVideoAspectRatios: ['9:16', '4:5', '16:9', '1:1'],
             footerPosition: videoFooterPosition,
             footerRect: footerRect || { x: 0, y: videoFooterPosition === 'top' ? 0 : 94.6, width: 100, height: 5.4 },
             videoWindowAspectRatio: videoWindowRatio,
@@ -3483,6 +3562,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     }
     if (activeLayer.id === 'layer_main_video') {
       setVideoRect(newRect);
+    }
+    if (activeLayer.id === 'layer_secondary_video') {
+      setSecondaryVideoRect(newRect);
+    }
+    if (activeLayer.id === 'layer_subheadline') {
+      setSubheadlineRect(newRect);
+    }
+    if (activeLayer.id === 'layer_speaker_box') {
+      setSpeakerBoxRect(newRect);
     }
     if (activeLayer.id.startsWith('layer_ribbon_')) {
       const ribId = activeLayer.id.replace('layer_ribbon_', '');
@@ -3626,7 +3714,91 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   कैनवास आस्पेक्ट रेशियो चुनें ({generatorMode === 'photo' ? 'फोटो: 4:5, 1:1 व 9:16' : 'वीडियो रेशियो'})
                 </h4>
                 {generatorMode === 'photo' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                  <div className="space-y-4 pt-2">
+                    {/* 3-Mode Photo Frame Classification: Text Breaking | Image Breaking | Bayanbazi */}
+                    <div className="p-3 bg-slate-900/80 border border-amber-500/30 rounded-xl space-y-2">
+                      <div className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        फोटो फ्रेम प्रकार चुनें (Frame Mode Category):
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {[
+                          { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग (Text Breaking)', desc: 'मुख्य रूप से टेक्स्ट व ब्रेकिंग कार्ड के लिए' },
+                          { id: 'image_breaking', label: 'इमेज ब्रेकिंग (Image Breaking)', desc: 'फुल फोटो न्यूज़ व ब्रेकिंग ग्राफ़िक के लिए' },
+                          { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi / Quote)', desc: 'फुटर फोटो/PNG, बयान, उप-हेडलाइन व नाम-उपनाम' },
+                        ].map((cat) => {
+                          const isSelectedCat = newsFrameCategory === cat.id;
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => {
+                                const nextCat = cat.id as NewsFrameCategory;
+                                setNewsFrameCategory(nextCat);
+                                if (nextCat === 'bayanbazi') {
+                                  setIsStatementFrame(true);
+                                  setDesignCategory('Package Frame');
+                                  setPhotoSlots((prev) =>
+                                    prev.length > 0
+                                      ? [{ ...prev[0], name: 'फुटर वक्ता फोटो (PNG/Blend)', slotType: 'cutout', topEdgeBlend: true, rect: { x: 10, y: 50, width: 80, height: 44 } }]
+                                      : [{ id: 'slot_footer_speaker', name: 'फुटर वक्ता फोटो (PNG/Blend)', slotType: 'cutout', topEdgeBlend: true, rect: { x: 10, y: 50, width: 80, height: 44 }, required: true, cropMode: 'contain' }]
+                                  );
+                                } else {
+                                  setIsStatementFrame(false);
+                                }
+                              }}
+                              className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                isSelectedCat
+                                  ? 'bg-amber-500/20 border-amber-400 text-white shadow'
+                                  : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:border-slate-500'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-black">{cat.label}</span>
+                                {isSelectedCat && <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                              </div>
+                              <div className="text-[9px] text-slate-400 mt-0.5">{cat.desc}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {newsFrameCategory === 'bayanbazi' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800">
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">सैंपल वक्ता नाम (Name)</label>
+                            <input
+                              type="text"
+                              value={sampleSpeakerName}
+                              onChange={(e) => setSampleSpeakerName(e.target.value)}
+                              className="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white"
+                              placeholder="जैसे: नेहा बोरा"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">सैंपल उपनाम/पद (Designation)</label>
+                            <input
+                              type="text"
+                              value={sampleSpeakerDesignation}
+                              onChange={(e) => setSampleSpeakerDesignation(e.target.value)}
+                              className="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white"
+                              placeholder="जैसे: राष्ट्रीय अध्यक्ष, AISA"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">सैंपल सब-हेडलाइन (Subheadline)</label>
+                            <input
+                              type="text"
+                              value={sampleSubheadline}
+                              onChange={(e) => setSampleSubheadline(e.target.value)}
+                              className="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white"
+                              placeholder="सब-हेडलाइन लिखें..."
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <button
                       type="button"
                       onClick={() => setSelectedRatio('4:5')}
@@ -3678,6 +3850,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       <div className="text-[10px] text-slate-400 mt-1">व्हाट्सएप स्टेटस, इंस्टा व एफबी स्टोरी</div>
                     </button>
                   </div>
+                  </div>
                 ) : (
                   <div className="space-y-4 pt-1">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -3710,6 +3883,53 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           <div className="text-[10px] text-slate-400 mt-0.5">{item.desc}</div>
                         </button>
                       ))}
+                    </div>
+
+                    {/* Double Video Mode Toggle (Pro & VIP Desk Only) */}
+                    <div className="p-3 bg-slate-900/80 border border-purple-500/30 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs text-purple-300 flex items-center gap-1.5">
+                          <Film className="w-3.5 h-3.5 text-purple-400" />
+                          वीडियो लेआउट प्रकार (Single vs Double Video):
+                        </span>
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30">
+                          Double Video = Pro & VIP Desk Only
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsDoubleVideo(false);
+                            setVideoRect(calculateDefaultVideoRect(selectedRatio, videoWindowRatio, videoFocalPreset));
+                          }}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            !isDoubleVideo
+                              ? 'bg-indigo-600/25 border-indigo-400 text-white'
+                              : 'bg-slate-800/50 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          <div className="text-xs font-black">सिंगल वीडियो फ्रेम</div>
+                          <div className="text-[10px] text-slate-400">1 मुख्य वीडियो विंडो (सभी प्लान्स)</div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsDoubleVideo(true);
+                            setVideoRect({ x: 0, y: 12, width: 100, height: 34 });
+                            setSecondaryVideoRect({ x: 0, y: 54, width: 100, height: 34 });
+                            setAllowedPlans(['PRO', 'VIP DESK']);
+                          }}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            isDoubleVideo
+                              ? 'bg-purple-600/25 border-purple-400 text-white'
+                              : 'bg-slate-800/50 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          <div className="text-xs font-black">डबल वीडियो फ्रेम (Split-Screen)</div>
+                          <div className="text-[10px] text-slate-400">वीडियो 1 + वीडियो 2 (केवल Pro व VIP Desk)</div>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Independent Final Video Window Ratio Selection */}
@@ -5189,6 +5409,38 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   </div>
                 )}
 
+                {/* Transparent Footer Toggle (No Strip BG — Icons + Text Only) */}
+                {footerMode === 'branding' && (
+                  <div className="p-2.5 bg-slate-900/80 border border-emerald-500/30 rounded-xl flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-bold text-emerald-300 block">
+                        पारदर्शी फुटर (बिना बैकग्राउंड स्ट्रिप — केवल आइकन व टेक्स्ट)
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        पीछे की पीली/सफेद/लाल पट्टी हटेगी — सिर्फ सोशल, वेब और WhatsApp आइकन + टेक्स्ट दिखेंगे।
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextTrans = !footerConfig.isTransparentBg;
+                        setFooterConfig({
+                          ...footerConfig,
+                          isTransparentBg: nextTrans,
+                          footerBgColor: nextTrans ? 'transparent' : (primaryFooterColor || '#FFFFFF'),
+                        });
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-black border cursor-pointer transition shrink-0 ${
+                        footerConfig.isTransparentBg
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : 'bg-slate-800 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {footerConfig.isTransparentBg ? 'चालू (Transparent ON)' : 'बंद (Solid Strip)'}
+                    </button>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
                   <div>
                     <label className="text-[11px] font-bold text-slate-300 block mb-1">फुटर चौड़ाई (%)</label>
@@ -5230,9 +5482,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setFooterConfig({ ...footerConfig, footerIconStyle: opt.id as any })}
+                          onClick={() => setFooterConfig({ ...footerConfig, footerIconStyle: opt.id as any, footerIconColor: undefined })}
                           className={`px-2 py-1.5 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
-                            (footerConfig.footerIconStyle || 'color') === opt.id
+                            !footerConfig.footerIconColor && (footerConfig.footerIconStyle || 'color') === opt.id
                               ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
                               : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
                           }`}
@@ -5240,6 +5492,35 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           {opt.label}
                         </button>
                       ))}
+                    </div>
+                    <div className="mt-2 pt-2 border-t border-slate-800">
+                      <label className="text-[10px] font-bold text-amber-300 block mb-1">
+                        SVG आइकन सिंगल कलर (सभी आइकन का एक रंग):
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={footerConfig.footerIconColor || '#FFFFFF'}
+                          onChange={(e) => setFooterConfig({ ...footerConfig, footerIconColor: e.target.value })}
+                          className="w-8 h-7 bg-slate-900 border border-slate-700 rounded cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={footerConfig.footerIconColor || ''}
+                          onChange={(e) => setFooterConfig({ ...footerConfig, footerIconColor: e.target.value || undefined })}
+                          placeholder="#FFFFFF"
+                          className="px-2 py-1 bg-slate-950 border border-slate-700 rounded text-white font-mono text-[11px] w-24 uppercase"
+                        />
+                        {footerConfig.footerIconColor && (
+                          <button
+                            type="button"
+                            onClick={() => setFooterConfig({ ...footerConfig, footerIconColor: undefined })}
+                            className="text-[10px] text-red-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-800 cursor-pointer"
+                          >
+                            रीसेट
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -5406,39 +5687,61 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </div>
                     ))
                   ) : (
-                    <div
-                      className="absolute border-2 border-dashed border-amber-500/80 bg-amber-950/20 pointer-events-none z-0 flex flex-col items-center justify-center overflow-hidden"
-                      style={{
-                        left: `${videoRect.x}%`,
-                        top: `${videoRect.y}%`,
-                        width: `${videoRect.width}%`,
-                        height: `${videoRect.height}%`,
-                      }}
-                    >
-                      <Film className="w-7 h-7 text-amber-400/80 mb-1" />
-                      <span className="text-[9px] font-bold text-amber-300 bg-black/70 px-1.5 py-0.5 rounded">
-                        मुख्य वीडियो विंडो ({videoWindowRatio} • {videoDisplayMode === 'fit' ? 'Fit' : 'Crop'})
-                      </span>
-                    </div>
+                    <>
+                      <div
+                        className="absolute border-2 border-dashed border-amber-500/80 bg-amber-950/20 pointer-events-none flex flex-col items-center justify-center overflow-hidden"
+                        style={{
+                          zIndex: 1,
+                          left: `${videoRect.x}%`,
+                          top: `${videoRect.y}%`,
+                          width: `${videoRect.width}%`,
+                          height: `${videoRect.height}%`,
+                        }}
+                      >
+                        <Film className="w-7 h-7 text-amber-400/80 mb-1" />
+                        <span className="text-[9px] font-bold text-amber-300 bg-black/70 px-1.5 py-0.5 rounded">
+                          {isDoubleVideo ? 'वीडियो 1 (Primary)' : `मुख्य वीडियो विंडो (${videoWindowRatio} • ${videoDisplayMode === 'fit' ? 'Fit' : 'Crop'})`}
+                        </span>
+                      </div>
+                      {isDoubleVideo && (
+                        <div
+                          className="absolute border-2 border-dashed border-purple-400/80 bg-purple-950/20 pointer-events-none flex flex-col items-center justify-center overflow-hidden"
+                          style={{
+                            zIndex: 1,
+                            left: `${secondaryVideoRect.x}%`,
+                            top: `${secondaryVideoRect.y}%`,
+                            width: `${secondaryVideoRect.width}%`,
+                            height: `${secondaryVideoRect.height}%`,
+                          }}
+                        >
+                          <Film className="w-6 h-6 text-purple-300/80 mb-1" />
+                          <span className="text-[9px] font-bold text-purple-200 bg-black/70 px-1.5 py-0.5 rounded">
+                            वीडियो 2 (Secondary)
+                          </span>
+                        </div>
+                      )}
+                    </>
                   )}
 
-                  {/* Panel B Artwork on top of photo slot or subtle sample reference (with inverse video window cutout in Video Mode) */}
+                  {/* Panel B Artwork on top of photo/video slot (Always zIndex: 12 above back media layer zIndex: 1) */}
                   {primaryBackgroundAsset ? (
                     <img
                       src={primaryBackgroundAsset}
                       alt="Canvas Artwork"
-                      className="w-full h-full object-contain pointer-events-none absolute inset-0 z-5"
+                      className="w-full h-full object-contain pointer-events-none absolute inset-0"
                       style={{
-                        clipPath: generatorMode === 'video' ? getInverseVideoCutoutClipPath(videoRect) : undefined,
+                        zIndex: 12,
+                        clipPath: generatorMode === 'video' && !isDoubleVideo ? getInverseVideoCutoutClipPath(videoRect) : undefined,
                       }}
                     />
                   ) : sampleImage ? (
                     <img
                       src={sampleImage}
                       alt="Reference Sample"
-                      className="w-full h-full object-cover pointer-events-none opacity-40 absolute inset-0 z-5"
+                      className="w-full h-full object-cover pointer-events-none opacity-40 absolute inset-0"
                       style={{
-                        clipPath: generatorMode === 'video' ? getInverseVideoCutoutClipPath(videoRect) : undefined,
+                        zIndex: 12,
+                        clipPath: generatorMode === 'video' && !isDoubleVideo ? getInverseVideoCutoutClipPath(videoRect) : undefined,
                       }}
                     />
                   ) : null}
@@ -5511,6 +5814,25 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             >
                               <span>📍 {dummyLocation || 'भोपाल'}</span>
                             </div>
+                          </div>
+                        )}
+
+                        {layer.id === 'layer_speaker_box' && (
+                          <div className="flex-1 flex flex-col items-center justify-center text-center overflow-hidden pointer-events-none px-1 leading-tight">
+                            <span className="text-[10px] font-black text-white truncate max-w-full">
+                              - {sampleSpeakerName || 'नेहा बोरा'}
+                            </span>
+                            <span className="text-[8px] font-semibold text-amber-200 truncate max-w-full">
+                              {sampleSpeakerDesignation || 'राष्ट्रीय अध्यक्ष, AISA'}
+                            </span>
+                          </div>
+                        )}
+
+                        {layer.id === 'layer_subheadline' && (
+                          <div className="flex-1 flex items-center justify-center text-center overflow-hidden pointer-events-none px-1">
+                            <span className="text-[8px] font-bold text-slate-100 line-clamp-2">
+                              {sampleSubheadline || 'सब-हेडलाइन प्रीव्यू'}
+                            </span>
                           </div>
                         )}
 
@@ -7746,27 +8068,50 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       height: selectedRatio === '4:5' ? '350px' : selectedRatio === '1:1' ? '280px' : selectedRatio === '4:3' ? '240px' : '408px',
                     }}
                   >
-                    {/* LAYER 1: Photo Slots (Drawn at the bottom z-5) */}
+                    {/* LAYER 1: Photo/Video Slots (Core Rule: Always deepest back media layer zIndex: 1) */}
                     {generatorMode === 'video' ? (
-                      <div
-                        className="absolute overflow-hidden bg-black flex items-center justify-center"
-                        style={{
-                          zIndex: 5,
-                          left: `${videoRect.x}%`,
-                          top: `${videoRect.y}%`,
-                          width: `${videoRect.width}%`,
-                          height: `${videoRect.height}%`,
-                        }}
-                      >
-                        <video
-                          src={sampleVideoPreview || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'}
-                          autoPlay
-                          loop
-                          muted
-                          playsInline
-                          className={`w-full h-full ${videoDisplayMode === 'crop' ? 'object-cover' : 'object-contain'}`}
-                        />
-                      </div>
+                      <>
+                        <div
+                          className="absolute overflow-hidden bg-black flex items-center justify-center"
+                          style={{
+                            zIndex: 1,
+                            left: `${videoRect.x}%`,
+                            top: `${videoRect.y}%`,
+                            width: `${videoRect.width}%`,
+                            height: `${videoRect.height}%`,
+                          }}
+                        >
+                          <video
+                            src={sampleVideoPreview || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            className={`w-full h-full ${videoDisplayMode === 'crop' ? 'object-cover' : 'object-contain'}`}
+                          />
+                        </div>
+                        {isDoubleVideo && (
+                          <div
+                            className="absolute overflow-hidden bg-black flex items-center justify-center"
+                            style={{
+                              zIndex: 1,
+                              left: `${secondaryVideoRect.x}%`,
+                              top: `${secondaryVideoRect.y}%`,
+                              width: `${secondaryVideoRect.width}%`,
+                              height: `${secondaryVideoRect.height}%`,
+                            }}
+                          >
+                            <video
+                              src={sampleVideoPreview || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'}
+                              autoPlay
+                              loop
+                              muted
+                              playsInline
+                              className={`w-full h-full ${videoDisplayMode === 'crop' ? 'object-cover' : 'object-contain'}`}
+                            />
+                          </div>
+                        )}
+                      </>
                     ) : (
                       photoSlots.map((slot, idx) => {
                         const testSrc = testPhotos[idx] || samplePhotoPreview;
@@ -7775,7 +8120,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             key={slot.id}
                             className="absolute overflow-hidden"
                             style={{
-                              zIndex: 5,
+                              zIndex: 1,
                               left: `${slot.rect.x}%`,
                               top: `${slot.rect.y}%`,
                               width: `${slot.rect.width}%`,
@@ -7805,7 +8150,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         className="absolute inset-0 w-full h-full object-contain pointer-events-none"
                         style={{
                           zIndex: 12,
-                          clipPath: generatorMode === 'video' ? getInverseVideoCutoutClipPath(videoRect) : undefined,
+                          clipPath: generatorMode === 'video' && !isDoubleVideo ? getInverseVideoCutoutClipPath(videoRect) : undefined,
                         }}
                       />
                     )}

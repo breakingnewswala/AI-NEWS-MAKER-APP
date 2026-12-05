@@ -1985,8 +1985,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           </div>
 
-          {/* 8 Frame Category Filter Buttons */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          {/* 8 Frame Category Filter Buttons — Sticky/Frozen on scroll */}
+          <div className="sticky top-0 z-30 bg-neutral-950/95 backdrop-blur-md -mx-1 px-1 py-1.5 border-b border-neutral-800/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {frameCategoryItems.map((cat) => {
               const isActive = selectedFrameCategory === cat.id;
               return (
@@ -2054,6 +2054,17 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-2.5">
             {selectedFrameCategory !== 'Custom Frame' && (() => {
               const filteredCategoryFrames = currentFrameOptions.filter((f) => {
+                const rawDf = (f as any).rawDynamicFrame || dynamicFramesRaw.find((d) => d.id === f.id);
+                if (card.newsType === 'bayanbazi') {
+                  const isBayanFrame = Boolean(rawDf?.newsFrameCategory === 'bayanbazi' || rawDf?.isStatementFrame);
+                  if (!isBayanFrame) return false;
+                } else if (card.newsType === 'text_breaking') {
+                  const isTextBreakingFrame = Boolean(rawDf?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking');
+                  if (!isTextBreakingFrame) return false;
+                } else if (card.newsType === 'image_breaking') {
+                  const isBayanOrTextOnly = Boolean(rawDf?.newsFrameCategory === 'bayanbazi' || rawDf?.isStatementFrame || rawDf?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking');
+                  if (isBayanOrTextOnly) return false;
+                }
                 if (selectedFrameCategory === 'TEST_FRAMES') {
                   return (f.categoryLabel === 'TEST_FRAMES' || (f as any).isTestFrame) && (isMaster || isAdmin);
                 }
@@ -2678,6 +2689,97 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </span>
           </div>
         ) : (
+        <div className="space-y-2">
+        {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
+          <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 space-y-2.5">
+            <div className="text-xs font-black text-rose-300 flex items-center justify-between">
+              <span>बयानबाजी नियंत्रण (Statement / Quote Studio)</span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/30">
+                केवल बयानबाजी फ्रेम्स सक्रिय
+              </span>
+            </div>
+            {Array.isArray(card.statementQuotes) && card.statementQuotes.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-slate-300 block">क्विक बयान चुनें (Quick Select Quote):</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {card.statementQuotes.map((q, qIdx) => (
+                    <button
+                      key={qIdx}
+                      type="button"
+                      onClick={() => onChange({ headline: q, formattedHeadline: q })}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border text-left transition cursor-pointer ${
+                        card.headline === q
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-amber-400/60'
+                      }`}
+                    >
+                      {q.length > 55 ? `${q.slice(0, 55)}...` : q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="text-[10px] font-bold text-slate-300 block mb-0.5">वक्ता का नाम (Name):</label>
+                <input
+                  type="text"
+                  value={card.speakerName || ''}
+                  onChange={(e) => onChange({ speakerName: e.target.value })}
+                  placeholder="जैसे: नेहा बोरा"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-300 block mb-0.5">उपनाम / पद (Designation):</label>
+                <input
+                  type="text"
+                  value={card.speakerDesignation || ''}
+                  onChange={(e) => onChange({ speakerDesignation: e.target.value })}
+                  placeholder="जैसे: राष्ट्रीय अध्यक्ष, AISA"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-300 block mb-0.5">सब-हेडलाइन (Subheadline - वैकल्पिक):</label>
+              <input
+                type="text"
+                value={card.subHeadline || ''}
+                onChange={(e) => onChange({ subHeadline: e.target.value })}
+                placeholder="संदर्भ / सब-हेडलाइन लिखें..."
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+              />
+            </div>
+            <div>
+              <span className="text-[10px] font-bold text-slate-300 block mb-1">बैकग्राउंड रंग बदलें (Change Background):</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                {[
+                  { label: 'लाइट (Light)', hex: '#F1F5F9' },
+                  { label: 'क्रीम (Cream)', hex: '#F4ECE1' },
+                  { label: 'लाल (Crimson)', hex: '#991B1B' },
+                  { label: 'गहरा लाल (Red)', hex: '#C81E1E' },
+                  { label: 'डार्क (Dark)', hex: '#0F172A' },
+                  { label: 'नीला (Royal)', hex: '#1E3A8A' },
+                ].map((bg) => (
+                  <button
+                    key={bg.hex}
+                    type="button"
+                    onClick={() => onChange({ statementBackgroundColor: bg.hex })}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
+                      card.statementBackgroundColor === bg.hex
+                        ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
+                        : 'border-slate-700 text-slate-300 bg-slate-900'
+                    }`}
+                  >
+                    <span className="w-3 h-3 rounded-full border border-white/30" style={{ backgroundColor: bg.hex }} />
+                    {bg.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 pb-1">
           <div className="flex items-center gap-1.5">
             <button
@@ -2838,6 +2940,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </span>
             );
           })()}
+        </div>
         </div>
         )}
 
@@ -3761,7 +3864,56 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
+            {/* Text Breaking Notice (No Photos Allowed) */}
+            {card.newsType === 'text_breaking' && (
+              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 font-bold">
+                ⚡ टेक्स्ट ब्रेकिंग मोड सक्रिय: इस मोड में कोई फोटो नहीं लगती — केवल टेक्स्ट और ब्रेकिंग कार्ड उपयोग होगा।
+              </div>
+            )}
+
+            {/* Bayanbazi Quick Speaker Photo Switcher (keeps Name, Designation & Frame intact) */}
+            {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
+              <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-rose-300">
+                    बयानबाजी सिंगल फोटो स्विचर (केवल 1 फोटो मोड सक्रिय):
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/30 font-bold">
+                    नाम व उपनाम सुरक्षित
+                  </span>
+                </div>
+                {Array.isArray(card.extractedArticlePhotos) && card.extractedArticlePhotos.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {card.extractedArticlePhotos.map((pUrl, pIdx) => {
+                      const isActive = card.images?.main === pUrl || card.photoUrl === pUrl;
+                      return (
+                        <button
+                          key={pIdx}
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              layout: 'single',
+                              photoLayoutMode: 'single',
+                              showCirclePhoto: false,
+                              photoUrl: pUrl,
+                              images: { ...card.images, main: pUrl },
+                            })
+                          }
+                          className={`relative w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition ${
+                            isActive ? 'border-amber-400 ring-2 ring-amber-400/50 scale-105' : 'border-slate-700 opacity-80 hover:opacity-100'
+                          }`}
+                        >
+                          <img src={pUrl} alt={`Speaker ${pIdx + 1}`} className="w-full h-full object-cover" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* 1. Primary Layout Selection Tabs: 1 Image vs 2 Image vs Multi Grid vs Inset Circle */}
+            {card.newsType !== 'text_breaking' && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
@@ -3779,6 +3931,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <span className="text-[10px] font-normal opacity-80">सिंगल फुल स्क्रीन</span>
               </button>
 
+              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+                <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
+                  <div className="flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-rose-400/80" />
+                    <span>सर्कल फोटो (बंद)</span>
+                  </div>
+                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                </div>
+              ) : (
               <button
                 type="button"
                 data-testid="layout-btn-inset-circle"
@@ -3808,8 +3969,17 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </div>
                 <span className="text-[10px] font-normal opacity-80">मुख्य फोटो + फ्लोटिंग सर्कल</span>
               </button>
+              )}
 
-              {effectiveTier === 'basic' && !effectiveAdmin ? (
+              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+                <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
+                  <div className="flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-rose-400/80" />
+                    <span>2 इमेज (बंद)</span>
+                  </div>
+                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                </div>
+              ) : effectiveTier === 'basic' && !effectiveAdmin ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-amber-500/80" />
@@ -3894,6 +4064,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </button>
               )}
             </div>
+            )}
 
             {/* Sub-variant selector for Circle Photo Overlay */}
             {(card.layout === 'inset-circle' || card.showCirclePhoto) && (
@@ -4954,6 +5125,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <Lock className="w-3 h-3" />
                 <span>केवल PRO / VIP DESK</span>
               </span>
+            ) : ((card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && currentDynamicFrame?.watermarkConfig?.enabled === false) ? (
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-neutral-900 text-neutral-500 border border-neutral-700 flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                <span>फ्रेम में वॉटरमार्क बंद है</span>
+              </span>
             ) : (
               <button
                 type="button"
@@ -5105,6 +5281,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span>स्थान / जिला:</span>
             </label>
             <div className="flex items-center gap-2">
+              {((card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && currentDynamicFrame?.headerConfig?.showLocation === false) ? (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded bg-neutral-900 border border-neutral-700 text-neutral-500">
+                  🔒 इस फ्रेम में लोकेशन बॉक्स बंद है
+                </span>
+              ) : (
+              <>
               <span className="text-[11px] text-neutral-400">शो / हाइड:</span>
               <button
                 type="button"
@@ -5122,6 +5304,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               >
                 {card.showLocation !== false ? 'ON (दिखेगा)' : 'OFF (छिपा)'}
               </button>
+              </>
+              )}
             </div>
           </div>
 
@@ -5131,7 +5315,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               value={card.location || ''}
               onChange={(e) => onChange({ location: e.target.value })}
               placeholder="यहाँ अपना स्थान/जिला दर्ज करें (उदा. भोपाल / मध्य प्रदेश)"
-              disabled={card.showLocation === false}
+              disabled={card.showLocation === false || ((card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && currentDynamicFrame?.headerConfig?.showLocation === false)}
               className={`w-full bg-neutral-900 border rounded-lg px-3 py-2 text-xs focus:outline-none font-['Noto_Sans_Devanagari'] ${
                 card.showLocation === false
                   ? 'opacity-40 border-neutral-800 text-neutral-500 cursor-not-allowed'

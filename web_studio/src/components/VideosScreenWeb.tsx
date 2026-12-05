@@ -669,6 +669,11 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   // 7-Step Admin Upload Form State
   const [adminVideoFile, setAdminVideoFile] = useState<File | null>(null);
   const [adminVideoUrl, setAdminVideoUrl] = useState('');
+  const [adminIsDoubleVideo, setAdminIsDoubleVideo] = useState(false);
+  const [adminSecondaryVideoFile, setAdminSecondaryVideoFile] = useState<File | null>(null);
+  const [adminSecondaryVideoUrl, setAdminSecondaryVideoUrl] = useState('');
+  const [adminSecondaryDuration, setAdminSecondaryDuration] = useState<number>(0);
+  const [isUploadingSecondaryVideo, setIsUploadingSecondaryVideo] = useState(false);
   const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStageText, setUploadStageText] = useState('अपलोड हो रहा है...');
@@ -983,6 +988,108 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     }
   };
 
+  const handleSecondaryVideoFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const probeDuration = (videoFile: File): Promise<number> => {
+      return new Promise((resolve) => {
+        try {
+          const url = URL.createObjectURL(videoFile);
+          const v = document.createElement('video');
+          v.preload = 'metadata';
+          v.muted = true;
+          v.onloadedmetadata = () => {
+            const d = v.duration && isFinite(v.duration) ? v.duration : 0;
+            URL.revokeObjectURL(url);
+            resolve(d);
+          };
+          v.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve(0);
+          };
+          v.src = url;
+        } catch {
+          resolve(0);
+        }
+      });
+    };
+
+    const secDur = await probeDuration(file);
+    if (secDur > 178.9) {
+      alert('⛔ वीडियो 2 की अवधि 2 मिनट 58 सेकंड से अधिक है!');
+      e.target.value = '';
+      return;
+    }
+    const primaryDur = typeof adminDuration === 'number' ? adminDuration : Number(adminDuration || 0);
+    if (primaryDur > 0 && secDur > 0 && Math.abs(primaryDur - secDur) > 0.25) {
+      alert(`⛔ डबल वीडियो नियम: वीडियो 1 (${primaryDur.toFixed(1)}s) और वीडियो 2 (${secDur.toFixed(1)}s) की अवधि बिल्कुल समान होनी चाहिए!`);
+      e.target.value = '';
+      return;
+    }
+
+    setAdminSecondaryDuration(secDur);
+    setAdminSecondaryVideoFile(file);
+    setAdminSecondaryVideoUrl('');
+    setIsUploadingSecondaryVideo(true);
+
+    try {
+      const baseUrl = getApiBaseUrl();
+      const adminHeaders = await getAdminAuthHeadersAsync();
+      const CHUNK_SIZE = 6 * 1024 * 1024;
+      const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+
+      const initRes = await fetch(`${baseUrl}/api/admin/videos/upload-chunk-init`, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type || 'video/mp4',
+          totalChunks,
+          fileSize: file.size,
+        }),
+      });
+      if (!initRes.ok) throw new Error(`वीडियो 2 अपलोड प्रारंभ विफल (HTTP ${initRes.status})`);
+      const { uploadId } = await initRes.json();
+
+      for (let i = 0; i < totalChunks; i++) {
+        const chunkBuf = await file.slice(i * CHUNK_SIZE, Math.min(file.size, (i + 1) * CHUNK_SIZE)).arrayBuffer();
+        const latestHeaders = await getAdminAuthHeadersAsync();
+        const chunkHeaders: Record<string, string> = {
+          'Content-Type': 'application/octet-stream',
+          'x-upload-id': uploadId,
+          'x-chunk-index': String(i),
+        };
+        if (latestHeaders && (latestHeaders as any).Authorization) {
+          chunkHeaders.Authorization = (latestHeaders as any).Authorization;
+        }
+        const cRes = await fetch(
+          `${baseUrl}/api/admin/videos/upload-chunk?uploadId=${encodeURIComponent(uploadId)}&chunkIndex=${i}`,
+          { method: 'POST', headers: chunkHeaders, body: chunkBuf }
+        );
+        if (!cRes.ok) throw new Error(`वीडियो 2 भाग ${i + 1} अपलोड विफल`);
+      }
+
+      const compRes = await fetch(`${baseUrl}/api/admin/videos/upload-chunk-complete`, {
+        method: 'POST',
+        headers: { ...(await getAdminAuthHeadersAsync()), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadId }),
+      });
+      if (!compRes.ok) throw new Error('वीडियो 2 स्टोरेज सेव विफल');
+      const compData = await compRes.json();
+      setAdminSecondaryVideoUrl(compData.videoUrl);
+      if (compData.durationSeconds && compData.durationSeconds > 0) {
+        setAdminSecondaryDuration(compData.durationSeconds);
+      }
+      setIsUploadingSecondaryVideo(false);
+    } catch (err: any) {
+      setAdminSecondaryVideoUrl('');
+      setAdminSecondaryVideoFile(null);
+      setIsUploadingSecondaryVideo(false);
+      alert(`वीडियो 2 अपलोड में त्रुटि: ${err?.message || 'पुनः प्रयास करें'}`);
+    }
+  };
+
   // Step 5: Custom Thumbnail Image Upload
   const handleThumbnailUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1076,22 +1183,31 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
   // Step 6 & 7: Form Validation & Active Publishing
   const isFormValid = useMemo(() => {
-    return (
+    const baseValid =
       Boolean(adminVideoUrl.trim()) &&
       Boolean(adminRatio) &&
       Boolean(adminTitle.trim()) &&
-      Boolean(adminCaption.trim())
-    );
-  }, [adminVideoUrl, adminRatio, adminTitle, adminCaption]);
+      Boolean(adminCaption.trim());
+    if (adminIsDoubleVideo) {
+      return baseValid && Boolean(adminSecondaryVideoUrl.trim());
+    }
+    return baseValid;
+  }, [adminVideoUrl, adminIsDoubleVideo, adminSecondaryVideoUrl, adminRatio, adminTitle, adminCaption]);
 
   const handleAdminSubmitVideo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isFormValid) {
-      alert('कृपया वीडियो, रेशियो, शीर्षक और कैप्शन सभी आवश्यक फ़ील्ड भरें।');
+      alert(adminIsDoubleVideo
+        ? 'कृपया डबल वीडियो के दोनों वीडियो (Video 1 व Video 2), रेशियो, शीर्षक और कैप्शन भरें।'
+        : 'कृपया वीडियो, रेशियो, शीर्षक और कैप्शन सभी आवश्यक फ़ील्ड भरें।');
       return;
     }
 
     const numericDurSec = typeof adminDuration === 'number' ? adminDuration : Number(adminDuration || 0);
+    if (adminIsDoubleVideo && numericDurSec > 0 && adminSecondaryDuration > 0 && Math.abs(numericDurSec - adminSecondaryDuration) > 0.25) {
+      alert(`⛔ डबल वीडियो नियम: वीडियो 1 (${numericDurSec.toFixed(1)}s) और वीडियो 2 (${adminSecondaryDuration.toFixed(1)}s) की अवधि बिल्कुल समान होनी चाहिए!`);
+      return;
+    }
     if (numericDurSec > 178.9) {
       alert('⛔ वीडियो की अवधि 2 मिनट 58 सेकंड से अधिक है! केवल अंडर 3 मिनट (2m 58s तक) के वीडियो ही पब्लिश किए जा सकते हैं।');
       return;
@@ -1115,6 +1231,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       channel: adminChannel || currentUser?.channelName || 'एडमिन वायरल डेस्क',
       views: '1K देखा गया',
       videoUrl: adminVideoUrl.trim(),
+      isDoubleVideo: adminIsDoubleVideo,
+      secondaryVideoUrl: adminIsDoubleVideo ? adminSecondaryVideoUrl.trim() : undefined,
       thumbnailUrl:
         adminThumbnailUrl.trim() ||
         'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop',
@@ -1180,6 +1298,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       setAdminShowLocation(false);
       setAdminHeadlines(['', '', '', '']);
       setAdminVideoUrl('');
+      setAdminSecondaryVideoUrl('');
+      setAdminSecondaryVideoFile(null);
+      setAdminSecondaryDuration(0);
+      setAdminIsDoubleVideo(false);
       setAdminThumbnailUrl('');
       setAdminVideoFile(null);
       setAdminIsBonus(false);
@@ -2247,6 +2369,36 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
             )}
 
             <form onSubmit={handleAdminSubmitVideo} className="space-y-5">
+              {/* Single vs Double Video Mode Selector */}
+              <div className="p-3 bg-slate-950 rounded-xl border border-purple-500/30 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-purple-300">वीडियो मोड चुनें (Single vs Double Video):</span>
+                  <span className="text-[10px] text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded border border-purple-500/30 font-bold">
+                    Double Video = Pro & VIP Desk Only • समान अवधि अनिवार्य
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdminIsDoubleVideo(false)}
+                    className={`p-2 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                      !adminIsDoubleVideo ? 'bg-amber-500/20 border-amber-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    सिंगल वीडियो (Single Video)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdminIsDoubleVideo(true)}
+                    className={`p-2 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                      adminIsDoubleVideo ? 'bg-purple-500/20 border-purple-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    डबल वीडियो (Video 1 + Video 2)
+                  </button>
+                </div>
+              </div>
+
               {/* Step 1: Select Video File & Upload */}
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
@@ -2307,21 +2459,61 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                           <span>{uploadProgress}%</span>
                         </div>
                         <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className="bg-amber-400 h-1.5 rounded-full transition-all duration-300"
-                            style={{ width: `${uploadProgress}%` }}
-                          />
+                          <div className="bg-amber-400 h-full transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
                         </div>
                       </div>
                     )}
+                  </div>
+                </div>
+
+                {/* Video 2 Uploader (Strictly shown when Double Video is active) */}
+                {adminIsDoubleVideo && (
+                  <div className="pt-3 border-t border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-purple-300">वीडियो 2 (Secondary Video — वीडियो 1 के समान अवधि आवश्यक):</span>
+                      {adminSecondaryVideoUrl ? (
+                        <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                          <CheckCircle className="w-3.5 h-3.5" /> वीडियो 2 तैयार है
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="p-3 border-2 border-dashed border-purple-500/40 hover:border-purple-400 rounded-xl bg-slate-900/60 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition text-center">
+                        <Upload className="w-5 h-5 text-purple-400" />
+                        <span className="text-xs font-bold text-slate-200">
+                          {adminSecondaryVideoFile ? adminSecondaryVideoFile.name : 'वीडियो 2 फाइल चुनें'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,video/quicktime,video/*"
+                          className="hidden"
+                          onChange={handleSecondaryVideoFileSelect}
+                        />
+                      </label>
+                      <div className="p-3 bg-slate-900/40 rounded-xl border border-slate-800 flex flex-col justify-center">
+                        <span className="text-[11px] font-bold text-slate-400 block mb-1">या वीडियो 2 MP4 URL दर्ज करें:</span>
+                        <input
+                          type="text"
+                          value={adminSecondaryVideoUrl.startsWith('data:') ? '' : adminSecondaryVideoUrl}
+                          onChange={(e) => setAdminSecondaryVideoUrl(e.target.value)}
+                          placeholder="https://example.com/video2.mp4"
+                          className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-purple-400 focus:outline-hidden"
+                        />
+                        {isUploadingSecondaryVideo && (
+                          <span className="text-[10px] text-purple-300 mt-1 flex items-center gap-1">
+                            <Loader2 className="w-3 h-3 animate-spin" /> वीडियो 2 अपलोड हो रहा है...
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
                     {!isUploadingVideo && compressionSummary && (
                       <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-emerald-950/70 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">
                         {compressionSummary}
                       </div>
                     )}
                   </div>
-                </div>
-              </div>
 
               {/* Step 2: Select Ratio */}
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2">

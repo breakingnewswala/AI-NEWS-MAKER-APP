@@ -1617,6 +1617,12 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [rawSourceUrl, setRawSourceUrl] = useState('');
   const [rawImageUrl, setRawImageUrl] = useState('');
   const [rawAdditionalImageUrl, setRawAdditionalImageUrl] = useState('');
+  const [rawMultiPhotos, setRawMultiPhotos] = useState<string[]>([]);
+  const [rawNewsType, setRawNewsType] = useState<'text_breaking' | 'image_breaking' | 'bayanbazi'>('image_breaking');
+  const [rawSubheadline, setRawSubheadline] = useState('');
+  const [rawSpeakerName, setRawSpeakerName] = useState('');
+  const [rawSpeakerDesignation, setRawSpeakerDesignation] = useState('');
+  const [rawStatements, setRawStatements] = useState<string[]>(['', '', '']);
   const [rawStatus, setRawStatus] = useState<'Draft' | 'Pending' | 'Published'>('Published');
   const [rawSaving, setRawSaving] = useState(false);
   const [rawPreviewMode, setRawPreviewMode] = useState(false);
@@ -1641,13 +1647,75 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   };
 
   const handleRawAdditionalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (loadEvt) => {
-      setRawAdditionalImageUrl(loadEvt.target?.result as string);
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    Array.from(files).forEach((file, idx) => {
+      const reader = new FileReader();
+      reader.onload = (loadEvt) => {
+        const result = loadEvt.target?.result as string;
+        if (!result) return;
+        if (idx === 0 && !rawAdditionalImageUrl) {
+          setRawAdditionalImageUrl(result);
+        }
+        setRawMultiPhotos((prev) => [...prev, result]);
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleRemoveRawPhotoBg = (photoIdx: number) => {
+    const srcUrl = rawMultiPhotos[photoIdx];
+    if (!srcUrl) return;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = imgData.data;
+        const w = canvas.width;
+        const h = canvas.height;
+        // Sample border pixels to estimate background color
+        const samples: Array<[number, number, number]> = [];
+        for (let x = 0; x < w; x += Math.max(1, Math.floor(w / 20))) {
+          const topIdx = x * 4;
+          const botIdx = ((h - 1) * w + x) * 4;
+          samples.push([data[topIdx], data[topIdx + 1], data[topIdx + 2]]);
+          samples.push([data[botIdx], data[botIdx + 1], data[botIdx + 2]]);
+        }
+        const avgR = samples.reduce((s, p) => s + p[0], 0) / samples.length;
+        const avgG = samples.reduce((s, p) => s + p[1], 0) / samples.length;
+        const avgB = samples.reduce((s, p) => s + p[2], 0) / samples.length;
+        const threshold = 48;
+        for (let i = 0; i < data.length; i += 4) {
+          const dist = Math.sqrt(
+            (data[i] - avgR) ** 2 +
+            (data[i + 1] - avgG) ** 2 +
+            (data[i + 2] - avgB) ** 2
+          );
+          if (dist < threshold) {
+            data[i + 3] = 0;
+          } else if (dist < threshold + 22) {
+            data[i + 3] = Math.round(((dist - threshold) / 22) * 255);
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+        const pngUrl = canvas.toDataURL('image/png');
+        setRawMultiPhotos((prev) => prev.map((u, i) => (i === photoIdx ? pngUrl : u)));
+        if (photoIdx === 0 && !rawImageUrl) {
+          setRawImageUrl(pngUrl);
+        }
+        showAppSuccess('फोटो का बैकग्राउंड हटाकर पारदर्शी PNG तैयार कर दिया गया है!', 'BG हटाया गया');
+      } catch {
+        showAppWarning('इस फोटो का बैकग्राउंड ब्राउज़र द्वारा हटाया नहीं जा सका। कृपया PNG अपलोड करें।', 'त्रुटि');
+      }
     };
-    reader.readAsDataURL(file);
+    img.src = srcUrl;
   };
 
   const handleSaveRawNews = async () => {
@@ -1660,22 +1728,31 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       const finalTitle = rawHeadline.trim() || rawText.slice(0, 120);
       const finalSummary = rawDescription.trim() || rawText;
 
+      const finalAdditionalPhotos = Array.from(
+        new Set([rawAdditionalImageUrl, ...rawMultiPhotos].filter(Boolean))
+      );
+      const validStatements = rawStatements.map((s) => s.trim()).filter(Boolean);
       const newRawPost: NewsFeedPost = {
         id: `raw-${Date.now()}`,
         title: finalTitle,
         summary: finalSummary,
         sourceChannel: currentUser?.channelName || 'एडमिन डेस्क',
         sourceUrl: rawSourceUrl || '',
-        category: 'breaking',
-        categoryName: 'रॉ न्यूज़',
+        category: rawNewsType === 'bayanbazi' ? 'politics' : 'breaking',
+        categoryName: rawNewsType === 'bayanbazi' ? 'बयानबाजी' : rawNewsType === 'text_breaking' ? 'टेक्स्ट ब्रेकिंग' : 'रॉ न्यूज़',
         publishedTime: 'अभी-अभी',
-        imageUrl: rawImageUrl || '',
-        additionalPhotos: rawAdditionalImageUrl ? [rawAdditionalImageUrl] : [],
-        breaking: true,
+        imageUrl: rawImageUrl || finalAdditionalPhotos[0] || '',
+        additionalPhotos: finalAdditionalPhotos,
+        breaking: rawNewsType !== 'bayanbazi',
         isExclusive: true,
         timestamp: Date.now(),
         location: rawLocation || 'सेंट्रल डेस्क',
         fullContent: finalSummary,
+        newsType: rawNewsType,
+        subheadline: rawSubheadline.trim() || undefined,
+        speakerName: rawSpeakerName.trim() || undefined,
+        speakerDesignation: rawSpeakerDesignation.trim() || undefined,
+        statementQuotes: validStatements.length > 0 ? validStatements : undefined,
       };
 
       // 1. Prepend to local state & localStorage for zero-latency home feed publishing
@@ -1697,8 +1774,14 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
           description: finalSummary,
           location: rawLocation,
           sourceUrl: rawSourceUrl,
-          imageUrl: rawImageUrl,
+          imageUrl: rawImageUrl || finalAdditionalPhotos[0] || '',
           additionalImageUrl: rawAdditionalImageUrl,
+          additionalPhotos: finalAdditionalPhotos,
+          newsType: rawNewsType,
+          subheadline: rawSubheadline.trim() || undefined,
+          speakerName: rawSpeakerName.trim() || undefined,
+          speakerDesignation: rawSpeakerDesignation.trim() || undefined,
+          statementQuotes: validStatements,
           status: rawStatus,
           author: currentUser?.name || currentUser?.username || 'एडमिन',
         }),
@@ -1710,6 +1793,12 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       setRawDescription('');
       setRawImageUrl('');
       setRawAdditionalImageUrl('');
+      setRawMultiPhotos([]);
+      setRawNewsType('image_breaking');
+      setRawSubheadline('');
+      setRawSpeakerName('');
+      setRawSpeakerDesignation('');
+      setRawStatements(['', '', '']);
 
       if (onRefreshLiveNews) onRefreshLiveNews();
       window.dispatchEvent(new CustomEvent('ai_news_feed_refresh_needed'));
@@ -3897,6 +3986,21 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                             ब्रेकिंग
                           </span>
                         )}
+                        {post.newsType === 'text_breaking' && (() => {
+                          const ageMs = post.timestamp ? Date.now() - post.timestamp : 0;
+                          const isExpired60m = ageMs > 60 * 60 * 1000;
+                          const minsLeft = Math.max(0, Math.ceil((60 * 60 * 1000 - ageMs) / 60000));
+                          return (
+                            <span className={`px-2 py-0.5 text-[10px] font-black rounded-md border ${isExpired60m ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse'}`}>
+                              {isExpired60m ? '⏱️ टेक्स्ट ब्रेकिंग (समय समाप्त)' : `⚡ टेक्स्ट ब्रेकिंग (${minsLeft}m शेष)`}
+                            </span>
+                          );
+                        })()}
+                        {post.newsType === 'bayanbazi' && (
+                          <span className="px-2 py-0.5 bg-rose-600/90 text-white text-[10px] font-black rounded-md border border-rose-400/50">
+                            🎙️ बयानबाजी (Pro/VIP)
+                          </span>
+                        )}
                         {/* Category Badge with distinct visual style */}
                         <span className={`px-2.5 py-0.5 backdrop-blur-sm ${catTheme.badgeBg} text-[11px] font-bold rounded-md flex items-center gap-1`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${catTheme.accentDot}`} />
@@ -5205,6 +5309,93 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
             </div>
 
             <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+              {/* 3-Mode News Type Selector: Text Breaking | Image Breaking | Bayanbazi */}
+              <div className="p-3 bg-slate-950 border border-amber-500/30 rounded-xl space-y-2">
+                <label className="block text-xs font-black text-amber-400">
+                  खबर का प्रकार चुनें (News Mode):
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
+                    { id: 'image_breaking', label: 'इमेज ब्रेकिंग' },
+                    { id: 'bayanbazi', label: 'बयानबाजी (Statement)' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRawNewsType(opt.id as any)}
+                      className={`py-2 px-2 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                        rawNewsType === opt.id
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Bayanbazi Specific Fields */}
+              {rawNewsType === 'bayanbazi' && (
+                <div className="p-3 bg-rose-950/30 border border-rose-500/40 rounded-xl space-y-2.5">
+                  <div className="text-xs font-black text-rose-300">
+                    बयानबाजी विवरण (वक्ता का नाम, उपनाम, सब-हेडलाइन व 2-4 बयान):
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">वक्ता का नाम (Speaker Name):</label>
+                      <input
+                        type="text"
+                        value={rawSpeakerName}
+                        onChange={(e) => setRawSpeakerName(e.target.value)}
+                        placeholder="जैसे: नेहा बोरा / पीयूष गोयल"
+                        className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">उपनाम / पद (Designation):</label>
+                      <input
+                        type="text"
+                        value={rawSpeakerDesignation}
+                        onChange={(e) => setRawSpeakerDesignation(e.target.value)}
+                        placeholder="जैसे: राष्ट्रीय अध्यक्ष, AISA / केंद्रीय मंत्री"
+                        className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">सब-हेडलाइन (Subheadline - वैकल्पिक):</label>
+                    <input
+                      type="text"
+                      value={rawSubheadline}
+                      onChange={(e) => setRawSubheadline(e.target.value)}
+                      placeholder="संदर्भ या सब-हेडलाइन लिखें..."
+                      className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold text-slate-300">
+                      बयान विकल्प (2-4 बयान — यूज़र तुरंत चुन सकेगा):
+                    </label>
+                    {rawStatements.map((st, sIdx) => (
+                      <input
+                        key={sIdx}
+                        type="text"
+                        value={st}
+                        onChange={(e) => {
+                          const next = [...rawStatements];
+                          next[sIdx] = e.target.value;
+                          setRawStatements(next);
+                        }}
+                        placeholder={`बयान #${sIdx + 1}...`}
+                        className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Raw Text Input with Auto-Parse */}
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -5323,38 +5514,47 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                   </div>
                 </div>
 
-                {/* Additional Photo */}
+                {/* Additional Photos (Supports multiple for Bayanbazi speaker/PNG selection) */}
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
-                    अतिरिक्त फोटो (Additional Photo):
+                    अतिरिक्त फोटोज़ / PNG (Multiple Photos):
                   </label>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 flex-wrap">
                     <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
                       <Upload className="w-4 h-4 text-emerald-400" />
-                      <span>{rawAdditionalImageUrl ? 'फोटो बदलें' : 'दूसरी फोटो जोड़ें'}</span>
+                      <span>{rawMultiPhotos.length > 0 ? `${rawMultiPhotos.length} फोटोज़ जुड़ीं (+ और जोड़ें)` : 'फोटोज़ / PNG चुनें'}</span>
                       <input
                         type="file"
                         accept="image/*"
+                        multiple
                         className="hidden"
                         onChange={handleRawAdditionalImageUpload}
                       />
                     </label>
-                    {rawAdditionalImageUrl && (
-                      <div className="flex items-center gap-2">
+                    {rawMultiPhotos.map((pUrl, pIdx) => (
+                      <div key={pIdx} className="relative flex flex-col items-center gap-1">
                         <img
-                          src={rawAdditionalImageUrl}
-                          alt="Secondary Preview"
-                          className="w-10 h-10 object-cover rounded-lg border border-slate-700"
+                          src={pUrl}
+                          alt={`Extra ${pIdx + 1}`}
+                          className="w-12 h-12 object-cover rounded-lg border border-slate-700 bg-slate-900"
                         />
                         <button
                           type="button"
-                          onClick={() => setRawAdditionalImageUrl('')}
-                          className="text-xs text-red-400 hover:text-red-300 cursor-pointer font-bold"
+                          onClick={() => handleRemoveRawPhotoBg(pIdx)}
+                          className="px-1.5 py-0.5 rounded bg-purple-600/80 hover:bg-purple-500 text-white text-[9px] font-bold cursor-pointer"
+                          title="फोटो का बैकग्राउंड हटाएं (PNG)"
+                        >
+                          ✨ BG हटाएं
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRawMultiPhotos((prev) => prev.filter((_, idx) => idx !== pIdx))}
+                          className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] flex items-center justify-center cursor-pointer font-bold"
                         >
                           ✕
                         </button>
                       </div>
-                    )}
+                    ))}
                   </div>
                 </div>
               </div>

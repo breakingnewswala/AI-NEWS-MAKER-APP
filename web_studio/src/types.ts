@@ -129,6 +129,13 @@ export interface NewsCardData {
   headlineValidation?: any;
   originalHeadline?: string;
   subHeadline?: string;
+  newsType?: 'text_breaking' | 'image_breaking' | 'bayanbazi';
+  speakerName?: string;
+  speakerDesignation?: string;
+  statementQuotes?: string[];
+  statementBackgroundColor?: string;
+  statementBackgroundId?: string;
+  statementBackgroundImageUrl?: string;
   customScript?: string;
   formattedHeadline: string;
   highlightWords: string[];
