@@ -4227,6 +4227,100 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                           {renderCardActions(post)}
                         </div>
                       </div>
+                    ) : post.newsType === 'package_frame' ? (
+                      (() => {
+                        const pkgPrimary = post.imageUrl && !isFallbackThumbnail(post.imageUrl) ? post.imageUrl : '';
+                        const pkgPng = Array.isArray(post.additionalPhotos)
+                          ? post.additionalPhotos.find((p) => p && p !== post.imageUrl && !isFallbackThumbnail(p))
+                          : undefined;
+                        const hasPkgPng = Boolean(pkgPng);
+                        const upwardBlendMask = 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 22%, rgba(0,0,0,1) 46%, rgba(0,0,0,1) 100%)';
+                        const pkgLogoUrl = (currentUser as any)?.channelLogo || (currentUser as any)?.profileLogo || '/assets/breaking_news_wala_logo.png';
+                        return (
+                          <div
+                            onClick={() => setDetailModalPost(post)}
+                            className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-b from-rose-100 via-pink-50 to-slate-100 cursor-pointer flex flex-col justify-between"
+                            title="क्लिक करके पूरा विवरण देखें"
+                          >
+                            {/* Top-Center Customizable Logo */}
+                            <div className="relative z-20 pt-3 px-4 flex justify-center">
+                              <img
+                                src={pkgLogoUrl}
+                                alt="Logo"
+                                className="h-7 w-auto object-contain drop-shadow-sm"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src = '/assets/breaking_news_wala_logo.png';
+                                }}
+                              />
+                            </div>
+
+                            {/* Centered Header: Headline + Subheadline */}
+                            <div className="relative z-20 px-4 pt-1.5 text-center space-y-1">
+                              <h4 className="text-sm sm:text-base font-black text-slate-900 leading-snug line-clamp-3">
+                                {cleanViewerHeadline(post.title)}
+                              </h4>
+                              {(post as any).subHeadline && (
+                                <p className="text-[11px] font-bold italic text-slate-700 leading-snug line-clamp-2">
+                                  {(post as any).subHeadline}
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Primary Photo (100% if alone; 35% opacity BG if PNG cutout is also uploaded) with upward blend */}
+                            {pkgPrimary && (
+                              <div
+                                className="absolute inset-x-0 pointer-events-none overflow-hidden"
+                                style={{
+                                  top: hasPkgPng ? '26%' : '34%',
+                                  bottom: '7%',
+                                  zIndex: 10,
+                                  opacity: hasPkgPng ? 0.35 : 1,
+                                  WebkitMaskImage: upwardBlendMask,
+                                  maskImage: upwardBlendMask,
+                                }}
+                              >
+                                <img
+                                  src={pkgPrimary}
+                                  alt={post.title}
+                                  className="w-full h-full object-cover object-center"
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                />
+                              </div>
+                            )}
+
+                            {/* Centered PNG Cutout towards Footer (when both Primary + PNG are uploaded) */}
+                            {pkgPng && (
+                              <div
+                                className="absolute inset-x-0 pointer-events-none flex items-end justify-center overflow-hidden"
+                                style={{
+                                  top: '38%',
+                                  bottom: '7%',
+                                  zIndex: 15,
+                                }}
+                              >
+                                <img
+                                  src={pkgPng}
+                                  alt="Package Cutout"
+                                  className="max-h-full max-w-[88%] object-contain object-bottom drop-shadow-xl"
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                />
+                              </div>
+                            )}
+
+                            {/* Customizable Footer Strip */}
+                            <div className="relative z-20 mt-auto h-[7%] min-h-[24px] bg-slate-950/90 text-white px-3 flex items-center justify-between text-[9px] font-bold tracking-wide">
+                              <span className="truncate">{post.source || 'BREAKING NEWS'}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[8px]">पैकेज फ्रेम 4:5</span>
+                            </div>
+
+                            <div className="absolute top-2.5 right-2.5 z-30 flex items-center gap-1.5">
+                              {renderCardActions(post)}
+                            </div>
+                          </div>
+                        );
+                      })()
                     ) : (
                     <div
                       onClick={() => setDetailModalPost(post)}

@@ -1963,9 +1963,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
         const zoom = Math.max(1, crop.zoom ?? 1);
 
         const useTopBlend = Boolean(
-          slot.topEdgeBlend ||
-          df.statementOptions?.topEdgeBlend ||
-          (isStatementFrame && !slot.bgRemoval)
+          !(hasPackagePngOverlay && sIdx === 0) &&
+          (
+            slot.topEdgeBlend ||
+            df.statementOptions?.topEdgeBlend ||
+            (isStatementFrame && !slot.bgRemoval)
+          )
         );
 
         ctx.save();
@@ -2204,8 +2207,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
     try {
       const pkgBgImg = await loadImage(getSafeImageUrl(card.packageBgPhoto));
       if (pkgBgImg && pkgBgImg.naturalWidth > 1) {
-        const bgY = Math.round(height * 0.22);
-        const bgH = height - bgY;
+        const bgY = Math.round(height * (hasPackagePngOverlay ? 0.22 : 0.32));
+        const bgH = Math.round(height * (hasPackagePngOverlay ? 0.70 : 0.60));
         ctx.save();
         ctx.globalAlpha = hasPackagePngOverlay ? 0.35 : 1.0;
         if (typeof document !== 'undefined') {

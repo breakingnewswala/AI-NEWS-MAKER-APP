@@ -560,6 +560,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
   // Sample Media for Dual Live Preview (Req 6 & 18)
   const [samplePhotoPreview, setSamplePhotoPreview] = useState<string>(initialFrame?.samplePhotoUrl || '');
+  const [samplePackageBgUrl, setSamplePackageBgUrl] = useState<string>((initialFrame as any)?.packageBgPhoto || '');
   const [sampleVideoPreview, setSampleVideoPreview] = useState<string>(initialFrame?.sampleVideoUrl || '');
 
   // Pre-designed Callout PNG (Req 9 & 11)
@@ -1488,7 +1489,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           zIndex: 15 + idx,
         });
       });
-      if (isStatementFrame || newsFrameCategory === 'bayanbazi') {
+      if (isStatementFrame || newsFrameCategory === 'bayanbazi' || newsFrameCategory === 'package_frame' || designCategory === 'Package Frames') {
         newLayers.push({
           id: 'layer_subheadline',
           name: 'सब-हेडलाइन (Subheadline)',
@@ -1498,15 +1499,17 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           locked: false,
           zIndex: 17,
         });
-        newLayers.push({
-          id: 'layer_speaker_box',
-          name: 'नाम व उपनाम (Speaker Box)',
-          type: 'text',
-          rect: speakerBoxRect,
-          visible: true,
-          locked: false,
-          zIndex: 18,
-        });
+        if (isStatementFrame || newsFrameCategory === 'bayanbazi') {
+          newLayers.push({
+            id: 'layer_speaker_box',
+            name: 'नाम व उपनाम (Speaker Box)',
+            type: 'text',
+            rect: speakerBoxRect,
+            visible: true,
+            locked: false,
+            zIndex: 18,
+          });
+        }
       }
     }
 
@@ -3374,6 +3377,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       canvasHeight: selectedRatio === '4:5' ? 1350 : selectedRatio === '9:16' ? 1920 : 1080,
       sampleReferenceUrl: sampleImage,
       samplePhotoUrl: samplePhotoPreview,
+      packageBgPhoto: samplePackageBgUrl || undefined,
       sampleVideoUrl: sampleVideoPreview,
       primaryBackgroundAsset: primaryBackgroundAsset || undefined,
       primaryBackgroundMode: 'image',
@@ -3800,11 +3804,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                         फोटो फ्रेम प्रकार चुनें (Frame Mode Category):
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                         {[
                           { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग (Text Breaking)', desc: 'केवल टेक्स्ट व ब्रेकिंग कार्ड के लिए (बिना फोटो)' },
                           { id: 'image_breaking', label: 'रेगुलर न्यूज़ (Regular News)', desc: 'रेगुलर फोटो न्यूज़ व ब्रेकिंग ग्राफ़िक के लिए' },
                           { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi / Quote)', desc: 'फुटर फोटो/PNG, बयान, उप-हेडलाइन व नाम-उपनाम' },
+                          { id: 'package_frame', label: 'पैकेज फ्रेम (Package Frame)', desc: '4:5 बैकग्राउंड + केंद्रित PNG कटआउट, हेडलाइन व सब-हेडलाइन' },
                         ].map((cat) => {
                           const isSelectedCat = newsFrameCategory === cat.id;
                           return (
@@ -3821,6 +3826,30 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                       ? [{ ...prev[0], name: 'फुटर वक्ता फोटो (PNG/Blend)', slotType: 'cutout', topEdgeBlend: true, rect: { x: 10, y: 50, width: 80, height: 44 } }]
                                       : [{ id: 'slot_footer_speaker', name: 'फुटर वक्ता फोटो (PNG/Blend)', slotType: 'cutout', topEdgeBlend: true, rect: { x: 10, y: 50, width: 80, height: 44 }, required: true, cropMode: 'contain' }]
                                   );
+                                } else if (nextCat === 'package_frame') {
+                                  setIsStatementFrame(false);
+                                  setSelectedRatio('4:5');
+                                  setDesignCategory('Package Frames');
+                                  setPrimaryBackgroundHex('#FCE7F3');
+                                  setHeaderConfig((prev) => ({
+                                    ...prev,
+                                    showLogo: true,
+                                    logoPosition: 'center',
+                                    logoRect: { x: 39, y: 3, width: 22, height: 8 },
+                                  }));
+                                  setSubheadlineRect({ x: 8, y: 30, width: 84, height: 10 });
+                                  setPhotoSlots([
+                                    {
+                                      id: 'slot_package_png',
+                                      name: 'पैकेज PNG फोटो (Center Cutout)',
+                                      slotType: 'cutout',
+                                      topEdgeBlend: false,
+                                      bgRemoval: true,
+                                      rect: { x: 15, y: 43, width: 70, height: 49 },
+                                      required: true,
+                                      cropMode: 'contain',
+                                    },
+                                  ]);
                                 } else {
                                   setIsStatementFrame(false);
                                 }
@@ -3864,6 +3893,93 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           </div>
                           <div>
                             <label className="text-[10px] text-slate-400 block mb-0.5">सैंपल सब-हेडलाइन (Subheadline)</label>
+                            <input
+                              type="text"
+                              value={sampleSubheadline}
+                              onChange={(e) => setSampleSubheadline(e.target.value)}
+                              className="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white"
+                              placeholder="सब-हेडलाइन लिखें..."
+                            />
+                          </div>
+                        </div>
+                      )}
+                      {newsFrameCategory === 'package_frame' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800">
+                          <div>
+                            <label className="text-[10px] text-amber-300 font-bold block mb-1">
+                              बैकग्राउंड इमेज (PNG होने पर 35% ब्लेंड)
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <label className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer border border-slate-700">
+                                <span>{samplePackageBgUrl ? 'BG बदलें' : 'BG चुनें'}</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    const reader = new FileReader();
+                                    reader.onload = (ev) => {
+                                      if (ev.target?.result) setSamplePackageBgUrl(ev.target.result as string);
+                                    };
+                                    reader.readAsDataURL(file);
+                                  }}
+                                />
+                              </label>
+                              {samplePackageBgUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSamplePackageBgUrl('')}
+                                  className="px-2 py-1 rounded bg-rose-950/70 text-rose-300 text-[10px] font-bold cursor-pointer"
+                                >
+                                  हटाएं
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-emerald-300 font-bold block mb-1">
+                              सेंटर PNG कटआउट (रीलोकेटेबल)
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <label className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-[11px] font-bold cursor-pointer border border-emerald-500/40">
+                                <span>{samplePhotoPreview ? 'PNG बदलें' : 'PNG चुनें'}</span>
+                                <input
+                                  type="file"
+                                  accept="image/png,image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    const reader = new FileReader();
+                                    reader.onload = (ev) => {
+                                      if (ev.target?.result) {
+                                        const url = ev.target.result as string;
+                                        setSamplePhotoPreview(url);
+                                        setTestPhotos([url]);
+                                      }
+                                    };
+                                    reader.readAsDataURL(file);
+                                  }}
+                                />
+                              </label>
+                              {samplePhotoPreview && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSamplePhotoPreview('');
+                                    setTestPhotos([]);
+                                  }}
+                                  className="px-2 py-1 rounded bg-rose-950/70 text-rose-300 text-[10px] font-bold cursor-pointer"
+                                >
+                                  हटाएं
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-1">सैंपल सब-हेडलाइन (Subheadline)</label>
                             <input
                               type="text"
                               value={sampleSubheadline}
@@ -8299,39 +8415,71 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         )}
                       </>
                     ) : (
-                      photoSlots.map((slot, idx) => {
-                        const testSrc = testPhotos[idx] || samplePhotoPreview;
-                        const isSecondLayerPhoto = Boolean(
-                          isStatementFrame ||
-                          newsFrameCategory === 'bayanbazi' ||
-                          designCategory === 'Package Frames' ||
-                          designCategory === 'Package Frame'
-                        );
-                        return (
-                          <div
-                            key={slot.id}
-                            className="absolute overflow-hidden"
-                            style={{
-                              zIndex: isSecondLayerPhoto ? 14 : 1,
-                              left: `${slot.rect.x}%`,
-                              top: `${slot.rect.y}%`,
-                              width: `${slot.rect.width}%`,
-                              height: `${slot.rect.height}%`,
-                              borderRadius: `${slot.cornerRadius ?? 0}px`,
-                            }}
-                          >
-                            {testSrc ? (
-                              <img src={testSrc} alt={slot.name} className="w-full h-full object-cover" />
-                            ) : (
-                              <div className="w-full h-full bg-slate-800/90 border border-dashed border-slate-600 flex flex-col items-center justify-center p-2 text-center text-slate-400">
-                                <Camera className="w-5 h-5 mb-1 text-slate-500" />
-                                <span className="text-[9px] font-bold">फोटो टच करने के लिए स्टेप 4 पर जाएं</span>
-                                <span className="text-[8px] text-slate-500">(यहां आपकी चुनी हुई फोटो प्रदर्शित होगी)</span>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })
+                      <>
+                        {(newsFrameCategory === 'package_frame' || designCategory === 'Package Frames' || designCategory === 'Package Frame') && samplePackageBgUrl && (() => {
+                          const hasPkgPng = Boolean(testPhotos[0] || samplePhotoPreview);
+                          const upwardBlendMask = 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 22%, rgba(0,0,0,1) 46%, rgba(0,0,0,1) 100%)';
+                          return (
+                            <div
+                              className="absolute inset-x-0 pointer-events-none overflow-hidden"
+                              style={{
+                                top: hasPkgPng ? '22%' : '32%',
+                                height: hasPkgPng ? '70%' : '60%',
+                                zIndex: 13,
+                                opacity: hasPkgPng ? 0.35 : 1,
+                                WebkitMaskImage: upwardBlendMask,
+                                maskImage: upwardBlendMask,
+                              }}
+                            >
+                              <img src={samplePackageBgUrl} alt="Package BG" className="w-full h-full object-cover object-center" />
+                            </div>
+                          );
+                        })()}
+                        {photoSlots.map((slot, idx) => {
+                          const testSrc = testPhotos[idx] || samplePhotoPreview;
+                          const isPkgMode = newsFrameCategory === 'package_frame' || designCategory === 'Package Frames' || designCategory === 'Package Frame';
+                          const isSecondLayerPhoto = Boolean(
+                            isStatementFrame ||
+                            newsFrameCategory === 'bayanbazi' ||
+                            isPkgMode
+                          );
+                          if (isPkgMode && samplePackageBgUrl && !testSrc) {
+                            return null;
+                          }
+                          return (
+                            <div
+                              key={slot.id}
+                              className="absolute overflow-hidden"
+                              style={{
+                                zIndex: isSecondLayerPhoto ? 14 : 1,
+                                left: `${slot.rect.x}%`,
+                                top: `${slot.rect.y}%`,
+                                width: `${slot.rect.width}%`,
+                                height: `${slot.rect.height}%`,
+                                borderRadius: `${slot.cornerRadius ?? 0}px`,
+                              }}
+                            >
+                              {testSrc ? (
+                                <img
+                                  src={testSrc}
+                                  alt={slot.name}
+                                  className="w-full h-full"
+                                  style={{
+                                    objectFit: (isPkgMode || slot.slotType === 'cutout' || slot.cropMode === 'contain') ? 'contain' : 'cover',
+                                    objectPosition: (isPkgMode || slot.slotType === 'cutout') ? 'center bottom' : 'center',
+                                  }}
+                                />
+                              ) : (
+                                <div className="w-full h-full bg-slate-800/90 border border-dashed border-slate-600 flex flex-col items-center justify-center p-2 text-center text-slate-400">
+                                  <Camera className="w-5 h-5 mb-1 text-slate-500" />
+                                  <span className="text-[9px] font-bold">फोटो टच करने के लिए स्टेप 4 पर जाएं</span>
+                                  <span className="text-[8px] text-slate-500">(यहां आपकी चुनी हुई फोटो प्रदर्शित होगी)</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </>
                     )}
 
                     {/* LAYER 2: Panel B Original PNG Artwork (zIndex: 12 - Cutout over videoRect in Video Mode so video is never obscured) */}
@@ -8878,10 +9026,45 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
                   {/* Sample Photo Upload Control for Test in Preview B - Photo Mode ONLY */}
                   {generatorMode === 'photo' && (
-                    <div className="w-full flex items-center justify-center gap-2 pt-2">
+                    <div className="w-full flex flex-wrap items-center justify-center gap-2 pt-2">
+                      {(newsFrameCategory === 'package_frame' || designCategory === 'Package Frames' || designCategory === 'Package Frame') && (
+                        <>
+                          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs cursor-pointer shadow transition">
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>{samplePackageBgUrl ? 'बैकग्राउंड इमेज बदलें' : 'बैकग्राउंड इमेज अपलोड करें'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = (ev) => {
+                                  if (ev.target?.result) setSamplePackageBgUrl(ev.target.result as string);
+                                };
+                                reader.readAsDataURL(file);
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                          {samplePackageBgUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setSamplePackageBgUrl('')}
+                              className="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                            >
+                              BG हटाएँ
+                            </button>
+                          )}
+                        </>
+                      )}
                       <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer shadow transition">
                         <Camera className="w-3.5 h-3.5" />
-                        <span>{samplePhotoPreview ? 'सैंपल फोटो बदलें' : 'सैंपल फोटो अपलोड करें (स्लॉट टेस्ट)'}</span>
+                        <span>
+                          {(newsFrameCategory === 'package_frame' || designCategory === 'Package Frames')
+                            ? (samplePhotoPreview ? 'PNG कटआउट बदलें' : 'PNG कटआउट अपलोड करें')
+                            : (samplePhotoPreview ? 'सैंपल फोटो बदलें' : 'सैंपल फोटो अपलोड करें (स्लॉट टेस्ट)')}
+                        </span>
                         <input
                           type="file"
                           accept="image/*"

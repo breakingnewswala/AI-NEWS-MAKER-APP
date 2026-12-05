@@ -4392,6 +4392,63 @@ export default function App() {
       };
 
       const matchedDedicatedFrame = findDedicatedDynamicFrame(effectiveNewsType);
+      const defaultPackageFrameFallback: DynamicFrameConfig | undefined =
+        !matchedDedicatedFrame && effectiveNewsType === 'package_frame'
+          ? ({
+              id: 'df_package_default_4_5',
+              name: 'पैकेज फ्रेम 4:5 (डिफ़ॉल्ट)',
+              frameMode: 'photo',
+              frameType: 'graphic',
+              aspectRatio: '4:5',
+              designCategory: 'Package Frames',
+              newsFrameCategory: 'package_frame',
+              primaryBackgroundHex: '#FCE7F3',
+              primaryHeaderColor: '#0F172A',
+              primaryFooterColor: '#0F172A',
+              publicationStatus: 'published',
+              approvalStatus: 'APPROVED',
+              headerConfig: {
+                showLogo: true,
+                logoPosition: 'center',
+                logoRect: { x: 39, y: 3, width: 22, height: 8 },
+                showDateBadge: false,
+                showCategoryPill: false,
+              },
+              headlineSlots: [
+                {
+                  id: 'slot_headline_1',
+                  name: 'मुख्य हेडलाइन',
+                  role: 'headline',
+                  rect: { x: 6, y: 13, width: 88, height: 15 },
+                  fontFamily: 'Baloo 2',
+                  fontSize: 54,
+                  fontWeight: '900',
+                  textColor: '#0F172A',
+                  alignment: 'center',
+                  maxLines: 3,
+                },
+              ],
+              photoSlots: [
+                {
+                  id: 'slot_package_png',
+                  name: 'पैकेज PNG फोटो (Center Cutout)',
+                  slotType: 'cutout',
+                  cropMode: 'contain',
+                  bgRemoval: true,
+                  rect: { x: 15, y: 43, width: 70, height: 49 },
+                },
+              ],
+              footerConfig: {
+                showFooterBar: true,
+                footerBgColor: '#0F172A',
+                footerTextColor: '#FFFFFF',
+                footerHeightRatio: 0.08,
+                showSocialLinks: true,
+                showReporterInfo: true,
+              },
+            } as unknown as DynamicFrameConfig)
+          : undefined;
+      const effectiveMatchedDedicatedFrame = matchedDedicatedFrame || defaultPackageFrameFallback;
 
       // Home Screen News Card -> Graphic Workflow: Live AI generation path ONLY for Regular News (not dedicated modes)
       if (!isDedicatedMode) {
@@ -4415,8 +4472,8 @@ export default function App() {
       const effectiveHeadline = post.newsType === 'bayanbazi'
         ? ((post.statementQuotes && post.statementQuotes.find((q) => q && q.trim())) || baseTitle)
         : baseTitle;
-      const defaultFrameId = matchedDedicatedFrame
-        ? matchedDedicatedFrame.id
+      const defaultFrameId = effectiveMatchedDedicatedFrame
+        ? effectiveMatchedDedicatedFrame.id
         : post.newsType === 'text_breaking'
         ? 'jacket-text-breaking'
         : post.newsType === 'suvichar'
@@ -4436,7 +4493,7 @@ export default function App() {
           originalHeadline: post.title,
           frameDesign: defaultFrameId,
           templateId: defaultFrameId,
-          customDynamicFrame: matchedDedicatedFrame || undefined,
+          customDynamicFrame: effectiveMatchedDedicatedFrame || undefined,
           customFrameOverlayPng: undefined,
           logoX: undefined,
           logoY: undefined,

@@ -996,8 +996,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           <div
             className="absolute inset-x-0 pointer-events-none overflow-hidden select-none"
             style={{
-              top: '22%',
-              height: '78%',
+              top: hasPackagePngOverlay ? '22%' : '32%',
+              height: hasPackagePngOverlay ? '70%' : '60%',
               zIndex: 13,
               opacity: hasPackagePngOverlay ? 0.35 : 1,
               WebkitMaskImage: upwardBlendMask,
@@ -1089,9 +1089,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               const slotCrop = card.imagePositions?.[slotPosKey] || (sIdx === 0 ? (card.imagePositions?.main || card.imagePosition) : undefined);
               const slotCropStyle = getImageStyle(slotCrop);
               const useTopBlend = Boolean(
-                slot.topEdgeBlend ||
-                df.statementOptions?.topEdgeBlend ||
-                ((df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && !slot.bgRemoval)
+                !(hasPackagePngOverlay && sIdx === 0) &&
+                (
+                  slot.topEdgeBlend ||
+                  df.statementOptions?.topEdgeBlend ||
+                  ((df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && !slot.bgRemoval)
+                )
               );
               const topBlendMask = useTopBlend
                 ? 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 12%, rgba(0,0,0,1) 26%, rgba(0,0,0,1) 100%)'
