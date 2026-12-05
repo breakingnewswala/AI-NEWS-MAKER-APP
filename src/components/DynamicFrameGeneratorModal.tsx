@@ -3324,7 +3324,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       /\.gif(\?|#|$)/i.test(effectiveSaveLogoUrl) || /^data:image\/gif/i.test(effectiveSaveLogoUrl) ? 'gif' : 'png';
     const finalVersion = initialFrame?.id ? (initialFrame.version || 1) + 1 : 1;
     const isEditingApproved = Boolean(initialFrame?.id && initialFrame.approvalStatus === 'APPROVED' && !initialFrame.isTestFrame);
-    const keepAsTestFrame = designCategory === 'TEST_FRAMES' || (isEditingApproved ? isTestFrame : true);
+    const keepAsTestFrame = designCategory === 'TEST_FRAMES';
     const resolvedTargetCat = designCategory !== 'TEST_FRAMES'
       ? designCategory
       : ((initialFrame as any)?.targetCategory && (initialFrame as any).targetCategory !== 'TEST_FRAMES'
@@ -3964,6 +3964,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             setIsDoubleVideo(true);
                             setVideoRect({ x: 0, y: 12, width: 100, height: 34 });
                             setSecondaryVideoRect({ x: 0, y: 54, width: 100, height: 34 });
+                            setDesignCategory((prev) => (prev === 'TEST_FRAMES' ? 'TEST_FRAMES' : 'Two Window Frame'));
                             setAllowedPlans(['PRO', 'VIP DESK']);
                           }}
                           className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
@@ -9040,6 +9041,44 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Plan Tier Assignment (Master Admin decides BASIC, ADVANCED, PRO, VIP DESK) */}
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                  मेंबरशिप प्लान असाइनमेंट (कौन-से प्लान्स में यह फ्रेम काम करेगी)
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {DYNAMIC_PLAN_TIERS.map((tier) => {
+                    const isSelected = allowedPlans.includes(tier);
+                    return (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => {
+                          setAllowedPlans((prev) => {
+                            if (prev.includes(tier)) {
+                              const next = prev.filter((t) => t !== tier);
+                              return next.length > 0 ? next : [tier];
+                            }
+                            return [...prev, tier];
+                          });
+                        }}
+                        className={`px-3 py-2 rounded-xl border text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                          isSelected
+                            ? 'bg-emerald-600/25 border-emerald-400 text-emerald-300 shadow-sm'
+                            : 'bg-slate-950 border-slate-700 text-slate-400 hover:border-slate-500'
+                        }`}
+                      >
+                        <span>{isSelected ? '✓' : '+'}</span>
+                        <span>{tier}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  चयनित प्लान्स: <span className="text-amber-300 font-bold">{allowedPlans.join(', ')}</span> (कम से कम 1 प्लान आवश्यक)
+                </p>
               </div>
 
               {/* Test Frame Workflow Notice (Area 12 & 13) */}

@@ -45,8 +45,8 @@ assert(
 
 const videoStudio = read('src/components/VideoStudioWeb.tsx');
 assert(
-  videoStudio.includes('isCurrentDoubleVideo !== isFrameDoubleVideo') && videoStudio.includes('secondaryVideoRef'),
-  'VideoStudioWeb.tsx must strictly filter Double Video frames and sync secondaryVideoRef'
+  videoStudio.includes('isCurrentDoubleVideo && !isFrameDoubleVideo') && videoStudio.includes('Two Window Frame') && videoStudio.includes('secondaryVideoRef'),
+  'VideoStudioWeb.tsx must filter Double Video frames when Double Video is active, expose Two Window Frame, and sync secondaryVideoRef'
 );
 
 // 3. Bayanbazi (Statement / Quote News): Admin Raw News, Frame Generator, CardEditor & CardPreview

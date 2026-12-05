@@ -456,10 +456,7 @@ export function getCompatibleFrames(options: {
   const active = VIDEO_FRAME_DEFINITIONS.filter((f) => !REMOVED_BUILTIN_VIDEO_FRAME_IDS.has(f.id));
 
   if (isOnly4_5 || aspectRatio === '4:5') {
-    return active.filter(
-      (f) => (f.canvasRatio === '4:5' || f.canvasRatio === '9:16') &&
-             (f.supportedModes.includes('core_4_5') || f.supportedModes.includes('native_4_5'))
-    );
+    return active.filter((f) => f.canvasRatio === '4:5');
   }
 
   if (aspectRatio === '9:16') {

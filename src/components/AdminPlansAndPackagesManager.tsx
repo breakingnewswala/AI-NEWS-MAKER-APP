@@ -663,9 +663,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
   const isSuperAdminUser = isUserMasterAdmin(effectiveCurrentUser) || isUserSuperAdmin(effectiveCurrentUser) || isEffectiveSuperAdmin(effectiveCurrentUser);
 
-  // Module C Security: Regular admin cannot view or access the restricted tabs
+  // Module C Security: Regular admin cannot view or access Master-Admin-only tabs (but CAN access 'templates' for Custom Frame Library & Reporter Ad Approval)
   useEffect(() => {
-    if (!isSuperAdminUser && (subTab === 'plans' || subTab === 'templates' || subTab === 'promocodes' || subTab === 'package_coupons' || subTab === 'users' || subTab === 'upgrade' || subTab === 'rss' || subTab === 'api_keys')) {
+    if (!isSuperAdminUser && (subTab === 'plans' || subTab === 'promocodes' || subTab === 'package_coupons' || subTab === 'users' || subTab === 'upgrade' || subTab === 'rss' || subTab === 'api_keys')) {
       setSubTab('');
     }
   }, [isSuperAdminUser, subTab]);

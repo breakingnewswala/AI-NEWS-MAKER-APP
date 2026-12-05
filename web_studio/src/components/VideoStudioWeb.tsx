@@ -3095,7 +3095,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         (df.approvalStatus && df.approvalStatus !== 'APPROVED') ||
         df.publicationStatus === 'draft'
       );
-      const resolvedCategory = getVideoFrameCategoryLabel(df);
+      const isDoubleFrame = Boolean(df.isDoubleVideo || df.videoConfig?.isDoubleVideo);
+      const resolvedCategory = !isPendingTest && isDoubleFrame && (!df.designCategory || df.designCategory === 'Regular Frame')
+        ? 'Two Window Frame'
+        : getVideoFrameCategoryLabel(df);
       return {
         id: df.id,
         name: df.name,
@@ -3103,7 +3106,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         description: df.description || `AI जनरेटेड ${ratio} वीडियो फ्रेम`,
         badge: isPendingTest ? '🧪 टेस्ट फ्रेम' : `★ AI ${ratio}`,
         canvasRatio: ratio,
-        supportedModes: ratio === '4:5' ? ['core_4_5', 'native_4_5'] : ratio === '9:16' ? ['full_9_16', 'core_4_5'] : ['standard'],
+        supportedModes: ratio === '4:5' ? ['native_4_5'] : ratio === '9:16' ? ['full_9_16'] : ['standard'],
         headline: {
           maxLines: df.textSlots?.[0]?.maxLines || 3,
           area: 'bottom',
@@ -3346,11 +3349,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       const isPendingTest = Boolean((df as any).isTestFrame);
       if (isPendingTest && !isAdminViewer) return false;
       const isFrameDoubleVideo = Boolean(df.rawDynamicFrame?.isDoubleVideo || df.rawDynamicFrame?.videoConfig?.isDoubleVideo);
-      if (isCurrentDoubleVideo !== isFrameDoubleVideo) return false;
+      // When user explicitly uploaded 2 videos, show only Double Video frames; in normal Studio view, show ALL frames including Two Window Frame
+      if (isCurrentDoubleVideo && !isFrameDoubleVideo) return false;
       const mode = (df as any).videoTargetMode || 'quick_video';
-      // In Admin Test Frames or Double Video mode, allow matching across modes so every published Double Video frame appears
-      if (!isPendingTest && !isCurrentDoubleVideo && mode !== currentMode) return false;
-      if (aspect === '4:5') return df.canvasRatio === '4:5' || df.canvasRatio === '9:16';
+      // In Admin Test Frames or Double Video frames, allow matching across modes so every Two Window / Test frame appears
+      if (!isPendingTest && !isFrameDoubleVideo && mode !== currentMode) return false;
+      // STRICT Aspect Ratio Core Rule: never cross-show 9:16 in 4:5/1:1/4:3 or vice versa
+      if (aspect === '4:5') return df.canvasRatio === '4:5';
       if (aspect === '9:16') return df.canvasRatio === '9:16';
       if (aspect === '1:1') return df.canvasRatio === '1:1';
       if (aspect === '4:3') return df.canvasRatio === '4:3';
@@ -3384,22 +3389,20 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const categorizedFramesList = useMemo(() => {
     const groups: { category: string; label: string; isTestGroup: boolean; frames: typeof compatibleFrames }[] = [];
 
-    // Admin & Master Admin ONLY: "टेस्ट फ्रेम्स" ALWAYS appears FIRST in horizontal tab bar when test frames exist
+    // Admin & Master Admin ONLY: "🧪 टेस्ट फ्रेम्स" ALWAYS appears FIRST permanently
     if (isAdminViewer) {
       const testFrames = compatibleFrames.filter(
         (f) => Boolean((f as any).isTestFrame) || (f as any).designCategory === 'TEST_FRAMES'
       );
-      if (testFrames.length > 0) {
-        groups.push({
-          category: 'TEST_FRAMES',
-          label: '🧪 टेस्ट फ्रेम्स',
-          isTestGroup: true,
-          frames: testFrames,
-        });
-      }
+      groups.push({
+        category: 'TEST_FRAMES',
+        label: '🧪 टेस्ट फ्रेम्स',
+        isTestGroup: true,
+        frames: testFrames,
+      });
     }
 
-    // Always render ALL 6 Video Frame Categories cleanly in requested priority order after Admin-only Test Frames
+    // Always render ALL 7 Video Frame Categories cleanly in requested priority order after Admin-only Test Frames
     const standardOrder = [
       { key: 'Regular Frame', label: 'Regular Frame' },
       { key: 'Clean Frame', label: 'Clean Frame' },
@@ -3407,6 +3410,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       { key: 'Two Line Frame', label: 'Two Line Frame' },
       { key: 'Breaking Frame', label: 'Breaking Frame' },
       { key: 'Viral Frame', label: 'Viral Frame' },
+      { key: 'Two Window Frame', label: 'Two Window Frame' },
     ];
 
     for (const item of standardOrder) {
@@ -4219,36 +4223,36 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           </div>
         </div>
 
-        {/* Right 50%: Headline Word / Font Gap Control */}
+        {/* Right 50%: Headline Line Gap Control (replaces Word Gap box in exact same size) */}
         <div className="p-2.5 sm:p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2 min-w-0">
           <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-slate-300 font-bold flex-wrap">
             <span className="flex items-center gap-1 truncate">
-              <ArrowLeftRight className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span className="truncate">शब्द गैप (Gap):</span>
+              <MoveVertical className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">लाइन गैप:</span>
             </span>
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                onClick={() => setHeadlineWordSpacing((prev) => Math.max(0, prev - 1))}
+                onClick={() => setHeadlineLineGap((prev) => Math.max(0, prev - 1))}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-                title="शब्द गैप कम करें"
+                title="लाइन गैप कम करें"
               >
                 -
               </button>
-              <span className="text-cyan-300 font-mono text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 bg-slate-900 rounded border border-slate-800">
-                +{headlineWordSpacing}px
+              <span className="text-emerald-300 font-mono text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 bg-slate-900 rounded border border-slate-800">
+                +{headlineLineGap}px
               </span>
               <button
                 type="button"
-                onClick={() => setHeadlineWordSpacing((prev) => Math.min(14, prev + 1))}
+                onClick={() => setHeadlineLineGap((prev) => Math.min(18, prev + 1))}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-                title="शब्द गैप बढ़ाएं"
+                title="लाइन गैप बढ़ाएं"
               >
                 +
               </button>
               <button
                 type="button"
-                onClick={() => setHeadlineWordSpacing(4)}
+                onClick={() => setHeadlineLineGap(4)}
                 className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[9px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
                 title="डिफ़ॉल्ट +4px"
               >
@@ -4259,70 +4263,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           <input
             type="range"
             min={0}
-            max={14}
+            max={18}
             step={1}
-            value={headlineWordSpacing}
-            onChange={(e) => setHeadlineWordSpacing(Number(e.target.value))}
-            className="w-full accent-cyan-400 cursor-pointer"
+            value={headlineLineGap}
+            onChange={(e) => setHeadlineLineGap(Number(e.target.value))}
+            className="w-full accent-emerald-400 cursor-pointer"
           />
           <div className="flex justify-between text-[8px] sm:text-[9px] text-slate-500 font-mono">
             <span>0px</span>
-            <span className="text-cyan-400 font-bold">+4px</span>
-            <span>+14px</span>
+            <span className="text-emerald-400 font-bold">+4px</span>
+            <span>+18px</span>
           </div>
-        </div>
-      </div>
-
-      {/* Line Gap Control (spacing between 2 or 3 headline lines) */}
-      <div className="p-2.5 sm:p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
-        <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-slate-300 font-bold flex-wrap">
-          <span className="flex items-center gap-1.5">
-            <MoveVertical className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>लाइन गैप (2–3 लाइनों के बीच की दूरी):</span>
-          </span>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setHeadlineLineGap((prev) => Math.max(0, prev - 1))}
-              className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-              title="लाइन गैप कम करें"
-            >
-              -
-            </button>
-            <span className="text-emerald-300 font-mono text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 bg-slate-900 rounded border border-slate-800">
-              +{headlineLineGap}px
-            </span>
-            <button
-              type="button"
-              onClick={() => setHeadlineLineGap((prev) => Math.min(18, prev + 1))}
-              className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
-              title="लाइन गैप बढ़ाएं"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => setHeadlineLineGap(4)}
-              className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[9px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
-              title="डिफ़ॉल्ट +4px"
-            >
-              रीसेट
-            </button>
-          </div>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={18}
-          step={1}
-          value={headlineLineGap}
-          onChange={(e) => setHeadlineLineGap(Number(e.target.value))}
-          className="w-full accent-emerald-400 cursor-pointer"
-        />
-        <div className="flex justify-between text-[8px] sm:text-[9px] text-slate-500 font-mono">
-          <span>कम (0px)</span>
-          <span className="text-emerald-400 font-bold">डिफ़ॉल्ट (+4px)</span>
-          <span>ज़्यादा (+18px)</span>
         </div>
       </div>
 
@@ -7833,7 +7784,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 ? vConf.headlineBgColor
                                 : undefined,
                             fontFamily: `'${headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari'}', "Noto Sans Devanagari", sans-serif`,
-                            rowGap: `${Math.max(1, Math.round(headlineLineGap * 0.35))}px`,
+                            rowGap: `${Math.max(2, Math.round(headlineLineGap * 0.65))}px`,
                           }}
                         >
                           {(() => {
@@ -7861,7 +7812,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               Math.min(isCompactMobile ? 25 : 34, Math.round(headlineFontSize * rawScale))
                             );
                             if (isDefaultPlaceholder) {
-                              domFontPx = Math.min(domFontPx, isCompactMobile ? 16 : 21);
+                              domFontPx = Math.min(Math.max(domFontPx, isCompactMobile ? 16 : 21), isCompactMobile ? 19 : 25);
                             }
                             const domMaxChars = isDefaultPlaceholder
                               ? (maxHeadLines === 3 ? 21 : 23)

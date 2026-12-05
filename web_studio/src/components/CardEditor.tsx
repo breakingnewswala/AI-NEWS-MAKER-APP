@@ -3332,6 +3332,46 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span className="text-amber-400 font-bold">डिफ़ॉल्ट (48px)</span>
               <span>बड़ा (120px)</span>
             </div>
+
+            {/* Headline Line Gap Control (Photo News Studio) */}
+            <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>लाइन गैप:</span>
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ headlineLineGap: Math.max(0, (card.headlineLineGap ?? 0) - 1) })}
+                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    title="लाइन गैप कम करें"
+                  >
+                    -
+                  </button>
+                  <span className="text-emerald-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                    +{card.headlineLineGap ?? 0}px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ headlineLineGap: Math.min(20, (card.headlineLineGap ?? 0) + 1) })}
+                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    title="लाइन गैप बढ़ाएं"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="20"
+                step="1"
+                value={card.headlineLineGap ?? 0}
+                onChange={(e) => onChange({ headlineLineGap: Number(e.target.value) })}
+                className="w-full accent-emerald-400 cursor-pointer"
+              />
+            </div>
           </div>
 
           {/* Column 2: Custom Font & Quick Text Tools (Part 16 Web Desktop balanced layout) */}
@@ -3961,66 +4001,114 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         onClick={() => {
                           const srcUrl = card.images?.main || card.photoUrl;
                           if (!srcUrl) return;
-                          const img = new Image();
-                          img.crossOrigin = 'anonymous';
-                          img.onload = () => {
-                            try {
-                              const canvas = document.createElement('canvas');
-                              const maxDim = 900;
-                              const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-                              const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
-                              const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
-                              canvas.width = w;
-                              canvas.height = h;
-                              const ctx = canvas.getContext('2d');
-                              if (!ctx) return;
-                              ctx.drawImage(img, 0, 0, w, h);
-                              const imgData = ctx.getImageData(0, 0, w, h);
-                              const data = imgData.data;
-                              const visited = new Uint8Array(w * h);
-                              const queue = new Int32Array(w * h);
-                              let head = 0, tail = 0;
-                              const seeds: number[] = [];
-                              for (let x = 0; x < w; x++) seeds.push(x);
-                              for (let y = 0; y < h; y++) { seeds.push(y * w); seeds.push(y * w + (w - 1)); }
-                              const corners = [0, w - 1, Math.floor(h * 0.25) * w, Math.floor(h * 0.25) * w + w - 1];
-                              const refs = corners.map((idx) => [data[idx * 4], data[idx * 4 + 1], data[idx * 4 + 2]]);
-                              const matches = (idx: number) => {
-                                const r = data[idx * 4], g = data[idx * 4 + 1], b = data[idx * 4 + 2];
-                                return refs.some((c) => (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2 < 1800);
-                              };
-                              for (const s of seeds) {
-                                if (!visited[s] && matches(s)) { visited[s] = 1; queue[tail++] = s; }
-                              }
-                              let removedCount = 0;
-                              while (head < tail) {
-                                const cur = queue[head++];
-                                const cx = cur % w, cy = (cur - cx) / w;
-                                const cr = data[cur * 4], cg = data[cur * 4 + 1], cb = data[cur * 4 + 2];
-                                data[cur * 4 + 3] = 0;
-                                removedCount++;
-                                const nbs = [cx > 0 ? cur - 1 : -1, cx < w - 1 ? cur + 1 : -1, cy > 0 ? cur - w : -1, cy < h - 1 ? cur + w : -1];
-                                for (let n = 0; n < 4; n++) {
-                                  const nb = nbs[n];
-                                  if (nb >= 0 && !visited[nb]) {
-                                    const d = (data[nb * 4] - cr) ** 2 + (data[nb * 4 + 1] - cg) ** 2 + (data[nb * 4 + 2] - cb) ** 2;
-                                    if (d < 450 && matches(nb)) { visited[nb] = 1; queue[tail++] = nb; }
+                          const runRemoval = (loadUrl: string, allowDirectFallback: boolean) => {
+                            const img = new Image();
+                            img.crossOrigin = 'anonymous';
+                            img.onload = () => {
+                              try {
+                                const canvas = document.createElement('canvas');
+                                const maxDim = 900;
+                                const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+                                const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+                                const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+                                canvas.width = w;
+                                canvas.height = h;
+                                const ctx = canvas.getContext('2d');
+                                if (!ctx) return;
+                                ctx.drawImage(img, 0, 0, w, h);
+                                const imgData = ctx.getImageData(0, 0, w, h);
+                                const data = imgData.data;
+                                const visited = new Uint8Array(w * h);
+                                const queue = new Int32Array(w * h);
+                                let head = 0, tail = 0;
+
+                                // Sample perimeter seeds across top, left (upper 65%), and right (upper 65%)
+                                const seeds: number[] = [];
+                                for (let x = 0; x < w; x++) seeds.push(x);
+                                const maxEdgeY = Math.floor(h * 0.65);
+                                for (let y = 0; y < maxEdgeY; y++) {
+                                  seeds.push(y * w);
+                                  seeds.push(y * w + (w - 1));
+                                }
+
+                                // Build representative border color samples every ~12px
+                                const refs: [number, number, number][] = [];
+                                for (let x = 0; x < w; x += Math.max(8, Math.floor(w / 12))) {
+                                  refs.push([data[x * 4], data[x * 4 + 1], data[x * 4 + 2]]);
+                                }
+                                for (let y = 0; y < maxEdgeY; y += Math.max(8, Math.floor(h / 10))) {
+                                  const li = y * w;
+                                  const ri = y * w + (w - 1);
+                                  refs.push([data[li * 4], data[li * 4 + 1], data[li * 4 + 2]]);
+                                  refs.push([data[ri * 4], data[ri * 4 + 1], data[ri * 4 + 2]]);
+                                }
+
+                                const matches = (idx: number) => {
+                                  const r = data[idx * 4], g = data[idx * 4 + 1], b = data[idx * 4 + 2];
+                                  return refs.some((c) => (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2 < 2400);
+                                };
+                                for (const s of seeds) {
+                                  if (!visited[s] && matches(s)) { visited[s] = 1; queue[tail++] = s; }
+                                }
+                                let removedCount = 0;
+                                while (head < tail) {
+                                  const cur = queue[head++];
+                                  const cx = cur % w, cy = (cur - cx) / w;
+                                  const cr = data[cur * 4], cg = data[cur * 4 + 1], cb = data[cur * 4 + 2];
+                                  data[cur * 4 + 3] = 0;
+                                  removedCount++;
+                                  const nbs = [cx > 0 ? cur - 1 : -1, cx < w - 1 ? cur + 1 : -1, cy > 0 ? cur - w : -1, cy < h - 1 ? cur + w : -1];
+                                  for (let n = 0; n < 4; n++) {
+                                    const nb = nbs[n];
+                                    if (nb >= 0 && !visited[nb]) {
+                                      const d = (data[nb * 4] - cr) ** 2 + (data[nb * 4 + 1] - cg) ** 2 + (data[nb * 4 + 2] - cb) ** 2;
+                                      if (d < 620 && matches(nb)) { visited[nb] = 1; queue[tail++] = nb; }
+                                    }
                                   }
                                 }
+
+                                // Soft 1px edge feathering on boundary pixels adjacent to removed background
+                                for (let y = 1; y < h - 1; y++) {
+                                  for (let x = 1; x < w - 1; x++) {
+                                    const idx = y * w + x;
+                                    if (visited[idx]) continue;
+                                    const adjTransparent =
+                                      visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w];
+                                    if (adjTransparent) {
+                                      data[idx * 4 + 3] = Math.min(data[idx * 4 + 3], 150);
+                                    }
+                                  }
+                                }
+
+                                if (removedCount / (w * h) > 0.80) {
+                                  alert('इस फोटो का बैकग्राउंड विषय से बहुत मिलता-जुलता है — कृपया स्पष्ट बैकग्राउंड वाली फोटो या PNG चुनें।');
+                                  return;
+                                }
+                                if (removedCount / (w * h) < 0.02) {
+                                  alert('इस फोटो में स्पष्ट एकसमान बैकग्राउंड नहीं मिला — कृपया साफ़ बैकग्राउंड वाली फोटो या पहले से कटी PNG चुनें।');
+                                  return;
+                                }
+                                ctx.putImageData(imgData, 0, 0);
+                                const pngUrl = canvas.toDataURL('image/png');
+                                onChange({ photoUrl: pngUrl, images: { ...card.images, main: pngUrl } });
+                              } catch (err: any) {
+                                alert(`BG हटाने में त्रुटि: ${err?.message || 'फोटो CORS से सुरक्षित है, कृपया दूसरी फोटो या PNG अपलोड करें।'}`);
                               }
-                              if (removedCount / (w * h) > 0.78) {
-                                alert('इस फोटो का बैकग्राउंड विषय से बहुत मिलता-जुलता है — कृपया स्पष्ट बैकग्राउंड वाली फोटो या PNG चुनें।');
-                                return;
+                            };
+                            img.onerror = () => {
+                              if (allowDirectFallback && loadUrl !== srcUrl) {
+                                runRemoval(srcUrl, false);
+                              } else {
+                                alert('यह फोटो लोड नहीं हो सकी (CORS सुरक्षा)। कृपया अपने डिवाइस से फोटो अपलोड करें।');
                               }
-                              ctx.putImageData(imgData, 0, 0);
-                              const pngUrl = canvas.toDataURL('image/png');
-                              onChange({ photoUrl: pngUrl, images: { ...card.images, main: pngUrl } });
-                            } catch {}
+                            };
+                            img.src = loadUrl;
                           };
+
                           const proxiedSrc = srcUrl.startsWith('http') && !srcUrl.includes('/api/proxy-image')
                             ? `/api/proxy-image?url=${encodeURIComponent(srcUrl)}`
                             : srcUrl;
-                          img.src = proxiedSrc;
+                          runRemoval(proxiedSrc, true);
                         }}
                         className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
                       >

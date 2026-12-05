@@ -344,6 +344,7 @@ export interface NewsCardData {
   circlePhotoScale?: number; // Size percentage of card width (15% to 45%, default 28%)
   aspectRatio: AspectRatio;
   headlineFontSize: number;
+  headlineLineGap?: number;
   headlineAlign?: 'justify' | 'center' | 'left';
   headlineFontFamily?: string; // e.g. 'Baloo 2', 'Noto Sans Devanagari', 'Poppins', etc.
   headlineTextColor?: string; // Explicit headline text color override

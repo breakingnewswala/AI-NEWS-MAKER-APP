@@ -2900,24 +2900,53 @@ export function registerWhatsAppIntegration(
       };
     }
 
-    const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(templatePayload),
-    });
+    const dispatchOnce = async (langCode: string) => {
+      const payload = {
+        ...templatePayload,
+        template: {
+          ...templatePayload.template,
+          language: { code: langCode },
+        },
+      };
+      const resp = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      const resJson = await resp.json().catch(() => ({}));
+      return { resp, resJson };
+    };
 
-    const result = await response.json().catch(() => ({}));
-    if (response.ok && result?.messages?.[0]?.id) {
-      console.log(`[WhatsApp:Template] Template message dispatched (${templateName}) to ${maskedTo}`);
-      return result;
+    const { resp: firstResp, resJson: firstResult } = await dispatchOnce(templateLang);
+    if (firstResp.ok && firstResult?.messages?.[0]?.id) {
+      console.log(`[WhatsApp:Template] Template message dispatched (${templateName} [${templateLang}]) to ${maskedTo}`);
+      return firstResult;
     }
 
-    const errMsg = result?.error?.message || `HTTP ${response.status}`;
-    console.warn(`[WhatsApp:Template] Template send failed (${response.status}):`, errMsg);
-    throw new Error(`Meta Template Error: ${errMsg}`);
+    const firstCode = Number(firstResult?.error?.code || 0);
+    const firstErrMsg = firstResult?.error?.message || `HTTP ${firstResp.status}`;
+
+    // If Meta returns (#132001) translation mismatch, automatically retry common Meta language codes
+    if (firstCode === 132001 || firstErrMsg.includes("132001") || firstErrMsg.toLowerCase().includes("translation")) {
+      const fallbackLangs = ["hi", "hi_IN", "en_US", "en"].filter((c) => c !== templateLang);
+      for (const altLang of fallbackLangs) {
+        const { resp: altResp, resJson: altResult } = await dispatchOnce(altLang);
+        if (altResp.ok && altResult?.messages?.[0]?.id) {
+          console.log(`[WhatsApp:Template] Dispatched (${templateName}) using fallback language "${altLang}" to ${maskedTo}`);
+          return altResult;
+        }
+      }
+      console.warn(`[WhatsApp:Template] Template send failed (#132001) for ${templateName}:`, firstErrMsg);
+      throw new Error(
+        `Meta Template Error: (#132001) "${templateName}" टेम्पलेट Meta Business Manager में "${templateLang}" (या en_US/hi_IN) में Approved नहीं है। कृपया Template Manager में "Meta से सिंक करें" दबाएं या Meta Business Manager में यह टेम्पलेट सबमिट/अप्रूव करें।`
+      );
+    }
+
+    console.warn(`[WhatsApp:Template] Template send failed (${firstResp.status}):`, firstErrMsg);
+    throw new Error(`Meta Template Error: ${firstErrMsg}`);
   };
 
   const getKnowledgeContext = async (): Promise<{ context: string; count: number; errorCategory?: string }> => {
@@ -6740,9 +6769,11 @@ AI News Maker परिवार में आपका हार्दिक �
           const metaData = await metaResp.json().catch(() => ({}));
           if (metaResp.ok && Array.isArray(metaData?.data)) {
             syncedWithMeta = true;
+            const metaNames = new Set<string>();
             for (const item of metaData.data) {
               const name = String(item.name || "").trim();
               if (name) {
+                metaNames.add(name);
                 localTemplates[name] = {
                   ...(localTemplates[name] || {}),
                   id: item.id || localTemplates[name]?.id,
@@ -6751,8 +6782,14 @@ AI News Maker परिवार में आपका हार्दिक �
                   category: item.category || localTemplates[name]?.category || "MARKETING",
                   language: item.language || localTemplates[name]?.language || "hi",
                   components: item.components || localTemplates[name]?.components || [],
+                  metaSynced: true,
                   last_updated_time: Date.now(),
                 };
+              }
+            }
+            for (const key of Object.keys(localTemplates)) {
+              if (!metaNames.has(key)) {
+                localTemplates[key].metaSynced = false;
               }
             }
             saveTemplatesDatabase(localTemplates, centralDb);

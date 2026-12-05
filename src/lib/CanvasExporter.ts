@@ -8292,6 +8292,40 @@ export async function generateCardCanvas(
     const targetHeight = ratio < 1.1 ? 1080 : ratio > 1.5 ? 1920 : 1350;
     const dynamicScale = targetWidth / elemWidth;
 
+    // Pre-bake any data-top-blend images & inline loaded images to data URLs so html2canvas never drops masked/CORS photos
+    const liveImgs = Array.from(htmlElement.querySelectorAll('img')) as HTMLImageElement[];
+    const bakedSrcMap = new Map<number, string>();
+    liveImgs.forEach((liveImg, idx) => {
+      try {
+        if (!liveImg.complete || liveImg.naturalWidth === 0) return;
+        const hasTopBlend = Boolean(liveImg.closest('[data-top-blend="true"]'));
+        const isExternal = liveImg.src && !liveImg.src.startsWith('data:') && !liveImg.src.startsWith('blob:');
+        if (!hasTopBlend && !isExternal) return;
+        const tmp = document.createElement('canvas');
+        const cw = liveImg.naturalWidth;
+        const ch = liveImg.naturalHeight;
+        tmp.width = cw;
+        tmp.height = ch;
+        const tctx = tmp.getContext('2d');
+        if (!tctx) return;
+        tctx.drawImage(liveImg, 0, 0, cw, ch);
+        if (hasTopBlend) {
+          tctx.globalCompositeOperation = 'destination-in';
+          const grad = tctx.createLinearGradient(0, 0, 0, ch);
+          grad.addColorStop(0, 'rgba(0,0,0,0)');
+          grad.addColorStop(0.12, 'rgba(0,0,0,0.45)');
+          grad.addColorStop(0.26, 'rgba(0,0,0,1)');
+          grad.addColorStop(1, 'rgba(0,0,0,1)');
+          tctx.fillStyle = grad;
+          tctx.fillRect(0, 0, cw, ch);
+          tctx.globalCompositeOperation = 'source-over';
+        }
+        bakedSrcMap.set(idx, tmp.toDataURL('image/png'));
+      } catch {
+        // Ignore tainted canvas; html2canvas will still attempt with useCORS
+      }
+    });
+
     const html2canvas = (await import('html2canvas')).default;
     const rawCanvas = await html2canvas(htmlElement, {
       scale: dynamicScale,
@@ -8300,6 +8334,27 @@ export async function generateCardCanvas(
       backgroundColor: '#0a0a0a',
       logging: false,
       imageTimeout: 15000,
+      onclone: (clonedDoc: Document) => {
+        const clonedRoot =
+          clonedDoc.getElementById(elementId) ||
+          clonedDoc.getElementById('news-card-container') ||
+          clonedDoc.querySelector('[data-card-preview="true"]');
+        if (!clonedRoot) return;
+        // Strip CSS mask-image (html2canvas hides masked elements) since top-edge fade is pre-baked onto the image
+        const maskedEls = clonedRoot.querySelectorAll('[data-top-blend="true"]');
+        maskedEls.forEach((el) => {
+          const hEl = el as HTMLElement;
+          hEl.style.webkitMaskImage = 'none';
+          hEl.style.maskImage = 'none';
+        });
+        const clonedImgs = Array.from(clonedRoot.querySelectorAll('img')) as HTMLImageElement[];
+        clonedImgs.forEach((cImg, idx) => {
+          const baked = bakedSrcMap.get(idx);
+          if (baked) {
+            cImg.src = baked;
+          }
+        });
+      },
     });
 
     // Create normalized target canvas (1080x1080 for 1:1, 1080x1350 for 4:5, 1080x1920 for 9:16)

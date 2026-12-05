@@ -844,7 +844,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
             className={`w-full flex ${alignLineClass} whitespace-nowrap leading-none`}
             style={{
               minHeight: `${effectiveLineHeight}px`,
-              marginBottom: lIdx < canonicalLayout.lines.length - 1 ? `${Math.round(2 * previewScale)}px` : undefined,
+              marginBottom: lIdx < canonicalLayout.lines.length - 1 ? `${Math.round((2 + (card.headlineLineGap ?? 0)) * previewScale)}px` : undefined,
             }}
           >
             {line.map((token, tIdx) => {
@@ -1008,6 +1008,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 : availablePhotos[sIdx];
               const src = slotSrc || defaultAsset || (sIdx === 0 ? mainPhotoSrc : undefined);
               if (!src) {
+                if (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') {
+                  return null;
+                }
                 return (
                   <div
                     key={slot.id || sIdx}
@@ -1047,6 +1050,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               return (
                 <div
                   key={slot.id || sIdx}
+                  data-top-blend={useTopBlend ? 'true' : undefined}
                   className="absolute overflow-hidden"
                   style={{
                     left: `${slot.rect.x}%`,
@@ -2037,7 +2041,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               })()}
 
               {/* Breaking News Ribbon */}
-              {((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl))) && (
+              {(!(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi')
+                ? ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl)))
+                : Boolean(df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)) && (
                 <div
                   className="absolute pointer-events-auto"
                   style={{

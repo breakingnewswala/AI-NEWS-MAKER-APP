@@ -166,7 +166,9 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const [templateSendError, setTemplateSendError] = useState<string | null>(null);
 
   const getApprovedTemplatesList = () => {
-    const list = templates.filter((t) => (t.status || '').toUpperCase() === 'APPROVED');
+    const list = templates
+      .filter((t) => (t.status || '').toUpperCase() === 'APPROVED')
+      .sort((a, b) => Number(Boolean(b.metaSynced)) - Number(Boolean(a.metaSynced)));
     if (list.length > 0) return list;
     return [
       {
@@ -236,6 +238,9 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
         .sort((a, b) => Number(a) - Number(b))
         .map((k) => templateParamValues[Number(k)] || '');
 
+      const headerImgComp = (activeTpl?.components || []).find((c: any) => c.type === 'HEADER' && c.format === 'IMAGE');
+      const fallbackHeaderImg = headerImgComp?.example?.header_handle?.[0] || undefined;
+
       const res = await fetch(`/api/admin/whatsapp/conversations/${selectedConvId}/send-template`, {
         method: 'POST',
         headers: {
@@ -246,6 +251,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
           templateName: activeTemplateName || activeTpl?.name || 'ai_news_update',
           templateLang: activeTpl?.language || 'hi',
           parameters: paramsArray,
+          headerImage: fallbackHeaderImg,
           customPreviewText: renderTemplateLivePreview(),
         }),
       });
@@ -1731,7 +1737,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                       >
                         {getApprovedTemplatesList().map((tpl) => (
                           <option key={tpl.name} value={tpl.name}>
-                            {tpl.name} ({tpl.language || 'hi'}) — {tpl.category || 'MARKETING'}
+                            {tpl.name} ({tpl.language || 'hi'}) — {tpl.category || 'MARKETING'}{tpl.metaSynced === false ? ' [Local Seed - Meta पर नहीं]' : ''}
                           </option>
                         ))}
                       </select>

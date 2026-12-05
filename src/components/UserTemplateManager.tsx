@@ -106,6 +106,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   } | null>(null);
 
   // Admin Section Accordion States (Part 15 + Section C: Story Template Control + Section E: AI Frame Generator)
+  const [isCustomLibraryExpanded, setIsCustomLibraryExpanded] = useState(false);
   const [isGraphicsExpanded, setIsGraphicsExpanded] = useState(false);
   const [isVideoExpanded, setIsVideoExpanded] = useState(false);
   const [isStoryExpanded, setIsStoryExpanded] = useState(false);
@@ -1303,27 +1304,71 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         {/* USER TEMPLATES & FRAMES (Part 16: non-admins only) */}
         {/* USER & ADMIN CUSTOM FRAMES LIBRARY (4:5, 1:1, 9:16) */}
         {(activeTab === 'frames' || isAdmin) && (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-purple-950/20 p-3.5 rounded-xl border border-purple-500/20">
-              <div>
-                <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-purple-400" />
-                  कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)
-                </h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  अपनी बनाई या अपलोड की हुई कस्टम फ्रेम्स देखें, यूज़र प्रोफाइल को असाइन करें या सीधे स्टूडियो में लागू करें
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsAddingFrame(!isAddingFrame)}
-                className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto cursor-pointer transition shadow-md"
+          <div className={isAdmin ? 'border border-purple-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl' : 'space-y-4'}>
+            {isAdmin ? (
+              <div
+                onClick={() => setIsCustomLibraryExpanded(!isCustomLibraryExpanded)}
+                className="w-full p-4 bg-gradient-to-r from-purple-950/60 via-slate-900 to-fuchsia-950/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-800/80 transition cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
-                + नई कस्टम फ्रेम जोड़ें
-              </button>
-            </div>
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-purple-600/30 border border-purple-500/50 text-purple-300 shrink-0">
+                    <ImageIcon className="w-5 h-5 text-purple-400" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="text-base font-black text-white">कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)</h4>
+                      <span className="px-2 py-0.5 text-[10px] bg-purple-500/20 text-purple-300 font-bold rounded-full border border-purple-500/40">
+                        {frames.length} फ्रेम्स
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      अपनी बनाई या अपलोड की हुई कस्टम फ्रेम्स देखें, यूज़र प्रोफाइल को असाइन करें या सीधे स्टूडियो में लागू करें
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsCustomLibraryExpanded(true);
+                      setIsAddingFrame(!isAddingFrame);
+                    }}
+                    className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition shadow-md whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ नई कस्टम फ्रेम जोड़ें</span>
+                  </button>
+                  <div className="p-1.5 rounded-lg bg-slate-800 text-slate-300">
+                    {isCustomLibraryExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-purple-950/20 p-3.5 rounded-xl border border-purple-500/20">
+                <div>
+                  <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-purple-400" />
+                    कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    अपनी बनाई या अपलोड की हुई कस्टम फ्रेम्स देखें, यूज़र प्रोफाइल को असाइन करें या सीधे स्टूडियो में लागू करें
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAddingFrame(!isAddingFrame)}
+                  className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto cursor-pointer transition shadow-md"
+                >
+                  <Plus className="w-4 h-4" />
+                  + नई कस्टम फ्रेम जोड़ें
+                </button>
+              </div>
+            )}
+
+            {(!isAdmin || isCustomLibraryExpanded) && (
+              <div className={isAdmin ? 'p-4 sm:p-6 border-t border-purple-500/20 bg-slate-950/40 space-y-4 animate-in fade-in' : 'space-y-4'}>
 
             {/* Upload New Frame Drawer - Dual Mode: Combo Header+Footer vs Single Frame (4:5, 1:1, 9:16) */}
             {isAddingFrame && (
@@ -1638,6 +1683,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 })}
               </div>
             )}
+            </div>
+            )}
           </div>
         )}
 
@@ -1819,6 +1866,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
         <div className="space-y-6 animate-in fade-in">
           {/* Phase 5: Mobile Single-Row 5 Controls (A, B, C, D, E) + Details Section Below */}
           <div className="md:hidden space-y-3">
+            {isMasterAdmin && (
             <div className="grid grid-cols-5 gap-1">
               <button
                 type="button"
@@ -1915,6 +1963,21 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 <span className="text-[9.5px] font-bold leading-tight">E. सेंट्रल एसेट</span>
               </button>
             </div>
+            )}
+            {!isMasterAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsApprovalExpanded(!isApprovalExpanded)}
+                className={`w-full p-2.5 rounded-xl border text-center flex items-center justify-center gap-2 transition shadow-xs cursor-pointer ${
+                  isApprovalExpanded
+                    ? 'bg-indigo-600 text-white border-indigo-400 font-black shadow-md'
+                    : 'bg-slate-900 text-indigo-300 border-indigo-500/30'
+                }`}
+              >
+                <Layers className="w-4 h-4" />
+                <span className="text-xs font-bold">रिपोर्टर कस्टम विज्ञापन अप्रूवल</span>
+              </button>
+            )}
 
             {/* Additional Details (Pro, VIP Desk, 9:16) placed in separate section below */}
             <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-xl space-y-1.5 text-xs text-slate-300 shadow-sm">
@@ -1978,9 +2041,11 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             )}
           </div>
 
-          {/* Desktop 3-Section Collapsible Layout */}
+          {/* Desktop Collapsible Layout */}
           <div className="hidden md:block space-y-6">
-          {/* 15.1 SECTION 1: Graphics Template Control */}
+          {/* 15.1 SECTION 1: Graphics Template Control (Master Admin Only) */}
+          {isMasterAdmin && (
+          <>
           <div id="admin-graphics-section" className="border border-purple-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">
             <button
               type="button"
@@ -2165,8 +2230,10 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               </div>
             )}
           </div>
+          </>
+          )}
 
-          {/* 15.4 SECTION D: Custom Ad Reporter Approval */}
+          {/* 15.4 SECTION D: Custom Ad Reporter Approval (Visible to All Admins & Master Admin) */}
           <div id="custom-hf-approval-section" className="border border-indigo-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">
             <button
               type="button"
@@ -2200,7 +2267,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             )}
           </div>
 
-            {/* 15.5 SECTION E: Central Asset Libraries */}
+            {/* 15.5 SECTION E: Central Asset Libraries (Master Admin Only) */}
+            {isMasterAdmin && (
             <div id="admin-asset-libraries-section" className="border border-emerald-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">
               <button
                 type="button"
@@ -2236,6 +2304,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
         )}

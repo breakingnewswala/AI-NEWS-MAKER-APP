@@ -315,6 +315,7 @@ export type DynamicDesignCategory =
   | 'Breaking Frame'
   | 'Viral Frame'
   | 'Regular Frame'
+  | 'Two Window Frame'
   | 'Story Frames'
   | 'TEST_FRAMES';
 
@@ -342,6 +343,7 @@ export const VIDEO_FRAME_CATEGORIES: DynamicDesignCategory[] = [
   'Two Line Frame',
   'Breaking Frame',
   'Viral Frame',
+  'Two Window Frame',
 ];
 
 export type DynamicPlanTier = 'BASIC' | 'ADVANCED' | 'PRO' | 'VIP DESK';
