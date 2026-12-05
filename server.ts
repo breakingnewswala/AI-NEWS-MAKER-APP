@@ -15381,6 +15381,15 @@ app.get(["/api/user-profile", "/api/user/profile"], (req, res) => {
       callerEmail === 'admin.ainewsmaker@gmail.com' ||
       (caller?.role === 'superadmin' || caller?.role === 'admin');
     const isTargetAdmin = profileEmail === MASTER_ADMIN_EMAIL || profileEmail === 'admin.ainewsmaker@gmail.com';
+    if (profileEmail === 'support.ainewsmaker@gmail.com') {
+      const curLogo = (safeProfile.channelLogoUrl || safeProfile.channelLogoPngUrl || '').trim();
+      if (!curLogo) {
+        safeProfile.channelLogoUrl = '/assets/ai_news_maker_logo.png';
+        safeProfile.channelLogoPngUrl = '/assets/ai_news_maker_logo.png';
+        safeProfile.activeLogoUrl = '/assets/ai_news_maker_logo.png';
+        safeProfile.channelLogoType = 'png';
+      }
+    }
 
     if (!isOwner && !isMaster && !isTargetAdmin) {
       delete (safeProfile as any).city;
@@ -19569,18 +19578,11 @@ app.post("/api/logo-change-requests", (req, res) => {
     }
 
     const cleanEmail = userEmail.trim().toLowerCase();
-    const allRequests = loadLogoRequestsDatabase();
-
-    // Check if there is already a pending request for this user and type
-    const existingPending = allRequests.find(
-      (r) => r.userEmail === cleanEmail && r.status === "pending" && (r.requestType || "logo") === requestType
+    let allRequests = loadLogoRequestsDatabase();
+    // Replace any existing pending request for the same user & type so re-uploads always update cleanly
+    allRequests = allRequests.filter(
+      (r) => !(r.userEmail === cleanEmail && r.status === "pending" && (r.requestType || "logo") === requestType)
     );
-    if (existingPending) {
-      return res.status(409).json({
-        error: `आपका ${requestType === 'gif' ? 'GIF' : 'लोगो'} बदलने का अनुरोध पहले से एडमिन के पास लंबित है।`,
-        request: existingPending,
-      });
-    }
 
     let finalNewLogoUrl = newLogoUrl;
     // If newLogoUrl is a base64 DataURL, save it as a file on disk to prevent bloated database
@@ -34878,6 +34880,253 @@ app.post(["/api/logo-requests/:id/reject", "/api/logo-change-requests/:id/reject
     saveLogoRequestsDatabase(reqs);
 
     return res.json({ success: true, message: "लोगो अनुरोध अस्वीकृत कर दिया गया।" });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+// Reset User / Support Account Logo to Default
+app.post("/api/admin/reset-user-logo", requireAdminMiddleware, (req, res) => {
+  try {
+    const cleanEmail = String(req.body?.email || req.body?.targetUsername || "").trim().toLowerCase();
+    if (!cleanEmail) {
+      return res.status(400).json({ error: "User email is required" });
+    }
+    const defaultLogo = cleanEmail === MASTER_ADMIN_EMAIL
+      ? "/assets/breaking_news_wala_logo.png"
+      : "/assets/ai_news_maker_logo.png";
+
+    const allProfiles = loadProfilesDatabase();
+    const profileKey = allProfiles[cleanEmail]
+      ? cleanEmail
+      : Object.keys(allProfiles).find((k) => (allProfiles[k]?.email || "").toLowerCase().trim() === cleanEmail);
+    if (profileKey && allProfiles[profileKey]) {
+      allProfiles[profileKey].channelLogoUrl = defaultLogo;
+      allProfiles[profileKey].channelLogoPngUrl = defaultLogo;
+      allProfiles[profileKey].activeLogoUrl = defaultLogo;
+      allProfiles[profileKey].channelLogoGifUrl = "";
+      allProfiles[profileKey].channelLogoType = "png";
+      allProfiles[profileKey].updatedAt = Date.now();
+      saveProfilesDatabase(allProfiles);
+    }
+
+    try {
+      const accounts = loadUsersDatabase();
+      const idx = accounts.findIndex((a: any) => a.email && a.email.toLowerCase().trim() === cleanEmail);
+      if (idx >= 0) {
+        accounts[idx].channelLogoUrl = defaultLogo;
+        accounts[idx].channelLogoPngUrl = defaultLogo;
+        accounts[idx].activeLogoUrl = defaultLogo;
+        accounts[idx].channelLogoGifUrl = "";
+        accounts[idx].channelLogoType = "png";
+        saveUsersDatabase(accounts);
+      }
+    } catch {}
+
+    return res.json({ success: true, email: cleanEmail, defaultLogo });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+// ==========================================
+// MASTER ADMIN DEVELOPMENT MODE API (15/30/60/90 MIN + NOTIFY)
+// ==========================================
+const DEV_MODE_DB_PATH = path.join(DATA_DIR, "development_mode_db.json");
+
+interface DevModeSubscriber {
+  email?: string;
+  phone?: string;
+  name?: string;
+  subscribedAt: number;
+}
+
+interface DevelopmentModeState {
+  enabled: boolean;
+  durationMinutes: 15 | 30 | 60 | 90;
+  startedAt: number;
+  endsAt: number;
+  headline: string;
+  tagline: string;
+  subscribers: DevModeSubscriber[];
+  updatedBy?: string;
+}
+
+function loadDevelopmentModeState(): DevelopmentModeState {
+  const defaults: DevelopmentModeState = {
+    enabled: false,
+    durationMinutes: 30,
+    startedAt: 0,
+    endsAt: 0,
+    headline: "ऐप और वेबसाइट अभी डेवलपमेंट मोड पर है",
+    tagline: "बेहतर अनुभव के लिए तकनीकी अपडेट जारी है — निर्धारित समय के बाद सेवा पुनः लाइव हो जाएगी।",
+    subscribers: [],
+  };
+  try {
+    if (fs.existsSync(DEV_MODE_DB_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(DEV_MODE_DB_PATH, "utf8"));
+      return {
+        ...defaults,
+        ...parsed,
+        subscribers: Array.isArray(parsed?.subscribers) ? parsed.subscribers : [],
+      };
+    }
+  } catch {}
+  return defaults;
+}
+
+function saveDevelopmentModeState(state: DevelopmentModeState) {
+  try {
+    fs.writeFileSync(DEV_MODE_DB_PATH, JSON.stringify(state, null, 2), "utf8");
+  } catch (e) {
+    console.warn("[DevMode] Save error:", e);
+  }
+}
+
+async function dispatchDevelopmentModeLiveNotifications(state: DevelopmentModeState) {
+  const subs = Array.isArray(state.subscribers) ? state.subscribers : [];
+  try {
+    const existingNotifs = loadNotificationsDatabase();
+    const newNotif: StoredNotification = {
+      id: `notif_dev_live_${Date.now()}`,
+      title: "✅ AI News Maker अब लाइव हो गया है!",
+      message: "डेवलपमेंट अपडेट पूरा हो चुका है। अब आप सभी न्यूज़ कार्ड, ग्राफिक्स और वीडियो स्टूडियो का उपयोग कर सकते हैं।",
+      type: "success",
+      timestamp: Date.now(),
+      read: false,
+    } as any;
+    saveNotificationsDatabase([newNotif, ...existingNotifs.slice(0, 149)]);
+  } catch {}
+
+  for (const sub of subs) {
+    const cleanPhone = String(sub.phone || "").replace(/\D/g, "").slice(-10);
+    if (cleanPhone.length === 10 && typeof waIntegration?.sendWhatsAppText === "function") {
+      const waId = `91${cleanPhone}@s.whatsapp.net`;
+      const msg = `✅ *AI News Maker अब लाइव है!*\n\nनमस्ते ${sub.name || "यूज़र"}, ऐप और वेबसाइट का डेवलपमेंट अपडेट पूरा हो गया है। अब आप तुरंत लॉगिन करके ग्राफिक्स और रील्स बना सकते हैं।\n\n🔗 https://ainewsmaker.online`;
+      waIntegration.sendWhatsAppText(waId, msg).catch(() => {});
+    }
+  }
+}
+
+app.get("/api/development-mode", async (_req, res) => {
+  try {
+    const state = loadDevelopmentModeState();
+    const now = Date.now();
+    if (state.enabled && state.endsAt > 0 && now >= state.endsAt) {
+      state.enabled = false;
+      const pendingSubs = [...state.subscribers];
+      state.subscribers = [];
+      saveDevelopmentModeState(state);
+      if (pendingSubs.length > 0) {
+        dispatchDevelopmentModeLiveNotifications({ ...state, subscribers: pendingSubs }).catch(() => {});
+      }
+    }
+    const remainingMs = state.enabled && state.endsAt > now ? state.endsAt - now : 0;
+    return res.json({
+      success: true,
+      developmentMode: {
+        enabled: state.enabled,
+        durationMinutes: state.durationMinutes,
+        startedAt: state.startedAt,
+        endsAt: state.endsAt,
+        remainingMs,
+        headline: state.headline,
+        tagline: state.tagline,
+        subscriberCount: state.subscribers.length,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/admin/development-mode", requireAdminMiddleware, async (req, res) => {
+  try {
+    if (!isAuthorizedMasterAdmin(req)) {
+      return res.status(403).json({ error: "केवल मास्टर एडमिन ही डेवलपमेंट मोड बदल सकते हैं।" });
+    }
+    const { enabled, durationMinutes, headline, tagline } = req.body || {};
+    const current = loadDevelopmentModeState();
+    const validDurations = new Set([15, 30, 60, 90]);
+    const dur = validDurations.has(Number(durationMinutes))
+      ? (Number(durationMinutes) as 15 | 30 | 60 | 90)
+      : current.durationMinutes || 30;
+    const now = Date.now();
+
+    if (enabled === true) {
+      const nextState: DevelopmentModeState = {
+        ...current,
+        enabled: true,
+        durationMinutes: dur,
+        startedAt: now,
+        endsAt: now + dur * 60 * 1000,
+        headline: typeof headline === "string" && headline.trim() ? headline.trim() : current.headline,
+        tagline: typeof tagline === "string" && tagline.trim() ? tagline.trim() : current.tagline,
+        updatedBy: (req.headers["x-admin-email"] || MASTER_ADMIN_EMAIL).toString(),
+      };
+      saveDevelopmentModeState(nextState);
+      return res.json({
+        success: true,
+        developmentMode: {
+          ...nextState,
+          remainingMs: nextState.endsAt - now,
+          subscriberCount: nextState.subscribers.length,
+        },
+      });
+    } else {
+      const prevSubs = [...current.subscribers];
+      const nextState: DevelopmentModeState = {
+        ...current,
+        enabled: false,
+        durationMinutes: dur,
+        startedAt: 0,
+        endsAt: 0,
+        subscribers: [],
+      };
+      saveDevelopmentModeState(nextState);
+      if (current.enabled) {
+        dispatchDevelopmentModeLiveNotifications({ ...nextState, subscribers: prevSubs }).catch(() => {});
+      }
+      return res.json({
+        success: true,
+        developmentMode: {
+          ...nextState,
+          remainingMs: 0,
+          subscriberCount: 0,
+        },
+      });
+    }
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/development-mode/notify", (req, res) => {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const phone = String(req.body?.phone || "").replace(/\D/g, "").slice(-10);
+    const name = String(req.body?.name || "").trim();
+    if (!email && phone.length < 10) {
+      return res.status(400).json({ error: "नोटिफिकेशन पाने के लिए ईमेल या 10 अंकों का WhatsApp नंबर दर्ज करें।" });
+    }
+    const state = loadDevelopmentModeState();
+    const exists = state.subscribers.some(
+      (s) => (email && s.email === email) || (phone.length === 10 && s.phone === phone)
+    );
+    if (!exists) {
+      state.subscribers.push({
+        email: email || undefined,
+        phone: phone.length === 10 ? phone : undefined,
+        name: name || undefined,
+        subscribedAt: Date.now(),
+      });
+      saveDevelopmentModeState(state);
+    }
+    return res.json({
+      success: true,
+      message: "लाइव होते ही आपको ऐप नोटिफिकेशन और WhatsApp के माध्यम से सूचित किया जाएगा!",
+      subscriberCount: state.subscribers.length,
+    });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }

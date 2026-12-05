@@ -1300,53 +1300,68 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       return;
     }
 
-    // Strict trial/block guard before studio access or quota consumption
-    const sub = getUserSubscription(currentUser?.email);
-    const allowance = isUserActionAllowed(currentUser, sub);
-    if (!allowance.allowed) {
-      showAppWarning(allowance.reason || 'आपका ट्रायल समाप्त हो चुका है। कृपया पैकेज सब्सक्राइब करें।', 'ट्रायल समाप्त');
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+    try {
+      // Strict trial/block guard before studio access or quota consumption
+      const sub = getUserSubscription(currentUser?.email);
+      const allowance = isUserActionAllowed(currentUser, sub);
+      if (!allowance.allowed) {
+        showAppWarning(allowance.reason || 'आपका ट्रायल समाप्त हो चुका है। कृपया पैकेज सब्सक्राइब करें।', 'ट्रायल समाप्त');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+        }
+        return;
       }
-      return;
-    }
 
-    // Check if daily quota is already exhausted before opening studio
-    const defaultMax = (sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive)
-      ? 99
-      : (sub.planKey === 'PRO' || sub.tier === 'professional')
-        ? 50
-        : sub.planKey === 'ADVANCE'
-          ? 25
-          : 10;
-    const currentRemaining = dailyQuotaStatus?.remainingToday !== undefined ? dailyQuotaStatus.remainingToday : defaultMax;
-    if (!dailyQuotaStatus?.unlimited && currentRemaining <= 0) {
-      showAppWarning('आज की ग्राफिक निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।', 'दैनिक सीमा');
-      return;
+      // Check if daily quota is already exhausted before opening studio
+      const defaultMax = (sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive)
+        ? 99
+        : (sub.planKey === 'PRO' || sub.tier === 'professional')
+          ? 50
+          : sub.planKey === 'ADVANCE'
+            ? 25
+            : 10;
+      const currentRemaining = dailyQuotaStatus?.remainingToday !== undefined ? dailyQuotaStatus.remainingToday : defaultMax;
+      if (!dailyQuotaStatus?.unlimited && currentRemaining <= 0) {
+        showAppWarning('आज की ग्राफिक निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।', 'दैनिक सीमा');
+        return;
+      }
+    } catch (guardErr) {
+      console.warn('Studio guard check notice, proceeding:', guardErr);
     }
 
     // Optimistically decrement count immediately on click (e.g. 50 -> 49 or 10 -> 9)
-    if (!dailyQuotaStatus?.unlimited) {
-      const newRemaining = Math.max(0, currentRemaining - 1);
-      const newUsed = (dailyQuotaStatus?.usedToday ?? (defaultMax - currentRemaining)) + 1;
-      const optimisticStatus = {
-        ...(dailyQuotaStatus || {}),
-        maxAllowed: dailyQuotaStatus?.maxAllowed || defaultMax,
-        dailyQuota: dailyQuotaStatus?.dailyQuota || defaultMax,
-        remainingToday: newRemaining,
-        remainingDownloads: newRemaining,
-        usedToday: newUsed,
-        downloadsToday: newUsed,
-        isExhausted: newRemaining <= 0,
-      };
-      setDailyQuotaStatus(optimisticStatus as any);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('ai_news_download_status_updated', { detail: optimisticStatus }));
-        try {
-          localStorage.setItem(`daily_quota_${currentUser.email.toLowerCase().trim()}`, JSON.stringify(optimisticStatus));
-        } catch {}
+    try {
+      const sub = getUserSubscription(currentUser?.email);
+      const defaultMax = (sub.planKey === 'VIP DESK' || sub.tier === 'ultra' || sub.isTrialActive)
+        ? 99
+        : (sub.planKey === 'PRO' || sub.tier === 'professional')
+          ? 50
+          : sub.planKey === 'ADVANCE'
+            ? 25
+            : 10;
+      const currentRemaining = dailyQuotaStatus?.remainingToday !== undefined ? dailyQuotaStatus.remainingToday : defaultMax;
+      if (!dailyQuotaStatus?.unlimited) {
+        const newRemaining = Math.max(0, currentRemaining - 1);
+        const newUsed = (dailyQuotaStatus?.usedToday ?? (defaultMax - currentRemaining)) + 1;
+        const optimisticStatus = {
+          ...(dailyQuotaStatus || {}),
+          maxAllowed: dailyQuotaStatus?.maxAllowed || defaultMax,
+          dailyQuota: dailyQuotaStatus?.dailyQuota || defaultMax,
+          remainingToday: newRemaining,
+          remainingDownloads: newRemaining,
+          usedToday: newUsed,
+          downloadsToday: newUsed,
+          isExhausted: newRemaining <= 0,
+        };
+        setDailyQuotaStatus(optimisticStatus as any);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('ai_news_download_status_updated', { detail: optimisticStatus }));
+          try {
+            localStorage.setItem(`daily_quota_${currentUser.email.toLowerCase().trim()}`, JSON.stringify(optimisticStatus));
+          } catch {}
+        }
       }
-    }
+    } catch {}
 
     try {
       const requestId = `req_create_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -3738,13 +3753,16 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         <span>स्वीकृत करें व प्रकाशित करें</span>
                       </button>
                     )}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 relative z-20">
                       {/* खबर से ग्राफिक बनाएं / कॉइन अनलॉक */}
                       {isPostRestricted(post) ? (
                         <button
                           type="button"
                           disabled={isUnlockingPostId === post.id}
-                          onClick={() => handleUnlockNewsPost(post)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleUnlockNewsPost(post);
+                          }}
                           className="flex-1 py-1.5 px-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer whitespace-nowrap"
                         >
                           <Coins className="w-3.5 h-3.5 text-slate-950 shrink-0" />
@@ -3753,7 +3771,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => handleOpenStudioSafe(post)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenStudioSafe(post);
+                          }}
                           className={`flex-1 py-1.5 px-3 ${
                             isNewsGraphicCreated(currentUser?.email, post.id)
                               ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500'
@@ -4549,12 +4570,15 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         ✓ इस खबर का ग्राफिक बनाया जा चुका है
                       </span>
                     )}
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 relative z-20">
                       {isPostRestricted(post) ? (
                         <button
                           type="button"
                           disabled={isUnlockingPostId === post.id}
-                          onClick={() => handleUnlockNewsPost(post)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleUnlockNewsPost(post);
+                          }}
                           className="flex-1 py-2 px-3 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
                         >
                           <Coins className="w-3.5 h-3.5 text-slate-950 shrink-0" />
@@ -4563,7 +4587,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => handleOpenStudioSafe(post)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenStudioSafe(post);
+                          }}
                           className={`flex-1 py-2 px-3 ${
                             isNewsGraphicCreated(currentUser?.email, post.id)
                               ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white'
@@ -4941,6 +4968,35 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 />
               </div>
 
+              {editingPost.newsType === 'package_frame' && (
+                <div className="space-y-2 p-3 rounded-xl bg-amber-950/25 border border-amber-500/35">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-amber-300">
+                      सब-हेडलाइन (Subheadline — हेडर में हेडलाइन के नीचे)
+                    </label>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                      पैकेज फ्रेम (फिक्स्ड कंटेंट)
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={(editingPost as any).subHeadline || editingPost.subheadline || ''}
+                    onChange={(e) =>
+                      setEditingPost({
+                        ...editingPost,
+                        subheadline: e.target.value,
+                        ...({ subHeadline: e.target.value } as any),
+                      })
+                    }
+                    placeholder="सब-हेडलाइन लिखें..."
+                    className="w-full px-3 py-2 bg-slate-950 border border-amber-500/40 rounded-xl text-white text-xs font-semibold focus:border-amber-400 focus:outline-hidden"
+                  />
+                  <p className="text-[10px] text-slate-400">
+                    पैकेज फ्रेम का कंटेंट फिक्स रहता है — यहाँ से सीधे हेडलाइन, सब-हेडलाइन, विवरण और फोटो/PNG संपादित करें (AI प्री-अप्रूवल लागू नहीं होता)।
+                  </p>
+                </div>
+              )}
+
               {/* News Article URL with website navigation button per Part E */}
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -4985,7 +5041,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 />
               </div>
 
-              {/* Part 1.1: AI Headline & Caption Generation Button placed directly below URL & Short Description */}
+              {/* Part 1.1: AI Headline & Caption Generation Button (Hidden for Package Frame fixed content) */}
+              {editingPost.newsType !== 'package_frame' && (
               <div className="pt-0.5 pb-1">
                 <button
                   type="button"
@@ -5007,6 +5064,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                   )}
                 </button>
               </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -5398,7 +5456,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 )}
               </div>
 
-              {/* Editorial Pre-Approval & AI Generation Section */}
+              {/* Editorial Pre-Approval & AI Generation Section (Hidden for Package Frame fixed content) */}
+              {editingPost.newsType !== 'package_frame' && (
               <div className="p-4 bg-slate-950/80 border border-amber-500/40 rounded-xl space-y-3.5 shadow-inner">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
                   <div className="flex items-center gap-2">
@@ -5638,6 +5697,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                   </div>
                 </div>
               </div>
+              )}
 
               </div>
 

@@ -254,8 +254,9 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
     } catch {}
     const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
     const isAinewsAdmin = cleanEmail === 'admin.ainewsmaker@gmail.com';
+    const isSupportAdmin = cleanEmail === 'support.ainewsmaker@gmail.com';
     const isBnwAdmin = cleanEmail === 'breakingnewswala.com@gmail.com';
-    const defaultAdminLogo = isAinewsAdmin ? '/assets/ai_news_maker_logo.png' : (isBnwAdmin ? '/assets/breaking_news_wala_logo.png' : '');
+    const defaultAdminLogo = (isAinewsAdmin || isSupportAdmin) ? '/assets/ai_news_maker_logo.png' : (isBnwAdmin ? '/assets/breaking_news_wala_logo.png' : '');
 
     return {
       ...DEFAULT_PROFILE,
@@ -284,8 +285,9 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
     const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
     if (!cleanEmail) return;
     const isAinewsAdmin = cleanEmail === 'admin.ainewsmaker@gmail.com';
+    const isSupportAdmin = cleanEmail === 'support.ainewsmaker@gmail.com';
     const isBnwAdmin = cleanEmail === 'breakingnewswala.com@gmail.com';
-    const defaultAdminLogo = isAinewsAdmin ? '/assets/ai_news_maker_logo.png' : (isBnwAdmin ? '/assets/breaking_news_wala_logo.png' : '');
+    const defaultAdminLogo = (isAinewsAdmin || isSupportAdmin) ? '/assets/ai_news_maker_logo.png' : (isBnwAdmin ? '/assets/breaking_news_wala_logo.png' : '');
 
     fetch(getApiUrl(`/api/user-profile?email=${encodeURIComponent(cleanEmail)}`), {
       headers: getAuthHeaders(),
@@ -308,7 +310,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
           }
           setChannelProfile((prev) => {
             const rawCandidate = cloudP.channelLogoUrl || cloudP.channelLogoPngUrl || prev.channelLogoUrl || prev.channelLogoPngUrl || '';
-            const resolvedLogo = (!isAinewsAdmin && rawCandidate.includes('ai_news_maker_logo.png')) ? '' : (rawCandidate || defaultAdminLogo);
+            const resolvedLogo = (!(isAinewsAdmin || isSupportAdmin) && rawCandidate.includes('ai_news_maker_logo.png')) ? '' : (rawCandidate || defaultAdminLogo);
             const merged = {
               ...prev,
               fullName: cloudP.fullName || cloudP.name || prev.fullName,
@@ -1934,7 +1936,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
       const cleanEmail = (effectiveUser?.email || currentUser?.email || '').toLowerCase().trim();
       const isBnwAdmin = cleanEmail === 'breakingnewswala.com@gmail.com';
       const isAinewsAdmin = cleanEmail === 'admin.ainewsmaker@gmail.com';
-      const defaultAdminLogo = isBnwAdmin ? '/assets/breaking_news_wala_logo.png' : (isAinewsAdmin ? '/assets/ai_news_maker_logo.png' : '');
+      const isSupportAdmin = cleanEmail === 'support.ainewsmaker@gmail.com';
+      const defaultAdminLogo = isBnwAdmin ? '/assets/breaking_news_wala_logo.png' : ((isAinewsAdmin || isSupportAdmin) ? '/assets/ai_news_maker_logo.png' : '');
 
       // Check account uniqueness and restricted brands
       const uniqCheck = checkAccountUniqueness({
@@ -2715,8 +2718,159 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
           </div>
   );
 
+  const [devModeState, setDevModeState] = useState<{
+    enabled: boolean;
+    durationMinutes: 15 | 30 | 60 | 90;
+    endsAt: number;
+    remainingMs: number;
+    subscriberCount: number;
+  }>({
+    enabled: false,
+    durationMinutes: 30,
+    endsAt: 0,
+    remainingMs: 0,
+    subscriberCount: 0,
+  });
+  const [devModeLoading, setDevModeLoading] = useState(false);
+  const [devModeTick, setDevModeTick] = useState(Date.now());
+
+  useEffect(() => {
+    const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
+    if (!isUserSuperAdmin(cleanEmail)) return;
+    fetch(getApiUrl('/api/development-mode'), { cache: 'no-cache' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && d.developmentMode) {
+          setDevModeState({
+            enabled: Boolean(d.developmentMode.enabled),
+            durationMinutes: d.developmentMode.durationMinutes || 30,
+            endsAt: d.developmentMode.endsAt || 0,
+            remainingMs: d.developmentMode.remainingMs || 0,
+            subscriberCount: d.developmentMode.subscriberCount || 0,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.email, effectiveUser?.email]);
+
+  useEffect(() => {
+    if (!devModeState.enabled) return;
+    const t = setInterval(() => setDevModeTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [devModeState.enabled]);
+
+  const handleToggleDevMode = async (nextEnabled: boolean, durationOverride?: 15 | 30 | 60 | 90) => {
+    setDevModeLoading(true);
+    try {
+      const targetDuration = durationOverride || devModeState.durationMinutes || 30;
+      const res = await fetch(getApiUrl('/api/admin/development-mode'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ enabled: nextEnabled, durationMinutes: targetDuration }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.developmentMode) {
+        setDevModeState({
+          enabled: Boolean(data.developmentMode.enabled),
+          durationMinutes: data.developmentMode.durationMinutes || targetDuration,
+          endsAt: data.developmentMode.endsAt || 0,
+          remainingMs: data.developmentMode.remainingMs || 0,
+          subscriberCount: data.developmentMode.subscriberCount || 0,
+        });
+        window.dispatchEvent(new CustomEvent('ai_news_dev_mode_updated', { detail: data.developmentMode }));
+        showAppSuccess(
+          data.developmentMode.enabled
+            ? `डेवलपमेंट मोड ${targetDuration} मिनट के लिए सक्रिय हो गया! एडमिन और मास्टर एडमिन अकाउंट खुले रहेंगे।`
+            : 'डेवलपमेंट मोड बंद कर दिया गया — ऐप व वेबसाइट अब सभी यूज़र्स के लिए लाइव हैं!',
+          'डेवलपमेंट मोड'
+        );
+      }
+    } catch {}
+    setDevModeLoading(false);
+  };
+
   const renderProfileOnlyContent = () => (
     <div className="space-y-6 animate-in fade-in duration-200">
+      {/* MASTER ADMIN ONLY: DEVELOPMENT MODE CONTROL (15 / 30 / 60 / 90 MIN) */}
+      {isUserSuperAdmin((currentUser?.email || effectiveUser?.email || '').toLowerCase().trim()) && (
+        <div className={`rounded-2xl p-5 border-2 shadow-xl space-y-4 ${
+          devModeState.enabled
+            ? 'bg-gradient-to-br from-rose-950/70 via-slate-900 to-amber-950/40 border-rose-500/70'
+            : 'bg-slate-900 border-amber-500/40'
+        }`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className={`p-2 rounded-xl ${devModeState.enabled ? 'bg-rose-600 text-white animate-pulse' : 'bg-amber-500/20 text-amber-400'}`}>
+                <Zap className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <span>डेवलपमेंट मोड (मास्टर एडमिन)</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                    devModeState.enabled ? 'bg-rose-600 text-white' : 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
+                  }`}>
+                    {devModeState.enabled ? '🚧 सक्रिय (LIVE HOLD)' : '✅ लाइव मोड'}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  ऑन करने पर वेब, मोबाइल और Android ऐप पर सभी व्यूअर्स को रिवर्स टाइमर व नोटिफाई स्क्रीन दिखेगी; एडमिन व मास्टर एडमिन अकाउंट खुले रहेंगे।
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={devModeLoading}
+              onClick={() => handleToggleDevMode(!devModeState.enabled)}
+              className={`px-4 py-2 rounded-xl text-xs font-black shadow-lg transition cursor-pointer shrink-0 ${
+                devModeState.enabled
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                  : 'bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white'
+              }`}
+            >
+              {devModeLoading ? 'अपडेट हो रहा है...' : (devModeState.enabled ? '✅ लाइव करें (बंद करें)' : '🚧 डेवलपमेंट मोड ऑन करें')}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-300">टाइमर अवधि चुनें:</span>
+              {([15, 30, 60, 90] as const).map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  disabled={devModeLoading}
+                  onClick={() => {
+                    setDevModeState((p) => ({ ...p, durationMinutes: mins }));
+                    if (devModeState.enabled) {
+                      handleToggleDevMode(true, mins);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black border transition cursor-pointer ${
+                    devModeState.durationMinutes === mins
+                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                      : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                  }`}
+                >
+                  {mins} मिनट
+                </button>
+              ))}
+            </div>
+
+            {devModeState.enabled && devModeState.endsAt > devModeTick && (() => {
+              const secs = Math.max(0, Math.floor((devModeState.endsAt - devModeTick) / 1000));
+              const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+              const ss = String(secs % 60).padStart(2, '0');
+              return (
+                <div className="flex items-center gap-3 bg-slate-950/90 border border-rose-500/40 px-3 py-1.5 rounded-xl">
+                  <span className="text-[11px] font-bold text-rose-300">रिवर्स टाइमर: <strong className="font-mono text-white text-sm">{mm}:{ss}</strong></span>
+                  <span className="text-[10px] text-amber-300 font-bold">🔔 {devModeState.subscriberCount} नोटिफाई अनुरोध</span>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
       {/* SECTION: CHANNEL & LOGO BRANDING */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm space-y-4 transition-colors">
               <div className="border-b border-slate-800 pb-3 flex items-center justify-between">

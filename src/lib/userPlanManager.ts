@@ -2379,7 +2379,10 @@ export async function fetchLogoChangeRequests(userEmail?: string): Promise<LogoC
     const url = userEmail
       ? getApiUrl(`/api/logo-change-requests?email=${encodeURIComponent(userEmail.trim())}`)
       : getApiUrl('/api/logo-change-requests');
-    const res = await fetch(url, { cache: 'no-cache' });
+    const res = await fetch(url, {
+      cache: 'no-cache',
+      headers: !userEmail ? getAdminAuthHeaders() : getAuthHeaders(),
+    });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data.requests)) {
@@ -2564,6 +2567,7 @@ export function approveLogoChangeRequest(requestId: string): void {
       try {
         fetch(getApiUrl(`/api/logo-change-requests/${encodeURIComponent(requestId)}/approve`), {
           method: 'POST',
+          headers: getAdminAuthHeaders(),
         }).catch((err) => console.warn('Backend approveLogoChangeRequest notice:', err));
       } catch {}
 
@@ -2805,6 +2809,7 @@ export function rejectLogoChangeRequest(requestId: string): void {
     try {
       fetch(getApiUrl(`/api/logo-change-requests/${encodeURIComponent(requestId)}/reject`), {
         method: 'POST',
+        headers: getAdminAuthHeaders(),
       }).catch((err) => console.warn('Backend rejectLogoChangeRequest notice:', err));
     } catch {}
   }

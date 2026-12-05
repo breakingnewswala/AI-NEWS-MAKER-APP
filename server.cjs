@@ -27052,6 +27052,15 @@ app.get(["/api/user-profile", "/api/user/profile"], (req, res) => {
     );
     const isMaster = isAuthorizedMasterAdmin(req) || callerEmail === MASTER_ADMIN_EMAIL || callerEmail === "admin.ainewsmaker@gmail.com" || (caller?.role === "superadmin" || caller?.role === "admin");
     const isTargetAdmin = profileEmail === MASTER_ADMIN_EMAIL || profileEmail === "admin.ainewsmaker@gmail.com";
+    if (profileEmail === "support.ainewsmaker@gmail.com") {
+      const curLogo = (safeProfile.channelLogoUrl || safeProfile.channelLogoPngUrl || "").trim();
+      if (!curLogo) {
+        safeProfile.channelLogoUrl = "/assets/ai_news_maker_logo.png";
+        safeProfile.channelLogoPngUrl = "/assets/ai_news_maker_logo.png";
+        safeProfile.activeLogoUrl = "/assets/ai_news_maker_logo.png";
+        safeProfile.channelLogoType = "png";
+      }
+    }
     if (!isOwner && !isMaster && !isTargetAdmin) {
       delete safeProfile.city;
     }
@@ -30554,16 +30563,10 @@ app.post("/api/logo-change-requests", (req, res) => {
       return res.status(400).json({ error: "\u0932\u094B\u0917\u094B \u092C\u0926\u0932\u0928\u0947 \u0915\u093E \u0915\u093E\u0930\u0923 \u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F \u0939\u0948\u0964" });
     }
     const cleanEmail = userEmail.trim().toLowerCase();
-    const allRequests = loadLogoRequestsDatabase();
-    const existingPending = allRequests.find(
-      (r) => r.userEmail === cleanEmail && r.status === "pending" && (r.requestType || "logo") === requestType
+    let allRequests = loadLogoRequestsDatabase();
+    allRequests = allRequests.filter(
+      (r) => !(r.userEmail === cleanEmail && r.status === "pending" && (r.requestType || "logo") === requestType)
     );
-    if (existingPending) {
-      return res.status(409).json({
-        error: `\u0906\u092A\u0915\u093E ${requestType === "gif" ? "GIF" : "\u0932\u094B\u0917\u094B"} \u092C\u0926\u0932\u0928\u0947 \u0915\u093E \u0905\u0928\u0941\u0930\u094B\u0927 \u092A\u0939\u0932\u0947 \u0938\u0947 \u090F\u0921\u092E\u093F\u0928 \u0915\u0947 \u092A\u093E\u0938 \u0932\u0902\u092C\u093F\u0924 \u0939\u0948\u0964`,
-        request: existingPending
-      });
-    }
     let finalNewLogoUrl = newLogoUrl;
     if (newLogoUrl && typeof newLogoUrl === "string" && newLogoUrl.startsWith("data:image/")) {
       try {
@@ -42817,6 +42820,222 @@ app.post(["/api/logo-requests/:id/reject", "/api/logo-change-requests/:id/reject
     target.rejectedAt = Date.now();
     saveLogoRequestsDatabase(reqs);
     return res.json({ success: true, message: "\u0932\u094B\u0917\u094B \u0905\u0928\u0941\u0930\u094B\u0927 \u0905\u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E\u0964" });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/admin/reset-user-logo", requireAdminMiddleware, (req, res) => {
+  try {
+    const cleanEmail = String(req.body?.email || req.body?.targetUsername || "").trim().toLowerCase();
+    if (!cleanEmail) {
+      return res.status(400).json({ error: "User email is required" });
+    }
+    const defaultLogo = cleanEmail === MASTER_ADMIN_EMAIL ? "/assets/breaking_news_wala_logo.png" : "/assets/ai_news_maker_logo.png";
+    const allProfiles = loadProfilesDatabase();
+    const profileKey = allProfiles[cleanEmail] ? cleanEmail : Object.keys(allProfiles).find((k) => (allProfiles[k]?.email || "").toLowerCase().trim() === cleanEmail);
+    if (profileKey && allProfiles[profileKey]) {
+      allProfiles[profileKey].channelLogoUrl = defaultLogo;
+      allProfiles[profileKey].channelLogoPngUrl = defaultLogo;
+      allProfiles[profileKey].activeLogoUrl = defaultLogo;
+      allProfiles[profileKey].channelLogoGifUrl = "";
+      allProfiles[profileKey].channelLogoType = "png";
+      allProfiles[profileKey].updatedAt = Date.now();
+      saveProfilesDatabase(allProfiles);
+    }
+    try {
+      const accounts = loadUsersDatabase();
+      const idx = accounts.findIndex((a) => a.email && a.email.toLowerCase().trim() === cleanEmail);
+      if (idx >= 0) {
+        accounts[idx].channelLogoUrl = defaultLogo;
+        accounts[idx].channelLogoPngUrl = defaultLogo;
+        accounts[idx].activeLogoUrl = defaultLogo;
+        accounts[idx].channelLogoGifUrl = "";
+        accounts[idx].channelLogoType = "png";
+        saveUsersDatabase(accounts);
+      }
+    } catch {
+    }
+    return res.json({ success: true, email: cleanEmail, defaultLogo });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+var DEV_MODE_DB_PATH = import_path2.default.join(DATA_DIR, "development_mode_db.json");
+function loadDevelopmentModeState() {
+  const defaults = {
+    enabled: false,
+    durationMinutes: 30,
+    startedAt: 0,
+    endsAt: 0,
+    headline: "\u0910\u092A \u0914\u0930 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0905\u092D\u0940 \u0921\u0947\u0935\u0932\u092A\u092E\u0947\u0902\u091F \u092E\u094B\u0921 \u092A\u0930 \u0939\u0948",
+    tagline: "\u092C\u0947\u0939\u0924\u0930 \u0905\u0928\u0941\u092D\u0935 \u0915\u0947 \u0932\u093F\u090F \u0924\u0915\u0928\u0940\u0915\u0940 \u0905\u092A\u0921\u0947\u091F \u091C\u093E\u0930\u0940 \u0939\u0948 \u2014 \u0928\u093F\u0930\u094D\u0927\u093E\u0930\u093F\u0924 \u0938\u092E\u092F \u0915\u0947 \u092C\u093E\u0926 \u0938\u0947\u0935\u093E \u092A\u0941\u0928\u0903 \u0932\u093E\u0907\u0935 \u0939\u094B \u091C\u093E\u090F\u0917\u0940\u0964",
+    subscribers: []
+  };
+  try {
+    if (import_fs2.default.existsSync(DEV_MODE_DB_PATH)) {
+      const parsed = JSON.parse(import_fs2.default.readFileSync(DEV_MODE_DB_PATH, "utf8"));
+      return {
+        ...defaults,
+        ...parsed,
+        subscribers: Array.isArray(parsed?.subscribers) ? parsed.subscribers : []
+      };
+    }
+  } catch {
+  }
+  return defaults;
+}
+function saveDevelopmentModeState(state) {
+  try {
+    import_fs2.default.writeFileSync(DEV_MODE_DB_PATH, JSON.stringify(state, null, 2), "utf8");
+  } catch (e) {
+    console.warn("[DevMode] Save error:", e);
+  }
+}
+async function dispatchDevelopmentModeLiveNotifications(state) {
+  const subs = Array.isArray(state.subscribers) ? state.subscribers : [];
+  try {
+    const existingNotifs = loadNotificationsDatabase();
+    const newNotif = {
+      id: `notif_dev_live_${Date.now()}`,
+      title: "\u2705 AI News Maker \u0905\u092C \u0932\u093E\u0907\u0935 \u0939\u094B \u0917\u092F\u093E \u0939\u0948!",
+      message: "\u0921\u0947\u0935\u0932\u092A\u092E\u0947\u0902\u091F \u0905\u092A\u0921\u0947\u091F \u092A\u0942\u0930\u093E \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0905\u092C \u0906\u092A \u0938\u092D\u0940 \u0928\u094D\u092F\u0942\u091C\u093C \u0915\u093E\u0930\u094D\u0921, \u0917\u094D\u0930\u093E\u092B\u093F\u0915\u094D\u0938 \u0914\u0930 \u0935\u0940\u0921\u093F\u092F\u094B \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964",
+      type: "success",
+      timestamp: Date.now(),
+      read: false
+    };
+    saveNotificationsDatabase([newNotif, ...existingNotifs.slice(0, 149)]);
+  } catch {
+  }
+  for (const sub of subs) {
+    const cleanPhone = String(sub.phone || "").replace(/\D/g, "").slice(-10);
+    if (cleanPhone.length === 10 && typeof waIntegration?.sendWhatsAppText === "function") {
+      const waId = `91${cleanPhone}@s.whatsapp.net`;
+      const msg = `\u2705 *AI News Maker \u0905\u092C \u0932\u093E\u0907\u0935 \u0939\u0948!*
+
+\u0928\u092E\u0938\u094D\u0924\u0947 ${sub.name || "\u092F\u0942\u091C\u093C\u0930"}, \u0910\u092A \u0914\u0930 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0915\u093E \u0921\u0947\u0935\u0932\u092A\u092E\u0947\u0902\u091F \u0905\u092A\u0921\u0947\u091F \u092A\u0942\u0930\u093E \u0939\u094B \u0917\u092F\u093E \u0939\u0948\u0964 \u0905\u092C \u0906\u092A \u0924\u0941\u0930\u0902\u0924 \u0932\u0949\u0917\u093F\u0928 \u0915\u0930\u0915\u0947 \u0917\u094D\u0930\u093E\u092B\u093F\u0915\u094D\u0938 \u0914\u0930 \u0930\u0940\u0932\u094D\u0938 \u092C\u0928\u093E \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964
+
+\u{1F517} https://ainewsmaker.online`;
+      waIntegration.sendWhatsAppText(waId, msg).catch(() => {
+      });
+    }
+  }
+}
+app.get("/api/development-mode", async (_req, res) => {
+  try {
+    const state = loadDevelopmentModeState();
+    const now = Date.now();
+    if (state.enabled && state.endsAt > 0 && now >= state.endsAt) {
+      state.enabled = false;
+      const pendingSubs = [...state.subscribers];
+      state.subscribers = [];
+      saveDevelopmentModeState(state);
+      if (pendingSubs.length > 0) {
+        dispatchDevelopmentModeLiveNotifications({ ...state, subscribers: pendingSubs }).catch(() => {
+        });
+      }
+    }
+    const remainingMs = state.enabled && state.endsAt > now ? state.endsAt - now : 0;
+    return res.json({
+      success: true,
+      developmentMode: {
+        enabled: state.enabled,
+        durationMinutes: state.durationMinutes,
+        startedAt: state.startedAt,
+        endsAt: state.endsAt,
+        remainingMs,
+        headline: state.headline,
+        tagline: state.tagline,
+        subscriberCount: state.subscribers.length
+      }
+    });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/admin/development-mode", requireAdminMiddleware, async (req, res) => {
+  try {
+    if (!isAuthorizedMasterAdmin(req)) {
+      return res.status(403).json({ error: "\u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0939\u0940 \u0921\u0947\u0935\u0932\u092A\u092E\u0947\u0902\u091F \u092E\u094B\u0921 \u092C\u0926\u0932 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
+    }
+    const { enabled, durationMinutes, headline, tagline } = req.body || {};
+    const current = loadDevelopmentModeState();
+    const validDurations = /* @__PURE__ */ new Set([15, 30, 60, 90]);
+    const dur = validDurations.has(Number(durationMinutes)) ? Number(durationMinutes) : current.durationMinutes || 30;
+    const now = Date.now();
+    if (enabled === true) {
+      const nextState = {
+        ...current,
+        enabled: true,
+        durationMinutes: dur,
+        startedAt: now,
+        endsAt: now + dur * 60 * 1e3,
+        headline: typeof headline === "string" && headline.trim() ? headline.trim() : current.headline,
+        tagline: typeof tagline === "string" && tagline.trim() ? tagline.trim() : current.tagline,
+        updatedBy: (req.headers["x-admin-email"] || MASTER_ADMIN_EMAIL).toString()
+      };
+      saveDevelopmentModeState(nextState);
+      return res.json({
+        success: true,
+        developmentMode: {
+          ...nextState,
+          remainingMs: nextState.endsAt - now,
+          subscriberCount: nextState.subscribers.length
+        }
+      });
+    } else {
+      const prevSubs = [...current.subscribers];
+      const nextState = {
+        ...current,
+        enabled: false,
+        durationMinutes: dur,
+        startedAt: 0,
+        endsAt: 0,
+        subscribers: []
+      };
+      saveDevelopmentModeState(nextState);
+      if (current.enabled) {
+        dispatchDevelopmentModeLiveNotifications({ ...nextState, subscribers: prevSubs }).catch(() => {
+        });
+      }
+      return res.json({
+        success: true,
+        developmentMode: {
+          ...nextState,
+          remainingMs: 0,
+          subscriberCount: 0
+        }
+      });
+    }
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/development-mode/notify", (req, res) => {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const phone = String(req.body?.phone || "").replace(/\D/g, "").slice(-10);
+    const name = String(req.body?.name || "").trim();
+    if (!email && phone.length < 10) {
+      return res.status(400).json({ error: "\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u092A\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0908\u092E\u0947\u0932 \u092F\u093E 10 \u0905\u0902\u0915\u094B\u0902 \u0915\u093E WhatsApp \u0928\u0902\u092C\u0930 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964" });
+    }
+    const state = loadDevelopmentModeState();
+    const exists = state.subscribers.some(
+      (s) => email && s.email === email || phone.length === 10 && s.phone === phone
+    );
+    if (!exists) {
+      state.subscribers.push({
+        email: email || void 0,
+        phone: phone.length === 10 ? phone : void 0,
+        name: name || void 0,
+        subscribedAt: Date.now()
+      });
+      saveDevelopmentModeState(state);
+    }
+    return res.json({
+      success: true,
+      message: "\u0932\u093E\u0907\u0935 \u0939\u094B\u0924\u0947 \u0939\u0940 \u0906\u092A\u0915\u094B \u0910\u092A \u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0914\u0930 WhatsApp \u0915\u0947 \u092E\u093E\u0927\u094D\u092F\u092E \u0938\u0947 \u0938\u0942\u091A\u093F\u0924 \u0915\u093F\u092F\u093E \u091C\u093E\u090F\u0917\u093E!",
+      subscriberCount: state.subscribers.length
+    });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }

@@ -3572,7 +3572,29 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+              <div className="flex items-center gap-2 self-start sm:self-center shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(getApiUrl('/api/admin/reset-user-logo'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+                        body: JSON.stringify({ email: 'support.ainewsmaker@gmail.com' }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (res.ok && data.success) {
+                        setLogoReqMsg('सपोर्ट अकाउंट (support.ainewsmaker@gmail.com) का लोगो डिफ़ॉल्ट पर रीसेट कर दिया गया है।');
+                        fetchLogoChangeRequests().then((reqs) => setLogoRequests(reqs)).catch(() => {});
+                      }
+                    } catch {}
+                  }}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-black text-xs rounded-xl shadow flex items-center gap-1.5 cursor-pointer transition active:scale-95"
+                  title="सपोर्ट अकाउंट का लोगो डिफ़ॉल्ट पर रीसेट करें"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>सपोर्ट लोगो डिफ़ॉल्ट रीसेट</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsSheetsSyncModalOpen(true)}
@@ -3726,9 +3748,30 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[10px] text-slate-500 italic">
-                              {req.status === 'approved' ? 'अनलॉक पूर्ण' : 'कार्रवाई पूर्ण'}
-                            </span>
+                            <div className="flex items-center justify-end gap-2">
+                              <span className="text-[10px] text-slate-500 italic">
+                                {req.status === 'approved' ? 'अनलॉक पूर्ण' : 'कार्रवाई पूर्ण'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch(getApiUrl('/api/admin/reset-user-logo'), {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+                                      body: JSON.stringify({ email: req.userEmail }),
+                                    });
+                                    if (res.ok) {
+                                      setLogoReqMsg(`यूज़र ${req.userEmail} का लोगो डिफ़ॉल्ट पर रीसेट कर दिया गया है।`);
+                                    }
+                                  } catch {}
+                                }}
+                                className="px-2 py-1 bg-slate-800 hover:bg-amber-900/40 border border-slate-700 text-amber-300 font-bold text-[10px] rounded-lg cursor-pointer transition"
+                                title="इस अकाउंट का लोगो डिफ़ॉल्ट पर रीसेट करें"
+                              >
+                                डिफ़ॉल्ट रीसेट
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>

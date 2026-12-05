@@ -693,6 +693,64 @@ export default function App() {
   const studioModeRef = useRef<'graphic' | 'video'>('graphic');
   const hasUnsavedGraphicRef = useRef<boolean>(false);
   const [isUnsavedDraftExitModalOpen, setIsUnsavedDraftExitModalOpen] = useState(false);
+
+  // Global Master Admin Development Mode State (Web, Mobile & Android Viewers)
+  const [devModeOverlay, setDevModeOverlay] = useState<{
+    enabled: boolean;
+    durationMinutes: number;
+    endsAt: number;
+    headline: string;
+    tagline: string;
+  }>({ enabled: false, durationMinutes: 30, endsAt: 0, headline: '', tagline: '' });
+  const [devModeNowTick, setDevModeNowTick] = useState(Date.now());
+  const [devNotifyPhone, setDevNotifyPhone] = useState('');
+  const [devNotifySubmitted, setDevNotifySubmitted] = useState(false);
+  const [devNotifyMessage, setDevNotifyMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const syncDevMode = () => {
+      fetch(getApiUrl('/api/development-mode'), { cache: 'no-cache' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (active && d?.success && d.developmentMode) {
+            setDevModeOverlay({
+              enabled: Boolean(d.developmentMode.enabled),
+              durationMinutes: d.developmentMode.durationMinutes || 30,
+              endsAt: d.developmentMode.endsAt || 0,
+              headline: d.developmentMode.headline || 'ऐप और वेबसाइट अभी डेवलपमेंट मोड पर है',
+              tagline: d.developmentMode.tagline || '',
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    syncDevMode();
+    const poll = setInterval(syncDevMode, 30000);
+    const onCustom = (e: any) => {
+      if (e?.detail) {
+        setDevModeOverlay({
+          enabled: Boolean(e.detail.enabled),
+          durationMinutes: e.detail.durationMinutes || 30,
+          endsAt: e.detail.endsAt || 0,
+          headline: e.detail.headline || 'ऐप और वेबसाइट अभी डेवलपमेंट मोड पर है',
+          tagline: e.detail.tagline || '',
+        });
+      }
+    };
+    window.addEventListener('ai_news_dev_mode_updated', onCustom);
+    return () => {
+      active = false;
+      clearInterval(poll);
+      window.removeEventListener('ai_news_dev_mode_updated', onCustom);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!devModeOverlay.enabled) return;
+    const t = setInterval(() => setDevModeNowTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [devModeOverlay.enabled]);
   const [pendingNavigationTab, setPendingNavigationTab] = useState<AppTab | null>(null);
 
   // Navigate to tab cleanly using HTML5 history without visible hashtags or ?fresh= accumulation
@@ -4289,7 +4347,7 @@ export default function App() {
             category: post.categoryName,
             summary: formattedCaption,
             newsType: effectiveNewsType,
-            subHeadline: post.subheadline || prev.subHeadline,
+            subHeadline: (post as any).subHeadline || post.subheadline || prev.subHeadline,
             speakerName: post.speakerName || prev.speakerName,
             speakerDesignation: post.speakerDesignation || prev.speakerDesignation,
             statementQuotes: post.statementQuotes || prev.statementQuotes,
@@ -4537,7 +4595,7 @@ export default function App() {
           category: post.categoryName,
           summary: post.summary || '',
           newsType: post.newsType,
-          subHeadline: post.subheadline || '',
+          subHeadline: (post as any).subHeadline || post.subheadline || '',
           speakerName: post.speakerName || '',
           speakerDesignation: post.speakerDesignation || '',
           statementQuotes: post.statementQuotes || undefined,
@@ -7046,6 +7104,95 @@ export default function App() {
         />
       )}
       </Suspense>
+
+      {/* Global Development Mode Overlay for Viewers/Users (Admin & Master Admin bypass) */}
+      {devModeOverlay.enabled && devModeOverlay.endsAt > devModeNowTick && !isAdminUser && (() => {
+        const secs = Math.max(0, Math.floor((devModeOverlay.endsAt - devModeNowTick) / 1000));
+        const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+        const ss = String(secs % 60).padStart(2, '0');
+        return (
+          <div className="fixed inset-0 z-[9999] bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/90 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto">
+            <div className="w-full max-w-md bg-slate-900/95 border-2 border-amber-500/50 rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-5">
+              <div className="flex flex-col items-center gap-2">
+                <img
+                  src="/assets/ai_news_maker_logo.png"
+                  alt="AI News Maker"
+                  className="h-16 w-auto object-contain drop-shadow-lg"
+                />
+                <span className="text-xs font-black tracking-widest uppercase text-amber-400">
+                  AI NEWS MAKER · स्मार्ट डिजिटल न्यूज़ स्टूडियो
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <span className="inline-block px-3 py-1 rounded-full bg-rose-600/20 border border-rose-500/50 text-rose-300 text-[11px] font-black">
+                  🚧 डेवलपमेंट मोड सक्रिय
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black text-white leading-snug">
+                  {devModeOverlay.headline || 'ऐप और वेबसाइट अभी डेवलपमेंट मोड पर है'}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {devModeOverlay.durationMinutes} मिनट के बाद यह लाइव हो जाएगी। {devModeOverlay.tagline}
+                </p>
+              </div>
+
+              <div className="py-4 px-5 rounded-2xl bg-slate-950/90 border border-amber-500/40 shadow-inner">
+                <div className="text-[11px] font-bold text-slate-400 mb-1">लाइव होने में शेष समय (Reverse Countdown)</div>
+                <div className="text-4xl sm:text-5xl font-black font-mono text-amber-400 tracking-wider">
+                  {mm}:{ss}
+                </div>
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                {devNotifySubmitted ? (
+                  <div className="p-3 rounded-xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-xs font-bold">
+                    ✅ {devNotifyMessage || 'लाइव होते ही आपको ऐप व WhatsApp नोटिफिकेशन मिल जाएगा!'}
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      type="tel"
+                      value={devNotifyPhone}
+                      onChange={(e) => setDevNotifyPhone(e.target.value)}
+                      placeholder="WhatsApp नंबर दर्ज करें (वैकल्पिक — 10 अंक)"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs text-center focus:border-amber-400 focus:outline-hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch(getApiUrl('/api/development-mode/notify'), {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              email: currentUser?.email || '',
+                              phone: devNotifyPhone || currentUser?.whatsappNumber || currentUser?.mobileNumber || '',
+                              name: currentUser?.name || '',
+                            }),
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (res.ok && data.success) {
+                            setDevNotifySubmitted(true);
+                            setDevNotifyMessage(data.message);
+                          } else {
+                            setDevNotifyMessage(data.error || 'कृपया वैध WhatsApp नंबर दर्ज करें।');
+                          }
+                        } catch {}
+                      }}
+                      className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg cursor-pointer transition active:scale-95"
+                    >
+                      🔔 लाइव होने पर मुझे सूचित करें (App + WhatsApp)
+                    </button>
+                    {devNotifyMessage && !devNotifySubmitted && (
+                      <p className="text-[11px] text-rose-400 font-bold">{devNotifyMessage}</p>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
