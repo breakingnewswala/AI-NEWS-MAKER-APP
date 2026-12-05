@@ -444,6 +444,7 @@ export interface HeaderConfig {
   locationBadgeMode?: LocationBadgeMode;
   manualLocationAsset?: string; // Uploaded manual badge skin or static badge
   locationBadgeAssetId?: string;
+  bannedLocationBadgeIds?: string[];
   maxLocationWords?: number; // Bug Group C3: Master Admin per-frame limit (2, 3, 4, default 3)
   supportsLocationBadgeBackgroundColor?: boolean; // Bug Group C4: Conditional BG color support
   sliceConfig?: { leftWidthPct: number; rightWidthPct: number; centerMinPct?: number };
@@ -734,6 +735,7 @@ export interface DynamicFrameTemplate {
   quoteTextColor?: string; // Bug Group B: Text/Quote Text Color
   maxLocationWords?: number; // Bug Group C3: Location word limit
   supportsLocationBadgeBackgroundColor?: boolean; // Bug Group C4: Conditional BG color support
+  bannedLocationBadgeIds?: string[];
 }
 
 export interface UserStoryPreference {

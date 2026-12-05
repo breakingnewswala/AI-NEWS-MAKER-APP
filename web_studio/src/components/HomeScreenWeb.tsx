@@ -1671,45 +1671,94 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     img.onload = () => {
       try {
         const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth || img.width;
-        canvas.height = img.naturalHeight || img.height;
+        const maxDim = 900;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+        const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+        canvas.width = w;
+        canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
-        ctx.drawImage(img, 0, 0);
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
         const data = imgData.data;
-        const w = canvas.width;
-        const h = canvas.height;
-        // Sample border pixels to estimate background color
-        const samples: Array<[number, number, number]> = [];
-        for (let x = 0; x < w; x += Math.max(1, Math.floor(w / 20))) {
-          const topIdx = x * 4;
-          const botIdx = ((h - 1) * w + x) * 4;
-          samples.push([data[topIdx], data[topIdx + 1], data[topIdx + 2]]);
-          samples.push([data[botIdx], data[botIdx + 1], data[botIdx + 2]]);
+
+        // 4-Corner + Edge BFS Flood-Fill Background Removal (preserves inner face/shirt)
+        const visited = new Uint8Array(w * h);
+        const queue = new Int32Array(w * h);
+        let head = 0, tail = 0;
+
+        // Seed from top, left, right border pixels (keep bottom edge intact for portrait torso)
+        const seeds: number[] = [];
+        for (let x = 0; x < w; x++) {
+          seeds.push(x); // top row
         }
-        const avgR = samples.reduce((s, p) => s + p[0], 0) / samples.length;
-        const avgG = samples.reduce((s, p) => s + p[1], 0) / samples.length;
-        const avgB = samples.reduce((s, p) => s + p[2], 0) / samples.length;
-        const threshold = 48;
-        for (let i = 0; i < data.length; i += 4) {
-          const dist = Math.sqrt(
-            (data[i] - avgR) ** 2 +
-            (data[i + 1] - avgG) ** 2 +
-            (data[i + 2] - avgB) ** 2
-          );
-          if (dist < threshold) {
-            data[i + 3] = 0;
-          } else if (dist < threshold + 22) {
-            data[i + 3] = Math.round(((dist - threshold) / 22) * 255);
+        for (let y = 0; y < h; y++) {
+          seeds.push(y * w); // left col
+          seeds.push(y * w + (w - 1)); // right col
+        }
+        const cornerIndices = [0, w - 1, Math.floor(h * 0.25) * w, Math.floor(h * 0.25) * w + w - 1];
+        const refColors = cornerIndices.map((idx) => [data[idx * 4], data[idx * 4 + 1], data[idx * 4 + 2]]);
+        const matchesBg = (idx: number) => {
+          const r = data[idx * 4], g = data[idx * 4 + 1], b = data[idx * 4 + 2];
+          for (let c = 0; c < refColors.length; c++) {
+            const dr = r - refColors[c][0];
+            const dg = g - refColors[c][1];
+            const db = b - refColors[c][2];
+            if (dr * dr + dg * dg + db * db < 3600) return true; // ~60 RGB distance
+          }
+          return false;
+        };
+
+        for (const s of seeds) {
+          if (!visited[s] && matchesBg(s)) {
+            visited[s] = 1;
+            queue[tail++] = s;
           }
         }
+
+        while (head < tail) {
+          const cur = queue[head++];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          const cr = data[cur * 4], cg = data[cur * 4 + 1], cb = data[cur * 4 + 2];
+          data[cur * 4 + 3] = 0; // transparent
+
+          const neighbors = [
+            cx > 0 ? cur - 1 : -1,
+            cx < w - 1 ? cur + 1 : -1,
+            cy > 0 ? cur - w : -1,
+            cy < h - 1 ? cur + w : -1,
+          ];
+          for (let n = 0; n < 4; n++) {
+            const nb = neighbors[n];
+            if (nb >= 0 && !visited[nb]) {
+              const nr = data[nb * 4], ng = data[nb * 4 + 1], nbCol = data[nb * 4 + 2];
+              const diffLocal = (nr - cr) ** 2 + (ng - cg) ** 2 + (nbCol - cb) ** 2;
+              if (diffLocal < 900 || matchesBg(nb)) {
+                visited[nb] = 1;
+                queue[tail++] = nb;
+              }
+            }
+          }
+        }
+
+        // Soften 1px boundary around removed background
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            if (data[idx * 4 + 3] > 0) {
+              const adjBg = (visited[idx - 1] ? 1 : 0) + (visited[idx + 1] ? 1 : 0) + (visited[idx - w] ? 1 : 0) + (visited[idx + w] ? 1 : 0);
+              if (adjBg > 0) {
+                data[idx * 4 + 3] = Math.round(data[idx * 4 + 3] * (1 - adjBg * 0.18));
+              }
+            }
+          }
+        }
+
         ctx.putImageData(imgData, 0, 0);
         const pngUrl = canvas.toDataURL('image/png');
         setRawMultiPhotos((prev) => prev.map((u, i) => (i === photoIdx ? pngUrl : u)));
-        if (photoIdx === 0 && !rawImageUrl) {
-          setRawImageUrl(pngUrl);
-        }
         showAppSuccess('फोटो का बैकग्राउंड हटाकर पारदर्शी PNG तैयार कर दिया गया है!', 'BG हटाया गया');
       } catch {
         showAppWarning('इस फोटो का बैकग्राउंड ब्राउज़र द्वारा हटाया नहीं जा सका। कृपया PNG अपलोड करें।', 'त्रुटि');
@@ -3565,7 +3614,11 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                           <WhatsAppIcon />
                         </span>
                       </div>
-                      {canModerate ? (
+                      {(post.newsType === 'bayanbazi' || post.newsType === 'text_breaking' || post.newsType === 'package_frame') ? (
+                        <span className="flex-1 py-1 px-1.5 bg-slate-900/60 text-slate-500 font-bold text-[10px] rounded-lg border border-slate-800 flex items-center justify-center">
+                          सोशल स्टोरी बंद
+                        </span>
+                      ) : canModerate ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -4242,7 +4295,11 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                           <WhatsAppIcon />
                         </span>
                       </div>
-                      {canModerate ? (
+                      {(post.newsType === 'bayanbazi' || post.newsType === 'text_breaking' || post.newsType === 'package_frame') ? (
+                        <span className="flex-1 py-1 px-2 bg-slate-900/60 text-slate-500 font-bold text-[10px] rounded-lg border border-slate-800 flex items-center justify-center">
+                          सोशल स्टोरी बंद
+                        </span>
+                      ) : canModerate ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -5347,8 +5404,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {[
+                    { id: 'image_breaking', label: 'रेगुलर न्यूज़ (Regular)' },
                     { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
-                    { id: 'image_breaking', label: 'इमेज ब्रेकिंग' },
                     { id: 'bayanbazi', label: 'बयानबाजी (Statement)' },
                     { id: 'package_frame', label: 'पैकेज फ्रेम' },
                     { id: 'suvichar', label: 'सुविचार' },

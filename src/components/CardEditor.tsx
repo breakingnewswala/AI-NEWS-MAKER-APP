@@ -3922,13 +3922,78 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             {/* Bayanbazi Quick Speaker Photo Switcher (keeps Name, Designation & Frame intact) */}
             {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
               <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-black text-rose-300">
                     बयानबाजी सिंगल फोटो स्विचर (केवल 1 फोटो मोड सक्रिय):
                   </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/30 font-bold">
-                    नाम व उपनाम सुरक्षित
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {(card.images?.main || card.photoUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const srcUrl = card.images?.main || card.photoUrl;
+                          if (!srcUrl) return;
+                          const img = new Image();
+                          img.crossOrigin = 'anonymous';
+                          img.onload = () => {
+                            try {
+                              const canvas = document.createElement('canvas');
+                              const maxDim = 900;
+                              const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+                              const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+                              const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+                              canvas.width = w;
+                              canvas.height = h;
+                              const ctx = canvas.getContext('2d');
+                              if (!ctx) return;
+                              ctx.drawImage(img, 0, 0, w, h);
+                              const imgData = ctx.getImageData(0, 0, w, h);
+                              const data = imgData.data;
+                              const visited = new Uint8Array(w * h);
+                              const queue = new Int32Array(w * h);
+                              let head = 0, tail = 0;
+                              const seeds: number[] = [];
+                              for (let x = 0; x < w; x++) seeds.push(x);
+                              for (let y = 0; y < h; y++) { seeds.push(y * w); seeds.push(y * w + (w - 1)); }
+                              const corners = [0, w - 1, Math.floor(h * 0.25) * w, Math.floor(h * 0.25) * w + w - 1];
+                              const refs = corners.map((idx) => [data[idx * 4], data[idx * 4 + 1], data[idx * 4 + 2]]);
+                              const matches = (idx: number) => {
+                                const r = data[idx * 4], g = data[idx * 4 + 1], b = data[idx * 4 + 2];
+                                return refs.some((c) => (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2 < 3600);
+                              };
+                              for (const s of seeds) {
+                                if (!visited[s] && matches(s)) { visited[s] = 1; queue[tail++] = s; }
+                              }
+                              while (head < tail) {
+                                const cur = queue[head++];
+                                const cx = cur % w, cy = (cur - cx) / w;
+                                const cr = data[cur * 4], cg = data[cur * 4 + 1], cb = data[cur * 4 + 2];
+                                data[cur * 4 + 3] = 0;
+                                const nbs = [cx > 0 ? cur - 1 : -1, cx < w - 1 ? cur + 1 : -1, cy > 0 ? cur - w : -1, cy < h - 1 ? cur + w : -1];
+                                for (let n = 0; n < 4; n++) {
+                                  const nb = nbs[n];
+                                  if (nb >= 0 && !visited[nb]) {
+                                    const d = (data[nb * 4] - cr) ** 2 + (data[nb * 4 + 1] - cg) ** 2 + (data[nb * 4 + 2] - cb) ** 2;
+                                    if (d < 900 || matches(nb)) { visited[nb] = 1; queue[tail++] = nb; }
+                                  }
+                                }
+                              }
+                              ctx.putImageData(imgData, 0, 0);
+                              const pngUrl = canvas.toDataURL('image/png');
+                              onChange({ photoUrl: pngUrl, images: { ...card.images, main: pngUrl } });
+                            } catch {}
+                          };
+                          img.src = srcUrl;
+                        }}
+                        className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        ✨ BG हटाएं (PNG बनाएं)
+                      </button>
+                    )}
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/30 font-bold">
+                      नाम व उपनाम सुरक्षित
+                    </span>
+                  </div>
                 </div>
                 {Array.isArray(card.extractedArticlePhotos) && card.extractedArticlePhotos.length > 0 && (
                   <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -4872,7 +4937,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </div>
               )}
 
-              {/* Compact / Collapsible Google Image Search Assistant (Below Photo Slots) */}
+              {/* Compact / Collapsible Google Image Search Assistant (Hidden on Bayanbazi frames) */}
+              {!(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
               <div className="pt-2 border-t border-neutral-800/80">
                 {(effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
                   <div className="w-full p-2.5 bg-neutral-950/60 border border-neutral-800 rounded-xl flex items-center justify-between text-xs text-neutral-400">
@@ -4938,6 +5004,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   </div>
                 )}
               </div>
+              )}
             </div>
           </div>
         )}
@@ -5561,7 +5628,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </p>
 
                 <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-thin pt-1">
-                  {libraryLocationBadges.map((badge: any) => {
+                  {libraryLocationBadges
+                    .filter((badge: any) => {
+                      const banned = currentDynamicFrame?.bannedLocationBadgeIds || currentDynamicFrame?.headerConfig?.bannedLocationBadgeIds || [];
+                      return !banned.includes(badge.id);
+                    })
+                    .map((badge: any) => {
                     const isSelected = card.selectedLocationBadgeId === badge.id ||
                       (!card.selectedLocationBadgeId && card.customLocationBadgeUrl === (badge.url || badge.assetUrl));
 

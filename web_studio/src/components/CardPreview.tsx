@@ -970,13 +970,21 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         );
       })()}
 
-      {/* 0B. DYNAMIC FRAME PHOTO SLOTS (Core Rule: Always deepest back media layer zIndex: 1 under shadows & PNG Artwork) */}
+      {/* 0B. DYNAMIC FRAME PHOTO SLOTS (Regular/Breaking: zIndex 1 behind PNG; Bayanbazi/Package: zIndex 14 above BG artwork, below Callout/Text) */}
       {(() => {
         if (!df) return null;
         const effectiveSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
         if (!effectiveSlots || effectiveSlots.length === 0) return null;
+        const isPhotoSecondLayer = Boolean(
+          df.isStatementFrame ||
+          df.newsFrameCategory === 'bayanbazi' ||
+          card.newsType === 'bayanbazi' ||
+          df.newsFrameCategory === 'package_frame' ||
+          df.designCategory === 'Package Frames' ||
+          df.designCategory === 'Package Frame'
+        );
         return (
-          <div className="absolute inset-0 pointer-events-none overflow-hidden select-none" style={{ zIndex: 1 }}>
+          <div className="absolute inset-0 pointer-events-none overflow-hidden select-none" style={{ zIndex: isPhotoSecondLayer ? 14 : 1 }}>
             {effectiveSlots.map((slot, sIdx) => {
               const defaultAsset = slot.defaultAssetUrl || (sIdx === 0
                 ? (df.id === 'df_testing_1_double'
@@ -2273,11 +2281,18 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   : isCustomFooterMode
                   ? undefined
                   : getActiveFooterPng(card);
-                const resolvedFooterConfig = isPngFooterMode
+                const baseResolvedFooter = isPngFooterMode
                   ? { ...(df.footerConfig || {}), footerMode: 'png_footer' as const, isTransparentBg: true, footerBgColor: 'transparent' }
                   : isCustomFooterMode
                   ? (df as any)?.footerConfig || card.customFooterConfig
                   : (card.customFooterConfig || (df as any)?.footerConfig);
+                const resolvedFooterConfig = {
+                  ...(baseResolvedFooter || {}),
+                  ...(df.footerConfig?.footerIconColor ? { footerIconColor: df.footerConfig.footerIconColor } : {}),
+                  ...(df.footerConfig?.footerIconStyle ? { footerIconStyle: df.footerConfig.footerIconStyle } : {}),
+                  ...(df.footerConfig?.footerTextColor ? { footerTextColor: df.footerConfig.footerTextColor } : {}),
+                  ...(df.footerConfig?.isTransparentBg !== undefined ? { isTransparentBg: df.footerConfig.isTransparentBg } : {}),
+                };
                 return (
                   <div
                     className="absolute bottom-0 inset-x-0 pointer-events-auto"

@@ -1129,16 +1129,22 @@ export default function App() {
             } else {
               const newItems = cleanApi.filter((p: any) => !seenNewsIdsRef.current.has(String(p.id)));
               if (newItems.length > 0) {
+                const suppressPopupInStudioOrModal =
+                  currentTabRef.current !== 'home' ||
+                  isTaskOverlayOpenRef.current ||
+                  (typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]')));
                 newItems.forEach((p: any) => {
                   seenNewsIdsRef.current.add(String(p.id));
-                  addNotification({
-                    id: `approved_news_${p.id}`,
-                    title: p.breaking ? `🚨 ब्रेकिंग न्यूज़: ${p.title}` : `📰 ताज़ा खबर: ${p.title}`,
-                    message: p.summary || p.title,
-                    time: 'अभी-अभी',
-                    type: 'news',
-                    linkTab: 'home',
-                  });
+                  if (!suppressPopupInStudioOrModal) {
+                    addNotification({
+                      id: `approved_news_${p.id}`,
+                      title: p.breaking ? `🚨 ब्रेकिंग न्यूज़: ${p.title}` : `📰 ताज़ा खबर: ${p.title}`,
+                      message: p.summary || p.title,
+                      time: 'अभी-अभी',
+                      type: 'news',
+                      linkTab: 'home',
+                    });
+                  }
                 });
                 const freshBreakingItems = newItems.filter((p: any) => {
                   const isBreaking = Boolean(p.breaking || p.isBreaking || p.type === 'breaking' || p.category === 'ब्रेकिंग न्यूज़');
@@ -3995,7 +4001,10 @@ export default function App() {
       return true;
     };
 
-    if (post.additionalImages && Array.isArray(post.additionalImages)) {
+    if (post.newsType === 'bayanbazi' && post.additionalPhotos && post.additionalPhotos.length > 0) {
+      // Bayanbazi: use ONLY the Admin-uploaded PNGs/speaker photos in Studio, NOT the home thumbnail
+      targetImageForStudio = post.additionalPhotos[0].trim();
+    } else if (post.additionalImages && Array.isArray(post.additionalImages) && post.additionalImages.length > 0) {
       post.additionalImages.forEach((img) => {
         if (isValidArticlePhoto(img.imageUrl)) {
           const safeP = safeProxy(img.imageUrl);

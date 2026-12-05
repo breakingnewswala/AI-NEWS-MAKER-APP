@@ -1419,6 +1419,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         });
       }
     } else {
+      const isSecondLayerPhoto = Boolean(
+        isStatementFrame ||
+        newsFrameCategory === 'bayanbazi' ||
+        designCategory === 'Package Frames' ||
+        designCategory === 'Package Frame'
+      );
       photoSlots.forEach((slot) => {
         newLayers.push({
           id: `layer_photo_${slot.id}`,
@@ -1427,7 +1433,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           rect: slot.rect,
           visible: true,
           locked: false,
-          zIndex: 1,
+          zIndex: isSecondLayerPhoto ? 14 : 1,
         });
       });
     }
@@ -3332,6 +3338,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         locationBadgeMode: 'static_image',
         maxLocationWords: headerConfig.maxLocationWords || 3,
         supportsLocationBadgeBackgroundColor: headerConfig.supportsLocationBadgeBackgroundColor !== false,
+        bannedLocationBadgeIds: headerConfig.bannedLocationBadgeIds || [],
       },
       footerConfig: {
         ...footerConfig,
@@ -3378,7 +3385,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       locationBadgeAssetId: headerConfig.locationBadgeAssetId,
       manualLocationAsset: videoLocationBadgeUrl || headerConfig.manualLocationAsset,
       defaultLocationBadgeId: headerConfig.locationBadgeAssetId,
-      allowedLocationBadgeIds: (initialFrame as any)?.allowedLocationBadgeIds || locationBadgeLibrary.map(b => b.id),
+      bannedLocationBadgeIds: headerConfig.bannedLocationBadgeIds || [],
+      allowedLocationBadgeIds: ((initialFrame as any)?.allowedLocationBadgeIds || locationBadgeLibrary.map(b => b.id)).filter(
+        (id: string) => !(headerConfig.bannedLocationBadgeIds || []).includes(id)
+      ),
       locationBadgeEnabled: headerConfig.showLocation !== false,
       locationBadgeAsset: videoLocationBadgeUrl || headerConfig.manualLocationAsset || (headerConfig.locationBadgeAssetId ? locationBadgeLibrary.find(b => b.id === headerConfig.locationBadgeAssetId)?.url : undefined),
       locationBadgePosition: headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 },
@@ -3723,8 +3733,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         {[
-                          { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग (Text Breaking)', desc: 'मुख्य रूप से टेक्स्ट व ब्रेकिंग कार्ड के लिए' },
-                          { id: 'image_breaking', label: 'इमेज ब्रेकिंग (Image Breaking)', desc: 'फुल फोटो न्यूज़ व ब्रेकिंग ग्राफ़िक के लिए' },
+                          { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग (Text Breaking)', desc: 'केवल टेक्स्ट व ब्रेकिंग कार्ड के लिए (बिना फोटो)' },
+                          { id: 'image_breaking', label: 'रेगुलर न्यूज़ (Regular News)', desc: 'रेगुलर फोटो न्यूज़ व ब्रेकिंग ग्राफ़िक के लिए' },
                           { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi / Quote)', desc: 'फुटर फोटो/PNG, बयान, उप-हेडलाइन व नाम-उपनाम' },
                         ].map((cat) => {
                           const isSelectedCat = newsFrameCategory === cat.id;
@@ -5013,6 +5023,37 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                   className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
                                 />
                               </label>
+                            </div>
+
+                            {/* Banned Location Badges (e.g. ban red badges on red background) */}
+                            <div className="mt-2 bg-slate-900/80 p-2.5 rounded-lg border border-red-500/30 space-y-1.5">
+                              <span className="text-[10px] text-red-300 font-bold block">
+                                प्रतिबंधित लोकेशन बैज (Banned Location Badges — स्टूडियो में छिपाएं):
+                              </span>
+                              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                                {locationBadgeLibrary.map((badge) => {
+                                  const isBanned = (headerConfig.bannedLocationBadgeIds || []).includes(badge.id);
+                                  return (
+                                    <button
+                                      key={badge.id}
+                                      type="button"
+                                      onClick={() => {
+                                        const prev = headerConfig.bannedLocationBadgeIds || [];
+                                        const next = isBanned ? prev.filter((id) => id !== badge.id) : [...prev, badge.id];
+                                        setHeaderConfig({ ...headerConfig, bannedLocationBadgeIds: next });
+                                      }}
+                                      className={`px-2 py-1 rounded text-[9px] font-bold border flex items-center gap-1 cursor-pointer transition ${
+                                        isBanned
+                                          ? 'bg-red-600/30 border-red-500 text-red-200'
+                                          : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'
+                                      }`}
+                                    >
+                                      <span>{isBanned ? '🚫' : '✓'}</span>
+                                      <span className="truncate max-w-[90px]">{badge.name}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -8114,12 +8155,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     ) : (
                       photoSlots.map((slot, idx) => {
                         const testSrc = testPhotos[idx] || samplePhotoPreview;
+                        const isSecondLayerPhoto = Boolean(
+                          isStatementFrame ||
+                          newsFrameCategory === 'bayanbazi' ||
+                          designCategory === 'Package Frames' ||
+                          designCategory === 'Package Frame'
+                        );
                         return (
                           <div
                             key={slot.id}
                             className="absolute overflow-hidden"
                             style={{
-                              zIndex: 1,
+                              zIndex: isSecondLayerPhoto ? 14 : 1,
                               left: `${slot.rect.x}%`,
                               top: `${slot.rect.y}%`,
                               width: `${slot.rect.width}%`,

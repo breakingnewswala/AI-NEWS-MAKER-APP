@@ -7,11 +7,11 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 console.log('🧪 Verifying Core Layering, Double Video & Bayanbazi Invariants...');
 
-// 1. Core Layering Rule: Photo/Video slots always deepest back media layer (zIndex: 1)
+// 1. Core Layering Rule: Photo/Video slots at zIndex: 1 for regular/breaking, zIndex: 14 for Bayanbazi/Package
 const cardPreview = read('src/components/CardPreview.tsx');
 assert(
-  cardPreview.includes('style={{ zIndex: 1 }}') && cardPreview.includes('style={{ zIndex: 12 }}'),
-  'CardPreview.tsx must enforce explicit zIndex: 1 for photo slots and zIndex: 12 for PNG artwork overlay'
+  cardPreview.includes('style={{ zIndex: isPhotoSecondLayer ? 14 : 1 }}') && cardPreview.includes('style={{ zIndex: 12 }}'),
+  'CardPreview.tsx must enforce explicit zIndex: 1 (or 14 for Bayanbazi/Package) for photo slots and zIndex: 12 for PNG artwork overlay'
 );
 
 const frameGen = read('src/components/DynamicFrameGeneratorModal.tsx');
