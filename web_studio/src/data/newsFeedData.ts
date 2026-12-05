@@ -230,8 +230,7 @@ export function filterActiveNews(posts: NewsFeedPost[], enforceThreeDayLimit: bo
   const now = Date.now();
   return (posts || []).filter((p) => {
     if (!isRealHindiNews(p)) return false;
-    if (isManualRawNewsPost(p)) return true;
-    if (!isPostMatchingAssignedCategory(p)) return false;
+    if (!isManualRawNewsPost(p) && !isPostMatchingAssignedCategory(p)) return false;
     if (enforceThreeDayLimit) {
       const ts =
         (typeof p.timestamp === 'number' && p.timestamp > 0 ? p.timestamp : 0) ||

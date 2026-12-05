@@ -17233,7 +17233,7 @@ app.get("/api/news-posts", async (req, res) => {
   const retentionCfg = loadHomeFeedRetentionConfig();
   const activePosts = posts.filter((p) => {
     const postTime = Number(p.timestamp) || (p.publishedAt ? new Date(p.publishedAt).getTime() : 0) || (p.createdAt ? new Date(p.createdAt).getTime() : 0) || 0;
-    if (retentionCfg.enabled && !isManualRawNewsPost(p) && postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
+    if (retentionCfg.enabled && postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
       return false;
     }
     if (isMismatchedCategoryPost(p)) {
@@ -21667,7 +21667,6 @@ function runThreeDayFeedRetentionCleanup() {
       if (newsPosts.length > 0) {
         const activeNews = newsPosts.filter((p) => {
           if (!p || !p.id) return false;
-          if (isManualRawNewsPost(p)) return true;
           if (isMismatchedCategoryPost(p)) return false;
           const postTime = Number(p.timestamp) || (p.publishedAt ? new Date(p.publishedAt).getTime() : 0) || (p.createdAt ? new Date(p.createdAt).getTime() : 0) || 0;
           if (postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {

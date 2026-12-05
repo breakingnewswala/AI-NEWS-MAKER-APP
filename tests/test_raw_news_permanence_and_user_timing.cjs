@@ -7,26 +7,25 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 console.log('🧪 Verifying Raw News Permanence, Approval Ordering & Hidden User Timing...');
 
-// 1. server.ts: isManualRawNewsPost exempts Raw News from 3-day auto-delete & category mismatch purge
+// 1. server.ts: isManualRawNewsPost exempts Raw News from category mismatch purge while keeping 3-day auto-delete
 const serverCode = read('server.ts');
 assert(
   serverCode.includes('function isManualRawNewsPost(p: any): boolean') &&
     serverCode.includes('if (isManualRawNewsPost(p)) return false;') &&
-    serverCode.includes('!isManualRawNewsPost(p)') &&
-    serverCode.includes('if (isManualRawNewsPost(p)) return true;') &&
+    !serverCode.includes('!isManualRawNewsPost(p)') &&
     serverCode.includes('isManualRawNews: true,'),
-  'server.ts must permanently preserve Admin Raw News posts without 3-day auto-delete or mismatch purge'
+  'server.ts must exempt Raw News from category mismatch purge while keeping 3-day auto-delete active'
 );
-console.log('✅ 1. server.ts Raw News permanence verified');
+console.log('✅ 1. server.ts Raw News mismatch exemption + 3-day auto-delete verified');
 
-// 2. newsFeedData.ts: filterActiveNews exempts isManualRawNewsPost
+// 2. newsFeedData.ts: filterActiveNews exempts isManualRawNewsPost from category mismatch while keeping 3-day limit
 const feedDataCode = read('src/data/newsFeedData.ts');
 assert(
   feedDataCode.includes('export function isManualRawNewsPost(p: any): boolean') &&
-    feedDataCode.includes('if (isManualRawNewsPost(p)) return true;'),
-  'newsFeedData.ts filterActiveNews must preserve Raw News posts'
+    feedDataCode.includes('if (!isManualRawNewsPost(p) && !isPostMatchingAssignedCategory(p)) return false;'),
+  'newsFeedData.ts filterActiveNews must exempt Raw News from category mismatch while keeping 3-day limit'
 );
-console.log('✅ 2. newsFeedData.ts Raw News permanence verified');
+console.log('✅ 2. newsFeedData.ts Raw News mismatch exemption + 3-day limit verified');
 
 // 3. HomeScreenWeb.tsx: getApiUrl for Raw News, approvedAt sorting, and canModerate-gated timing display
 const homeCode = read('src/components/HomeScreenWeb.tsx');

@@ -3692,13 +3692,13 @@ app.get("/api/news-posts", async (req, res) => {
 
   const retentionCfg = loadHomeFeedRetentionConfig();
   const activePosts = posts.filter((p) => {
-    // 0. 3-day (72h) auto-delete retention rule (Module 10) — exempt Admin Raw News (permanent unless manually deleted)
+    // 0. 3-day (72h) auto-delete retention rule (Module 10) — enforced for all posts including Raw News
     const postTime =
       Number(p.timestamp) ||
       ((p as any).publishedAt ? new Date((p as any).publishedAt).getTime() : 0) ||
       ((p as any).createdAt ? new Date((p as any).createdAt).getTime() : 0) ||
       0;
-    if (retentionCfg.enabled && !isManualRawNewsPost(p) && postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
+    if (retentionCfg.enabled && postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
       return false;
     }
 
@@ -9072,7 +9072,6 @@ function runThreeDayFeedRetentionCleanup(): void {
       if (newsPosts.length > 0) {
         const activeNews = newsPosts.filter((p) => {
           if (!p || !p.id) return false;
-          if (isManualRawNewsPost(p)) return true;
           if (isMismatchedCategoryPost(p)) return false;
           const postTime =
             Number(p.timestamp) ||
