@@ -39,7 +39,7 @@ export interface NewsFeedPost {
   coinValue?: number;
   coinCost?: number;
   restrictedPlans?: string[];
-  newsType?: 'text_breaking' | 'image_breaking' | 'bayanbazi';
+  newsType?: 'text_breaking' | 'image_breaking' | 'bayanbazi' | 'package_frame' | 'suvichar' | 'health' | 'bollywood';
   statementQuotes?: string[];
   subheadline?: string;
   speakerName?: string;

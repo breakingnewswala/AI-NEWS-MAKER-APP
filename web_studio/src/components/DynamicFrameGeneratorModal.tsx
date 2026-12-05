@@ -3737,7 +3737,6 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                 setNewsFrameCategory(nextCat);
                                 if (nextCat === 'bayanbazi') {
                                   setIsStatementFrame(true);
-                                  setDesignCategory('Package Frame');
                                   setPhotoSlots((prev) =>
                                     prev.length > 0
                                       ? [{ ...prev[0], name: 'फुटर वक्ता फोटो (PNG/Blend)', slotType: 'cutout', topEdgeBlend: true, rect: { x: 10, y: 50, width: 80, height: 44 } }]

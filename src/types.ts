@@ -129,7 +129,7 @@ export interface NewsCardData {
   headlineValidation?: any;
   originalHeadline?: string;
   subHeadline?: string;
-  newsType?: 'text_breaking' | 'image_breaking' | 'bayanbazi';
+  newsType?: 'text_breaking' | 'image_breaking' | 'bayanbazi' | 'package_frame' | 'suvichar' | 'health' | 'bollywood';
   speakerName?: string;
   speakerDesignation?: string;
   statementQuotes?: string[];

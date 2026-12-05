@@ -1618,7 +1618,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [rawImageUrl, setRawImageUrl] = useState('');
   const [rawAdditionalImageUrl, setRawAdditionalImageUrl] = useState('');
   const [rawMultiPhotos, setRawMultiPhotos] = useState<string[]>([]);
-  const [rawNewsType, setRawNewsType] = useState<'text_breaking' | 'image_breaking' | 'bayanbazi'>('image_breaking');
+  const [rawNewsType, setRawNewsType] = useState<'text_breaking' | 'image_breaking' | 'bayanbazi' | 'package_frame' | 'suvichar' | 'health' | 'bollywood'>('image_breaking');
   const [rawSubheadline, setRawSubheadline] = useState('');
   const [rawSpeakerName, setRawSpeakerName] = useState('');
   const [rawSpeakerDesignation, setRawSpeakerDesignation] = useState('');
@@ -4896,7 +4896,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 pt-1">
+              <div className="flex items-center gap-4 pt-1 flex-wrap">
                 <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
                   <input
                     type="checkbox"
@@ -4916,6 +4916,37 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                   />
                   <span>हाइलाइटेड / एक्सक्लूसिव</span>
                 </label>
+              </div>
+
+              {/* Target Frame Mode Categorization for Home / RSS News */}
+              <div className="p-3 bg-slate-950/80 border border-indigo-500/30 rounded-xl space-y-2">
+                <label className="block text-xs font-black text-indigo-300">
+                  🎯 विशेष फ्रेम श्रेणी (Target Frame Category — RSS/होम फ़ीड):
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {[
+                    { id: 'image_breaking', label: 'इमेज ब्रेकिंग / सामान्य' },
+                    { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                    { id: 'bayanbazi', label: 'बयानबाजी' },
+                    { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग (60m)' },
+                    { id: 'suvichar', label: 'सुविचार' },
+                    { id: 'health', label: 'हेल्थ' },
+                    { id: 'bollywood', label: 'बॉलीवुड' },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setEditingPost({ ...editingPost, newsType: m.id as any })}
+                      className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+                        (editingPost.newsType || 'image_breaking') === m.id
+                          ? 'bg-indigo-600 text-white border-indigo-400 font-black'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Bonus News Configuration per Part O */}
@@ -5314,11 +5345,15 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 <label className="block text-xs font-black text-amber-400">
                   खबर का प्रकार चुनें (News Mode):
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {[
                     { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
                     { id: 'image_breaking', label: 'इमेज ब्रेकिंग' },
                     { id: 'bayanbazi', label: 'बयानबाजी (Statement)' },
+                    { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                    { id: 'suvichar', label: 'सुविचार' },
+                    { id: 'health', label: 'हेल्थ' },
+                    { id: 'bollywood', label: 'बॉलीवुड' },
                   ].map((opt) => (
                     <button
                       key={opt.id}

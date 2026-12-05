@@ -89,10 +89,11 @@ import {
   getDefaultAssetLibrariesFallback,
   getAssetLibraryItemById,
   resolveLocationBadgeContrastColor,
+  fetchAssetLibraries,
 } from '../lib/dynamicFramesManager';
 const DynamicFrameGeneratorModal = React.lazy(() => import('./DynamicFrameGeneratorModal').then((m) => ({ default: m.DynamicFrameGeneratorModal })));
 import { ErrorBoundary } from './ErrorBoundary';
-import { DynamicFrameTemplate } from '../types/dynamicFrame';
+import { DynamicFrameTemplate, AssetLibraryItem } from '../types/dynamicFrame';
 import { normalizeToCanonicalCategory } from './AdminTemplatePlanManager';
 import {
   registerCustomFont,
@@ -403,6 +404,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   const [editingTestFrame, setEditingTestFrame] = React.useState<any>(null);
 
   const [dynamicFramesRaw, setDynamicFramesRaw] = React.useState<DynamicFrameTemplate[]>(() => getLocalDynamicFrames());
+  const [bgLibraryItems, setBgLibraryItems] = React.useState<AssetLibraryItem[]>([]);
+  React.useEffect(() => {
+    fetchAssetLibraries('suvichar_background').then((items) => {
+      if (Array.isArray(items)) setBgLibraryItems(items.filter((it) => it.enabled !== false));
+    }).catch(() => {});
+  }, []);
   const currentDynamicFrame = React.useMemo(() => {
     const raw = card.customDynamicFrame ||
       getDynamicFrameById(card.frameDesign || '') ||
@@ -769,6 +776,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       'Text Breaking Frame': 'टेक्स्ट ब्रेकिंग',
       'बयानबाजी': 'बयानबाजी',
       'बयानबाज़ी फ्रेम': 'बयानबाज़ी',
+      'Suvichar': 'सुविचार',
+      'Health': 'हेल्थ',
+      'Bollywood': 'बॉलीवुड',
       'Special Frame': 'स्पेशल फ्रेम',
       'Bonus Frame': 'बोनस फ्रेम',
     };
@@ -2064,6 +2074,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 } else if (card.newsType === 'image_breaking') {
                   const isBayanOrTextOnly = Boolean(rawDf?.newsFrameCategory === 'bayanbazi' || rawDf?.isStatementFrame || rawDf?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking');
                   if (isBayanOrTextOnly) return false;
+                } else if (card.newsType === 'package_frame') {
+                  const cat = normalizeToCanonicalCategory(getTemplateConfig(f.id).category || f.categoryLabel || '');
+                  if (cat !== 'Package Frames' && rawDf?.newsFrameCategory !== 'package_frame') return false;
+                } else if (card.newsType === 'suvichar' || card.newsType === 'health' || card.newsType === 'bollywood') {
+                  const cat = normalizeToCanonicalCategory(getTemplateConfig(f.id).category || f.categoryLabel || '').toLowerCase();
+                  if (cat !== card.newsType && rawDf?.newsFrameCategory !== card.newsType) return false;
                 }
                 if (selectedFrameCategory === 'TEST_FRAMES') {
                   return (f.categoryLabel === 'TEST_FRAMES' || (f as any).isTestFrame) && (isMaster || isAdmin);
@@ -2765,9 +2781,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <button
                     key={bg.hex}
                     type="button"
-                    onClick={() => onChange({ statementBackgroundColor: bg.hex })}
+                    onClick={() => onChange({ statementBackgroundColor: bg.hex, statementBackgroundImageUrl: undefined })}
                     className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
-                      card.statementBackgroundColor === bg.hex
+                      !card.statementBackgroundImageUrl && card.statementBackgroundColor === bg.hex
                         ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
                         : 'border-slate-700 text-slate-300 bg-slate-900'
                     }`}
@@ -2777,6 +2793,38 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   </button>
                 ))}
               </div>
+              {(() => {
+                const activeModeKey = card.newsType || (currentDynamicFrame?.isStatementFrame ? 'bayanbazi' : 'bayanbazi');
+                const matchingBgImgs = bgLibraryItems.filter(
+                  (it) => !Array.isArray(it.targetModes) || it.targetModes.length === 0 || it.targetModes.includes(activeModeKey)
+                );
+                if (matchingBgImgs.length === 0) return null;
+                return (
+                  <div className="mt-2 pt-2 border-t border-rose-500/20">
+                    <span className="text-[10px] font-bold text-emerald-300 block mb-1">
+                      बैकग्राउंड लाइब्रेरी (Background Library):
+                    </span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                      {matchingBgImgs.map((bgItem) => {
+                        const isSel = card.statementBackgroundImageUrl === bgItem.url;
+                        return (
+                          <button
+                            key={bgItem.id}
+                            type="button"
+                            onClick={() => onChange({ statementBackgroundImageUrl: bgItem.url })}
+                            className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
+                              isSel ? 'border-amber-400 ring-2 ring-amber-400/50 scale-105' : 'border-slate-700 opacity-80 hover:opacity-100'
+                            }`}
+                            title={bgItem.name}
+                          >
+                            <img src={bgItem.url} alt={bgItem.name} className="w-full h-full object-cover" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}

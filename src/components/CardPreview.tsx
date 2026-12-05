@@ -958,7 +958,15 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           <div
             className="absolute inset-0 overflow-hidden pointer-events-none select-none"
             style={{ zIndex: 0, backgroundColor: bgHex }}
-          />
+          >
+            {card.statementBackgroundImageUrl && (
+              <img
+                src={getProxiedImageUrl(card.statementBackgroundImageUrl)}
+                alt="Background Library"
+                className="w-full h-full object-cover"
+              />
+            )}
+          </div>
         );
       })()}
 

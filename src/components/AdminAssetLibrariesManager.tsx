@@ -78,6 +78,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
   const [isUploading, setIsUploading] = useState(false);
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('general');
+  const [newTargetModes, setNewTargetModes] = useState<string[]>(['bayanbazi', 'suvichar']);
   const [newFileData, setNewFileData] = useState<string>('');
   const [newFileName, setNewFileName] = useState('');
   const [uploadError, setUploadError] = useState('');
@@ -354,6 +355,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
             name: newName.trim(),
             type: activeTab,
             category: newCategory,
+            targetModes: activeTab === 'suvichar_background' ? newTargetModes : undefined,
             url: newFileData,
             enabled: true,
           };
@@ -536,7 +538,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
           }`}
         >
           <Palette className="w-4 h-4 text-emerald-300" />
-          <span>3. सुविचार बैकग्राउंड लाइब्रेरी</span>
+          <span>3. बैकग्राउंड लाइब्रेरी (बयानबाजी / सुविचार)</span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40">
             {items.filter((it) => it.type === 'suvichar_background').length}
           </span>
@@ -1050,18 +1052,60 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               </div>
 
               {activeTab === 'suvichar_background' && (
-                <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">श्रेणी (Category)</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
-                  >
-                    <option value="morning">प्रातः वंदना (Morning)</option>
-                    <option value="spiritual">आध्यात्मिक (Spiritual)</option>
-                    <option value="motivation">प्रेरणादायक (Motivation)</option>
-                    <option value="general">सामान्य (General)</option>
-                  </select>
+                <div className="space-y-2 sm:col-span-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-300 block mb-1">श्रेणी (Category)</label>
+                    <select
+                      value={newCategory}
+                      onChange={(e) => setNewCategory(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                    >
+                      <option value="morning">प्रातः वंदना (Morning)</option>
+                      <option value="spiritual">आध्यात्मिक (Spiritual)</option>
+                      <option value="motivation">प्रेरणादायक (Motivation)</option>
+                      <option value="general">सामान्य / एडिटोरियल (General)</option>
+                    </select>
+                  </div>
+                  <div className="p-2.5 bg-slate-900/80 border border-emerald-500/30 rounded-xl space-y-1.5">
+                    <span className="text-[11px] font-bold text-emerald-300 block">
+                      यह बैकग्राउंड किन फ्रेम्स / मोड्स पर काम करेगा (Tick-Mark):
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi)' },
+                        { id: 'suvichar', label: 'सुविचार (Suvichar)' },
+                        { id: 'health', label: 'हेल्थ (Health)' },
+                        { id: 'bollywood', label: 'बॉलीवुड (Bollywood)' },
+                        { id: 'package_frame', label: 'पैकेज फ्रेम (Package)' },
+                      ].map((mode) => {
+                        const checked = newTargetModes.includes(mode.id);
+                        return (
+                          <label
+                            key={mode.id}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                              checked
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                                : 'bg-slate-950 border-slate-700 text-slate-400'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setNewTargetModes((prev) => Array.from(new Set([...prev, mode.id])));
+                                } else {
+                                  setNewTargetModes((prev) => prev.filter((m) => m !== mode.id));
+                                }
+                              }}
+                              className="w-3.5 h-3.5 accent-emerald-500"
+                            />
+                            <span>{mode.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 

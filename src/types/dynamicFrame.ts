@@ -4,7 +4,7 @@
 
 export type FrameMode = 'photo' | 'video';
 export type DynamicFrameType = 'graphic' | 'video' | 'story';
-export type NewsFrameCategory = 'text_breaking' | 'image_breaking' | 'bayanbazi';
+export type NewsFrameCategory = 'text_breaking' | 'image_breaking' | 'bayanbazi' | 'package_frame' | 'suvichar' | 'health' | 'bollywood';
 
 export type VideoWindowAspectRatio = '9:16' | '16:9' | '4:5' | '4:3' | '1:1' | 'custom';
 export type VideoFooterPlacement = 'bottom' | 'top' | 'header' | 'custom';
@@ -237,6 +237,7 @@ export interface AssetLibraryItem {
   category?: string; // For suvichar backgrounds: 'morning' | 'spiritual' | 'motivation' | 'general'
   url: string;
   type: 'location_badge' | 'callout_png' | 'suvichar_background' | 'custom_footer';
+  targetModes?: string[]; // e.g. ['bayanbazi', 'suvichar', 'health', 'bollywood', 'package_frame']
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
@@ -302,6 +303,9 @@ export type DynamicDesignCategory =
   | 'Super Breaking'
   | 'Text Breaking'
   | 'बयानबाजी'
+  | 'Suvichar'
+  | 'Health'
+  | 'Bollywood'
   | 'Special Frames'
   | 'Bonus Frames'
   | 'Custom Frames'
@@ -320,6 +324,9 @@ export const DYNAMIC_FRAME_CATEGORIES: DynamicDesignCategory[] = [
   'Super Breaking',
   'Text Breaking',
   'बयानबाजी',
+  'Suvichar',
+  'Health',
+  'Bollywood',
   'Special Frames',
   'Bonus Frames',
   'Custom Frames',
