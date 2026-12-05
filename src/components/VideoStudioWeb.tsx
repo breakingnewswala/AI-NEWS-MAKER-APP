@@ -4986,24 +4986,33 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const secondaryVideoRef = useRef<HTMLVideoElement>(null);
 
-  // Sync secondaryVideoRef with primary videoRef in Double Video mode
+  // Sync secondaryVideoRef with primary videoRef in Double Video mode (muted + loop/trim to Video 1 duration)
   useEffect(() => {
     const primary = videoRef.current;
     const secondary = secondaryVideoRef.current;
     if (!primary || !secondary) return;
-    const syncPlay = () => {
+    secondary.muted = true;
+    const shouldLoop = (initialVideo as any)?.secondaryLoop !== false;
+    const syncTime = () => {
       try {
-        if (Math.abs(primary.currentTime - secondary.currentTime) > 0.15) {
-          secondary.currentTime = primary.currentTime;
+        const sDur = secondary.duration && !isNaN(secondary.duration) ? secondary.duration : 0;
+        const targetT = sDur > 0
+          ? (shouldLoop ? (primary.currentTime % sDur) : Math.min(primary.currentTime, Math.max(0, sDur - 0.05)))
+          : primary.currentTime;
+        if (Math.abs(targetT - secondary.currentTime) > 0.2) {
+          secondary.currentTime = targetT;
         }
-        secondary.play().catch(() => {});
       } catch {}
+    };
+    const syncPlay = () => {
+      syncTime();
+      try { secondary.play().catch(() => {}); } catch {}
     };
     const syncPause = () => {
       try { secondary.pause(); } catch {}
     };
     const syncSeek = () => {
-      try { secondary.currentTime = primary.currentTime; } catch {}
+      syncTime();
     };
     primary.addEventListener('play', syncPlay);
     primary.addEventListener('pause', syncPause);
@@ -5013,7 +5022,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       primary.removeEventListener('pause', syncPause);
       primary.removeEventListener('seeked', syncSeek);
     };
-  }, [initialVideo?.isDoubleVideo, initialVideo?.secondaryVideoUrl, selectedFrameId]);
+  }, [initialVideo?.isDoubleVideo, initialVideo?.secondaryVideoUrl, (initialVideo as any)?.secondaryLoop, selectedFrameId]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const additionalClipInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -6151,6 +6160,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         drawMode: 'full' | 'video-only' | 'overlay-only'
       ): DrawCompositionOptions => ({
         video: exportVideoEl,
+        secondaryVideo: secondaryVideoRef.current || undefined,
         selectedFrameId,
         activeDynamicFrame,
         headline: expHeadlineText,
@@ -6340,6 +6350,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         // Play background export decoder (silent to speakers: audio routed into MediaStreamDestination, or muted if fallback)
         exportVideoEl.muted = !isAudioRoutedSilently;
         exportVideoEl.playbackRate = 1.0;
+        if (secondaryVideoRef.current && initialVideo?.isDoubleVideo) {
+          try {
+            secondaryVideoRef.current.muted = true;
+            secondaryVideoRef.current.loop = (initialVideo as any)?.secondaryLoop !== false;
+            secondaryVideoRef.current.currentTime = 0;
+            secondaryVideoRef.current.play().catch(() => {});
+          } catch {}
+        }
         try {
           await exportVideoEl.play();
         } catch {
@@ -6448,6 +6466,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             } catch {}
             try {
               exportVideoEl.pause();
+              if (secondaryVideoRef.current) secondaryVideoRef.current.pause();
             } catch {}
             resolve();
           };

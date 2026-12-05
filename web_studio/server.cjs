@@ -30041,6 +30041,11 @@ app.post("/api/admin/raw-news", (req, res) => {
       imageUrl: payload.imageUrl || "",
       additionalImageUrl: payload.additionalImageUrl || "",
       additionalPhotos: additionalPhotosList,
+      newsType: payload.newsType || void 0,
+      subheadline: payload.subheadline || void 0,
+      speakerName: payload.speakerName || void 0,
+      speakerDesignation: payload.speakerDesignation || void 0,
+      statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : void 0,
       status,
       author: payload.author || "\u090F\u0921\u092E\u093F\u0928",
       createdAt: payload.createdAt || now,
@@ -30050,22 +30055,28 @@ app.post("/api/admin/raw-news", (req, res) => {
     const updated = [rawItem, ...all.filter((r) => r.id !== id)];
     saveRawNewsDatabase(updated);
     if (status === "Published") {
+      const isBayanbazi = payload.newsType === "bayanbazi";
       const homePost = {
         id: `post-${rawItem.id}`,
         title: rawItem.headline,
         summary: rawItem.description || rawItem.rawText || "",
         sourceChannel: rawItem.author || "\u090F\u0921\u092E\u093F\u0928 (Raw News)",
         sourceUrl: rawItem.sourceUrl || "",
-        category: "breaking",
-        categoryName: "\u092E\u0941\u0916\u094D\u092F \u0938\u092E\u093E\u091A\u093E\u0930",
+        category: isBayanbazi ? "politics" : "breaking",
+        categoryName: isBayanbazi ? "\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940" : payload.newsType === "text_breaking" ? "\u091F\u0947\u0915\u094D\u0938\u094D\u091F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917" : "\u092E\u0941\u0916\u094D\u092F \u0938\u092E\u093E\u091A\u093E\u0930",
         publishedTime: "\u0905\u092D\u0940-\u0905\u092D\u0940",
         imageUrl: rawItem.imageUrl || getCategoryFallbackImage("general"),
         additionalPhotos: additionalPhotosList,
-        breaking: true,
+        breaking: !isBayanbazi,
         isExclusive: true,
         fullContent: rawItem.rawText || rawItem.description || rawItem.headline,
         location: rawItem.location || "",
         district: rawItem.location || "",
+        newsType: payload.newsType || void 0,
+        subheadline: payload.subheadline || void 0,
+        speakerName: payload.speakerName || void 0,
+        speakerDesignation: payload.speakerDesignation || void 0,
+        statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : void 0,
         timestamp: Date.now(),
         status: "APPROVED"
       };

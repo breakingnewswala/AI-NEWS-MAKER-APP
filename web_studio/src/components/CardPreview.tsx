@@ -1187,6 +1187,11 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         if (!df) return null;
         const bgUrl = df.primaryBackgroundAsset;
         if (!bgUrl) return null;
+        const isStatementFrame = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+        const hasCustomBgOverride = isStatementFrame && Boolean(
+          card.statementBackgroundImageUrl ||
+          (card.statementBackgroundColor && card.statementBackgroundColor !== df.statementOptions?.solidBackgroundHex)
+        );
         return (
           <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" style={{ zIndex: 12 }}>
             <img
@@ -1194,6 +1199,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               src={getProxiedImageUrl(bgUrl)}
               alt="Dynamic Frame Artwork Overlay"
               className="w-full h-full object-contain pointer-events-none select-none"
+              style={hasCustomBgOverride ? { mixBlendMode: 'lighten' } : undefined}
               onLoad={(e) => {
                 if (e.currentTarget.naturalWidth > 1) {
                   setFrameAssetStatus('ready');

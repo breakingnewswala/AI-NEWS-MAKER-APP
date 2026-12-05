@@ -33,8 +33,8 @@ assert(
 
 const videosScreen = read('src/components/VideosScreenWeb.tsx');
 assert(
-  videosScreen.includes('adminIsDoubleVideo') && videosScreen.includes('Math.abs(primaryDur - secDur) > 0.25'),
-  'VideosScreenWeb.tsx must enforce strict equal duration validation for Double Video uploads'
+  videosScreen.includes('adminIsDoubleVideo') && videosScreen.includes('adminSecondaryLoop'),
+  'VideosScreenWeb.tsx must support Double Video upload with Main Video Audio and Secondary Loop option'
 );
 
 const appTsx = read('src/App.tsx');

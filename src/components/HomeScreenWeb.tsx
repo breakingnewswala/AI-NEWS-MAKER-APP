@@ -1778,7 +1778,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       const finalSummary = rawDescription.trim() || rawText;
 
       const finalAdditionalPhotos = Array.from(
-        new Set([rawAdditionalImageUrl, ...rawMultiPhotos].filter(Boolean))
+        new Set([rawImageUrl, rawAdditionalImageUrl, ...rawMultiPhotos].filter(Boolean))
       );
       const validStatements = rawStatements.map((s) => s.trim()).filter(Boolean);
       const newRawPost: NewsFeedPost = {

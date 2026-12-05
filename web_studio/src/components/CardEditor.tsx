@@ -675,6 +675,16 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   const mobileViewMode = propMobileViewMode !== undefined ? propMobileViewMode : internalMobileViewMode;
   const setMobileViewMode = onToggleMobileViewMode || setInternalMobileViewMode;
   const [selectedFrameCategory, setSelectedFrameCategory] = React.useState<string>('Custom Frame');
+
+  // Core Rule: When a Bayanbazi news item is opened, lock Step 1 (AI Tools) and focus the बयानबाजी category tab
+  React.useEffect(() => {
+    if (card.newsType === 'bayanbazi') {
+      setSelectedFrameCategory('बयानबाजी');
+      if (activeStep === 1) {
+        setActiveStep(2);
+      }
+    }
+  }, [card.newsType, activeStep]);
   const [favoriteFrameIds, setFavoriteFrameIds] = React.useState<string[]>(() => {
     try {
       const storageKey = `ai_news_user_favorites_${currentUser?.email || 'guest'}`;
@@ -2065,13 +2075,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             {selectedFrameCategory !== 'Custom Frame' && (() => {
               const filteredCategoryFrames = currentFrameOptions.filter((f) => {
                 const rawDf = (f as any).rawDynamicFrame || dynamicFramesRaw.find((d) => d.id === f.id);
-                if (card.newsType === 'bayanbazi') {
-                  const isBayanFrame = Boolean(rawDf?.newsFrameCategory === 'bayanbazi' || rawDf?.isStatementFrame);
-                  if (!isBayanFrame) return false;
-                } else if (card.newsType === 'text_breaking') {
-                  const isTextBreakingFrame = Boolean(rawDf?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking');
-                  if (!isTextBreakingFrame) return false;
-                } else if (card.newsType === 'image_breaking') {
+                if (card.newsType === 'image_breaking') {
                   const isBayanOrTextOnly = Boolean(rawDf?.newsFrameCategory === 'bayanbazi' || rawDf?.isStatementFrame || rawDf?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking');
                   if (isBayanOrTextOnly) return false;
                 } else if (card.newsType === 'package_frame') {
@@ -2106,6 +2110,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
 
               return orderedFrames.map((f, idx) => {
                   const isSelected = (card.frameDesign || 'graphic_001') === f.id;
+                  const rawDfForLock = (f as any).rawDynamicFrame || dynamicFramesRaw.find((d) => d.id === f.id);
+                  const isNewsTypeLocked =
+                    (card.newsType === 'bayanbazi' && !(rawDfForLock?.newsFrameCategory === 'bayanbazi' || rawDfForLock?.isStatementFrame)) ||
+                    (card.newsType === 'text_breaking' && !(rawDfForLock?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking'));
                   const isPlanAllowed = isTemplateAvailableForUserPlan(f.id, effectiveTier, effectiveAdmin);
                   const isUnlocked = effectiveAdmin || isPlanAllowed || unlockedFrameIds.includes(f.id);
                   const showLockedDivider = idx === eligibleFrames.length && lockedFrames.length > 0;
@@ -2130,6 +2138,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     )}
                     <div
                       onClick={() => {
+                        if (isNewsTypeLocked) {
+                          (window as any).showAppToast?.('🔒 यह खबर केवल अपनी निर्धारित श्रेणी (जैसे बयानबाजी) की फ्रेम पर ही लागू होगी!');
+                          return;
+                        }
                         const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
                         const updates: any = {
@@ -2244,12 +2256,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         }
                         onChange(updates);
                       }}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2 transition-all relative overflow-hidden select-none cursor-pointer ${
-                        isSelected
-                          ? 'border-yellow-400 bg-yellow-500/15 text-white shadow-lg ring-2 ring-yellow-400/40'
+                      className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2 transition-all relative overflow-hidden select-none ${
+                        isNewsTypeLocked
+                          ? 'border-neutral-800/50 bg-neutral-950/30 text-neutral-500 opacity-40 cursor-not-allowed'
+                          : isSelected
+                          ? 'border-yellow-400 bg-yellow-500/15 text-white shadow-lg ring-2 ring-yellow-400/40 cursor-pointer'
                           : isUnlocked
-                          ? 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60'
-                          : 'border-neutral-800/80 bg-neutral-950/40 text-neutral-400 hover:border-amber-500/40'
+                          ? 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60 cursor-pointer'
+                          : 'border-neutral-800/80 bg-neutral-950/40 text-neutral-400 hover:border-amber-500/40 cursor-pointer'
                       }`}
                     >
                       {/* Top Badge Row */}
@@ -2545,12 +2559,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         }
                         onChange(updates);
                       }}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2 transition-all relative overflow-hidden select-none cursor-pointer ${
-                        isSelected
-                          ? 'border-yellow-400 bg-yellow-500/15 text-white shadow-lg ring-2 ring-yellow-400/40'
+                      className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2 transition-all relative overflow-hidden select-none ${
+                        isNewsTypeLocked
+                          ? 'border-neutral-800/50 bg-neutral-950/30 text-neutral-500 opacity-40 cursor-not-allowed'
+                          : isSelected
+                          ? 'border-yellow-400 bg-yellow-500/15 text-white shadow-lg ring-2 ring-yellow-400/40 cursor-pointer'
                           : isUnlocked
-                          ? 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60'
-                          : 'border-neutral-800/80 bg-neutral-950/40 text-neutral-400 hover:border-amber-500/40'
+                          ? 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60 cursor-pointer'
+                          : 'border-neutral-800/80 bg-neutral-950/40 text-neutral-400 hover:border-amber-500/40 cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -3374,7 +3390,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           </div>
 
-          {/* Column 2: Custom Font & Quick Text Tools (Part 16 Web Desktop balanced layout) */}
+          {/* Column 2: Custom Font (VIP Desk Only) OR Line Gap (Regular Users) */}
+          {canUploadCustomFont ? (
           <div className="space-y-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-neutral-800 sm:pl-3 flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
               <span className="flex items-center gap-1.5">
@@ -3387,7 +3404,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              {canUploadCustomFont ? (
                 <label className="flex-1 text-[11px] bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 border border-yellow-400/50 hover:border-yellow-400 px-2.5 py-1.5 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-sm">
                   <Upload className="w-3.5 h-3.5 text-yellow-400" />
                   <span>+ फ़ॉन्ट अपलोड</span>
@@ -3410,15 +3426,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     }}
                   />
                 </label>
-              ) : (
-                <div
-                  className="flex-1 text-[11px] bg-neutral-900/80 text-neutral-500 border border-neutral-800 px-2.5 py-1.5 rounded-lg font-medium flex items-center justify-center gap-1 opacity-70 cursor-not-allowed select-none"
-                  title="कस्टम फ़ॉन्ट अपलोड केवल VIP Desk पैकेज में उपलब्ध है"
-                >
-                  <Lock className="w-3 h-3 text-neutral-500" />
-                  <span>+ कस्टम फ़ॉन्ट (🔒 VIP Desk)</span>
-                </div>
-              )}
 
               <button
                 type="button"
@@ -3435,6 +3442,51 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span className="text-neutral-400">कस्टम फ़ॉन्ट सक्षम</span>
             </div>
           </div>
+          ) : (
+          <div className="space-y-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-neutral-800 sm:pl-3 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                <span>लाइन गैप (Line Gap):</span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChange({ headlineLineGap: Math.max(0, (card.headlineLineGap ?? 0) - 1) })}
+                  className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                  title="लाइन गैप कम करें"
+                >
+                  -
+                </button>
+                <span className="text-emerald-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                  +{card.headlineLineGap ?? 0}px
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ headlineLineGap: Math.min(20, (card.headlineLineGap ?? 0) + 1) })}
+                  className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                  title="लाइन गैप बढ़ाएं"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="20"
+              step="1"
+              value={card.headlineLineGap ?? 0}
+              onChange={(e) => onChange({ headlineLineGap: Number(e.target.value) })}
+              className="w-full accent-emerald-400 cursor-pointer"
+            />
+            <div className="flex justify-between items-center text-[9px] text-neutral-500 font-mono">
+              <span>0px</span>
+              <span className="text-emerald-400 font-bold">डिफ़ॉल्ट (0px)</span>
+              <span>+20px</span>
+            </div>
+          </div>
+          )}
         </div>
 
         {/* Interactive Manual Word Highlighting System */}

@@ -4174,6 +4174,17 @@ export default function App() {
           }
         }
 
+        const matchedBayanFrame = post.newsType === 'bayanbazi'
+          ? getLocalDynamicFrames().find((f) =>
+              (f.newsFrameCategory === 'bayanbazi' || f.isStatementFrame || f.designCategory === 'बयानबाजी') &&
+              (f.publicationStatus === 'published' || f.approvalStatus === 'APPROVED')
+            )
+          : undefined;
+
+        const bayanHeadline = post.newsType === 'bayanbazi'
+          ? ((post.statementQuotes && post.statementQuotes[0]) || post.title || initialHeadline)
+          : initialHeadline;
+
         setCard((prev) => {
           const nextCard: NewsCardData = {
             ...prev,
@@ -4181,9 +4192,9 @@ export default function App() {
             sourceUrl: effectiveLink || post.sourceUrl || (post as any).url || (post as any).originalUrl || '',
             isBonus: Boolean(post.isBonus === true),
             originalHeadline: post.title,
-            frameDesign: 'graphic_001',
-            templateId: 'graphic_001',
-            customDynamicFrame: undefined,
+            frameDesign: matchedBayanFrame ? matchedBayanFrame.id : 'graphic_001',
+            templateId: matchedBayanFrame ? matchedBayanFrame.id : 'graphic_001',
+            customDynamicFrame: matchedBayanFrame || undefined,
             customFrameOverlayPng: undefined,
             logoX: undefined,
             logoY: undefined,
@@ -4204,9 +4215,9 @@ export default function App() {
             showDate: false,
             showWatermark: Boolean((post as any).showTextWatermark === true || (post as any).showWatermark === true),
             showLocation: true,
-            headline: initialHeadline,
-            formattedHeadline: formatHeadlineWithKeywords(initialHeadline).formattedHeadline,
-            highlightWords: formatHeadlineWithKeywords(initialHeadline).highlightWords,
+            headline: bayanHeadline,
+            formattedHeadline: formatHeadlineWithKeywords(bayanHeadline).formattedHeadline,
+            highlightWords: formatHeadlineWithKeywords(bayanHeadline).highlightWords,
             headlineOptions: approvedHeadlines,
             regenerationUsed: approvedHeadlines.length >= 10,
             regeneratedHeadlines: undefined,
@@ -4262,9 +4273,18 @@ export default function App() {
 
           setBrandedLoader((prev) => ({ ...prev, isOpen: false }));
           setToastMessage('✅ संपादकीय हेडलाइन व लेआउट लोड हो गए हैं!');
-          setTimeout(() => {
-            scrollToStepById('step-ai');
-          }, 150);
+          if (post.newsType === 'bayanbazi') {
+            setActiveStep(2);
+            setActiveMobileStep(2);
+            setMobileViewMode('steps');
+            setTimeout(() => {
+              scrollToStepById('step-frame');
+            }, 150);
+          } else {
+            setTimeout(() => {
+              scrollToStepById('step-ai');
+            }, 150);
+          }
         }, remainingMs);
       };
 
@@ -6168,6 +6188,7 @@ export default function App() {
                     <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full">
                       {STUDIO_STEPS.map((s) => {
                         const isActive = activeStep === s.step;
+                        const isStep1Locked = s.step === 1 && card.newsType === 'bayanbazi';
                         const theme = STUDIO_STEP_THEMES[s.step] || STUDIO_STEP_THEMES[1];
                         const stepProgressKey = `step${s.step}` as keyof ReturnType<typeof calculateEditorProgress>;
                         const isDone = Boolean(calculateEditorProgress(card, activeStep)[stepProgressKey]);
@@ -6177,7 +6198,9 @@ export default function App() {
                             key={s.step}
                             data-testid={`studio-step-${s.step}`}
                             type="button"
+                            disabled={isStep1Locked}
                             onClick={() => {
+                              if (isStep1Locked) return;
                               if (s.step > 2 && !isActiveFrameEligible) {
                                 showToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! आगे बढ़ने के लिए अपने पैकेज का फ्रेम चुनें या अनलॉक करें।');
                                 setActiveStep(2);
@@ -6191,10 +6214,12 @@ export default function App() {
                               setMobileViewMode('steps');
                               scrollToStepById(s.id);
                             }}
-                            className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 shrink-0 border ${
-                              isActive
-                                ? theme.activeBtn
-                                : 'bg-slate-950/80 hover:bg-slate-800 text-slate-300 border-slate-800 hover:text-white'
+                            className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all whitespace-nowrap flex items-center gap-1 shrink-0 border ${
+                              isStep1Locked
+                                ? 'bg-slate-950/40 text-slate-600 border-slate-800/50 opacity-45 cursor-not-allowed'
+                                : isActive
+                                ? `${theme.activeBtn} cursor-pointer`
+                                : 'bg-slate-950/80 hover:bg-slate-800 text-slate-300 border-slate-800 hover:text-white cursor-pointer'
                             }`}
                           >
                             <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded text-[9px] font-mono font-black border ${

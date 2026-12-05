@@ -675,6 +675,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [adminSecondaryVideoFile, setAdminSecondaryVideoFile] = useState<File | null>(null);
   const [adminSecondaryVideoUrl, setAdminSecondaryVideoUrl] = useState('');
   const [adminSecondaryDuration, setAdminSecondaryDuration] = useState<number>(0);
+  const [adminSecondaryLoop, setAdminSecondaryLoop] = useState<boolean>(true);
   const [isUploadingSecondaryVideo, setIsUploadingSecondaryVideo] = useState(false);
   const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -1023,12 +1024,6 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       e.target.value = '';
       return;
     }
-    const primaryDur = typeof adminDuration === 'number' ? adminDuration : Number(adminDuration || 0);
-    if (primaryDur > 0 && secDur > 0 && Math.abs(primaryDur - secDur) > 0.25) {
-      alert(`⛔ डबल वीडियो नियम: वीडियो 1 (${primaryDur.toFixed(1)}s) और वीडियो 2 (${secDur.toFixed(1)}s) की अवधि बिल्कुल समान होनी चाहिए!`);
-      e.target.value = '';
-      return;
-    }
 
     setAdminSecondaryDuration(secDur);
     setAdminSecondaryVideoFile(file);
@@ -1206,10 +1201,6 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     }
 
     const numericDurSec = typeof adminDuration === 'number' ? adminDuration : Number(adminDuration || 0);
-    if (adminIsDoubleVideo && numericDurSec > 0 && adminSecondaryDuration > 0 && Math.abs(numericDurSec - adminSecondaryDuration) > 0.25) {
-      alert(`⛔ डबल वीडियो नियम: वीडियो 1 (${numericDurSec.toFixed(1)}s) और वीडियो 2 (${adminSecondaryDuration.toFixed(1)}s) की अवधि बिल्कुल समान होनी चाहिए!`);
-      return;
-    }
     if (numericDurSec > 178.9) {
       alert('⛔ वीडियो की अवधि 2 मिनट 58 सेकंड से अधिक है! केवल अंडर 3 मिनट (2m 58s तक) के वीडियो ही पब्लिश किए जा सकते हैं।');
       return;
@@ -1235,6 +1226,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       videoUrl: adminVideoUrl.trim(),
       isDoubleVideo: adminIsDoubleVideo,
       secondaryVideoUrl: adminIsDoubleVideo ? adminSecondaryVideoUrl.trim() : undefined,
+      secondaryLoop: adminIsDoubleVideo ? adminSecondaryLoop : undefined,
       thumbnailUrl:
         adminThumbnailUrl.trim() ||
         'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop',
@@ -2405,10 +2397,17 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-black text-amber-400 flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[11px] font-black">
-                      1
-                    </span>
-                    <span>वीडियो फाइल चयन एवं अपलोड:*</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[11px] font-black">
+                        1
+                      </span>
+                      <span>वीडियो फाइल चयन एवं अपलोड:*</span>
+                      {adminIsDoubleVideo && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-black">
+                          ⭐ मेन वीडियो (Main Video with Audio • पूरी अवधि)
+                        </span>
+                      )}
+                    </div>
                   </label>
                   {adminVideoUrl ? (
                     <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
@@ -2472,7 +2471,21 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 {adminIsDoubleVideo && (
                   <div className="pt-3 border-t border-slate-800 space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-xs font-black text-purple-300">वीडियो 2 (Secondary Video — वीडियो 1 के समान अवधि आवश्यक):</span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-black text-purple-300">वीडियो 2 (Secondary Video):</span>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold">
+                          🔇 ऑडियो नहीं जाएगा (Muted)
+                        </span>
+                      </div>
+                      <label className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-950/50 border border-purple-500/40 text-[11px] font-bold text-purple-200 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={adminSecondaryLoop}
+                          onChange={(e) => setAdminSecondaryLoop(e.target.checked)}
+                          className="accent-purple-500 w-3.5 h-3.5 cursor-pointer"
+                        />
+                        <span>🔁 लूप करें (वीडियो 1 की अवधि तक दोहराएं)</span>
+                      </label>
                       <div className="flex items-center gap-2">
                         <span className="text-[10px] text-slate-400 font-bold">वीडियो 1 / वीडियो 2 रेशियो:</span>
                         <select

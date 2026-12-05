@@ -18974,11 +18974,16 @@ app.post("/api/admin/raw-news", (req, res) => {
       imageUrl: payload.imageUrl || "",
       additionalImageUrl: payload.additionalImageUrl || "",
       additionalPhotos: additionalPhotosList,
+      newsType: payload.newsType || undefined,
+      subheadline: payload.subheadline || undefined,
+      speakerName: payload.speakerName || undefined,
+      speakerDesignation: payload.speakerDesignation || undefined,
+      statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : undefined,
       status,
       author: payload.author || "एडमिन",
       createdAt: payload.createdAt || now,
       updatedAt: now,
-    };
+    } as any;
 
     const all = loadRawNewsDatabase();
     const updated = [rawItem, ...all.filter((r) => r.id !== id)];
@@ -18986,22 +18991,28 @@ app.post("/api/admin/raw-news", (req, res) => {
 
     // If published, immediately push/sync to Home feed (news_database.json)
     if (status === "Published") {
+      const isBayanbazi = payload.newsType === "bayanbazi";
       const homePost: StoredNewsPost = {
         id: `post-${rawItem.id}`,
         title: rawItem.headline,
         summary: rawItem.description || rawItem.rawText || "",
         sourceChannel: rawItem.author || "एडमिन (Raw News)",
         sourceUrl: rawItem.sourceUrl || "",
-        category: "breaking",
-        categoryName: "मुख्य समाचार",
+        category: isBayanbazi ? "politics" : "breaking",
+        categoryName: isBayanbazi ? "बयानबाजी" : payload.newsType === "text_breaking" ? "टेक्स्ट ब्रेकिंग" : "मुख्य समाचार",
         publishedTime: "अभी-अभी",
         imageUrl: rawItem.imageUrl || getCategoryFallbackImage("general"),
         additionalPhotos: additionalPhotosList,
-        breaking: true,
+        breaking: !isBayanbazi,
         isExclusive: true,
         fullContent: rawItem.rawText || rawItem.description || rawItem.headline,
         location: rawItem.location || "",
         district: rawItem.location || "",
+        newsType: payload.newsType || undefined,
+        subheadline: payload.subheadline || undefined,
+        speakerName: payload.speakerName || undefined,
+        speakerDesignation: payload.speakerDesignation || undefined,
+        statementQuotes: Array.isArray(payload.statementQuotes) ? payload.statementQuotes : undefined,
         timestamp: Date.now(),
         status: "APPROVED",
       } as any;
