@@ -881,15 +881,17 @@ function drawAuthoritativeDynamicVideoFrame(
     ctx.restore();
   }
 
-  // 8. Render Movable Footer (Photo News Studio core rule + compact width/thickness option)
-  const fRectNorm = vConf.footerRect || { x: 0, y: 94.6, width: 100, height: 5.4 };
+  // 8. Render Movable Footer (Minimal sleek strip height <= 3.8% so text is centered with minimal padding)
+  const fRectNorm = vConf.footerRect || { x: 0, y: 96.2, width: 100, height: 3.8 };
+  const clampedFH = Math.min(Number(fRectNorm.height || 3.8), 3.8);
+  const adjustedFY = fRectNorm.y >= 80 ? Number((100 - clampedFH).toFixed(2)) : fRectNorm.y;
   const rawFw = Math.round((fRectNorm.width / 100) * width);
   const fw = opts.footerCompactWidth ? Math.round(rawFw * 0.92) : rawFw;
   const fx = opts.footerCompactWidth
     ? Math.round((width - fw) / 2)
     : Math.round((fRectNorm.x / 100) * width);
-  const fy = Math.round((fRectNorm.y / 100) * height);
-  const fh = Math.round((fRectNorm.height / 100) * height);
+  const fy = Math.round((adjustedFY / 100) * height);
+  const fh = Math.round((clampedFH / 100) * height);
   const dynStripBg = opts.footerBgColorOverride || vConf.footerBgColor || '#ffeb3b';
   const dynStripTxt =
     opts.footerTextColorOverride ||
@@ -2928,11 +2930,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
   };
 
-  // GIF Logo Priority & PNG Choice (Part 9 & Prompt Section 12)
-  // If user profile has no GIF logo, task GIF logo can be uploaded for current task without modifying profile.
+  // GIF Logo Priority & PNG Choice (Strictly gated to Pro, VIP Desk & Master Admin)
+  const canUseGifLogo = Boolean(isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra');
   const [taskGifLogo, setTaskGifLogo] = useState<string>('');
   const [logoFormatPreference, setLogoFormatPreference] = useState<'gif' | 'png'>('gif');
-  const userGifLogo = taskGifLogo || profile?.channelLogoGifUrl || (currentUser as any)?.channelLogoGifUrl || '';
+  const userGifLogo = canUseGifLogo ? (taskGifLogo || profile?.channelLogoGifUrl || (currentUser as any)?.channelLogoGifUrl || '') : '';
   const userPngLogo = profile?.channelLogoPngUrl || profile?.channelLogoUrl || currentUser?.channelLogoUrl || '';
   const hasBothLogos = Boolean(userGifLogo && userPngLogo);
   const activeLogoUrl = (hasBothLogos && logoFormatPreference === 'png') ? userPngLogo : (userGifLogo || userPngLogo || '');
@@ -5297,9 +5299,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
           try {
             const userIdentifier = currentUser?.username || profile?.username || currentUser?.email || profile?.email || '';
+            const { getAuthHeaders, ensureAuthToken } = await import('../lib/apiConfig');
+            await ensureAuthToken().catch(() => {});
             const res = await fetch('/api/upload-logo', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
               body: JSON.stringify({
                 dataUrl,
                 logoType: isGif ? 'gif' : 'png',
@@ -8046,20 +8050,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         </div>
                       )}
 
-                      {/* Movable Footer Bar (Matches Photo News Studio Core Rules + Strip Color Selector + Compact Mode) */}
+                      {/* Movable Footer Bar (Minimal sleek strip height <= 3.8%) */}
                       {(() => {
                         const dynDomStripBg = footerStripBgColor || vConf.footerBgColor || '#ffeb3b';
                         const dynDomStripTxt = effectiveStripTextColor || vConf.footerTextColor || '#0f172a';
                         const fDomW = footerCompactWidth ? Number((fRect.width * 0.92).toFixed(2)) : fRect.width;
                         const fDomX = footerCompactWidth ? Number(((100 - fDomW) / 2).toFixed(2)) : fRect.x;
+                        const clampedDomH = Math.min(Number(fRect.height || 3.8), 3.8);
+                        const adjustedDomY = fRect.y >= 80 ? Number((100 - clampedDomH).toFixed(2)) : fRect.y;
                         return (
                           <div
                             className="absolute z-[22] pointer-events-none border-t border-white/15 flex items-center justify-center px-2 shadow-md overflow-hidden transition-all"
                             style={{
                               left: `${fDomX}%`,
-                              top: `${fRect.y}%`,
+                              top: `${adjustedDomY}%`,
                               width: `${fDomW}%`,
-                              height: `${fRect.height}%`,
+                              height: `${clampedDomH}%`,
                               backgroundColor: dynDomStripBg,
                               color: dynDomStripTxt,
                               borderRadius: footerCompactWidth ? '8px' : undefined,

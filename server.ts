@@ -6268,12 +6268,7 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
     }
 
     const cleanBase64 = rawData.replace(/^data:image\/[a-zA-Z+]+;base64,/, "");
-    const buf = Buffer.from(cleanBase64, "base64");
-
-    // File upload security: 10MB size limit
-    if (buf.length > 10 * 1024 * 1024) {
-      return res.status(413).json({ error: "फ़ाइल का आकार 10MB से अधिक नहीं हो सकता।" });
-    }
+    let buf = Buffer.from(cleanBase64, "base64");
 
     // File upload security: Magic bytes verification (PNG, JPEG, GIF, WebP)
     const magic = isValidImageMagicBytes(buf);
@@ -6281,6 +6276,70 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
       return res.status(400).json({ error: "अवैध छवि: केवल प्रामाणिक PNG, JPEG, GIF या WebP फ़ाइलें स्वीकार्य हैं" });
     }
     let isGif = magic.format === "gif" || (req.body?.logoType === "gif") || (Boolean(req.body?.fileName && req.body.fileName.toLowerCase().endsWith(".gif")));
+
+    // GIF Plan Gating: Only Pro, VIP Desk, and Admin/Master Admin can upload GIF logos
+    if (isGif && !isAdmin) {
+      const usersDb = loadUsersDatabase();
+      const reqUserRec = usersDb[requestingEmail] || Object.values(usersDb).find((u: any) => (u.email || "").toLowerCase().trim() === requestingEmail);
+      const uTier = String((reqUserRec as any)?.tier || (reqUserRec as any)?.planName || (authUser as any)?.tier || "").toLowerCase();
+      const isProOrVip = ["pro", "professional", "vip", "vip desk", "ultra"].some((t) => uTier.includes(t));
+      if (!isProOrVip) {
+        return res.status(403).json({ error: "🔒 एनिमेटेड GIF लोगो केवल Pro, VIP Desk और Master Admin के लिए उपलब्ध है।" });
+      }
+    }
+
+    // File upload security: 20MB limit for GIF (compressed below), 10MB for static images
+    const maxBytes = isGif ? 20 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (buf.length > maxBytes) {
+      return res.status(413).json({ error: isGif ? "GIF फ़ाइल का आकार 20MB से अधिक नहीं हो सकता।" : "फ़ाइल का आकार 10MB से अधिक नहीं हो सकता।" });
+    }
+
+    const originalSize = buf.length;
+    let compressedGif = false;
+    // Compress oversized GIFs (> 350KB) using ffmpeg-static palettegen+paletteuse while preserving animation
+    if (isGif && buf.length > 350 * 1024) {
+      const ffmpegBin =
+        typeof ffmpegStatic === "string" && ffmpegStatic.length > 0
+          ? ffmpegStatic
+          : typeof (ffmpegStatic as any)?.default === "string"
+          ? (ffmpegStatic as any).default
+          : "";
+      if (ffmpegBin) {
+        const tmpIn = path.join(os.tmpdir(), `gif_in_${Date.now()}_${crypto.randomBytes(3).toString("hex")}.gif`);
+        const tmpOut = path.join(os.tmpdir(), `gif_out_${Date.now()}_${crypto.randomBytes(3).toString("hex")}.gif`);
+        try {
+          fs.writeFileSync(tmpIn, buf);
+          await new Promise<void>((resolve) => {
+            execFile(
+              ffmpegBin,
+              [
+                "-y",
+                "-i",
+                tmpIn,
+                "-vf",
+                "fps=12,scale='min(320,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3",
+                "-loop",
+                "0",
+                tmpOut,
+              ],
+              { timeout: 25000, maxBuffer: 4 * 1024 * 1024 },
+              () => resolve()
+            );
+          });
+          if (fs.existsSync(tmpOut)) {
+            const outBuf = fs.readFileSync(tmpOut);
+            if (outBuf.length > 512 && outBuf.length < buf.length) {
+              buf = outBuf;
+              compressedGif = true;
+            }
+          }
+        } catch {} finally {
+          try { if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn); } catch {}
+          try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch {}
+        }
+      }
+    }
+
     let ext = isGif ? "gif" : (magic.format || "png");
 
     const safeFileBase = userOrEmail ? userOrEmail.replace(/[^a-zA-Z0-9_-]/g, "_") : "logo";

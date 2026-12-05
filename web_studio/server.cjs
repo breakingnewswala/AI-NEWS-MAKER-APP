@@ -19321,15 +19321,71 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
       return res.status(400).json({ error: "\u0932\u094B\u0917\u094B \u0907\u092E\u0947\u091C \u0921\u0947\u091F\u093E \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948" });
     }
     const cleanBase64 = rawData.replace(/^data:image\/[a-zA-Z+]+;base64,/, "");
-    const buf = Buffer.from(cleanBase64, "base64");
-    if (buf.length > 10 * 1024 * 1024) {
-      return res.status(413).json({ error: "\u092B\u093C\u093E\u0907\u0932 \u0915\u093E \u0906\u0915\u093E\u0930 10MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" });
-    }
+    let buf = Buffer.from(cleanBase64, "base64");
     const magic = isValidImageMagicBytes(buf);
     if (!magic.valid) {
       return res.status(400).json({ error: "\u0905\u0935\u0948\u0927 \u091B\u0935\u093F: \u0915\u0947\u0935\u0932 \u092A\u094D\u0930\u093E\u092E\u093E\u0923\u093F\u0915 PNG, JPEG, GIF \u092F\u093E WebP \u092B\u093C\u093E\u0907\u0932\u0947\u0902 \u0938\u094D\u0935\u0940\u0915\u093E\u0930\u094D\u092F \u0939\u0948\u0902" });
     }
     let isGif = magic.format === "gif" || req.body?.logoType === "gif" || Boolean(req.body?.fileName && req.body.fileName.toLowerCase().endsWith(".gif"));
+    if (isGif && !isAdmin) {
+      const usersDb = loadUsersDatabase();
+      const reqUserRec = usersDb[requestingEmail] || Object.values(usersDb).find((u) => (u.email || "").toLowerCase().trim() === requestingEmail);
+      const uTier = String(reqUserRec?.tier || reqUserRec?.planName || authUser?.tier || "").toLowerCase();
+      const isProOrVip = ["pro", "professional", "vip", "vip desk", "ultra"].some((t) => uTier.includes(t));
+      if (!isProOrVip) {
+        return res.status(403).json({ error: "\u{1F512} \u090F\u0928\u093F\u092E\u0947\u091F\u0947\u0921 GIF \u0932\u094B\u0917\u094B \u0915\u0947\u0935\u0932 Pro, VIP Desk \u0914\u0930 Master Admin \u0915\u0947 \u0932\u093F\u090F \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0964" });
+      }
+    }
+    const maxBytes = isGif ? 20 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (buf.length > maxBytes) {
+      return res.status(413).json({ error: isGif ? "GIF \u092B\u093C\u093E\u0907\u0932 \u0915\u093E \u0906\u0915\u093E\u0930 20MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" : "\u092B\u093C\u093E\u0907\u0932 \u0915\u093E \u0906\u0915\u093E\u0930 10MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" });
+    }
+    const originalSize = buf.length;
+    let compressedGif = false;
+    if (isGif && buf.length > 350 * 1024) {
+      const ffmpegBin = typeof import_ffmpeg_static.default === "string" && import_ffmpeg_static.default.length > 0 ? import_ffmpeg_static.default : typeof import_ffmpeg_static.default?.default === "string" ? import_ffmpeg_static.default.default : "";
+      if (ffmpegBin) {
+        const tmpIn = import_path2.default.join(import_os.default.tmpdir(), `gif_in_${Date.now()}_${import_crypto2.default.randomBytes(3).toString("hex")}.gif`);
+        const tmpOut = import_path2.default.join(import_os.default.tmpdir(), `gif_out_${Date.now()}_${import_crypto2.default.randomBytes(3).toString("hex")}.gif`);
+        try {
+          import_fs2.default.writeFileSync(tmpIn, buf);
+          await new Promise((resolve) => {
+            (0, import_child_process.execFile)(
+              ffmpegBin,
+              [
+                "-y",
+                "-i",
+                tmpIn,
+                "-vf",
+                "fps=12,scale='min(320,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3",
+                "-loop",
+                "0",
+                tmpOut
+              ],
+              { timeout: 25e3, maxBuffer: 4 * 1024 * 1024 },
+              () => resolve()
+            );
+          });
+          if (import_fs2.default.existsSync(tmpOut)) {
+            const outBuf = import_fs2.default.readFileSync(tmpOut);
+            if (outBuf.length > 512 && outBuf.length < buf.length) {
+              buf = outBuf;
+              compressedGif = true;
+            }
+          }
+        } catch {
+        } finally {
+          try {
+            if (import_fs2.default.existsSync(tmpIn)) import_fs2.default.unlinkSync(tmpIn);
+          } catch {
+          }
+          try {
+            if (import_fs2.default.existsSync(tmpOut)) import_fs2.default.unlinkSync(tmpOut);
+          } catch {
+          }
+        }
+      }
+    }
     let ext = isGif ? "gif" : magic.format || "png";
     const safeFileBase = userOrEmail ? userOrEmail.replace(/[^a-zA-Z0-9_-]/g, "_") : "logo";
     const filename = `logo-${safeFileBase}-${Date.now()}-${import_crypto2.default.randomBytes(4).toString("hex")}.${ext}`;

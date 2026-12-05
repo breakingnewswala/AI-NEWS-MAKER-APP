@@ -1562,9 +1562,10 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
       if (dataUrl) {
         let finalUrl = dataUrl;
         try {
+          await ensureAuthToken().catch(() => {});
           const res = await fetch(getApiUrl('/api/upload-logo'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({
               dataUrl,
               logoType: 'png',
@@ -1652,11 +1653,16 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
     reader.readAsDataURL(file);
   };
 
-  // 2. GIF Channel Logo Upload Handler (Only for Video Feed! Preserves existing PNG Primary Logo)
+  // 2. GIF Channel Logo Upload Handler (Strictly for Pro, VIP Desk & Master Admin; compressed & persisted)
   const handleGifLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setGifUploadError('');
+    const isProOrVipOrAdmin = isAdmin || isUserMasterAdmin(currentUser) || subscription.tier === 'professional' || subscription.tier === 'ultra';
+    if (!isProOrVipOrAdmin) {
+      setGifUploadError('🔒 एनिमेटेड GIF लोगो केवल Pro, VIP Desk और Master Admin के लिए उपलब्ध है।');
+      return;
+    }
     if (!file.type.includes('gif') && !file.name.toLowerCase().endsWith('.gif')) {
       setGifUploadError('कृपया केवल मान्य GIF फाइल (.gif) अपलोड करें');
       return;
@@ -1670,30 +1676,39 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
         const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
         const cleanUserId = currentUser?.userId || cleanEmail;
         try {
+          await ensureAuthToken().catch(() => {});
           const res = await fetch(getApiUrl('/api/upload-logo'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({
               dataUrl,
               logoType: 'gif',
+              fileName: file.name,
               username: channelProfile.username || currentUser?.username || 'admin',
               email: cleanEmail,
               userId: cleanUserId,
             }),
           });
-          const data = await res.json();
-          if (data.success && data.logoUrl) {
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.success && data.logoUrl) {
             finalUrl = data.logoUrl;
+          } else if (!res.ok) {
+            setGifUploadError(data.error || 'GIF लोगो सर्वर पर सेव नहीं हो सका।');
+            setGifUploadLoading(false);
+            return;
           }
         } catch (err) {
           console.warn('GIF upload server sync warning:', err);
+          setGifUploadError('GIF अपलोड करते समय नेटवर्क त्रुटि आई।');
+          setGifUploadLoading(false);
+          return;
         }
         setChannelProfile((prev) => {
           const existingPng = prev.channelLogoPngUrl || (prev.channelLogoUrl?.endsWith('.gif') ? '' : prev.channelLogoUrl) || defaultAdminLogo;
           const updated = {
             ...prev,
             channelLogoGifUrl: finalUrl,
-            // Crucial: Primary Logo stays PNG for all graphics!
+            // Crucial: Primary Logo stays PNG for graphics; Video Studio uses GIF primary with PNG switch!
             channelLogoUrl: existingPng,
             channelLogoPngUrl: existingPng,
           };
@@ -1709,7 +1724,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
           try {
             fetch(getApiUrl('/api/user-profile'), {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
               body: JSON.stringify({
                 ...updated,
                 email: cleanEmail,
