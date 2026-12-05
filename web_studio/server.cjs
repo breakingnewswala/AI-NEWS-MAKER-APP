@@ -30190,6 +30190,13 @@ app.post("/api/admin/generate-health-graphic", async (req, res) => {
     const prompt = `\u0906\u092A \u090F\u0915 \u0935\u0930\u093F\u0937\u094D\u0920 \u0939\u093F\u0902\u0926\u0940 \u0938\u094D\u0935\u093E\u0938\u094D\u0925\u094D\u092F \u090F\u0935\u0902 \u0935\u0947\u0932\u0928\u0947\u0938 \u0915\u0902\u091F\u0947\u0902\u091F \u0915\u094D\u0930\u093F\u090F\u091F\u0930 \u0939\u0948\u0902\u0964 \u0926\u093F\u090F \u0917\u090F \u0935\u093F\u0937\u092F "${effectiveTopic}" \u092A\u0930 \u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E 4:5 \u0939\u0947\u0932\u094D\u0925 \u091F\u093F\u092A \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0915\u0947 \u0932\u093F\u090F \u0936\u0941\u0926\u094D\u0927 JSON \u0906\u0909\u091F\u092A\u0941\u091F \u0926\u0947\u0902:
 {
   "headline": "\u092A\u094D\u0930\u092D\u093E\u0935\u0936\u093E\u0932\u0940, \u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0939\u093F\u0902\u0926\u0940 \u0939\u0947\u0932\u094D\u0925 \u091F\u093F\u092A \u0939\u0947\u0921\u0932\u093E\u0907\u0928 (10 \u0938\u0947 20 \u0936\u092C\u094D\u0926)",
+  "tips": [
+    "\u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092E\u0947\u0902 \u0932\u093F\u0916\u0928\u0947 \u0939\u0947\u0924\u0941 \u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0914\u0930 \u0938\u091F\u0940\u0915 \u0939\u093F\u0902\u0926\u0940 \u091F\u093F\u092A 1 (6-12 \u0936\u092C\u094D\u0926)",
+    "\u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092E\u0947\u0902 \u0932\u093F\u0916\u0928\u0947 \u0939\u0947\u0924\u0941 \u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0914\u0930 \u0938\u091F\u0940\u0915 \u0939\u093F\u0902\u0926\u0940 \u091F\u093F\u092A 2 (6-12 \u0936\u092C\u094D\u0926)",
+    "\u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092E\u0947\u0902 \u0932\u093F\u0916\u0928\u0947 \u0939\u0947\u0924\u0941 \u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0914\u0930 \u0938\u091F\u0940\u0915 \u0939\u093F\u0902\u0926\u0940 \u091F\u093F\u092A 3 (6-12 \u0936\u092C\u094D\u0926)",
+    "\u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092E\u0947\u0902 \u0932\u093F\u0916\u0928\u0947 \u0939\u0947\u0924\u0941 \u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0914\u0930 \u0938\u091F\u0940\u0915 \u0939\u093F\u0902\u0926\u0940 \u091F\u093F\u092A 4 (6-12 \u0936\u092C\u094D\u0926)"
+  ],
+  "visualElements": "\u0907\u0938 \u0935\u093F\u0937\u092F \u0938\u0947 \u091C\u0941\u0921\u093C\u0947 \u092A\u094D\u0930\u092E\u0941\u0916 \u0935\u093F\u091C\u093C\u0941\u0905\u0932 \u090F\u0932\u093F\u092E\u0947\u0902\u091F\u094D\u0938 (English/Hindi)",
   "description": "2 \u091B\u094B\u091F\u0947 \u092A\u0920\u0928\u0940\u092F \u092A\u0948\u0930\u093E\u0917\u094D\u0930\u093E\u092B \u092E\u0947\u0902 \u0935\u094D\u092F\u093E\u0935\u0939\u093E\u0930\u093F\u0915 \u0938\u094D\u0935\u093E\u0938\u094D\u0925\u094D\u092F \u0938\u0932\u093E\u0939 \u0935 \u0938\u093E\u0935\u0927\u093E\u0928\u093F\u092F\u093E\u0902 \u0914\u0930 \u0905\u0902\u0924 \u092E\u0947\u0902 5 \u092A\u094D\u0930\u093E\u0938\u0902\u0917\u093F\u0915 \u0939\u0948\u0936\u091F\u0948\u0917\u094D\u0938 (#HealthTips #Swasthya #Wellness #HealthyLiving #AINewsMaker)",
   "imagePrompt": "Clean 4:5 portrait health & wellness infographic background for '${effectiveTopic}'. Leave top 14% completely clean and uncluttered for channel header logo, and bottom 10% clean solid/soft space for footer strip. In the center, place soft, clean, high-resolution medical/wellness visual elements matching '${effectiveTopic}' with warm natural daylight, pastel clean aesthetics, strictly NO text, NO letters, NO watermark."
 }`;
@@ -30201,21 +30208,37 @@ app.post("/api/admin/generate-health-graphic", async (req, res) => {
       return JSON.parse(r.text?.trim() || "{}");
     }, true).catch(() => ({}));
     const headline = String(parsed?.headline || `${effectiveTopic}: \u0938\u094D\u0935\u0938\u094D\u0925 \u091C\u0940\u0935\u0928 \u0915\u0947 \u0932\u093F\u090F \u0906\u091C\u093C\u092E\u093E\u090F\u0902 \u092F\u0947 \u0905\u0938\u0930\u0926\u093E\u0930 \u0909\u092A\u093E\u092F`).trim();
+    const tips = Array.isArray(parsed?.tips) && parsed.tips.length > 0 ? parsed.tips.map((t) => String(t || "").trim()).filter(Boolean).slice(0, 4) : [
+      "\u0926\u093F\u0928 \u0915\u0940 \u0936\u0941\u0930\u0941\u0906\u0924 \u0917\u0941\u0928\u0917\u0941\u0928\u0947 \u092A\u093E\u0928\u0940 \u0914\u0930 \u0938\u0902\u0924\u0941\u0932\u093F\u0924 \u0906\u0939\u093E\u0930 \u0938\u0947 \u0915\u0930\u0947\u0902",
+      "\u0928\u093F\u092F\u092E\u093F\u0924 \u0930\u0942\u092A \u0938\u0947 30 \u092E\u093F\u0928\u091F \u0939\u0932\u094D\u0915\u093E \u0935\u094D\u092F\u093E\u092F\u093E\u092E \u092F\u093E \u092F\u094B\u0917 \u0915\u0930\u0947\u0902",
+      "\u092A\u094D\u0930\u094B\u0938\u0947\u0938\u094D\u0921 \u0935 \u0905\u0927\u093F\u0915 \u092E\u0940\u0920\u0947 \u0916\u093E\u0926\u094D\u092F \u092A\u0926\u093E\u0930\u094D\u0925\u094B\u0902 \u0938\u0947 \u092A\u0930\u0939\u0947\u091C\u093C \u0915\u0930\u0947\u0902",
+      "\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0928\u0940\u0902\u0926 \u0932\u0947\u0902 \u0914\u0930 \u0924\u0928\u093E\u0935 \u0938\u0947 \u0926\u0942\u0930 \u0930\u0939\u0947\u0902"
+    ];
+    const visualElements = String(parsed?.visualElements || `Soft medical/wellness icons, fresh natural elements and clean pastel backdrop related to ${effectiveTopic}`).trim();
     const description = String(parsed?.description || `${headline}
 
-\u0928\u093F\u092F\u092E\u093F\u0924 \u0926\u093F\u0928\u091A\u0930\u094D\u092F\u093E, \u0938\u0902\u0924\u0941\u0932\u093F\u0924 \u0906\u0939\u093E\u0930 \u0914\u0930 \u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u091C\u0932 \u0938\u0947\u0935\u0928 \u092C\u0947\u0939\u0924\u0930 \u0938\u094D\u0935\u093E\u0938\u094D\u0925\u094D\u092F \u0915\u0940 \u0915\u0941\u0902\u091C\u0940 \u0939\u0948\u0964
+${tips.map((t, i) => `${i + 1}. ${t}`).join("\n")}
 
 #HealthTips #Swasthya #Wellness #AINewsMaker`).trim();
     const imagePrompt = String(
       parsed?.imagePrompt || `Clean 4:5 portrait health and wellness graphic background about ${effectiveTopic}. Top 14% clean header space for logo, bottom 10% clean footer space, soft relevant health & nutrition elements in the center, bright pastel natural lighting, strictly NO text, NO words, NO watermark, 4k.`
     ).trim();
-    const chatGptPrompt = `Create a clean 4:5 vertical (1080x1350) Hindi Health Tip social media graphic background about: "${headline}" (${effectiveTopic}).
+    const chatGptPrompt = `Create a complete, high-resolution 4:5 vertical (1080x1350) Hindi Health Infographic Poster ready to publish.
 
-Layout Rules:
-1. Leave the top 14% completely clean/empty space for Header Logo.
-2. Leave the bottom 10% clean/empty space for Footer Strip.
-3. In the center area, place soft, aesthetic, category-relevant health/wellness visual elements with high contrast and clean readability.
-4. Strictly NO watermark, NO random logos.`;
+\u{1F4CC} CATEGORY / TOPIC: ${effectiveTopic}
+
+\u{1F4DD} EXACT HINDI TEXT TO WRITE ON THE GRAPHIC (Devanagari Bold & Clean Typography):
+- MAIN HEADLINE (Top-Center below header space):
+  "${headline}"
+- KEY HEALTH TIPS / BULLET POINTS (Center cards/icons):
+${tips.map((t, i) => `  ${i + 1}. ${t}`).join("\n")}
+
+\u{1F3A8} DESIGN & LAYOUT INSTRUCTIONS:
+1. Aspect Ratio: Strictly 4:5 Portrait (1080x1350).
+2. HEADER SAFE ZONE: Leave top 14% completely clean & uncluttered (space for channel logo).
+3. FOOTER SAFE ZONE: Leave bottom 10% completely clean solid/soft space (space for channel footer bar).
+4. VISUAL ELEMENTS: ${visualElements}. Soft pastel emerald/mint/cream editorial health theme with high text contrast.
+5. STRICTLY NO watermark, NO random brand logos, NO gibberish text.`;
     let imageUrl = "";
     if (generateImage) {
       try {
@@ -30248,10 +30271,15 @@ Layout Rules:
       } catch (imgErr) {
         console.warn("[Health AI Image] fallback:", imgErr?.message?.slice(0, 80));
       }
+      if (!imageUrl) {
+        const safeSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="55%" stop-color="#D1FAE5"/><stop offset="100%" stop-color="#F0FDF4"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#hg)"/><circle cx="540" cy="675" r="290" fill="#10B981" fill-opacity="0.10"/><circle cx="540" cy="675" r="200" fill="#059669" fill-opacity="0.12"/><path d="M510 555h60v90h90v60h-90v90h-60v-90h-90v-60h90z" fill="#059669" fill-opacity="0.28"/></svg>`;
+        imageUrl = `data:image/svg+xml;base64,${Buffer.from(safeSvg, "utf8").toString("base64")}`;
+      }
     }
     return res.json({
       success: true,
       headline,
+      tips,
       description,
       imagePrompt,
       chatGptPrompt,

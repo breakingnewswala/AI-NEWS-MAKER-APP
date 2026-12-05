@@ -7,6 +7,7 @@ import {
   Film,
   Flame,
   Upload,
+  Plus,
   PlusCircle,
   ShieldCheck,
   Calendar,

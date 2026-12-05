@@ -1766,7 +1766,16 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         if (d?.badgeText) setRawSuvicharBadge(d.badgeText);
         if (d?.thoughtQuote) setRawSuvicharThoughtQuote(d.thoughtQuote);
         if (d?.summary) setRawDescription(d.summary);
-        if (resJson?.imageUrl) setRawImageUrl(resJson.imageUrl);
+        if (resJson?.imageUrl) {
+          setRawImageUrl(resJson.imageUrl);
+        } else {
+          const fallbackBgs = [
+            'https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1080&auto=format&fit=crop',
+            'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?q=80&w=1080&auto=format&fit=crop',
+            'https://images.unsplash.com/photo-1439853949127-fa647821eba0?q=80&w=1080&auto=format&fit=crop',
+          ];
+          setRawImageUrl(fallbackBgs[Date.now() % fallbackBgs.length]);
+        }
       }
     } catch {}
     finally {
@@ -3772,8 +3781,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
 
 
-                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button */}
-                      {canModerate && (
+                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar) */}
+                      {canModerate && post.newsType !== 'suvichar' && (
                         (post.sourceUrl || post.url) ? (
                           <a
                             href={post.sourceUrl || post.url}
@@ -4185,6 +4194,40 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                   )}
 
                   <div>
+                    {post.newsType === 'suvichar' ? (
+                      <div
+                        onClick={() => setDetailModalPost(post)}
+                        className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-br from-amber-900 via-slate-900 to-amber-950 cursor-pointer flex items-center justify-center p-4 text-center"
+                        title="क्लिक करके पूरा सुविचार देखें"
+                      >
+                        {post.imageUrl && !isFallbackThumbnail(post.imageUrl) && (
+                          <img
+                            src={post.imageUrl}
+                            alt={post.title}
+                            className="absolute inset-0 w-full h-full object-cover"
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/45 to-black/55" />
+                        <div className="relative z-10 max-w-[92%] rounded-2xl bg-black/55 backdrop-blur-md border border-amber-400/35 px-4 py-5 shadow-2xl space-y-2.5">
+                          <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow">
+                            {(post as any).badgeText || '🌅 आज का विचार'}
+                          </span>
+                          <p className="text-sm sm:text-base font-black text-white leading-relaxed drop-shadow">
+                            {cleanViewerHeadline(post.title)}
+                          </p>
+                          {(post as any).thoughtQuote && (
+                            <p className="text-[11px] font-semibold text-amber-200/95 leading-snug pt-1 border-t border-amber-400/25">
+                              {(post as any).thoughtQuote}
+                            </p>
+                          )}
+                        </div>
+                        <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+                          {renderCardActions(post)}
+                        </div>
+                      </div>
+                    ) : (
                     <div
                       onClick={() => setDetailModalPost(post)}
                       className="relative w-full aspect-video rounded-t-xl overflow-hidden bg-gradient-to-br from-slate-800 to-slate-900 cursor-pointer"
@@ -4300,7 +4343,9 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
 
+                    {post.newsType !== 'suvichar' && (
                     <div className="p-4 space-y-2">
                       {canModerate && (
                         <div className="text-xs text-amber-400/90 font-medium">
@@ -4348,6 +4393,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         {cleanNewsDescription(post.summary)}
                       </p>
                     </div>
+                    )}
                   </div>
 
                   {/* Dedicated Action Button for Pending RSS/Web in Admin View (Bottom Action Position) */}
@@ -4451,8 +4497,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
 
 
-                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button */}
-                      {canModerate && (
+                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar) */}
+                      {canModerate && post.newsType !== 'suvichar' && (
                         (post.sourceUrl || post.url) ? (
                           <a
                             href={post.sourceUrl || post.url}
@@ -4491,7 +4537,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       )}
                     </div>
 
-                    {/* Social Media Story Section (Part H: UI Only, Full Width) */}
+                    {/* Social Media Story Section (Hidden for Suvichar so only single CTA button shows) */}
+                    {post.newsType !== 'suvichar' && (
                     <div className="w-full mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-slate-950/60 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-1 shrink-0">
                         <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
@@ -4535,13 +4582,15 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         </button>
                       )}
                     </div>
+                    )}
 
-                    {/* Administrator-only controls: Arranged in two neat rows of three below Social Media Story action */}
+                    {/* Administrator-only controls */}
                     {canModerate && (
                       <div className="w-full mt-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
-                        {/* First Row: 3 controls (Source, Highlight, Bonus) */}
-                        <div className="grid grid-cols-3 gap-1.5">
+                        {/* First Row: 3 controls (Source, Highlight hidden for Suvichar; Bonus always visible) */}
+                        <div className={`grid ${post.newsType === 'suvichar' ? 'grid-cols-1' : 'grid-cols-3'} gap-1.5`}>
                           {/* 1. Thumbnail Source Toggle */}
+                          {post.newsType !== 'suvichar' && (
                           <button
                             type="button"
                             onClick={() => {
@@ -4581,8 +4630,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                                 : '📷 सोर्स'}
                             </span>
                           </button>
+                          )}
 
                           {/* 2. Highlight Button */}
+                          {post.newsType !== 'suvichar' && (
                           <button
                             type="button"
                             onClick={() => onToggleHighlightNews && onToggleHighlightNews(post.id)}
@@ -4596,6 +4647,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                             <Star className={`w-3 h-3 shrink-0 ${isHighlighted ? 'fill-slate-950' : 'text-amber-400'}`} />
                             <span className="truncate">{isHighlighted ? 'हाइलाइटेड' : 'हाइलाइट'}</span>
                           </button>
+                          )}
 
                           {/* 3. Bonus Toggle Button */}
                           <button
@@ -4621,8 +4673,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                           </button>
                         </div>
 
-                        {/* Second Row: 3 controls (Coin settings, Edit, Delete) */}
-                        <div className="grid grid-cols-3 gap-1.5">
+                        {/* Second Row: Coin settings, Edit (hidden for Suvichar), Delete */}
+                        <div className={`grid ${post.newsType === 'suvichar' ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5`}>
                           {/* 4. Coin Value Config Button */}
                           <button
                             type="button"
@@ -4642,7 +4694,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                             <span className="truncate">{post.coinCost && post.coinCost > 0 ? `${post.coinCost} कॉइन` : 'कॉइन सेट'}</span>
                           </button>
 
-                          {/* 5. Edit Button */}
+                          {/* 5. Edit Button (Hidden for Suvichar) */}
+                          {post.newsType !== 'suvichar' && (
                           <button
                             type="button"
                             onClick={() => openNewsEditModal(post)}
@@ -4652,6 +4705,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                             <Edit className="w-3 h-3 shrink-0" />
                             <span className="truncate">एडिट</span>
                           </button>
+                          )}
 
                           {/* 6. Delete Button */}
                           <button

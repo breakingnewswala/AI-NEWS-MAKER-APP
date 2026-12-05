@@ -19162,6 +19162,13 @@ app.post("/api/admin/generate-health-graphic", async (req, res) => {
     const prompt = `आप एक वरिष्ठ हिंदी स्वास्थ्य एवं वेलनेस कंटेंट क्रिएटर हैं। दिए गए विषय "${effectiveTopic}" पर सोशल मीडिया 4:5 हेल्थ टिप ग्राफिक के लिए शुद्ध JSON आउटपुट दें:
 {
   "headline": "प्रभावशाली, संक्षिप्त हिंदी हेल्थ टिप हेडलाइन (10 से 20 शब्द)",
+  "tips": [
+    "ग्राफिक में लिखने हेतु संक्षिप्त और सटीक हिंदी टिप 1 (6-12 शब्द)",
+    "ग्राफिक में लिखने हेतु संक्षिप्त और सटीक हिंदी टिप 2 (6-12 शब्द)",
+    "ग्राफिक में लिखने हेतु संक्षिप्त और सटीक हिंदी टिप 3 (6-12 शब्द)",
+    "ग्राफिक में लिखने हेतु संक्षिप्त और सटीक हिंदी टिप 4 (6-12 शब्द)"
+  ],
+  "visualElements": "इस विषय से जुड़े प्रमुख विज़ुअल एलिमेंट्स (English/Hindi)",
   "description": "2 छोटे पठनीय पैराग्राफ में व्यावहारिक स्वास्थ्य सलाह व सावधानियां और अंत में 5 प्रासंगिक हैशटैग्स (#HealthTips #Swasthya #Wellness #HealthyLiving #AINewsMaker)",
   "imagePrompt": "Clean 4:5 portrait health & wellness infographic background for '${effectiveTopic}'. Leave top 14% completely clean and uncluttered for channel header logo, and bottom 10% clean solid/soft space for footer strip. In the center, place soft, clean, high-resolution medical/wellness visual elements matching '${effectiveTopic}' with warm natural daylight, pastel clean aesthetics, strictly NO text, NO letters, NO watermark."
 }`;
@@ -19175,13 +19182,37 @@ app.post("/api/admin/generate-health-graphic", async (req, res) => {
     }, true).catch(() => ({} as any));
 
     const headline = String(parsed?.headline || `${effectiveTopic}: स्वस्थ जीवन के लिए आज़माएं ये असरदार उपाय`).trim();
-    const description = String(parsed?.description || `${headline}\n\nनियमित दिनचर्या, संतुलित आहार और पर्याप्त जल सेवन बेहतर स्वास्थ्य की कुंजी है।\n\n#HealthTips #Swasthya #Wellness #AINewsMaker`).trim();
+    const tips: string[] = Array.isArray(parsed?.tips) && parsed.tips.length > 0
+      ? parsed.tips.map((t: any) => String(t || "").trim()).filter(Boolean).slice(0, 4)
+      : [
+          "दिन की शुरुआत गुनगुने पानी और संतुलित आहार से करें",
+          "नियमित रूप से 30 मिनट हल्का व्यायाम या योग करें",
+          "प्रोसेस्ड व अधिक मीठे खाद्य पदार्थों से परहेज़ करें",
+          "पर्याप्त नींद लें और तनाव से दूर रहें",
+        ];
+    const visualElements = String(parsed?.visualElements || `Soft medical/wellness icons, fresh natural elements and clean pastel backdrop related to ${effectiveTopic}`).trim();
+    const description = String(parsed?.description || `${headline}\n\n${tips.map((t, i) => `${i + 1}. ${t}`).join("\n")}\n\n#HealthTips #Swasthya #Wellness #AINewsMaker`).trim();
     const imagePrompt = String(
       parsed?.imagePrompt ||
       `Clean 4:5 portrait health and wellness graphic background about ${effectiveTopic}. Top 14% clean header space for logo, bottom 10% clean footer space, soft relevant health & nutrition elements in the center, bright pastel natural lighting, strictly NO text, NO words, NO watermark, 4k.`
     ).trim();
 
-    const chatGptPrompt = `Create a clean 4:5 vertical (1080x1350) Hindi Health Tip social media graphic background about: "${headline}" (${effectiveTopic}).\n\nLayout Rules:\n1. Leave the top 14% completely clean/empty space for Header Logo.\n2. Leave the bottom 10% clean/empty space for Footer Strip.\n3. In the center area, place soft, aesthetic, category-relevant health/wellness visual elements with high contrast and clean readability.\n4. Strictly NO watermark, NO random logos.`;
+    const chatGptPrompt = `Create a complete, high-resolution 4:5 vertical (1080x1350) Hindi Health Infographic Poster ready to publish.
+
+📌 CATEGORY / TOPIC: ${effectiveTopic}
+
+📝 EXACT HINDI TEXT TO WRITE ON THE GRAPHIC (Devanagari Bold & Clean Typography):
+- MAIN HEADLINE (Top-Center below header space):
+  "${headline}"
+- KEY HEALTH TIPS / BULLET POINTS (Center cards/icons):
+${tips.map((t, i) => `  ${i + 1}. ${t}`).join("\n")}
+
+🎨 DESIGN & LAYOUT INSTRUCTIONS:
+1. Aspect Ratio: Strictly 4:5 Portrait (1080x1350).
+2. HEADER SAFE ZONE: Leave top 14% completely clean & uncluttered (space for channel logo).
+3. FOOTER SAFE ZONE: Leave bottom 10% completely clean solid/soft space (space for channel footer bar).
+4. VISUAL ELEMENTS: ${visualElements}. Soft pastel emerald/mint/cream editorial health theme with high text contrast.
+5. STRICTLY NO watermark, NO random brand logos, NO gibberish text.`;
 
     let imageUrl = "";
     if (generateImage) {
@@ -19214,11 +19245,16 @@ app.post("/api/admin/generate-health-graphic", async (req, res) => {
       } catch (imgErr: any) {
         console.warn("[Health AI Image] fallback:", imgErr?.message?.slice(0, 80));
       }
+      if (!imageUrl) {
+        const safeSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="55%" stop-color="#D1FAE5"/><stop offset="100%" stop-color="#F0FDF4"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#hg)"/><circle cx="540" cy="675" r="290" fill="#10B981" fill-opacity="0.10"/><circle cx="540" cy="675" r="200" fill="#059669" fill-opacity="0.12"/><path d="M510 555h60v90h90v60h-90v90h-60v-90h-90v-60h90z" fill="#059669" fill-opacity="0.28"/></svg>`;
+        imageUrl = `data:image/svg+xml;base64,${Buffer.from(safeSvg, "utf8").toString("base64")}`;
+      }
     }
 
     return res.json({
       success: true,
       headline,
+      tips,
       description,
       imagePrompt,
       chatGptPrompt,

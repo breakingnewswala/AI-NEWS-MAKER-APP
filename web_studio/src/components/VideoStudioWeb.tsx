@@ -364,7 +364,12 @@ function drawAuthoritativeDynamicVideoFrame(
 ) {
   const rawDf = frameDef.rawDynamicFrame;
   const canvasRatio = (frameDef.aspectRatio || rawDf?.aspectRatio || '9:16') as any;
-  const vConf = normalizeVideoConfig(frameDef.videoConfig || rawDf?.videoConfig, canvasRatio, rawDf?.textSlots?.[0]?.rect);
+  const rawVInput = {
+    ...(frameDef.videoConfig || rawDf?.videoConfig || {}),
+    isDoubleVideo: Boolean((frameDef.videoConfig || rawDf?.videoConfig)?.isDoubleVideo ?? rawDf?.isDoubleVideo),
+    secondaryVideoRect: (frameDef.videoConfig || rawDf?.videoConfig)?.secondaryVideoRect || (rawDf as any)?.secondaryVideoRect,
+  };
+  const vConf = normalizeVideoConfig(rawVInput, canvasRatio, rawDf?.textSlots?.[0]?.rect);
   const {
     video,
     headline,
@@ -7629,7 +7634,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 (() => {
                   const rawDf = activeDynamicFrame.rawDynamicFrame;
                   const canvasRatio = (activeDynamicFrame.aspectRatio || rawDf?.aspectRatio || '9:16') as any;
-                  const vConf = normalizeVideoConfig(activeDynamicFrame.videoConfig || rawDf?.videoConfig, canvasRatio, rawDf?.textSlots?.[0]?.rect);
+                  const rawVPreviewInput = {
+                    ...(activeDynamicFrame.videoConfig || rawDf?.videoConfig || {}),
+                    isDoubleVideo: Boolean((activeDynamicFrame.videoConfig || rawDf?.videoConfig)?.isDoubleVideo ?? rawDf?.isDoubleVideo),
+                    secondaryVideoRect: (activeDynamicFrame.videoConfig || rawDf?.videoConfig)?.secondaryVideoRect || (rawDf as any)?.secondaryVideoRect,
+                  };
+                  const vConf = normalizeVideoConfig(rawVPreviewInput, canvasRatio, rawDf?.textSlots?.[0]?.rect);
                   const vRect = vConf.videoRect;
                   const fRect = vConf.footerRect;
                   const isCrop = vConf.displayMode === 'crop';

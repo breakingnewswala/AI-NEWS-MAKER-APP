@@ -863,6 +863,16 @@ export function normalizeVideoConfig(
     watermarkUserAllowed: rawV.watermarkUserAllowed !== false,
     watermarkRect,
     cropFocalPoint: rawV.cropFocalPoint || { x: 0.5, y: 0.5 },
+    isDoubleVideo: Boolean(rawV.isDoubleVideo),
+    secondaryVideoRect:
+      rawV.secondaryVideoRect && typeof rawV.secondaryVideoRect.width === 'number'
+        ? {
+            x: Number(rawV.secondaryVideoRect.x || 0),
+            y: Number(rawV.secondaryVideoRect.y || 0),
+            width: Number(rawV.secondaryVideoRect.width || 100),
+            height: Number(rawV.secondaryVideoRect.height || 40),
+          }
+        : undefined,
   };
 }
 
