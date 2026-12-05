@@ -674,6 +674,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [adminVideo2SourceRatio, setAdminVideo2SourceRatio] = useState<'16:9' | '9:16' | '4:5' | '1:1' | '4:3'>('16:9');
   const [adminSecondaryVideoFile, setAdminSecondaryVideoFile] = useState<File | null>(null);
   const [adminSecondaryVideoUrl, setAdminSecondaryVideoUrl] = useState('');
+  const [adminSecondaryVideoUrls, setAdminSecondaryVideoUrls] = useState<string[]>([]);
   const [adminSecondaryDuration, setAdminSecondaryDuration] = useState<number>(0);
   const [adminSecondaryLoop, setAdminSecondaryLoop] = useState<boolean>(true);
   const [isUploadingSecondaryVideo, setIsUploadingSecondaryVideo] = useState(false);
@@ -1074,7 +1075,17 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       });
       if (!compRes.ok) throw new Error('वीडियो 2 स्टोरेज सेव विफल');
       const compData = await compRes.json();
-      setAdminSecondaryVideoUrl(compData.videoUrl);
+      const uploadedUrl = compData.videoUrl;
+      if (!adminSecondaryVideoUrl || adminSecondaryLoop) {
+        setAdminSecondaryVideoUrl(uploadedUrl);
+        setAdminSecondaryVideoUrls([uploadedUrl]);
+      } else {
+        setAdminSecondaryVideoUrls((prev) => {
+          const next = [...prev, uploadedUrl];
+          if (!adminSecondaryVideoUrl) setAdminSecondaryVideoUrl(next[0]);
+          return next;
+        });
+      }
       if (compData.durationSeconds && compData.durationSeconds > 0) {
         setAdminSecondaryDuration(compData.durationSeconds);
       }
@@ -1225,7 +1236,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       views: '1K देखा गया',
       videoUrl: adminVideoUrl.trim(),
       isDoubleVideo: adminIsDoubleVideo,
-      secondaryVideoUrl: adminIsDoubleVideo ? adminSecondaryVideoUrl.trim() : undefined,
+      secondaryVideoUrl: adminIsDoubleVideo ? (adminSecondaryVideoUrl.trim() || adminSecondaryVideoUrls[0]) : undefined,
+      secondaryVideoUrls: adminIsDoubleVideo
+        ? (adminSecondaryVideoUrls.length > 0
+            ? adminSecondaryVideoUrls
+            : (adminSecondaryVideoUrl.trim() ? [adminSecondaryVideoUrl.trim()] : undefined))
+        : undefined,
       secondaryLoop: adminIsDoubleVideo ? adminSecondaryLoop : undefined,
       thumbnailUrl:
         adminThumbnailUrl.trim() ||
@@ -2543,6 +2559,50 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                         )}
                       </div>
                     </div>
+
+                    {/* Multi-Clip Video 2 Back-to-Back Uploader (Shown when Loop is UNCHECKED) */}
+                    {!adminSecondaryLoop && (
+                      <div className="p-3 rounded-xl bg-purple-950/25 border border-purple-500/30 space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[11px] font-bold text-purple-200">
+                            🎬 वीडियो 2 बैक-टू-बैक क्लिप्स ({adminSecondaryVideoUrls.length || (adminSecondaryVideoUrl ? 1 : 0)}/5) — बिना ऑडियो, वीडियो 1 की अवधि तक चलेंगी:
+                          </span>
+                          <label className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-black cursor-pointer flex items-center gap-1 shadow">
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>+ और वीडियो जोड़ें</span>
+                            <input
+                              type="file"
+                              accept="video/mp4,video/webm,video/quicktime,video/*"
+                              className="hidden"
+                              onChange={handleSecondaryVideoFileSelect}
+                            />
+                          </label>
+                        </div>
+                        {adminSecondaryVideoUrls.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {adminSecondaryVideoUrls.map((u, idx) => (
+                              <div key={idx} className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] text-slate-200 font-bold flex items-center gap-1.5">
+                                <span>क्लिप {idx + 1}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAdminSecondaryVideoUrls((prev) => {
+                                      const next = prev.filter((_, i) => i !== idx);
+                                      setAdminSecondaryVideoUrl(next[0] || '');
+                                      return next;
+                                    });
+                                  }}
+                                  className="text-red-400 hover:text-red-300 cursor-pointer"
+                                  title="हटाएं"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
                     {!isUploadingVideo && compressionSummary && (

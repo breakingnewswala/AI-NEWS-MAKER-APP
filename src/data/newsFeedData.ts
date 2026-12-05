@@ -80,6 +80,8 @@ export interface VideoFeedItem {
   compatibleFrameIds?: string[];
   isDoubleVideo?: boolean;
   secondaryVideoUrl?: string;
+  secondaryVideoUrls?: string[];
+  secondaryLoop?: boolean;
   durationSeconds?: number;
   sourceDimensions?: {
     width: number;

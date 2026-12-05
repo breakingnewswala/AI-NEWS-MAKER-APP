@@ -186,14 +186,25 @@ export function wrapBalancedHeadlineLines(text: string, maxCharsPerLine: number,
  * Generates an evenodd CSS polygon clipPath that cuts a transparent window over `videoRect`
  * so an opaque frame overlay PNG/image can wrap header/headline/footer areas without covering <video>.
  */
-export function getInverseVideoCutoutClipPath(videoRect?: NormalizedRect | null): string | undefined {
+export function getInverseVideoCutoutClipPath(
+  videoRect?: NormalizedRect | null,
+  secondaryVideoRect?: NormalizedRect | null
+): string | undefined {
   if (!videoRect) return undefined;
   const x1 = Math.max(0, Math.min(100, Number(videoRect.x || 0)));
   const y1 = Math.max(0, Math.min(100, Number(videoRect.y || 0)));
   const x2 = Math.max(x1, Math.min(100, x1 + Number(videoRect.width || 100)));
   const y2 = Math.max(y1, Math.min(100, y1 + Number(videoRect.height || 100)));
   if (x2 - x1 <= 0.5 || y2 - y1 <= 0.5) return undefined;
-  return `polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${x1}% ${y1}%, ${x1}% ${y2}%, ${x2}% ${y2}%, ${x2}% ${y1}%, ${x1}% ${y1}%)`;
+  let holes = `${x1}% ${y1}%, ${x1}% ${y2}%, ${x2}% ${y2}%, ${x2}% ${y1}%, ${x1}% ${y1}%`;
+  if (secondaryVideoRect && Number(secondaryVideoRect.width || 0) > 0.5 && Number(secondaryVideoRect.height || 0) > 0.5) {
+    const sx1 = Math.max(0, Math.min(100, Number(secondaryVideoRect.x || 0)));
+    const sy1 = Math.max(0, Math.min(100, Number(secondaryVideoRect.y || 0)));
+    const sx2 = Math.max(sx1, Math.min(100, sx1 + Number(secondaryVideoRect.width || 100)));
+    const sy2 = Math.max(sy1, Math.min(100, sy1 + Number(secondaryVideoRect.height || 100)));
+    holes += `, 0% 0%, ${sx1}% ${sy1}%, ${sx1}% ${sy2}%, ${sx2}% ${sy2}%, ${sx2}% ${sy1}%, ${sx1}% ${sy1}%`;
+  }
+  return `polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${holes})`;
 }
 
 const TRANSPARENT_WINDOW_CACHE = new WeakMap<HTMLImageElement, Map<string, boolean>>();
@@ -272,19 +283,33 @@ export function drawOverlayWithVideoCutout(
   img: HTMLImageElement,
   canvasWidth: number,
   canvasHeight: number,
-  videoRect?: NormalizedRect | null
+  videoRect?: NormalizedRect | null,
+  secondaryVideoRect?: NormalizedRect | null
 ): void {
   if (!img || !img.complete || img.naturalWidth === 0) return;
-  const pngHasAlphaCutout = hasTransparentVideoWindow(img, videoRect);
+  const pngHasAlphaCutout1 = hasTransparentVideoWindow(img, videoRect);
+  const hasSecondary = Boolean(secondaryVideoRect && secondaryVideoRect.width > 0.5 && secondaryVideoRect.height > 0.5);
+  const pngHasAlphaCutout2 = hasSecondary ? hasTransparentVideoWindow(img, secondaryVideoRect) : true;
   ctx.save();
-  if (!pngHasAlphaCutout && videoRect && videoRect.width > 0.5 && videoRect.height > 0.5) {
-    const vx = (videoRect.x / 100) * canvasWidth;
-    const vy = (videoRect.y / 100) * canvasHeight;
-    const vw = (videoRect.width / 100) * canvasWidth;
-    const vh = (videoRect.height / 100) * canvasHeight;
+  if ((!pngHasAlphaCutout1 && videoRect && videoRect.width > 0.5 && videoRect.height > 0.5) || (hasSecondary && !pngHasAlphaCutout2)) {
     ctx.beginPath();
     ctx.rect(0, 0, canvasWidth, canvasHeight);
-    ctx.rect(vx, vy, vw, vh);
+    if (!pngHasAlphaCutout1 && videoRect && videoRect.width > 0.5 && videoRect.height > 0.5) {
+      ctx.rect(
+        (videoRect.x / 100) * canvasWidth,
+        (videoRect.y / 100) * canvasHeight,
+        (videoRect.width / 100) * canvasWidth,
+        (videoRect.height / 100) * canvasHeight
+      );
+    }
+    if (hasSecondary && !pngHasAlphaCutout2 && secondaryVideoRect) {
+      ctx.rect(
+        (secondaryVideoRect.x / 100) * canvasWidth,
+        (secondaryVideoRect.y / 100) * canvasHeight,
+        (secondaryVideoRect.width / 100) * canvasWidth,
+        (secondaryVideoRect.height / 100) * canvasHeight
+      );
+    }
     ctx.clip('evenodd');
   }
   ctx.drawImage(img, 0, 0, canvasWidth, canvasHeight);

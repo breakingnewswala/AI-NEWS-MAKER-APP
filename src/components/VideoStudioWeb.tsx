@@ -521,11 +521,18 @@ function drawAuthoritativeDynamicVideoFrame(
     return;
   }
 
-  // 2.5. Layer 2 (Middle): Primary Background Artwork with inverse video window cutout (so video is never occluded)
+  // 2.5. Layer 2 (Middle): Primary Background Artwork with inverse video window cutout (so both Window 1 & Window 2 are never occluded)
   if (rawDf?.primaryBackgroundAsset) {
     const bgOverlayImg = getCachedImage(rawDf.primaryBackgroundAsset);
     if (bgOverlayImg) {
-      drawOverlayWithVideoCutout(ctx, bgOverlayImg, width, height, vRectNorm);
+      drawOverlayWithVideoCutout(
+        ctx,
+        bgOverlayImg,
+        width,
+        height,
+        vRectNorm,
+        vConf.isDoubleVideo ? vConf.secondaryVideoRect : undefined
+      );
     }
   }
 
@@ -3476,19 +3483,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
           {categorizedFramesList.map((group) => {
             const isTabActive = activeGroup?.category === group.category;
+            const isTabDisabled =
+              Boolean(initialVideo?.isDoubleVideo) &&
+              group.category !== 'Two Window Frame' &&
+              !(group.isTestGroup && group.frames.some((f) => Boolean(f.rawDynamicFrame?.isDoubleVideo || f.rawDynamicFrame?.videoConfig?.isDoubleVideo)));
             return (
               <button
                 key={group.category}
                 type="button"
-                onClick={() => setSelectedVideoCategoryTab(group.category)}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-black whitespace-nowrap border transition-all cursor-pointer shrink-0 flex items-center gap-1.5 ${
-                  group.isTestGroup
+                disabled={isTabDisabled}
+                onClick={() => {
+                  if (isTabDisabled) return;
+                  setSelectedVideoCategoryTab(group.category);
+                }}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-black whitespace-nowrap border transition-all shrink-0 flex items-center gap-1.5 ${
+                  isTabDisabled
+                    ? 'bg-slate-950/40 text-slate-600 border-slate-800/50 opacity-35 cursor-not-allowed'
+                    : group.isTestGroup
                     ? isTabActive
-                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300 shadow-lg'
-                      : 'bg-amber-950/40 text-amber-300 border-amber-500/40 hover:border-amber-400'
+                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300 shadow-lg cursor-pointer'
+                      : 'bg-amber-950/40 text-amber-300 border-amber-500/40 hover:border-amber-400 cursor-pointer'
                     : isTabActive
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 border-amber-300 shadow-md'
-                    : 'bg-slate-900/90 text-slate-300 border-slate-700 hover:border-slate-500 hover:text-white'
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 border-amber-300 shadow-md cursor-pointer'
+                    : 'bg-slate-900/90 text-slate-300 border-slate-700 hover:border-slate-500 hover:text-white cursor-pointer'
                 }`}
               >
                 <span>{group.label}</span>
@@ -4985,22 +5002,47 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const secondaryVideoRef = useRef<HTMLVideoElement>(null);
+  const secondaryFileInputRef = useRef<HTMLInputElement>(null);
+  const [secondaryClips, setSecondaryClips] = useState<string[]>(() => {
+    if (Array.isArray(initialVideo?.secondaryVideoUrls) && initialVideo.secondaryVideoUrls.length > 0) {
+      return initialVideo.secondaryVideoUrls.filter(Boolean);
+    }
+    return initialVideo?.secondaryVideoUrl ? [initialVideo.secondaryVideoUrl] : [];
+  });
+  const [activeSecondaryClipIdx, setActiveSecondaryClipIdx] = useState<number>(0);
+  const [secondaryLoop, setSecondaryLoop] = useState<boolean>(() => initialVideo?.secondaryLoop !== false);
 
-  // Sync secondaryVideoRef with primary videoRef in Double Video mode (muted + loop/trim to Video 1 duration)
+  useEffect(() => {
+    if (Array.isArray(initialVideo?.secondaryVideoUrls) && initialVideo.secondaryVideoUrls.length > 0) {
+      setSecondaryClips(initialVideo.secondaryVideoUrls.filter(Boolean));
+      setActiveSecondaryClipIdx(0);
+    } else if (initialVideo?.secondaryVideoUrl) {
+      setSecondaryClips([initialVideo.secondaryVideoUrl]);
+      setActiveSecondaryClipIdx(0);
+    }
+    if (typeof initialVideo?.secondaryLoop === 'boolean') {
+      setSecondaryLoop(initialVideo.secondaryLoop);
+    }
+  }, [initialVideo?.secondaryVideoUrl, initialVideo?.secondaryVideoUrls, initialVideo?.secondaryLoop]);
+
+  const activeSecondaryVideoSrc = secondaryClips[activeSecondaryClipIdx] || secondaryClips[0] || '';
+
+  // Sync secondaryVideoRef with primary videoRef in Double Video mode (muted + loop or sequential multi-clip up to Video 1 duration)
   useEffect(() => {
     const primary = videoRef.current;
     const secondary = secondaryVideoRef.current;
     if (!primary || !secondary) return;
     secondary.muted = true;
-    const shouldLoop = (initialVideo as any)?.secondaryLoop !== false;
     const syncTime = () => {
       try {
-        const sDur = secondary.duration && !isNaN(secondary.duration) ? secondary.duration : 0;
-        const targetT = sDur > 0
-          ? (shouldLoop ? (primary.currentTime % sDur) : Math.min(primary.currentTime, Math.max(0, sDur - 0.05)))
-          : primary.currentTime;
-        if (Math.abs(targetT - secondary.currentTime) > 0.2) {
-          secondary.currentTime = targetT;
+        if (secondaryClips.length <= 1) {
+          const sDur = secondary.duration && !isNaN(secondary.duration) ? secondary.duration : 0;
+          const targetT = sDur > 0
+            ? (secondaryLoop ? (primary.currentTime % sDur) : Math.min(primary.currentTime, Math.max(0, sDur - 0.05)))
+            : primary.currentTime;
+          if (Math.abs(targetT - secondary.currentTime) > 0.2) {
+            secondary.currentTime = targetT;
+          }
         }
       } catch {}
     };
@@ -5012,6 +5054,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       try { secondary.pause(); } catch {}
     };
     const syncSeek = () => {
+      if (primary.currentTime < 0.25 && secondaryClips.length > 1) {
+        setActiveSecondaryClipIdx(0);
+      }
       syncTime();
     };
     primary.addEventListener('play', syncPlay);
@@ -5022,7 +5067,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       primary.removeEventListener('pause', syncPause);
       primary.removeEventListener('seeked', syncSeek);
     };
-  }, [initialVideo?.isDoubleVideo, initialVideo?.secondaryVideoUrl, (initialVideo as any)?.secondaryLoop, selectedFrameId]);
+  }, [initialVideo?.isDoubleVideo, activeSecondaryVideoSrc, secondaryClips.length, secondaryLoop, selectedFrameId]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const additionalClipInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -5721,6 +5766,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     let exportHudHost: HTMLDivElement | null = null;
     let exportVideoEl: HTMLVideoElement = video;
     let tempExportVideoEl: HTMLVideoElement | null = null;
+    let exportSecondaryEl: HTMLVideoElement | null = null;
     let tempExportBlobUrl: string | null = null;
     let activeWorker: Worker | null = null;
     let activeWorkerUrl: string | null = null;
@@ -5916,6 +5962,83 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         } catch (proxyErr) {
           console.warn('[VideoExport] Offscreen export video setup notice:', proxyErr);
         }
+      }
+
+      // Dedicated unoccluded offscreen decoder for Double Video Window 2 (muted, loop or sequential multi-clip)
+      const secClipList = secondaryClips.length > 0 ? secondaryClips : (initialVideo?.secondaryVideoUrl ? [initialVideo.secondaryVideoUrl] : []);
+      let exportSecClipIdx = 0;
+      if (secClipList.length > 0) {
+        try {
+          const secOffscreen = document.createElement('video');
+          secOffscreen.crossOrigin = 'anonymous';
+          secOffscreen.playsInline = true;
+          secOffscreen.setAttribute('playsinline', '');
+          secOffscreen.setAttribute('webkit-playsinline', '');
+          secOffscreen.preload = 'auto';
+          secOffscreen.muted = true;
+          secOffscreen.loop = secClipList.length === 1 && secondaryLoop;
+          secOffscreen.style.width = '48px';
+          secOffscreen.style.height = '48px';
+          secOffscreen.style.objectFit = 'cover';
+          secOffscreen.style.borderRadius = '6px';
+          secOffscreen.style.opacity = '1';
+          secOffscreen.style.display = 'block';
+          secOffscreen.style.pointerEvents = 'none';
+          exportHudHost.appendChild(secOffscreen);
+
+          const loadSecSrc = (u: string) =>
+            new Promise<boolean>((resolve) => {
+              let done = false;
+              const finish = (ok: boolean) => {
+                if (done) return;
+                done = true;
+                secOffscreen.removeEventListener('loadeddata', onOk);
+                secOffscreen.removeEventListener('canplay', onOk);
+                secOffscreen.removeEventListener('error', onErr);
+                resolve(ok);
+              };
+              const onOk = () => finish(true);
+              const onErr = () => finish(false);
+              secOffscreen.addEventListener('loadeddata', onOk);
+              secOffscreen.addEventListener('canplay', onOk);
+              secOffscreen.addEventListener('error', onErr);
+              secOffscreen.src = u;
+              try { secOffscreen.load(); } catch {}
+              setTimeout(() => finish(secOffscreen.readyState >= 2), 6000);
+            });
+
+          let secOk = await loadSecSrc(secClipList[0]);
+          if (!secOk || !isVideoCanvasSafe(secOffscreen)) {
+            const proxiedSec = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(secClipList[0])}`);
+            secOk = await loadSecSrc(proxiedSec);
+          }
+          if (secOk && secOffscreen.readyState >= 2) {
+            exportSecondaryEl = secOffscreen;
+            secOffscreen.addEventListener('ended', () => {
+              if (secClipList.length > 1) {
+                const nextIdx = exportSecClipIdx + 1;
+                if (nextIdx < secClipList.length) {
+                  exportSecClipIdx = nextIdx;
+                  secOffscreen.src = secClipList[nextIdx];
+                  secOffscreen.load();
+                  secOffscreen.play().catch(() => {});
+                } else if (secondaryLoop) {
+                  exportSecClipIdx = 0;
+                  secOffscreen.src = secClipList[0];
+                  secOffscreen.load();
+                  secOffscreen.play().catch(() => {});
+                }
+              }
+            });
+          } else {
+            try {
+              secOffscreen.pause();
+              secOffscreen.removeAttribute('src');
+              secOffscreen.load();
+              if (secOffscreen.parentNode) secOffscreen.parentNode.removeChild(secOffscreen);
+            } catch {}
+          }
+        } catch {}
       }
 
       // Check cancellation after buffering
@@ -6160,7 +6283,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         drawMode: 'full' | 'video-only' | 'overlay-only'
       ): DrawCompositionOptions => ({
         video: exportVideoEl,
-        secondaryVideo: secondaryVideoRef.current || undefined,
+        secondaryVideo: exportSecondaryEl || secondaryVideoRef.current || undefined,
         selectedFrameId,
         activeDynamicFrame,
         headline: expHeadlineText,
@@ -6350,10 +6473,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         // Play background export decoder (silent to speakers: audio routed into MediaStreamDestination, or muted if fallback)
         exportVideoEl.muted = !isAudioRoutedSilently;
         exportVideoEl.playbackRate = 1.0;
-        if (secondaryVideoRef.current && initialVideo?.isDoubleVideo) {
+        if (exportSecondaryEl) {
+          try {
+            exportSecondaryEl.muted = true;
+            exportSecondaryEl.currentTime = 0;
+            exportSecondaryEl.play().catch(() => {});
+          } catch {}
+        } else if (secondaryVideoRef.current && (initialVideo?.isDoubleVideo || secClipList.length > 0)) {
           try {
             secondaryVideoRef.current.muted = true;
-            secondaryVideoRef.current.loop = (initialVideo as any)?.secondaryLoop !== false;
+            secondaryVideoRef.current.loop = secondaryLoop;
             secondaryVideoRef.current.currentTime = 0;
             secondaryVideoRef.current.play().catch(() => {});
           } catch {}
@@ -6466,6 +6595,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             } catch {}
             try {
               exportVideoEl.pause();
+              if (exportSecondaryEl) exportSecondaryEl.pause();
               if (secondaryVideoRef.current) secondaryVideoRef.current.pause();
             } catch {}
             resolve();
@@ -7491,7 +7621,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     expandedHRectConfig,
                     vConf.safeZoneConfig
                   );
-                  const domCutoutClip = getInverseVideoCutoutClipPath(vRect);
+                  const domCutoutClip = getInverseVideoCutoutClipPath(
+                    vRect,
+                    vConf?.isDoubleVideo ? vConf.secondaryVideoRect : undefined
+                  );
 
                   return (
                     <div className="relative w-full h-full overflow-hidden bg-[#0a0a0a] select-none">
@@ -7543,28 +7676,53 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         )}
                       </div>
 
-                      {/* Layer 1B (Double Video Mode): Secondary Video Window strictly in back media layer */}
+                      {/* Layer 1B (Double Video Mode): Secondary Video Window (Window 2 — Muted, Loop or Sequential Multi-Clip) */}
                       {vConf?.isDoubleVideo && vConf?.secondaryVideoRect && (
                         <div
                           className="absolute overflow-hidden bg-black flex items-center justify-center"
                           style={{
-                            zIndex: 1,
+                            zIndex: 5,
                             left: `${vConf.secondaryVideoRect.x}%`,
                             top: `${vConf.secondaryVideoRect.y}%`,
                             width: `${vConf.secondaryVideoRect.width}%`,
                             height: `${vConf.secondaryVideoRect.height}%`,
                           }}
                         >
-                          {initialVideo?.secondaryVideoUrl ? (
+                          {activeSecondaryVideoSrc ? (
                             <video
-                              key={`dyn-sec-vid-${selectedFrameId}-${initialVideo.secondaryVideoUrl}`}
+                              key={`dyn-sec-vid-${selectedFrameId}-${activeSecondaryVideoSrc}`}
                               ref={secondaryVideoRef}
-                              src={initialVideo.secondaryVideoUrl}
+                              src={activeSecondaryVideoSrc}
                               preload="auto"
                               playsInline
-                              loop
+                              loop={secondaryClips.length <= 1 && secondaryLoop}
                               muted
                               crossOrigin="anonymous"
+                              onLoadedData={(e) => {
+                                const el = e.currentTarget;
+                                try {
+                                  if (!isPlaying && el.currentTime === 0 && isFinite(el.duration) && el.duration > 0.1) {
+                                    el.currentTime = 0.05;
+                                  }
+                                } catch {}
+                              }}
+                              onEnded={() => {
+                                if (secondaryClips.length > 1) {
+                                  const nextIdx = activeSecondaryClipIdx + 1;
+                                  if (nextIdx < secondaryClips.length) {
+                                    setActiveSecondaryClipIdx(nextIdx);
+                                  } else if (secondaryLoop) {
+                                    setActiveSecondaryClipIdx(0);
+                                  }
+                                }
+                              }}
+                              onError={(e) => {
+                                const el = e.currentTarget;
+                                if (el.crossOrigin) {
+                                  el.removeAttribute('crossOrigin');
+                                  el.load();
+                                }
+                              }}
                               className="w-full h-full"
                               style={{
                                 objectFit: isCrop ? 'cover' : 'contain',
@@ -7585,7 +7743,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           crossOrigin="anonymous"
                           onLoad={(e) => {
                             try {
-                              setPrimaryFrameHasAlphaWindow(hasTransparentVideoWindow(e.currentTarget, vRect));
+                              const hasW1 = hasTransparentVideoWindow(e.currentTarget, vRect);
+                              const hasW2 = !vConf?.isDoubleVideo || !vConf?.secondaryVideoRect || hasTransparentVideoWindow(e.currentTarget, vConf.secondaryVideoRect);
+                              setPrimaryFrameHasAlphaWindow(hasW1 && hasW2);
                             } catch {
                               setPrimaryFrameHasAlphaWindow(false);
                             }
@@ -8567,28 +8727,105 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   {/* Standard upload and trim controls (Hidden when isFromVideoReels per Part 8.A, 8.D) */}
                   {!isFromVideoReels && (
                     <>
-                      {/* Upload Main Video / Add Clips Buttons */}
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-md transition active:scale-95"
-                    >
-                      <Upload className="w-4 h-4" />
-                      <span>{clips.length > 0 ? 'नया मुख्य वीडियो चुनें' : 'कंप्यूटर या फोन से वीडियो चुनें'}</span>
-                    </button>
+                      {/* Upload Main Video / Add Clips Buttons (In Double Video mode, Window 1 is strictly Single Main Video with Audio) */}
+                  {(() => {
+                    const isDoubleFrameSelected = Boolean(
+                      initialVideo?.isDoubleVideo ||
+                      activeDynamicFrame?.rawDynamicFrame?.isDoubleVideo ||
+                      activeDynamicFrame?.rawDynamicFrame?.videoConfig?.isDoubleVideo
+                    );
+                    return (
+                      <>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-md transition active:scale-95"
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>
+                            {isDoubleFrameSelected
+                              ? (clips.length > 0 ? '⭐ विंडो 1 (मेन वीडियो बदलें)' : '⭐ विंडो 1: मेन वीडियो चुनें (With Audio)')
+                              : (clips.length > 0 ? 'नया मुख्य वीडियो चुनें' : 'कंप्यूटर या फोन से वीडियो चुनें')}
+                          </span>
+                        </button>
 
-                    {clips.length > 0 && clips.length < 3 && (
-                      <button
-                        type="button"
-                        onClick={() => additionalClipInputRef.current?.click()}
-                        className="py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/30 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow transition active:scale-95"
-                      >
-                        <Plus className="w-4 h-4 text-amber-400" />
-                        <span>+ और क्लिप जोड़ें ({clips.length}/3)</span>
-                      </button>
-                    )}
-                  </div>
+                        {!isDoubleFrameSelected && clips.length > 0 && clips.length < 3 && (
+                          <button
+                            type="button"
+                            onClick={() => additionalClipInputRef.current?.click()}
+                            className="py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/30 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow transition active:scale-95"
+                          >
+                            <Plus className="w-4 h-4 text-amber-400" />
+                            <span>+ और क्लिप जोड़ें ({clips.length}/3)</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Window 2 Secondary Video & Multi-Clip Uploader (Active when Two Window Frame is selected) */}
+                      {isDoubleFrameSelected && (
+                        <div className="p-3 rounded-xl bg-purple-950/25 border border-purple-500/40 space-y-2.5 mt-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-xs font-black text-purple-300">
+                              🎬 विंडो 2 (निचली/दूसरी विंडो — बिना साउंड)
+                            </span>
+                            <label className="flex items-center gap-1.5 text-[11px] font-bold text-purple-200 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={secondaryLoop}
+                                onChange={(e) => setSecondaryLoop(e.target.checked)}
+                                className="accent-purple-500 w-3.5 h-3.5 cursor-pointer"
+                              />
+                              <span>🔁 लूप करें (विंडो 1 की अवधि तक)</span>
+                            </label>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => secondaryFileInputRef.current?.click()}
+                              className="py-2 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-xs flex items-center gap-1.5 cursor-pointer shadow"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>{secondaryClips.length > 0 ? '+ विंडो 2 में वीडियो जोड़ें' : 'विंडो 2 वीडियो चुनें'}</span>
+                            </button>
+                            <input
+                              ref={secondaryFileInputRef}
+                              type="file"
+                              accept="video/mp4,video/webm,video/quicktime,video/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const objUrl = URL.createObjectURL(file);
+                                setSecondaryClips((prev) => {
+                                  const next = secondaryLoop ? [objUrl] : [...prev, objUrl];
+                                  setActiveSecondaryClipIdx(0);
+                                  return next;
+                                });
+                                e.target.value = '';
+                              }}
+                            />
+                            {secondaryClips.map((_, sIdx) => (
+                              <div key={sIdx} className="px-2.5 py-1 rounded-lg bg-slate-900 border border-purple-500/40 text-[11px] text-purple-200 font-bold flex items-center gap-1.5">
+                                <span>विंडो 2 क्लिप {sIdx + 1}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSecondaryClips((prev) => prev.filter((_, i) => i !== sIdx));
+                                    setActiveSecondaryClipIdx(0);
+                                  }}
+                                  className="text-red-400 hover:text-red-300 cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      </>
+                    );
+                  })()}
 
                   {/* Clip Selection Tabs if multiple clips */}
                   {clips.length > 1 && (
