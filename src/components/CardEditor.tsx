@@ -46,6 +46,7 @@ import {
   Info,
   X,
   Heart,
+  ArrowLeftRight,
 } from 'lucide-react';
 import {
   saveCustomFrame,
@@ -417,6 +418,29 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       null;
     return raw ? normalizeDynamicFrame(raw) : null;
   }, [card.customDynamicFrame, card.frameDesign, dynamicFramesRaw]);
+
+  const isFrameLogoSwapEnabled = Boolean(
+    currentDynamicFrame?.headerConfig?.allowLogoPositionSwitch ||
+    currentDynamicFrame?.videoConfig?.allowLogoPositionSwitch
+  );
+  const isTierAllowedForLogoSwap = Boolean(
+    effectiveAdmin ||
+    effectiveTier === 'advanced' ||
+    effectiveTier === 'professional' ||
+    effectiveTier === 'ultra'
+  );
+  const canSwapLogoLocationPhoto = isFrameLogoSwapEnabled && isTierAllowedForLogoSwap;
+  const logoSwapLockHintPhoto = !isTierAllowedForLogoSwap
+    ? '🔒 Advance / Pro / VIP Desk प्लान के लिए उपलब्ध'
+    : !isFrameLogoSwapEnabled
+      ? '🔒 इस फ्रेम पर मास्टर एडमिन द्वारा लोगो स्विचर सक्षम नहीं है'
+      : 'इस फ्रेम में लोगो और लोकेशन बॉक्स की जगह आपस में बदलें।';
+
+  React.useEffect(() => {
+    if (!canSwapLogoLocationPhoto && card.swapLogoAndLocation) {
+      updateField('swapLogoAndLocation', false);
+    }
+  }, [canSwapLogoLocationPhoto, card.swapLogoAndLocation, card.frameDesign]);
   const [currentFrameOptions, setCurrentFrameOptions] = React.useState<FrameOption[]>(() => {
     return buildUnifiedFrameOptions(getLocalDynamicFrames(), isEffectiveAdmin(currentUser?.email || currentUser?.username), isMaster);
   });
@@ -6825,6 +6849,36 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono shrink-0">
               Locked
             </span>
+          </div>
+
+          <div className={`flex items-center justify-between p-2.5 rounded-xl gap-3 border ${
+            canSwapLogoLocationPhoto
+              ? 'bg-cyan-950/30 border-cyan-500/40'
+              : 'bg-neutral-900/70 border-neutral-800 opacity-65'
+          }`}>
+            <div>
+              <span className={`text-xs font-bold block ${canSwapLogoLocationPhoto ? 'text-cyan-300' : 'text-neutral-400'}`}>
+                🔄 लोगो ⇄ लोकेशन स्विचर (Left ↔ Right)
+              </span>
+              <span className="text-[10px] text-neutral-400 block">
+                {logoSwapLockHintPhoto}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={!canSwapLogoLocationPhoto}
+              onClick={() => canSwapLogoLocationPhoto && updateField('swapLogoAndLocation', !card.swapLogoAndLocation)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 transition ${
+                !canSwapLogoLocationPhoto
+                  ? 'bg-neutral-900 text-neutral-500 border border-neutral-700 cursor-not-allowed'
+                  : card.swapLogoAndLocation
+                    ? 'bg-cyan-400 text-slate-950 shadow cursor-pointer'
+                    : 'bg-neutral-900 text-cyan-300 border border-cyan-500/50 hover:bg-neutral-800 cursor-pointer'
+              }`}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <span>{!canSwapLogoLocationPhoto ? '🔒 लॉक्ड' : card.swapLogoAndLocation ? 'स्विच ON' : 'स्विच करें'}</span>
+            </button>
           </div>
 
           {/* Approved Channel Logo Status Plate (Locked & Assigned) */}

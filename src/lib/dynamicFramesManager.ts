@@ -161,6 +161,11 @@ export function normalizeDynamicFrame(raw: any): DynamicFrameTemplate {
     ? candidateManualAsset
     : (libBadge?.url || candidateManualAsset);
   const isDarkBadge = badgeAssetId === 'loc_style_compact_chip' || rawH.locationStyle === 'compact_chip' || rawH.locationStyle === 'box' || (libBadge && libBadge.styleKey === 'compact_chip');
+  const allowLogoSwitch = Boolean(
+    rawH.allowLogoPositionSwitch ??
+    raw.allowLogoPositionSwitch ??
+    raw.videoConfig?.allowLogoPositionSwitch
+  );
 
   const headerConfig: HeaderConfig = {
     ...rawH,
@@ -169,6 +174,7 @@ export function normalizeDynamicFrame(raw: any): DynamicFrameTemplate {
     logoRect: rawH.logoRect || (isStory ? { x: 6, y: 3, width: 24, height: 6.5 } : { x: 5, y: 3.5, width: 22, height: 9 }),
     logoScalePct: typeof rawH.logoScalePct === 'number' ? rawH.logoScalePct : 100,
     logoPaddingPx: typeof rawH.logoPaddingPx === 'number' ? rawH.logoPaddingPx : 4,
+    allowLogoPositionSwitch: allowLogoSwitch,
     showLocation: rawH.showLocation !== false,
     locationRect: rawH.locationRect || (isStory ? { x: 6, y: 10.5, width: 30, height: 3.2 } : { x: 5, y: 13.5, width: 28, height: 4.5 }),
     locationStyle: rawH.locationStyle || libBadge?.styleKey || (isDarkBadge ? 'box' : 'pill'),
@@ -453,8 +459,14 @@ export function normalizeDynamicFrame(raw: any): DynamicFrameTemplate {
   });
 
   const isVideo = raw.frameMode === 'video' || raw.frameType === 'video';
-  const videoConfig: VideoFrameConfig | undefined = (isVideo || raw.videoConfig)
+  const normalizedVideoConfig: VideoFrameConfig | undefined = (isVideo || raw.videoConfig)
     ? normalizeVideoConfig(raw.videoConfig, raw.aspectRatio, textSlots[0]?.rect)
+    : undefined;
+  const videoConfig: VideoFrameConfig | undefined = normalizedVideoConfig
+    ? {
+        ...normalizedVideoConfig,
+        allowLogoPositionSwitch: Boolean(raw.videoConfig?.allowLogoPositionSwitch ?? allowLogoSwitch),
+      }
     : undefined;
 
   const rawT = raw.typographyConfig || {};

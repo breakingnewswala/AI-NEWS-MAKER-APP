@@ -27,6 +27,7 @@ import {
   resolveEffectiveHeadline,
 } from '../lib/canonicalLayoutEngine';
 import { getBasicNewsTheme, isBasicNewsTheme } from '../lib/basicNewsThemes';
+import { resolveVideoLogoAndLocationRects } from '../lib/videoFrameLayoutModel';
 
 function getSavedChannelProfile(): { channelLogoPngUrl?: string; channelLogoUrl?: string } | null {
   try {
@@ -1892,11 +1893,23 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       {/* 3. BOTTOM SECTION: DYNAMIC FRAME vs GRAPHIC 1 vs DEFAULT FRAME vs MORNING JACKET vs TEXT BREAKING vs SUPER BREAKING vs QUOTE vs STANDARD ORIGINAL */}
       {df ? (
         (() => {
+          const isFrameSwapAllowed = Boolean(
+            df.headerConfig?.allowLogoPositionSwitch || df.videoConfig?.allowLogoPositionSwitch
+          );
+          const { logoRect: effectiveLogoRect, locationRect: effectiveLocationRect } =
+            resolveVideoLogoAndLocationRects(
+              df.headerConfig?.logoRect,
+              df.headerConfig?.locationRect,
+              Boolean(card.swapLogoAndLocation && isFrameSwapAllowed)
+            );
           return (
             <div className="absolute inset-0 z-20 pointer-events-none select-none">
               {/* Dynamic Logo */}
               {df.headerConfig?.showLogo && card.showMasterBranding !== false && (() => {
-                const lRectX = df.headerConfig.logoRect?.x ?? 5;
+                const lRectX = effectiveLogoRect?.x ?? df.headerConfig.logoRect?.x ?? 5;
+                const lRectY = effectiveLogoRect?.y ?? df.headerConfig.logoRect?.y ?? 3.5;
+                const lRectW = effectiveLogoRect?.width ?? df.headerConfig.logoRect?.width ?? 22;
+                const lRectH = effectiveLogoRect?.height ?? df.headerConfig.logoRect?.height ?? 9;
                 const justifyClass = lRectX > 50 ? 'justify-end' : lRectX > 25 ? 'justify-center' : 'justify-start';
                 const originStyle = lRectX > 50 ? 'top right' : lRectX > 25 ? 'top center' : 'top left';
                 return (
@@ -1904,9 +1917,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   className={`absolute pointer-events-auto flex items-center ${justifyClass}`}
                   style={{
                     left: `${lRectX}%`,
-                    top: `${df.headerConfig.logoRect?.y ?? 3.5}%`,
-                    width: `${df.headerConfig.logoRect?.width ?? 22}%`,
-                    height: `${df.headerConfig.logoRect?.height ?? 9}%`,
+                    top: `${lRectY}%`,
+                    width: `${lRectW}%`,
+                    height: `${lRectH}%`,
                     opacity: df.headerConfig.logoOpacity ?? 1,
                     transform: card.logoScale ? `scale(${(card.logoScale) / 1.25})` : undefined,
                     transformOrigin: originStyle,
@@ -1969,7 +1982,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
 
                 const dynamicLoc = calculateDynamicLocationMetrics({
                   locationText: cleanLoc,
-                  locationRect: df.headerConfig.locationRect,
+                  locationRect: effectiveLocationRect || df.headerConfig.locationRect,
                   sliceConfig: effectiveSliceConfig,
                   typographyConfig: df.headerConfig.typographyConfig,
                   locationFontSize: card.locationFontSize ?? df.headerConfig.locationFontSize ?? 19,
@@ -1978,8 +1991,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   hasBadgeAsset: Boolean(effectiveBadgeAsset),
                 });
 
-                const xPct = df.headerConfig?.locationRect?.x ?? 68;
-                const yPct = df.headerConfig?.locationRect?.y ?? 4;
+                const xPct = effectiveLocationRect?.x ?? df.headerConfig?.locationRect?.x ?? 68;
+                const yPct = effectiveLocationRect?.y ?? df.headerConfig?.locationRect?.y ?? 4;
                 const isRightAnchored = xPct > 45;
 
                 // Ensure toSafeSvgDataUrl(badgeAsset) is explicitly called for safe rendering

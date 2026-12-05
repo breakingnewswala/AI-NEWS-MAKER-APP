@@ -158,6 +158,7 @@ export interface NewsCardData {
   showTextGraphic?: boolean; // Text graphic toggle (default OFF: showTextGraphic: false)
   logoX?: number; // Logo X position percentage within safe zone (5.0% to 92%, default 5.5)
   logoY?: number; // Logo Y position percentage within safe zone (5.0% to 60%, default 5.5)
+  swapLogoAndLocation?: boolean; // Step 6 user toggle to swap header logo & location badge positions
   customHeaderPng?: string; // Uploaded header PNG (IMAGE NEWS.png)
   headersByDesign?: Partial<Record<FrameDesign, string>>; // Separate header graphic per frame template
   customFooterPng?: string; // Uploaded footer PNG (Footer.png)

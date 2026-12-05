@@ -934,6 +934,71 @@ export function resolveVideoLogoAndLocationRects(
   };
 }
 
+export interface LogoLocationSwitchEligibility {
+  isFrameEligible: boolean;
+  isTierEligible: boolean;
+  canToggle: boolean;
+  lockReason: 'frame_disabled' | 'tier_locked' | null;
+}
+
+/**
+ * Resolves whether the current user can toggle the Step 6 Header Logo <-> Location Switcher
+ * on a given dynamic frame across Photo News Studio and Video News Studio.
+ */
+export function resolveLogoLocationSwitchEligibility(
+  frame: {
+    headerConfig?: { allowLogoPositionSwitch?: boolean } | null;
+    videoConfig?: { allowLogoPositionSwitch?: boolean } | null;
+    rawDynamicFrame?: {
+      headerConfig?: { allowLogoPositionSwitch?: boolean } | null;
+      videoConfig?: { allowLogoPositionSwitch?: boolean } | null;
+    } | null;
+    allowLogoPositionSwitch?: boolean;
+  } | null | undefined,
+  userTier: string | null | undefined,
+  isAdmin: boolean = false
+): LogoLocationSwitchEligibility {
+  const isFrameEligible = Boolean(
+    frame?.headerConfig?.allowLogoPositionSwitch ||
+      frame?.videoConfig?.allowLogoPositionSwitch ||
+      frame?.rawDynamicFrame?.headerConfig?.allowLogoPositionSwitch ||
+      frame?.rawDynamicFrame?.videoConfig?.allowLogoPositionSwitch ||
+      frame?.allowLogoPositionSwitch
+  );
+
+  const cleanTier = String(userTier || 'basic').toLowerCase().trim();
+  const isVipAlias =
+    cleanTier === 'ultra' ||
+    cleanTier === 'vip' ||
+    cleanTier === 'vip_desk' ||
+    cleanTier === 'vip-desk' ||
+    cleanTier === 'vip desk' ||
+    cleanTier === 'vip_dash' ||
+    cleanTier === 'vip-dash' ||
+    cleanTier === 'vip dash' ||
+    cleanTier === 'enterprise' ||
+    cleanTier.includes('vip desk');
+  const isTierEligible = Boolean(
+    isAdmin ||
+      (cleanTier !== 'basic' &&
+        (isVipAlias || ['advanced', 'advance', 'professional', 'pro'].includes(cleanTier)))
+  );
+
+  const canToggle = isFrameEligible && isTierEligible;
+  const lockReason: 'frame_disabled' | 'tier_locked' | null = !isFrameEligible
+    ? 'frame_disabled'
+    : !isTierEligible
+      ? 'tier_locked'
+      : null;
+
+  return {
+    isFrameEligible,
+    isTierEligible,
+    canToggle,
+    lockReason,
+  };
+}
+
 /**
  * Returns an authoritative sorted list of all active layers for DOM and Canvas composition.
  * Layers are sorted strictly by effective z-index so overlay elements render predictably on top of video.

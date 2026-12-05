@@ -510,7 +510,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     initialFrame?.videoConfig?.logoRect || { x: 5, y: 3.5, width: 16, height: 6 }
   );
   const [allowLogoPositionSwitch, setAllowLogoPositionSwitch] = useState<boolean>(
-    Boolean(initialFrame?.videoConfig?.allowLogoPositionSwitch || initialFrame?.headerConfig?.allowLogoPositionSwitch)
+    Boolean(initialFrame?.headerConfig?.allowLogoPositionSwitch ?? initialFrame?.videoConfig?.allowLogoPositionSwitch ?? (initialFrame as any)?.allowLogoPositionSwitch)
   );
   const [isStep7LogoSwapped, setIsStep7LogoSwapped] = useState<boolean>(false);
   const [videoLocationBadgeUrl, setVideoLocationBadgeUrl] = useState<string>(
@@ -1379,6 +1379,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       footerSafeAreaPct: fRatio * 100,
     }));
   }, [selectedRatio]);
+
+  // Sync Logo Switcher flag & reset Stage 7 swap test when modal opens or initialFrame changes
+  useEffect(() => {
+    const nextAllowSwitch = Boolean(
+      initialFrame?.headerConfig?.allowLogoPositionSwitch ??
+      initialFrame?.videoConfig?.allowLogoPositionSwitch ??
+      (initialFrame as any)?.allowLogoPositionSwitch
+    );
+    setAllowLogoPositionSwitch(nextAllowSwitch);
+    setHeaderConfig((prev) => ({ ...prev, allowLogoPositionSwitch: nextAllowSwitch }));
+    setIsStep7LogoSwapped(false);
+  }, [initialFrame, isOpen]);
 
   // Synchronize dynamic elements into layers array whenever optional elements toggle
   const syncElementsToLayers = () => {
@@ -2606,9 +2618,23 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       });
       ctx.restore();
 
+      const basePreviewLogoRect =
+        generatorMode === 'video'
+          ? (videoLogoRect || headerConfig.logoRect || { x: 5, y: 3.5, width: 16, height: 6 })
+          : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 });
+      const basePreviewLocRect =
+        generatorMode === 'video'
+          ? (videoLocationRect || headerConfig.locationRect || { x: 5, y: 12, width: 26, height: 4.2 })
+          : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 });
+      const { logoRect: effPreviewLogoRect, locationRect: effPreviewLocRect } = resolveVideoLogoAndLocationRects(
+        basePreviewLogoRect,
+        basePreviewLocRect,
+        Boolean(allowLogoPositionSwitch && isStep7LogoSwapped)
+      );
+
       // LAYER 4: Channel Logo
       if (headerConfig.showLogo) {
-        const lRect = headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 };
+        const lRect = effPreviewLogoRect;
         const lx = (lRect.x / 100) * w;
         const ly = (lRect.y / 100) * h;
         const lw = (lRect.width / 100) * w;
@@ -2652,7 +2678,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
       // LAYER 5: Location Badge
       if (headerConfig.showLocation) {
-        const locRect = headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 };
+        const locRect = effPreviewLocRect;
         const bx = (locRect.x / 100) * w;
         const by = (locRect.y / 100) * h;
         const bw = (locRect.width / 100) * w;
@@ -3073,10 +3099,17 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             drawOverlayWithVideoCutout(ctx, frameOverlayImg, w, h, videoRect);
           }
 
+          const rawBaseLogoR = generatorMode === 'video' ? (videoLogoRect || { x: 5, y: 3.5, width: 16, height: 6 }) : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 });
+          const rawBaseLocR = generatorMode === 'video' ? (videoLocationRect || { x: 5, y: 12, width: 26, height: 4.2 }) : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 });
+          const { logoRect: swappedLogoR, locationRect: swappedLocR } = resolveVideoLogoAndLocationRects(
+            rawBaseLogoR,
+            rawBaseLocR,
+            Boolean(allowLogoPositionSwitch && isStep7LogoSwapped)
+          );
+
           // 4. Channel Logo
           if (headerConfig.showLogo !== false) {
-            const rawLogoR = generatorMode === 'video' ? (videoLogoRect || { x: 5, y: 3.5, width: 16, height: 6 }) : (headerConfig.logoRect || { x: 5, y: 3.5, width: 22, height: 9 });
-            const lRect = safeZoneConfig.enabled ? clampRectToSafeZone(rawLogoR, safeZoneConfig) : rawLogoR;
+            const lRect = safeZoneConfig.enabled ? clampRectToSafeZone(swappedLogoR, safeZoneConfig) : swappedLogoR;
             const lx = (lRect.x / 100) * w;
             const ly = (lRect.y / 100) * h;
             const lw = (lRect.width / 100) * w;
@@ -3103,8 +3136,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
           // 5. Location Badge
           if (headerConfig.showLocation !== false) {
-            const rawLocR = generatorMode === 'video' ? (videoLocationRect || { x: 5, y: 12, width: 26, height: 4.2 }) : (headerConfig.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 });
-            const locRect = safeZoneConfig.enabled ? clampRectToSafeZone(rawLocR, safeZoneConfig) : rawLocR;
+            const locRect = safeZoneConfig.enabled ? clampRectToSafeZone(swappedLocR, safeZoneConfig) : swappedLocR;
             const lox = (locRect.x / 100) * w;
             const loy = (locRect.y / 100) * h;
             const low = (locRect.width / 100) * w;
@@ -3369,7 +3401,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       headerConfig: {
         ...headerConfig,
         showDate: isVideo ? false : headerConfig.showDate,
-        allowLogoPositionSwitch: isVideo ? allowLogoPositionSwitch : false,
+        allowLogoPositionSwitch: allowLogoPositionSwitch,
         locationBadgeAssetId: headerConfig.locationBadgeAssetId,
         manualLocationAsset: videoLocationBadgeUrl || headerConfig.manualLocationAsset,
         locationBadgeMode: 'static_image',
@@ -4319,31 +4351,29 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 </div>
                 {headerConfig.showLogo && (
                   <div className="space-y-3 pt-1">
-                    {generatorMode === 'video' && (
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 bg-slate-900 rounded-xl border border-amber-500/30">
-                        <div>
-                          <span className="text-[11px] font-bold text-amber-300 block">
-                            🔄 लोगो लेफ्ट-राइट स्विच अनुमति (Logo ⇄ Location Swap)
-                          </span>
-                          <span className="text-[10px] text-slate-400 block">
-                            चालू करने पर यूज़र इसी फ्रेम में लोगो और लोकेशन की जगह आपस में बदल (स्विच कर) सकेगा।
-                          </span>
-                        </div>
-                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                          <input
-                            type="checkbox"
-                            checked={allowLogoPositionSwitch}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setAllowLogoPositionSwitch(checked);
-                              setHeaderConfig((prev) => ({ ...prev, allowLogoPositionSwitch: checked }));
-                            }}
-                            className="sr-only peer"
-                          />
-                          <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
-                        </label>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 bg-slate-900 rounded-xl border border-amber-500/30">
+                      <div>
+                        <span className="text-[11px] font-bold text-amber-300 block">
+                          🔄 लोगो लेफ्ट-राइट स्विच अनुमति (Logo ⇄ Location Swap)
+                        </span>
+                        <span className="text-[10px] text-slate-400 block">
+                          चालू करने पर Advance, Pro व VIP Desk यूज़र स्टूडियो के स्टेप 6 में लोगो और लोकेशन बॉक्स की जगह आपस में बदल सकेंगे।
+                        </span>
                       </div>
-                    )}
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={allowLogoPositionSwitch}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setAllowLogoPositionSwitch(checked);
+                            setHeaderConfig((prev) => ({ ...prev, allowLogoPositionSwitch: checked }));
+                          }}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                      </label>
+                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                       <div>
@@ -7904,7 +7934,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </button>
                     </div>
 
-                    {generatorMode === 'video' && allowLogoPositionSwitch && (
+                    {allowLogoPositionSwitch && (
                       <button
                         type="button"
                         onClick={() => setIsStep7LogoSwapped((s) => !s)}
@@ -8442,7 +8472,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       const { logoRect: effLogoR, locationRect: effLocR } = resolveVideoLogoAndLocationRects(
                         baseLogoR,
                         baseLocR,
-                        generatorMode === 'video' && allowLogoPositionSwitch && isStep7LogoSwapped
+                        allowLogoPositionSwitch && isStep7LogoSwapped
                       );
                       const logoRot = generatorMode === 'video' ? (videoLogoRotation || 0) : (headerConfig.logoRotation || 0);
                       const logoSrc = generatorMode === 'video' && videoLogoUrl ? videoLogoUrl : (currentUser?.channelLogo || currentUser?.profileLogo || "/assets/breaking_news_wala_logo.png");

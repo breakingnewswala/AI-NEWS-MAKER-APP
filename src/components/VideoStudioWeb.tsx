@@ -3181,10 +3181,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     return dynamicConvertedVideoFrames.find((f) => f.id === selectedFrameId) || null;
   }, [dynamicConvertedVideoFrames, selectedFrameId]);
 
-  const canSwapLogoLocation = Boolean(
+  const isFrameLogoSwapEnabled = Boolean(
     activeDynamicFrame?.rawDynamicFrame?.videoConfig?.allowLogoPositionSwitch ||
     activeDynamicFrame?.rawDynamicFrame?.headerConfig?.allowLogoPositionSwitch
   );
+  const isTierAllowedForLogoSwap = Boolean(
+    isAdminViewer ||
+    effectiveUserTier === 'advanced' ||
+    effectiveUserTier === 'professional' ||
+    effectiveUserTier === 'ultra'
+  );
+  const canSwapLogoLocation = isFrameLogoSwapEnabled && isTierAllowedForLogoSwap;
+  const logoSwapLockHint = !isTierAllowedForLogoSwap
+    ? '🔒 Advance / Pro / VIP Desk प्लान के लिए उपलब्ध'
+    : !isFrameLogoSwapEnabled
+      ? '🔒 इस फ्रेम पर मास्टर एडमिन द्वारा लोगो स्विचर सक्षम नहीं है'
+      : 'इस फ्रेम में लोकेशन और लोगो की जगह आपस में बदलें।';
 
   useEffect(() => {
     if (!canSwapLogoLocation) {
@@ -9487,30 +9499,35 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
                   {renderLocationBadgeStyleAndSizeControls()}
 
-                  {canSwapLogoLocation && (
-                    <div className="flex items-center justify-between p-3 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
-                      <div>
-                        <span className="text-xs font-black text-cyan-300 block">
-                          🔄 लोगो ⇄ लोकेशन स्विच करें (Left ↔ Right)
-                        </span>
-                        <span className="text-[10px] text-slate-300 block">
-                          इस फ्रेम में लोकेशन और लोगो की जगह आपस में बदलें।
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsLogoLocationSwapped((prev) => !prev)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer transition ${
-                          isLogoLocationSwapped
-                            ? 'bg-cyan-400 text-slate-950 shadow'
-                            : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800'
-                        }`}
-                      >
-                        <ArrowLeftRight className="w-3.5 h-3.5" />
-                        <span>{isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
-                      </button>
+                  <div className={`flex items-center justify-between p-3 rounded-xl gap-3 border ${
+                    canSwapLogoLocation
+                      ? 'bg-cyan-950/30 border-cyan-500/40'
+                      : 'bg-slate-950/60 border-slate-800 opacity-65'
+                  }`}>
+                    <div>
+                      <span className={`text-xs font-black block ${canSwapLogoLocation ? 'text-cyan-300' : 'text-slate-400'}`}>
+                        🔄 लोगो ⇄ लोकेशन स्विच करें (Left ↔ Right)
+                      </span>
+                      <span className="text-[10px] text-slate-300 block">
+                        {logoSwapLockHint}
+                      </span>
                     </div>
-                  )}
+                    <button
+                      type="button"
+                      disabled={!canSwapLogoLocation}
+                      onClick={() => canSwapLogoLocation && setIsLogoLocationSwapped((prev) => !prev)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 transition ${
+                        !canSwapLogoLocation
+                          ? 'bg-slate-900 text-slate-500 border border-slate-700 cursor-not-allowed'
+                          : isLogoLocationSwapped
+                            ? 'bg-cyan-400 text-slate-950 shadow cursor-pointer'
+                            : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800 cursor-pointer'
+                      }`}
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                      <span>{!canSwapLogoLocation ? '🔒 लॉक्ड' : isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -9606,30 +9623,37 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       />
                     </div>
 
-                    {canSwapLogoLocation && (
-                      <div className="flex items-center justify-between p-3 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
-                        <div>
-                          <span className="text-xs font-black text-cyan-300 block">
-                            🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right Swap)
-                          </span>
-                          <span className="text-[10px] text-slate-300 block">
-                            एक क्लिक से इसी फ्रेम में लोगो की जगह लोकेशन और लोकेशन की जगह लोगो आ जाएगा।
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsLogoLocationSwapped((prev) => !prev)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer transition ${
-                            isLogoLocationSwapped
-                              ? 'bg-cyan-400 text-slate-950 shadow'
-                              : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800'
-                          }`}
-                        >
-                          <ArrowLeftRight className="w-3.5 h-3.5" />
-                          <span>{isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
-                        </button>
+                    <div className={`flex items-center justify-between p-3 rounded-xl gap-3 border ${
+                      canSwapLogoLocation
+                        ? 'bg-cyan-950/30 border-cyan-500/40'
+                        : 'bg-slate-950/60 border-slate-800 opacity-65'
+                    }`}>
+                      <div>
+                        <span className={`text-xs font-black block ${canSwapLogoLocation ? 'text-cyan-300' : 'text-slate-400'}`}>
+                          🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right Swap)
+                        </span>
+                        <span className="text-[10px] text-slate-300 block">
+                          {!canSwapLogoLocation
+                            ? logoSwapLockHint
+                            : 'एक क्लिक से इसी फ्रेम में लोगो की जगह लोकेशन और लोकेशन की जगह लोगो आ जाएगा।'}
+                        </span>
                       </div>
-                    )}
+                      <button
+                        type="button"
+                        disabled={!canSwapLogoLocation}
+                        onClick={() => canSwapLogoLocation && setIsLogoLocationSwapped((prev) => !prev)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 transition ${
+                          !canSwapLogoLocation
+                            ? 'bg-slate-900 text-slate-500 border border-slate-700 cursor-not-allowed'
+                            : isLogoLocationSwapped
+                              ? 'bg-cyan-400 text-slate-950 shadow cursor-pointer'
+                              : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800 cursor-pointer'
+                        }`}
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>{!canSwapLogoLocation ? '🔒 लॉक्ड' : isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Footer Branding & Social Media Info (Synced 1:1 with Photo News Studio Core Rules) */}
@@ -10857,25 +10881,35 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     </p>
                     {renderLocationBadgeStyleAndSizeControls()}
 
-                  {canSwapLogoLocation && (
-                      <div className="flex items-center justify-between p-2.5 bg-cyan-950/30 border border-cyan-500/40 rounded-xl gap-3">
-                        <span className="text-xs font-bold text-cyan-300">
-                          🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsLogoLocationSwapped((prev) => !prev)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                            isLogoLocationSwapped
-                              ? 'bg-cyan-400 text-slate-950'
-                              : 'bg-slate-900 text-cyan-300 border border-cyan-500/50'
-                          }`}
-                        >
-                          <ArrowLeftRight className="w-3.5 h-3.5" />
-                          <span>{isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
-                        </button>
-                      </div>
-                    )}
+                  <div className={`flex items-center justify-between p-2.5 rounded-xl gap-3 border ${
+                    canSwapLogoLocation
+                      ? 'bg-cyan-950/30 border-cyan-500/40'
+                      : 'bg-slate-950/60 border-slate-800 opacity-65'
+                  }`}>
+                    <div>
+                      <span className={`text-xs font-bold block ${canSwapLogoLocation ? 'text-cyan-300' : 'text-slate-400'}`}>
+                        🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right)
+                      </span>
+                      {!canSwapLogoLocation && (
+                        <span className="text-[10px] text-slate-400 block">{logoSwapLockHint}</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!canSwapLogoLocation}
+                      onClick={() => canSwapLogoLocation && setIsLogoLocationSwapped((prev) => !prev)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-black flex items-center gap-1 shrink-0 transition ${
+                        !canSwapLogoLocation
+                          ? 'bg-slate-900 text-slate-500 border border-slate-700 cursor-not-allowed'
+                          : isLogoLocationSwapped
+                            ? 'bg-cyan-400 text-slate-950 cursor-pointer'
+                            : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 cursor-pointer'
+                      }`}
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                      <span>{!canSwapLogoLocation ? '🔒 लॉक्ड' : isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
+                    </button>
+                  </div>
                   </div>
                 )}
 

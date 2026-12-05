@@ -16988,10 +16988,29 @@ function deepMergeFrameConfig(existing: any, payload: any): any {
 
   const targetRatio = payload.aspectRatio || existing.aspectRatio || '4:5';
   const isVideo = payload.frameMode === 'video' || payload.frameType === 'video' || existing.frameMode === 'video' || existing.frameType === 'video';
+  const explicitAllowLogoSwitch =
+    payload.headerConfig?.allowLogoPositionSwitch !== undefined
+      ? Boolean(payload.headerConfig.allowLogoPositionSwitch)
+      : payload.videoConfig?.allowLogoPositionSwitch !== undefined
+        ? Boolean(payload.videoConfig.allowLogoPositionSwitch)
+        : payload.allowLogoPositionSwitch !== undefined
+          ? Boolean(payload.allowLogoPositionSwitch)
+          : undefined;
+  const resolvedAllowLogoSwitch =
+    explicitAllowLogoSwitch !== undefined
+      ? explicitAllowLogoSwitch
+      : Boolean(
+          existing.headerConfig?.allowLogoPositionSwitch ??
+          existing.videoConfig?.allowLogoPositionSwitch ??
+          existing.allowLogoPositionSwitch
+        );
 
   return {
     ...existing,
     ...payload,
+    ...(existing.allowLogoPositionSwitch !== undefined || payload.allowLogoPositionSwitch !== undefined
+      ? { allowLogoPositionSwitch: resolvedAllowLogoSwitch }
+      : {}),
     id: existing.id,
     name: payload.name !== undefined ? String(payload.name).trim() : existing.name,
     description: payload.description !== undefined ? payload.description : existing.description,
@@ -17017,6 +17036,7 @@ function deepMergeFrameConfig(existing: any, payload: any): any {
     headerConfig: {
       ...(existing.headerConfig || {}),
       ...(payload.headerConfig || {}),
+      allowLogoPositionSwitch: resolvedAllowLogoSwitch,
       logoRect: {
         ...((existing.headerConfig && existing.headerConfig.logoRect) || {}),
         ...((payload.headerConfig && payload.headerConfig.logoRect) || {}),
@@ -17099,7 +17119,13 @@ function deepMergeFrameConfig(existing: any, payload: any): any {
       ...(existing.statementOptions || {}),
       ...(payload.statementOptions || {}),
     },
-    videoConfig: payload.videoConfig !== undefined ? payload.videoConfig : existing.videoConfig,
+    videoConfig: (isVideo || existing.videoConfig || payload.videoConfig)
+      ? {
+          ...(existing.videoConfig || {}),
+          ...(payload.videoConfig || {}),
+          allowLogoPositionSwitch: resolvedAllowLogoSwitch,
+        }
+      : undefined,
     poweredByConfig: {
       ...(existing.poweredByConfig || {}),
       ...(payload.poweredByConfig || {}),
@@ -17302,8 +17328,15 @@ app.post("/api/dynamic-frames", requireMasterAdminMiddleware, async (req, res) =
       }
     }
 
+    const allowLogoPositionSwitch = Boolean(
+      payload.headerConfig?.allowLogoPositionSwitch ??
+      payload.videoConfig?.allowLogoPositionSwitch ??
+      payload.allowLogoPositionSwitch
+    );
+
     const newFrame = {
       ...payload,
+      ...(payload.allowLogoPositionSwitch !== undefined ? { allowLogoPositionSwitch } : {}),
       id: payload.id && !payload.id.startsWith("temp_") ? payload.id : `df_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name: payload.name.trim(),
       description: payload.description || "",
@@ -17330,12 +17363,15 @@ app.post("/api/dynamic-frames", requireMasterAdminMiddleware, async (req, res) =
       createdAt: Date.now(),
       updatedAt: Date.now(),
       version: 1,
-      headerConfig: payload.headerConfig || {
-        showLogo: true,
-        logoPosition: "top_left",
-        logoRect: { x: 5, y: 3.5, width: 22, height: 9 },
-        showLocation: true,
-        locationRect: { x: 5, y: 13.5, width: 28, height: 4.5 },
+      headerConfig: {
+        ...(payload.headerConfig || {
+          showLogo: true,
+          logoPosition: "top_left",
+          logoRect: { x: 5, y: 3.5, width: 22, height: 9 },
+          showLocation: true,
+          locationRect: { x: 5, y: 13.5, width: 28, height: 4.5 },
+        }),
+        allowLogoPositionSwitch,
       },
       footerConfig: {
         footerHeightRatio: payload.footerConfig?.footerHeightRatio || (payload.aspectRatio === "4:5" ? 0.08 : 0.065),
@@ -17356,7 +17392,12 @@ app.post("/api/dynamic-frames", requireMasterAdminMiddleware, async (req, res) =
       layers: Array.isArray(payload.layers) ? payload.layers : [],
       isStatementFrame: Boolean(payload.isStatementFrame),
       statementOptions: payload.statementOptions || {},
-      videoConfig: payload.videoConfig,
+      videoConfig: (isVideo || payload.videoConfig)
+        ? {
+            ...(payload.videoConfig || {}),
+            allowLogoPositionSwitch,
+          }
+        : undefined,
       typographyConfig: payload.typographyConfig,
       calloutAssetUrl: payload.calloutAssetUrl,
       samplePhotoUrl: payload.samplePhotoUrl,
