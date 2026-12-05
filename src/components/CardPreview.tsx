@@ -4354,8 +4354,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         </div>
                       )}
                     </div>
-                    );
-                  })()}
+                  )}
 
                   {/* Dynamic Story & Highlights / Multi-Column Section */}
                   <div className="flex-1 min-h-0 overflow-hidden mb-1 flex flex-col">
