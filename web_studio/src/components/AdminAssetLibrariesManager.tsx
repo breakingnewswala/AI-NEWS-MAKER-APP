@@ -39,7 +39,8 @@ interface AdminAssetLibrariesManagerProps {
 export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProps> = ({
   onSelectAsset,
 }) => {
-  const [activeTab, setActiveTab] = useState<'location_badge' | 'callout_png' | 'suvichar_background' | 'custom_footer'>('location_badge');
+  const [activeTab, setActiveTab] = useState<'location_badge' | 'callout_png' | 'suvichar_background' | 'custom_footer' | 'leader_cutout' | 'celebrity_cutout'>('location_badge');
+  const [editingBgTagItemId, setEditingBgTagItemId] = useState<string | null>(null);
   const [items, setItems] = useState<AssetLibraryItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -527,7 +528,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
           <div className="flex items-center gap-2">
             <h4 className="text-base font-black text-white flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-400" />
-              <span>सेंट्रल एसेट लाइब्रेरीज़ (Central Reusable Asset Libraries)</span>
+              <span>सेंट्रल एसेट लाइब्रेरीज़</span>
             </h4>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
               री-यूज़ेबल ग्राफिक्स
@@ -547,12 +548,12 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
           className="px-4 py-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs rounded-xl shadow-md flex items-center gap-2 cursor-pointer transition shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>+ नया {activeTab === 'location_badge' ? 'लोकेशन बैज' : activeTab === 'callout_png' ? 'कॉलआउट PNG' : activeTab === 'custom_footer' ? 'कस्टम फ़ुटर' : 'सुविचार बैकग्राउंड'} जोड़ें</span>
+          <span>+ नया {activeTab === 'location_badge' ? 'लोकेशन बैज' : activeTab === 'callout_png' ? 'कॉलआउट PNG' : activeTab === 'custom_footer' ? 'कस्टम फ़ुटर' : activeTab === 'leader_cutout' ? 'लीडर PNG' : activeTab === 'celebrity_cutout' ? 'सेलिब्रिटी PNG' : 'बैकग्राउंड'} जोड़ें</span>
         </button>
       </div>
 
-      {/* 4 Tabs (Balanced 2x2 on mobile, 4-col on desktop so 4th tab is never clipped) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {/* 6 Tabs (2 cols mobile, 3/6 cols desktop) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('location_badge')}
@@ -622,6 +623,42 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'custom_footer').length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('leader_cutout')}
+          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
+            activeTab === 'leader_cutout'
+              ? 'bg-sky-600 text-white shadow-md'
+              : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 truncate">
+            <Sparkles className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+            <span className="truncate">5. लीडर लाइब्रेरी</span>
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
+            {items.filter((it) => it.type === 'leader_cutout').length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('celebrity_cutout')}
+          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
+            activeTab === 'celebrity_cutout'
+              ? 'bg-pink-600 text-white shadow-md'
+              : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 truncate">
+            <Sparkles className="w-3.5 h-3.5 text-pink-300 shrink-0" />
+            <span className="truncate">6. सेलिब्रिटी लाइब्रेरी</span>
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
+            {items.filter((it) => it.type === 'celebrity_cutout').length}
           </span>
         </button>
       </div>
@@ -1116,6 +1153,38 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                 />
               </div>
 
+              {(activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout') && (
+                <div className="space-y-2 sm:col-span-2 p-3 rounded-xl bg-slate-900/70 border border-sky-500/30">
+                  <label className="text-[11px] font-bold text-sky-300 block">
+                    {activeTab === 'leader_cutout' ? 'नेता का नाम / कैटेगरी * (उदा. शिवराज सिंह चौहान)' : 'सेलिब्रिटी का नाम / कैटेगरी * (उदा. सलमान खान)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={newCategory === 'general' ? '' : newCategory}
+                    onChange={(e) => setNewCategory(e.target.value || 'general')}
+                    placeholder={activeTab === 'leader_cutout' ? 'उदा. शिवराज सिंह चौहान' : 'उदा. सलमान खान'}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                  />
+                  {Array.from(new Set(items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!))).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      <span className="text-[10px] text-slate-400 font-bold">मौजूदा नाम चुनें:</span>
+                      {Array.from(new Set(items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!))).map((person) => (
+                        <button
+                          key={person}
+                          type="button"
+                          onClick={() => setNewCategory(person)}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
+                            newCategory === person ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-950 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {person}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {activeTab === 'suvichar_background' && (
                 <div className="space-y-2 sm:col-span-2">
                   <div>
@@ -1139,13 +1208,14 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {[
-                        { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi)' },
-                        { id: 'suvichar', label: 'सुविचार (Suvichar)' },
-                        { id: 'music', label: 'म्यूज़िक (Music)' },
-                        { id: 'news', label: 'न्यूज़ (News)' },
-                        { id: 'health', label: 'हेल्थ (Health)' },
-                        { id: 'bollywood', label: 'बॉलीवुड + एंटरटेनमेंट (Bollywood)' },
-                        { id: 'package_frame', label: 'पैकेज फ्रेम (Package)' },
+                        { id: 'suvichar', label: 'सुविचार' },
+                        { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
+                        { id: 'special_breaking', label: 'स्पेशल ब्रेकिंग' },
+                        { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                        { id: 'bayanbazi', label: 'बयानबाजी' },
+                        { id: 'news', label: 'रेगुलर न्यूज़' },
+                        { id: 'health', label: 'हेल्थ' },
+                        { id: 'bollywood', label: 'बॉलीवुड' },
                       ].map((mode) => {
                         const checked = newTargetModes.includes(mode.id);
                         return (
@@ -1482,7 +1552,17 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                       <span>{item.enabled ? 'सक्रिय' : 'बंद'}</span>
                     </button>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {item.type === 'suvichar_background' && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingBgTagItemId(editingBgTagItemId === item.id ? null : item.id)}
+                          className="px-2 py-0.5 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 rounded text-[9px] font-bold transition cursor-pointer"
+                          title="कैटेगरी मार्किंग (Tick-Mark)"
+                        >
+                          ✓ श्रेणी टैग
+                        </button>
+                      )}
                       {item.type === 'location_badge' && (
                         <button
                           type="button"
@@ -1512,6 +1592,44 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
+                    </div>
+                  </div>
+                )}
+                {item.type === 'suvichar_background' && editingBgTagItemId === item.id && (
+                  <div className="mt-2 p-2 bg-slate-950 border border-emerald-500/40 rounded-lg space-y-1.5">
+                    <span className="text-[9px] font-bold text-emerald-300 block">बैकग्राउंड श्रेणी चुनें (टिक करें):</span>
+                    <div className="flex flex-wrap gap-1">
+                      {[
+                        { id: 'suvichar', label: 'सुविचार' },
+                        { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
+                        { id: 'special_breaking', label: 'स्पेशल ब्रेकिंग' },
+                        { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                        { id: 'bayanbazi', label: 'बयानबाजी' },
+                        { id: 'news', label: 'रेगुलर' },
+                      ].map((m) => {
+                        const curModes = Array.isArray(item.targetModes) ? item.targetModes : [];
+                        const isChecked = curModes.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={async () => {
+                              const nextModes = isChecked
+                                ? curModes.filter((x) => x !== m.id)
+                                : [...curModes, m.id];
+                              setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, targetModes: nextModes } : it)));
+                              await updateAssetLibraryItem(item.id, { targetModes: nextModes }, token || undefined).catch(() => {});
+                            }}
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${
+                              isChecked
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                : 'bg-slate-900 text-slate-400 border-slate-700'
+                            }`}
+                          >
+                            {isChecked ? '✓ ' : ''}{m.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

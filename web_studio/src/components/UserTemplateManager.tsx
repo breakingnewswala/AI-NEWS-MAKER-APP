@@ -2373,7 +2373,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-base font-black text-white">F. ग्राफिक फ्रेम जनरेटर (Graphic Frame Generator)</h4>
+                      <h4 className="text-base font-black text-white">F. ग्राफिक फ्रेम जनरेटर</h4>
                       <span className="px-2 py-0.5 text-[10px] bg-rose-500/20 text-rose-300 font-bold rounded-full border border-rose-500/40">
                         सुविचार • हेल्थ • टेक्स्ट ब्रेकिंग • बॉलीवुड • पैकेज फ्रेम
                       </span>

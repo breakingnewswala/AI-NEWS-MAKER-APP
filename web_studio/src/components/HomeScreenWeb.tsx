@@ -1663,12 +1663,22 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [rawTextBreakingBgHex, setRawTextBreakingBgHex] = useState<string>('#F8FAFC');
   const [rawTextBreakingRibbonId, setRawTextBreakingRibbonId] = useState<string>(BUILTIN_RIBBONS[0]?.id || 'speed-blue-red');
   const [tbLibraryBackgrounds, setTbLibraryBackgrounds] = useState<AssetLibraryItem[]>([]);
+  const [personCutoutLibrary, setPersonCutoutLibrary] = useState<AssetLibraryItem[]>([]);
+  const [selectedRawPersonCat, setSelectedRawPersonCat] = useState<string>('all');
 
   React.useEffect(() => {
     if ((isRawNewsModalOpen && rawNewsType === 'text_breaking') || (editingPost?.newsType === 'text_breaking')) {
       fetchAssetLibraries('suvichar_bg')
         .then((items) => {
           if (Array.isArray(items) && items.length > 0) setTbLibraryBackgrounds(items);
+        })
+        .catch(() => {});
+    }
+    if (isRawNewsModalOpen && (rawNewsType === 'bayanbazi' || rawNewsType === 'bollywood')) {
+      const targetLibType = rawNewsType === 'bollywood' ? 'celebrity_cutout' : 'leader_cutout';
+      fetchAssetLibraries(targetLibType)
+        .then((items) => {
+          if (Array.isArray(items)) setPersonCutoutLibrary(items.filter((it) => it.enabled !== false));
         })
         .catch(() => {});
     }
@@ -6571,6 +6581,50 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
                       />
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {(rawNewsType === 'bayanbazi' || rawNewsType === 'bollywood') && personCutoutLibrary.length > 0 && (
+                <div className="p-3 bg-sky-950/25 border border-sky-500/40 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-black text-sky-300">
+                      {rawNewsType === 'bollywood' ? '🌟 सेलिब्रिटी लाइब्रेरी से PNG चुनें:' : '🎙️ लीडर लाइब्रेरी से PNG चुनें:'}
+                    </span>
+                    <select
+                      value={selectedRawPersonCat}
+                      onChange={(e) => setSelectedRawPersonCat(e.target.value)}
+                      className="px-2.5 py-1 bg-slate-950 border border-sky-500/40 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                    >
+                      <option value="all">सभी ({personCutoutLibrary.length})</option>
+                      {Array.from(new Set(personCutoutLibrary.map((it) => it.category || 'general').filter((c) => c !== 'general'))).map((person) => (
+                        <option key={person} value={person}>{person}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {personCutoutLibrary
+                      .filter((it) => selectedRawPersonCat === 'all' || it.category === selectedRawPersonCat)
+                      .map((it) => (
+                        <button
+                          key={it.id}
+                          type="button"
+                          onClick={() => {
+                            if (!rawMultiPhotos.includes(it.url)) {
+                              setRawMultiPhotos((prev) => [...prev, it.url]);
+                            }
+                            if (!rawAdditionalImageUrl) setRawAdditionalImageUrl(it.url);
+                            if (rawNewsType === 'bayanbazi' && !rawSpeakerName && it.category && it.category !== 'general') {
+                              setRawSpeakerName(it.category);
+                            }
+                          }}
+                          className="w-14 h-16 rounded-lg overflow-hidden border border-sky-500/40 bg-slate-900 shrink-0 cursor-pointer hover:border-amber-400 transition flex flex-col items-center"
+                          title={`${it.name}${it.category ? ` (${it.category})` : ''}`}
+                        >
+                          <img src={it.url} alt={it.name} className="w-full h-11 object-contain" />
+                          <span className="text-[8px] text-slate-300 truncate w-full px-1 text-center">{it.category || it.name}</span>
+                        </button>
+                      ))}
                   </div>
                 </div>
               )}

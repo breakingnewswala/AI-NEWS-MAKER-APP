@@ -1999,7 +1999,9 @@ async function drawAuthoritativeDynamicFrameCanvas(
           } else {
             drawImageCover(ctx, pImg, slotX, slotY, slotW, slotH, cropX, cropY, zoom, canvasFilterStr);
           }
-        } else if (hasPackagePngOverlay && sIdx === 0) {
+        } else if ((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval) {
+          const isBayanCutout = Boolean(isStatementFrame && !(hasPackagePngOverlay && sIdx === 0));
+          const effectiveZoom = (isBayanCutout && (!crop.zoom || crop.zoom === 1)) ? 1.12 : zoom;
           const imgRatio = pImg.naturalWidth / Math.max(1, pImg.naturalHeight);
           const slotRatio = slotW / Math.max(1, slotH);
           let dw = slotW;
@@ -2009,10 +2011,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
           } else {
             dw = slotH * imgRatio;
           }
-          const zoomedW = dw * zoom;
-          const zoomedH = dh * zoom;
+          const zoomedW = dw * effectiveZoom;
+          const zoomedH = dh * effectiveZoom;
           const dx = slotX + (slotW - zoomedW) * cropX;
-          const dy = slotY + (slotH - zoomedH);
+          const dy = isBayanCutout
+            ? slotY + Math.max(0, (slotH - zoomedH)) * Math.max(0, Math.min(1, cropY - 0.5))
+            : slotY + (slotH - zoomedH);
           ctx.save();
           if (canvasFilterStr && canvasFilterStr !== 'none') ctx.filter = canvasFilterStr;
           ctx.drawImage(pImg, dx, dy, zoomedW, zoomedH);
@@ -2782,7 +2786,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
     const fontFam = card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || textSlot.fontFamily || 'Baloo 2';
     const highlightColor = card.highlightColor || (df as any).primaryHighlightColor || (df as any).quoteHighlightColor || textSlot.highlightColor || (isBlack ? '#DC2626' : '#FFE600');
 
-    const align = (textSlot.alignment || 'center') as CanvasTextAlign;
+    const align = ((card as any).headlineAlignment || textSlot.alignment || 'center') as CanvasTextAlign;
     const paddedHw = Math.max(50, hw - 30);
     const layout = computeCanonicalHeadlineLayout({
       headline: rawHeadline,
@@ -2868,13 +2872,15 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.beginPath();
       ctx.rect(sx, sy, sw, sh);
       ctx.clip();
+      const subAlign = (card.subHeadlineAlignment || 'center') as CanvasTextAlign;
       ctx.fillStyle = isLightStmtBg ? '#1E293B' : '#FFFFFF';
-      ctx.font = `700 ${Math.round(32 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
-      ctx.textAlign = 'center';
+      ctx.font = `700 ${Math.round(32 * (width / 1080))}px "${card.headlineFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
+      ctx.textAlign = subAlign;
       ctx.textBaseline = 'middle';
       ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = 4;
-      ctx.fillText(subText, sx + sw / 2, sy + sh / 2, sw - 24);
+      const subDrawX = subAlign === 'left' ? sx + 12 : subAlign === 'right' ? sx + sw - 12 : sx + sw / 2;
+      ctx.fillText(subText, subDrawX, sy + sh / 2, sw - 24);
       ctx.restore();
     }
 
@@ -2895,16 +2901,17 @@ async function drawAuthoritativeDynamicFrameCanvas(
       const hasBoth = Boolean(spkName && spkDesig);
       const nameY = hasBoth ? by + bh * 0.38 : by + bh * 0.5;
       const desigY = hasBoth ? by + bh * 0.72 : by + bh * 0.5;
+      const spkFont = card.speakerFontFamily || 'Noto Sans Devanagari';
       if (spkName) {
         ctx.fillStyle = isLightStmtBg ? '#0F172A' : '#FFFFFF';
-        ctx.font = `900 ${Math.round(36 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
+        ctx.font = `900 ${Math.round(36 * (width / 1080))}px "${spkFont}", "Noto Sans Devanagari", sans-serif`;
         ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)';
         ctx.shadowBlur = 4;
         ctx.fillText(`- ${spkName}`, bx + bw / 2, nameY, bw - 20);
       }
       if (spkDesig) {
         ctx.fillStyle = isLightStmtBg ? '#475569' : '#FDE68A';
-        ctx.font = `600 ${Math.round(25 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
+        ctx.font = `600 ${Math.round(25 * (width / 1080))}px "${spkFont}", "Noto Sans Devanagari", sans-serif`;
         ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.35)';
         ctx.shadowBlur = 3;
         ctx.fillText(spkDesig, bx + bw / 2, desigY, bw - 20);
@@ -2924,10 +2931,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ? (isTextBreakingFrame ? '#0F172A' : '#B91C1C')
       : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A');
     const subFontPx = Math.round((isTextBreakingFrame ? 29 : 32) * (width / 1080));
+    const subAlign = (card.subHeadlineAlignment || 'center') as CanvasTextAlign;
     ctx.font = `700 ${subFontPx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
-    ctx.textAlign = 'center';
+    ctx.textAlign = subAlign;
     ctx.textBaseline = 'top';
     const maxW = Math.max(120, hw - 28);
+    const subX = subAlign === 'left' ? hx + 14 : subAlign === 'right' ? hx + hw - 14 : hx + hw / 2;
     if (isTextBreakingFrame) {
       const words = pkgSubText.split(/\s+/);
       const lines: string[] = [];

@@ -406,9 +406,21 @@ export const CardEditor: React.FC<CardEditorProps> = ({
 
   const [dynamicFramesRaw, setDynamicFramesRaw] = React.useState<DynamicFrameTemplate[]>(() => getLocalDynamicFrames());
   const [bgLibraryItems, setBgLibraryItems] = React.useState<AssetLibraryItem[]>([]);
+  const [personCutoutItems, setPersonCutoutItems] = React.useState<AssetLibraryItem[]>([]);
+  const [selectedStudioPersonCat, setSelectedStudioPersonCat] = React.useState<string>('all');
   React.useEffect(() => {
     fetchAssetLibraries('suvichar_background').then((items) => {
       if (Array.isArray(items)) setBgLibraryItems(items.filter((it) => it.enabled !== false));
+    }).catch(() => {});
+    Promise.all([
+      fetchAssetLibraries('leader_cutout').catch(() => []),
+      fetchAssetLibraries('celebrity_cutout').catch(() => []),
+    ]).then(([leaders, celebs]) => {
+      const merged = [
+        ...(Array.isArray(leaders) ? leaders : []),
+        ...(Array.isArray(celebs) ? celebs : []),
+      ].filter((it) => it.enabled !== false);
+      setPersonCutoutItems(merged);
     }).catch(() => {});
   }, []);
   const currentDynamicFrame = React.useMemo(() => {
@@ -2195,6 +2207,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           (window as any).showAppToast?.('🔒 यह खबर केवल अपनी निर्धारित श्रेणी (जैसे पैकेज फ्रेम / बयानबाजी) की फ्रेम पर ही लागू होगी! अन्य फ्रेम्स बंद हैं।');
                           return;
                         }
+                        const rawMatchPre = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
+                        const isPackageCat = rawMatchPre?.newsFrameCategory === 'package_frame' || rawMatchPre?.designCategory === 'Package Frames' || rawMatchPre?.designCategory === 'Package Frame' || String(f.category || '').includes('Package');
+                        if (isPackageCat && !effectiveAdmin && effectiveTier === 'basic') {
+                          (window as any).showAppToast?.('🔒 पैकेज न्यूज़ फॉर्मेट बेसिक प्लान में उपलब्ध नहीं है। कृपया एडवांस/प्रो/VIP प्लान चुनें।');
+                          return;
+                        }
                         const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
                         const updates: any = {
@@ -3027,6 +3045,47 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
               />
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div>
+                <span className="text-[10px] font-bold text-slate-300 block mb-1">वक्ता नाम व उपनाम फ़ॉन्ट:</span>
+                <select
+                  value={card.speakerFontFamily || 'Noto Sans Devanagari'}
+                  onChange={(e) => onChange({ speakerFontFamily: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white cursor-pointer"
+                >
+                  <option value="Noto Sans Devanagari">Noto Sans Devanagari (साफ़)</option>
+                  <option value="Baloo 2">Baloo 2 (बोल्ड)</option>
+                  <option value="Khand">Khand (हेडलाइन)</option>
+                  <option value="Hind">Hind (समाचार)</option>
+                  <option value="Poppins">Poppins (मॉडर्न)</option>
+                  <option value="Tiro Devanagari Hindi">Tiro Devanagari (क्लासिक)</option>
+                  <option value="Kalam">Kalam (हस्तलेख)</option>
+                </select>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-300 block mb-1">टेक्स्ट अलाइनमेंट (हेडलाइन व सब-हेडलाइन):</span>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    { id: 'left', label: 'लेफ्ट' },
+                    { id: 'center', label: 'सेंटर' },
+                    { id: 'right', label: 'राइट' },
+                  ] as const).map((al) => (
+                    <button
+                      key={al.id}
+                      type="button"
+                      onClick={() => onChange({ headlineAlignment: al.id, subHeadlineAlignment: al.id })}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-black border cursor-pointer transition ${
+                        (card.headlineAlignment || 'center') === al.id
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {al.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
             <div className="pt-1 border-t border-amber-500/20 space-y-1.5">
               <span className="text-[10px] font-bold text-amber-200 block">🎨 बैकग्राउंड लाइब्रेरी (Package Frame Background):</span>
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -3041,7 +3100,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 >
                   डिफ़ॉल्ट (फ्रेम मूल)
                 </button>
-                {bgLibraryItems.map((bg) => (
+                {bgLibraryItems
+                  .filter((bg) => !Array.isArray(bg.targetModes) || bg.targetModes.length === 0 || bg.targetModes.includes('package_frame'))
+                  .map((bg) => (
                   <button
                     key={bg.id}
                     type="button"
@@ -3121,6 +3182,47 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
               />
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div>
+                <span className="text-[10px] font-bold text-slate-300 block mb-1">वक्ता नाम व उपनाम फ़ॉन्ट:</span>
+                <select
+                  value={card.speakerFontFamily || 'Noto Sans Devanagari'}
+                  onChange={(e) => onChange({ speakerFontFamily: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white cursor-pointer"
+                >
+                  <option value="Noto Sans Devanagari">Noto Sans Devanagari (साफ़)</option>
+                  <option value="Baloo 2">Baloo 2 (बोल्ड)</option>
+                  <option value="Khand">Khand (हेडलाइन)</option>
+                  <option value="Hind">Hind (समाचार)</option>
+                  <option value="Poppins">Poppins (मॉडर्न)</option>
+                  <option value="Tiro Devanagari Hindi">Tiro Devanagari (क्लासिक)</option>
+                  <option value="Kalam">Kalam (हस्तलेख)</option>
+                </select>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-300 block mb-1">टेक्स्ट अलाइनमेंट (हेडलाइन व सब-हेडलाइन):</span>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    { id: 'left', label: 'लेफ्ट' },
+                    { id: 'center', label: 'सेंटर' },
+                    { id: 'right', label: 'राइट' },
+                  ] as const).map((al) => (
+                    <button
+                      key={al.id}
+                      type="button"
+                      onClick={() => onChange({ headlineAlignment: al.id, subHeadlineAlignment: al.id })}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-black border cursor-pointer transition ${
+                        (card.headlineAlignment || 'center') === al.id
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {al.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
             <div>
               <span className="text-[10px] font-bold text-slate-300 block mb-1">बैकग्राउंड रंग बदलें (Change Background):</span>
               <div className="flex items-center gap-2 flex-wrap">
@@ -3168,28 +3270,35 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <div className="mt-2 pt-2 border-t border-rose-500/20">
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="text-[10px] font-bold text-emerald-300">
-                        बैकग्राउंड लाइब्रेरी (Background Library):
+                        बैकग्राउंड लाइब्रेरी:
                       </span>
-                      <label className="px-2 py-0.5 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 text-[10px] font-bold cursor-pointer flex items-center gap-1">
-                        <Upload className="w-3 h-3" />
-                        <span>+ बैकग्राउंड अपलोड</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (!f) return;
-                            const reader = new FileReader();
-                            reader.onload = (ev) => {
-                              const dataUrl = ev.target?.result as string;
-                              if (dataUrl) onChange({ statementBackgroundImageUrl: dataUrl });
-                            };
-                            reader.readAsDataURL(f);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
+                      {(effectiveAdmin || effectiveTier === 'ultra') ? (
+                        <label className="px-2 py-0.5 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 text-[10px] font-bold cursor-pointer flex items-center gap-1">
+                          <Upload className="w-3 h-3" />
+                          <span>+ बैकग्राउंड अपलोड</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              const reader = new FileReader();
+                              reader.onload = (ev) => {
+                                const dataUrl = ev.target?.result as string;
+                                if (dataUrl) onChange({ statementBackgroundImageUrl: dataUrl });
+                              };
+                              reader.readAsDataURL(f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-400 text-[9px] font-bold flex items-center gap-1">
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>अपलोड केवल VIP Desk हेतु</span>
+                        </span>
+                      )}
                     </div>
                     {matchingBgImgs.length > 0 && (
                     <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -3572,7 +3681,30 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold flex-wrap gap-2">
             <div className="flex items-center gap-1.5">
               <Type className="w-3.5 h-3.5 text-yellow-400" />
+            <div className="flex items-center justify-between gap-2 mb-1.5">
               <span>हेडलाइन फ़ॉन्ट:</span>
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] text-neutral-400 mr-1">अलाइन:</span>
+                {([
+                  { id: 'left', label: 'लेफ्ट' },
+                  { id: 'center', label: 'सेंटर' },
+                  { id: 'right', label: 'राइट' },
+                ] as const).map((al) => (
+                  <button
+                    key={al.id}
+                    type="button"
+                    onClick={() => onChange({ headlineAlignment: al.id, subHeadlineAlignment: al.id })}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition ${
+                      (card.headlineAlignment || 'center') === al.id
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-neutral-900 text-neutral-300 border-neutral-700 hover:border-neutral-500'
+                    }`}
+                  >
+                    {al.label}
+                  </button>
+                ))}
+              </div>
+            </div>
               <span className="text-yellow-400 font-mono text-[11px] font-bold px-2 py-0.5 bg-neutral-900 rounded border border-neutral-800">
                 {currentActiveFont}
               </span>
@@ -4659,6 +4791,47 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
               />
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div>
+                <span className="text-[10px] font-bold text-slate-300 block mb-1">वक्ता नाम व उपनाम फ़ॉन्ट:</span>
+                <select
+                  value={card.speakerFontFamily || 'Noto Sans Devanagari'}
+                  onChange={(e) => onChange({ speakerFontFamily: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white cursor-pointer"
+                >
+                  <option value="Noto Sans Devanagari">Noto Sans Devanagari (साफ़)</option>
+                  <option value="Baloo 2">Baloo 2 (बोल्ड)</option>
+                  <option value="Khand">Khand (हेडलाइन)</option>
+                  <option value="Hind">Hind (समाचार)</option>
+                  <option value="Poppins">Poppins (मॉडर्न)</option>
+                  <option value="Tiro Devanagari Hindi">Tiro Devanagari (क्लासिक)</option>
+                  <option value="Kalam">Kalam (हस्तलेख)</option>
+                </select>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-300 block mb-1">टेक्स्ट अलाइनमेंट (हेडलाइन व सब-हेडलाइन):</span>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    { id: 'left', label: 'लेफ्ट' },
+                    { id: 'center', label: 'सेंटर' },
+                    { id: 'right', label: 'राइट' },
+                  ] as const).map((al) => (
+                    <button
+                      key={al.id}
+                      type="button"
+                      onClick={() => onChange({ headlineAlignment: al.id, subHeadlineAlignment: al.id })}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-black border cursor-pointer transition ${
+                        (card.headlineAlignment || 'center') === al.id
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {al.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
             <div className="pt-1 border-t border-amber-500/20 space-y-1.5">
               <span className="text-[10px] font-bold text-amber-200 block">🎨 बैकग्राउंड लाइब्रेरी (Package Frame Background):</span>
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -4673,7 +4846,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 >
                   डिफ़ॉल्ट (फ्रेम मूल)
                 </button>
-                {bgLibraryItems.map((bg) => (
+                {bgLibraryItems
+                  .filter((bg) => !Array.isArray(bg.targetModes) || bg.targetModes.length === 0 || bg.targetModes.includes('package_frame'))
+                  .map((bg) => (
                   <button
                     key={bg.id}
                     type="button"
@@ -4853,6 +5028,56 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 )}
               </div>
             )}
+
+            {/* Leader / Celebrity PNG Cutout Library Quick-Picker */}
+            {(card.newsType === 'bayanbazi' || card.newsType === 'bollywood' || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || currentDynamicFrame?.newsFrameCategory === 'bollywood' || currentDynamicFrame?.isStatementFrame) && personCutoutItems.length > 0 && (() => {
+              const isBollywoodCtx = card.newsType === 'bollywood' || currentDynamicFrame?.newsFrameCategory === 'bollywood';
+              const targetType = isBollywoodCtx ? 'celebrity_cutout' : 'leader_cutout';
+              const matchingCutouts = personCutoutItems.filter((it) => it.type === targetType);
+              if (matchingCutouts.length === 0) return null;
+              const personNames = Array.from(new Set(matchingCutouts.map((it) => it.category || 'general').filter((c) => c !== 'general')));
+              return (
+                <div className="p-3 rounded-xl bg-sky-950/25 border border-sky-500/40 space-y-2 mb-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-black text-sky-300">
+                      {isBollywoodCtx ? '🌟 सेलिब्रिटी लाइब्रेरी (PNG कटआउट चुनें):' : '🎙️ लीडर लाइब्रेरी (PNG कटआउट चुनें):'}
+                    </span>
+                    <select
+                      value={selectedStudioPersonCat}
+                      onChange={(e) => setSelectedStudioPersonCat(e.target.value)}
+                      className="px-2.5 py-1 bg-slate-950 border border-sky-500/40 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                    >
+                      <option value="all">सभी ({matchingCutouts.length})</option>
+                      {personNames.map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {matchingCutouts
+                      .filter((it) => selectedStudioPersonCat === 'all' || it.category === selectedStudioPersonCat)
+                      .map((it) => (
+                        <button
+                          key={it.id}
+                          type="button"
+                          onClick={() => onChange({
+                            photoUrl: it.url,
+                            images: { ...card.images, main: it.url },
+                            ...(it.category && it.category !== 'general' && !card.speakerName ? { speakerName: it.category } : {}),
+                          })}
+                          className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition flex flex-col items-center bg-slate-900 ${
+                            card.images?.main === it.url ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-sky-500/40 hover:border-amber-400'
+                          }`}
+                          title={`${it.name}${it.category ? ` (${it.category})` : ''}`}
+                        >
+                          <img src={it.url} alt={it.name} className="w-full h-11 object-contain" />
+                          <span className="text-[8px] text-slate-300 truncate w-full px-1 text-center">{it.category || it.name}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 1. Primary Layout Selection Tabs: Package Frame 4 modes vs Standard modes */}
             {card.newsType !== 'text_breaking' && (

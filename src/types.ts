@@ -131,6 +131,9 @@ export interface NewsCardData {
   headlineValidation?: any;
   originalHeadline?: string;
   subHeadline?: string;
+  headlineAlignment?: 'left' | 'center' | 'right';
+  subHeadlineAlignment?: 'left' | 'center' | 'right';
+  speakerFontFamily?: string;
   subheadlineOptions?: string[];
   textBreakingBgUrl?: string;
   textBreakingBgHex?: string;

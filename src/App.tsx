@@ -3919,6 +3919,14 @@ export default function App() {
       showToast('⏳ यह टेक्स्ट ब्रेकिंग न्यूज़ 60 मिनट (1 घंटे) से पुरानी हो चुकी है और अब ग्राफिक निर्माण के लिए सक्रिय नहीं है।');
       return;
     }
+    if (post.newsType === 'package_frame' && !isAdminUser) {
+      const tier = String(userSubscription?.tier || userSubscription?.planName || 'basic').toLowerCase();
+      if (tier === 'basic' && !userSubscription?.isTrialActive) {
+        showToast('🔒 पैकेज न्यूज़ फॉर्मेट बेसिक प्लान यूज़र्स के लिए उपलब्ध नहीं है। कृपया अपना प्लान अपग्रेड करें।');
+        setShowPackagePurchaseModal(true);
+        return;
+      }
+    }
     if (post.newsType === 'bayanbazi' && !isAdminUser) {
       const tier = String(userSubscription?.tier || userSubscription?.planName || 'basic').toLowerCase();
       const isProOrVip = ['pro', 'professional', 'vip', 'vip desk', 'ultra'].includes(tier);

@@ -214,19 +214,19 @@ const DynamicLocationBadgePreview: React.FC<{
 
   const positionStyle: React.CSSProperties = isRightAnchored
     ? {
-        right: `${Math.max(4, 100 - (xPct + (rectWidthPct ?? 24)))}%`,
-        top: `${yPct}%`,
+        right: `${Math.max(5, 100 - (xPct + (rectWidthPct ?? 24)))}%`,
+        top: `${Math.max(3, yPct)}%`,
         width: `${widthPct}%`,
-        maxWidth: '75%',
+        maxWidth: '70%',
         height: `${heightPct}%`,
         transform: (rotation ?? 0) !== 0 ? `rotate(${rotation}deg)` : undefined,
         transformOrigin: 'center center',
       }
     : {
-        left: `${xPct}%`,
-        top: `${yPct}%`,
+        left: `${Math.max(4, xPct)}%`,
+        top: `${Math.max(3, yPct)}%`,
         width: `${widthPct}%`,
-        maxWidth: '75%',
+        maxWidth: '70%',
         height: `${heightPct}%`,
         transform: (rotation ?? 0) !== 0 ? `rotate(${rotation}deg)` : undefined,
         transformOrigin: 'center center',
@@ -1139,9 +1139,17 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     alt={slot.name || `Photo Slot ${sIdx + 1}`}
                     className="w-full h-full"
                     style={{
-                      objectFit: (hasPackagePngOverlay && sIdx === 0) ? 'contain' : ((slot.cropMode as any) || 'cover'),
-                      objectPosition: (hasPackagePngOverlay && sIdx === 0) ? 'center bottom' : undefined,
                       ...slotCropStyle,
+                      objectFit: ((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval) ? 'contain' : ((slot.cropMode as any) || 'cover'),
+                      objectPosition: (hasPackagePngOverlay && sIdx === 0)
+                        ? 'center bottom'
+                        : (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && (slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval)
+                        ? 'center top'
+                        : undefined,
+                      transform: (!slotCrop?.zoom || slotCrop.zoom === 1) && (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && (slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval)
+                        ? 'scale(1.12)'
+                        : slotCropStyle.transform,
+                      transformOrigin: (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') ? 'top center' : slotCropStyle.transformOrigin,
                     }}
                     onError={(e) => {
                       const target = e.currentTarget;
@@ -2414,9 +2422,10 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 const pkgBgHex = (card.statementBackgroundColor || df.primaryBackgroundHex || '').toLowerCase();
                 const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb';
 
+                const effectiveHeadlineAlign = (card as any).headlineAlignment || (isPackageFrameHeader ? 'center' : (slot0?.alignment as any)) || 'center';
                 return (
                   <div
-                    className={`absolute pointer-events-auto flex flex-col items-center overflow-visible z-15 ${slot0?.alignment === 'left' && !isPackageFrameHeader ? 'justify-center text-left' : slot0?.alignment === 'right' && !isPackageFrameHeader ? 'justify-center text-right' : 'justify-center text-center'}`}
+                    className={`absolute pointer-events-auto flex flex-col items-center overflow-visible z-15 ${effectiveHeadlineAlign === 'left' ? 'justify-center text-left' : effectiveHeadlineAlign === 'right' ? 'justify-center text-right' : 'justify-center text-center'}`}
                     style={{
                       left: `${slot0?.rect?.x ?? 5}%`,
                       top: `${slotY}%`,
@@ -2435,15 +2444,16 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         color: slot0?.textColor || '#FFFFFF',
                         fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || slot0?.fontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                         fontSize: `${effectivePreviewFontSize}px`,
-                        textAlign: isPackageFrameHeader ? 'center' : ((slot0?.alignment as any) || 'center'),
+                        textAlign: effectiveHeadlineAlign,
                       }}
                     >
                       {renderFormattedHeadline(slot0?.textColor || card.headlineTextColor || card.textColor)}
                     </h1>
                     {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim() && (
                       <p
-                        className={`font-bold leading-snug w-full text-center mt-1.5 px-2 ${isTextBreakingSub ? 'line-clamp-5' : 'line-clamp-2'}`}
+                        className={`font-bold leading-snug w-full mt-1.5 px-2 ${isTextBreakingSub ? 'line-clamp-5' : 'line-clamp-2'}`}
                         style={{
+                          textAlign: card.subHeadlineAlignment || 'center',
                           fontSize: `${Math.max(11, Math.round(effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)))}px`,
                           color: isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A'),
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
@@ -2525,7 +2535,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 <>
                   {df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (
                     <div
-                      className="absolute flex items-center justify-center text-center px-2 pointer-events-none select-none overflow-hidden"
+                      className={`absolute flex items-center px-2 pointer-events-none select-none overflow-hidden ${
+                        card.subHeadlineAlignment === 'left' ? 'justify-start text-left' : card.subHeadlineAlignment === 'right' ? 'justify-end text-right' : 'justify-center text-center'
+                      }`}
                       style={{
                         zIndex: 25,
                         left: `${df.statementOptions.subheadlineRect.x}%`,
@@ -2568,6 +2580,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         <span
                           className="font-black truncate max-w-full drop-shadow-sm"
                           style={{
+                            fontFamily: `"${card.speakerFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                             fontSize: `${Math.max(12, Math.round(20 * previewScale))}px`,
                             color: (() => {
                               const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
@@ -2582,6 +2595,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         <span
                           className="font-semibold truncate max-w-full mt-0.5"
                           style={{
+                            fontFamily: `"${card.speakerFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                             fontSize: `${Math.max(9, Math.round(14 * previewScale))}px`,
                             color: (() => {
                               const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
