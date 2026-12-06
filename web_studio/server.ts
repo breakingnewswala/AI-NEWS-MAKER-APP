@@ -3543,11 +3543,12 @@ function loadApprovalAuditDatabase(): ApprovalAuditRecord[] {
 
 function saveApprovalAuditDatabase(records: ApprovalAuditRecord[]): boolean {
   try {
+    const capped = Array.isArray(records) ? records.slice(0, 500) : [];
     const locations = resolveAllDatabaseLocations("approval_audit_trail.json");
     for (const loc of locations) {
       try {
         if (fs.existsSync(path.dirname(loc))) {
-          fs.writeFileSync(loc, JSON.stringify(records, null, 2), "utf-8");
+          fs.writeFileSync(loc, JSON.stringify(capped), "utf-8");
         }
       } catch {}
     }

@@ -1233,6 +1233,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   const [lastSyncTime, setLastSyncTime] = useState<string>('');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'blocked' | 'trial_active' | 'trial_expired'>('all');
   const [userSortOrder, setUserSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const [couponManagerMode, setCouponManagerMode] = useState<'discount' | 'activation'>('discount');
 
   const handleSyncUsers = async () => {
     setIsSyncingUsers(true);
@@ -1784,8 +1785,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
     }
   };
 
-  // Filtered Promo Codes
+  // Filtered Promo Codes (exclude checkout-only discount coupons without validityDays)
   const filteredPromoCodes = promoCodes.filter((c) => {
+    const isCheckoutDiscountOnly = Boolean((c as any).discountAmount && !(c as any).validityDays);
+    if (isCheckoutDiscountOnly) return false;
     const matchesSearch =
       c.code.toLowerCase().includes(promoSearch.toLowerCase()) ||
       (c.usedByEmail && c.usedByEmail.toLowerCase().includes(promoSearch.toLowerCase())) ||
@@ -2817,54 +2820,66 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
 
         {/* ========================================================================= */}
-        {/* STEP 6: प्रोमो कोड्स मैनेजर (PROMO CODES MANAGER) - Master Admin Only       */}
+        {/* STEP 6: कूपन व प्रोमो कोड मैनेजर (UNIFIED COUPONS & PROMO CODES MANAGER) */}
         {/* ========================================================================= */}
         {isSuperAdminUser && (
-        <div className={`rounded-2xl border transition-all overflow-hidden shadow-lg ${subTab === 'promocodes' ? 'border-amber-400 bg-slate-900/95 ring-2 ring-amber-400/20' : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'}`}>
+        <div className={`rounded-2xl border transition-all overflow-hidden shadow-lg ${(subTab === 'promocodes' || subTab === 'package_coupons') ? 'border-amber-400 bg-slate-900/95 ring-2 ring-amber-400/20' : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'}`}>
           <button
             type="button"
-            onClick={() => setSubTab(subTab === 'promocodes' ? '' : 'promocodes')}
-            className={`w-full p-4 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${subTab === 'promocodes' ? 'bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border-b border-slate-800/80' : 'hover:bg-slate-850'}`}
+            onClick={() => setSubTab((subTab === 'promocodes' || subTab === 'package_coupons') ? '' : 'promocodes')}
+            className={`w-full p-4 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${(subTab === 'promocodes' || subTab === 'package_coupons') ? 'bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border-b border-slate-800/80' : 'hover:bg-slate-850'}`}
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-yellow-600 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-md">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 via-amber-500 to-yellow-500 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-md">
                 <Ticket className="w-5 h-5 text-white" />
               </div>
               <div className="min-w-0">
                 <span className="text-sm sm:text-base font-black text-white block truncate">
-                  प्रोमो कोड्स मैनेजर
+                  कूपन व प्रोमो कोड मैनेजर
                 </span>
                 <p className="text-xs text-slate-400 truncate mt-0.5">
-                  सिंगल-यूज़ प्रोमो कोड जनरेशन व एक्टिवेशन
+                  ऑनलाइन डिस्काउंट कूपन (₹ छूट) एवं डायरेक्ट प्लान एक्टिवेशन प्रोमो कोड एक ही स्थान पर
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <span className="px-2.5 py-1 bg-slate-950 text-amber-300 text-xs font-mono font-bold rounded-lg border border-slate-800">
-                {`${promoCodes.length} कोड्स`}
+                {`${packageCoupons.length} कूपन • ${filteredPromoCodes.length} प्रोमो`}
               </span>
-              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${subTab === 'promocodes' ? 'rotate-180 text-amber-400' : ''}`} />
+              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${(subTab === 'promocodes' || subTab === 'package_coupons') ? 'rotate-180 text-amber-400' : ''}`} />
             </div>
           </button>
-          {subTab === 'promocodes' && (
-            <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200">
-              
-            {!isSuperAdminUser ? (
-              <div className="p-8 bg-slate-900/90 border border-rose-500/40 rounded-2xl text-center space-y-4 shadow-2xl my-2">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400">
-                  <ShieldAlert className="w-8 h-8" />
-                </div>
-                <div className="space-y-1">
-                  <h4 className="text-base sm:text-lg font-black text-white">सुपर एडमिन सुरक्षा नियंत्रण</h4>
-                  <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto leading-relaxed">
-                    यह सेक्शन (<strong>5. प्रोमो कोड्स व कूपन मैनेजर</strong>) केवल प्राथमिक <strong>सुपर एडमिन (admin.ainewsmaker@gmail.com)</strong> के लिए आरक्षित है। सामान्य एडमिन इसे देख या संपादित नहीं कर सकते।
-                  </p>
-                </div>
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300 text-xs font-bold">
-                  <Crown className="w-4 h-4 text-amber-400" /> केवल सुपर एडमिन ही यूज़र्स, प्रोमो कोड, प्लान्स व सुरक्षा सूची नियंत्रित कर सकते हैं
-                </div>
+          {(subTab === 'promocodes' || subTab === 'package_coupons') && (
+            <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200 space-y-5">
+              {/* Unified Mode Switcher */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 rounded-2xl bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setCouponManagerMode('discount')}
+                  className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 cursor-pointer ${
+                    couponManagerMode === 'discount'
+                      ? 'bg-gradient-to-r from-rose-600 to-amber-500 text-white shadow-md'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                >
+                  <Tag className="w-4 h-4 shrink-0" />
+                  <span>💸 ऑनलाइन डिस्काउंट कूपन (₹ छूट) — {packageCoupons.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCouponManagerMode('activation')}
+                  className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 cursor-pointer ${
+                    couponManagerMode === 'activation'
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-md'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                >
+                  <Ticket className="w-4 h-4 shrink-0" />
+                  <span>🎟️ डायरेक्ट प्लान एक्टिवेशन प्रोमो कोड — {filteredPromoCodes.length}</span>
+                </button>
               </div>
-            ) : (
+
+              {couponManagerMode === 'activation' && (
         <div className="space-y-6">
           {/* Manual Payment Workflow Guide */}
           <div className="bg-gradient-to-r from-amber-500/10 via-slate-900 to-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-slate-300 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
@@ -3197,45 +3212,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
           </div>
         </div>
               )}
-            </div>
-          )}
-        </div>
-        )}
 
-
-        {/* ========================================================================= */}
-        {/* STEP 6.5: पैकेज कूपन कोड (PACKAGE COUPONS) - Master Admin Only           */}
-        {/* ========================================================================= */}
-        {isSuperAdminUser && (
-        <div className={`rounded-2xl border transition-all overflow-hidden shadow-lg ${subTab === 'package_coupons' ? 'border-amber-400 bg-slate-900/95 ring-2 ring-amber-400/20' : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'}`}>
-          <button
-            type="button"
-            onClick={() => setSubTab(subTab === 'package_coupons' ? '' : 'package_coupons')}
-            className={`w-full p-4 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${subTab === 'package_coupons' ? 'bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border-b border-slate-800/80' : 'hover:bg-slate-850'}`}
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-600 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-md">
-                <Tag className="w-5 h-5 text-white" />
-              </div>
-              <div className="min-w-0">
-                <h4 className="text-base font-black text-white flex items-center gap-2">
-                  <span>पैकेज कूपन कोड</span>
-
-                </h4>
-                <p className="text-xs text-slate-400 truncate mt-0.5">
-                  कैशफ्री गेटवे हेतु पैकेज डिस्काउंट कूपन बनाएं, छूट राशि तय करें व उपयोग सीमा प्रबंधित करें
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <span className="px-2.5 py-1 bg-slate-950 text-amber-300 text-xs font-mono font-bold rounded-lg border border-slate-800">
-                {`${packageCoupons.length} कूपन`}
-              </span>
-              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${subTab === 'package_coupons' ? 'rotate-180 text-amber-400' : ''}`} />
-            </div>
-          </button>
-          {subTab === 'package_coupons' && (
-            <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200 space-y-5">
+              {couponManagerMode === 'discount' && (
+            <div className="space-y-5">
               {/* Notification Message */}
               {couponActionMsg && (
                 <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${couponActionMsg.type === 'success' ? 'bg-emerald-950/80 border-emerald-500 text-emerald-300' : 'bg-rose-950/80 border-rose-500 text-rose-300'}`}>
@@ -3498,6 +3477,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   </table>
                 </div>
               </div>
+            </div>
+              )}
             </div>
           )}
         </div>

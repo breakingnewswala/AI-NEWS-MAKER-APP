@@ -17252,11 +17252,12 @@ function loadApprovalAuditDatabase() {
 }
 function saveApprovalAuditDatabase(records) {
   try {
+    const capped = Array.isArray(records) ? records.slice(0, 500) : [];
     const locations = resolveAllDatabaseLocations("approval_audit_trail.json");
     for (const loc of locations) {
       try {
         if (import_fs2.default.existsSync(import_path2.default.dirname(loc))) {
-          import_fs2.default.writeFileSync(loc, JSON.stringify(records, null, 2), "utf-8");
+          import_fs2.default.writeFileSync(loc, JSON.stringify(capped), "utf-8");
         }
       } catch {
       }

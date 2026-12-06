@@ -140,6 +140,12 @@ targets.forEach((target) => {
       if (fs.existsSync(leakedServer)) fs.unlinkSync(leakedServer);
       const leakedMap = path.join(target, 'server.cjs.map');
       if (fs.existsSync(leakedMap)) fs.unlinkSync(leakedMap);
+      if (target.includes('assets')) {
+        for (const webIcon of ['pwa-512x512.png', 'pwa-maskable-512x512.png', 'icon-512.png', 'icon-512x512.png', 'apple-touch-icon.png']) {
+          const p = path.join(target, webIcon);
+          if (fs.existsSync(p)) fs.unlinkSync(p);
+        }
+      }
     } catch {}
 
     const SENSITIVE_BUILD_EXCLUSIONS = new Set([
@@ -173,8 +179,13 @@ targets.forEach((target) => {
         if (SENSITIVE_BUILD_EXCLUSIONS.has(base) || base.includes('vault') || base.includes('api_key')) {
           return false;
         }
-        // Do not copy apk into Android assets dir
-        if (target.includes('assets') && src.endsWith('.apk')) return false;
+        // Do not copy apk or web-only PWA icons into Android assets dir (~2.3MB APK savings)
+        if (target.includes('assets')) {
+          if (src.endsWith('.apk')) return false;
+          if (['pwa-512x512.png', 'pwa-maskable-512x512.png', 'icon-512.png', 'icon-512x512.png', 'apple-touch-icon.png'].includes(base)) {
+            return false;
+          }
+        }
         return true;
       }
     });
