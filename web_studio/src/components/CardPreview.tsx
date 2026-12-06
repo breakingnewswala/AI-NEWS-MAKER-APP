@@ -105,6 +105,7 @@ const DynamicLocationBadgePreview: React.FC<{
   yPct: number;
   rotation?: number;
   isRightAnchored?: boolean;
+  rectWidthPct?: number;
   dynamicBw?: number;
   bh?: number;
   leftDestW?: number;
@@ -126,6 +127,7 @@ const DynamicLocationBadgePreview: React.FC<{
   yPct,
   rotation,
   isRightAnchored,
+  rectWidthPct,
   dynamicBw,
   bh,
   leftDestW,
@@ -212,7 +214,7 @@ const DynamicLocationBadgePreview: React.FC<{
 
   const positionStyle: React.CSSProperties = isRightAnchored
     ? {
-        right: `${Math.max(2, 100 - (xPct + 28))}%`,
+        right: `${Math.max(4, 100 - (xPct + (rectWidthPct ?? 24)))}%`,
         top: `${yPct}%`,
         width: `${widthPct}%`,
         maxWidth: '75%',
@@ -989,23 +991,25 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           df.designCategory === 'Package Frame' ||
           card.newsType === 'package_frame'
         );
-        if (!isPackageFrame || !card.packageBgPhoto) return null;
-        const hasPackagePngOverlay = Boolean(mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
-        const upwardBlendMask = 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 22%, rgba(0,0,0,1) 46%, rgba(0,0,0,1) 100%)';
+        if (!isPackageFrame) return null;
+        const effectivePackageBg = card.packageBgPhoto || (card.layout === 'single' ? mainPhotoSrc : undefined);
+        if (!effectivePackageBg) return null;
+        const hasPackagePngOverlay = Boolean(card.packageBgPhoto && mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
+        const upwardBlendMask = 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 28%, rgba(0,0,0,1) 58%, rgba(0,0,0,1) 100%)';
         return (
           <div
             className="absolute inset-x-0 pointer-events-none overflow-hidden select-none"
             style={{
-              top: hasPackagePngOverlay ? '22%' : '32%',
-              height: hasPackagePngOverlay ? '70%' : '60%',
+              top: hasPackagePngOverlay ? '45%' : '47%',
+              height: hasPackagePngOverlay ? '47%' : '45%',
               zIndex: 13,
-              opacity: hasPackagePngOverlay ? 0.35 : 1,
+              opacity: hasPackagePngOverlay ? 0.85 : 1,
               WebkitMaskImage: upwardBlendMask,
               maskImage: upwardBlendMask,
             }}
           >
             <img
-              src={getProxiedImageUrl(card.packageBgPhoto)}
+              src={getProxiedImageUrl(effectivePackageBg)}
               crossOrigin="anonymous"
               alt="Package Background"
               className="w-full h-full object-cover object-center"
@@ -1025,7 +1029,21 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           card.newsType === 'package_frame'
         );
         const hasPackagePngOverlay = Boolean(isPackageFrame && card.packageBgPhoto && mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
-        const effectiveSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
+        if (isPackageFrame && !hasPackagePngOverlay && card.layout === 'single') return null;
+        const pngOverlaySlotRect = df.layers?.find((l) => l.id === 'layer_png_overlay')?.rect;
+        const rawSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
+        const effectiveSlots = (isPackageFrame && hasPackagePngOverlay)
+          ? [{
+              id: 'slot_pkg_png',
+              name: 'पैकेज PNG कटआउट',
+              slotType: 'cutout' as const,
+              cropMode: 'contain' as const,
+              bgRemoval: true,
+              rect: (pngOverlaySlotRect && !(pngOverlaySlotRect.x === 0 && pngOverlaySlotRect.y === 0 && pngOverlaySlotRect.width === 100 && pngOverlaySlotRect.height === 100))
+                ? pngOverlaySlotRect
+                : (rawSlots?.[0]?.rect || { x: 18, y: 50, width: 64, height: 42 }),
+            }]
+          : rawSlots;
         if (!effectiveSlots || effectiveSlots.length === 0) return null;
         const explicitPhotoLayerZ = df.layers?.find((l) => l.type === 'photo')?.zIndex;
         const isPhotoSecondLayer = explicitPhotoLayerZ !== undefined
@@ -1246,7 +1264,11 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           df.newsFrameCategory === 'text_breaking' ||
           card.newsType === 'text_breaking' ||
           df.newsFrameCategory === 'suvichar' ||
-          card.newsType === 'suvichar'
+          card.newsType === 'suvichar' ||
+          df.newsFrameCategory === 'package_frame' ||
+          df.designCategory === 'Package Frames' ||
+          df.designCategory === 'Package Frame' ||
+          card.newsType === 'package_frame'
         );
         const hasCustomBgOverride = isStatementFrame && Boolean(
           card.statementBackgroundImageUrl ||
@@ -1255,10 +1277,31 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         const overlayAsset = (df as any).transparentOverlayAsset || (df as any).overlayAssetUrl;
         const bgUrl = (hasCustomBgOverride && overlayAsset) ? overlayAsset : df.primaryBackgroundAsset;
         if (!bgUrl) return null;
-        if (df.layers?.find((l) => l.id === 'layer_png_overlay')?.visible === false) return null;
+        const pngLayerMeta = df.layers?.find((l) => l.id === 'layer_png_overlay');
+        if (pngLayerMeta?.visible === false) return null;
         const shouldHideOpaqueBg = hasCustomBgOverride && !overlayAsset && isPrimaryArtworkOpaque;
+        const pngRect = pngLayerMeta?.rect;
+        const isCustomPngRect = Boolean(pngRect && !(pngRect.x === 0 && pngRect.y === 0 && pngRect.width === 100 && pngRect.height === 100));
         return (
-          <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" style={{ zIndex: 12, display: shouldHideOpaqueBg ? 'none' : undefined }}>
+          <div
+            className="absolute overflow-hidden pointer-events-none select-none"
+            style={
+              isCustomPngRect && pngRect
+                ? {
+                    left: `${pngRect.x}%`,
+                    top: `${pngRect.y}%`,
+                    width: `${pngRect.width}%`,
+                    height: `${pngRect.height}%`,
+                    zIndex: 12,
+                    display: shouldHideOpaqueBg ? 'none' : undefined,
+                  }
+                : {
+                    inset: 0,
+                    zIndex: 12,
+                    display: shouldHideOpaqueBg ? 'none' : undefined,
+                  }
+            }
+          >
             <img
               key={`df-bg-${df.id}-${bgUrl}`}
               src={getProxiedImageUrl(bgUrl)}
@@ -2101,6 +2144,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     yPct={yPct}
                     rotation={df.headerConfig.locationRotation}
                     isRightAnchored={isRightAnchored}
+                    rectWidthPct={effectiveLocationRect?.width ?? df.headerConfig?.locationRect?.width ?? 24}
                     dynamicBw={dynamicLoc.dynamicBw}
                     bh={dynamicLoc.bh}
                     leftDestW={dynamicLoc.leftDestW}
@@ -2396,7 +2440,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     >
                       {renderFormattedHeadline(slot0?.textColor || card.headlineTextColor || card.textColor)}
                     </h1>
-                    {(isPackageFrameHeader || isTextBreakingSub) && card.subHeadline && card.subHeadline.trim() && (
+                    {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim() && (
                       <p
                         className={`font-bold leading-snug w-full text-center mt-1.5 px-2 ${isTextBreakingSub ? 'line-clamp-5' : 'line-clamp-2'}`}
                         style={{
@@ -2405,7 +2449,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                         }}
                       >
-                        {card.subHeadline.trim()}
+                        {(card.subHeadline || df.statementOptions?.subheadlineText || '').trim()}
                       </p>
                     )}
                   </div>
@@ -2468,8 +2512,16 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
               })()}
 
-              {/* Bayanbazi / Statement Subheadline & Unified Speaker Name + Designation Box */}
-              {(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && (
+              {/* Bayanbazi / Package Frame / Text Breaking Subheadline & Unified Speaker Box */}
+              {(df.isStatementFrame ||
+                df.newsFrameCategory === 'bayanbazi' ||
+                card.newsType === 'bayanbazi' ||
+                df.newsFrameCategory === 'package_frame' ||
+                df.designCategory === 'Package Frames' ||
+                df.designCategory === 'Package Frame' ||
+                card.newsType === 'package_frame' ||
+                df.newsFrameCategory === 'text_breaking' ||
+                card.newsType === 'text_breaking') && (
                 <>
                   {df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (
                     <div
@@ -2487,8 +2539,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         style={{
                           fontSize: `${Math.max(11, Math.round(18 * previewScale))}px`,
                           color: (() => {
-                            const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
-                            return bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' ? '#1E293B' : '#FFFFFF';
+                            const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '').toLowerCase();
+                            return bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' || bg === '#fff8eb' ? '#1E293B' : '#FFFFFF';
                           })(),
                         }}
                       >

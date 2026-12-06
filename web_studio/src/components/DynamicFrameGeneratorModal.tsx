@@ -1116,6 +1116,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [subheadlineRect, setSubheadlineRect] = useState<NormalizedRect>(
     initialFrame?.statementOptions?.subheadlineRect || { x: 8, y: 38, width: 84, height: 11 }
   );
+  const [pngOverlayRect, setPngOverlayRect] = useState<NormalizedRect>(() => {
+    const saved = initialFrame?.layers?.find((l) => l.id === 'layer_png_overlay')?.rect;
+    if (saved) return saved;
+    const isPkg = initialFrame?.newsFrameCategory === 'package_frame' || initialFrame?.designCategory === 'Package Frames';
+    return isPkg ? { x: 18, y: 50, width: 64, height: 42 } : { x: 0, y: 0, width: 100, height: 100 };
+  });
   const [sampleSpeakerName, setSampleSpeakerName] = useState<string>(
     initialFrame?.statementOptions?.speakerName || 'नेहा बोरा'
   );
@@ -1464,9 +1470,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           id: 'layer_png_overlay',
           name: 'पीएनजी इमेज (PNG Image)',
           type: 'overlay' as any,
-          rect: { x: 0, y: 0, width: 100, height: 100 },
+          rect: pngOverlayRect,
           visible: pngLayer ? pngLayer.visible !== false : true,
-          locked: true,
+          locked: false,
           zIndex: 12,
         });
       }
@@ -1713,6 +1719,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     newsFrameCategory,
     designCategory,
     primaryBackgroundAsset,
+    pngOverlayRect,
     subheadlineRect,
     footerConfig.footerHeightRatio,
     footerConfig.footerWidthPct,
@@ -2332,6 +2339,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         }
         if (cur.id === 'layer_subheadline') {
           setSubheadlineRect(newRect);
+        }
+        if (cur.id === 'layer_png_overlay') {
+          setPngOverlayRect(newRect);
         }
         if (cur.id === 'layer_speaker_box') {
           setSpeakerBoxRect(newRect);
@@ -3726,6 +3736,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     }
     if (activeLayer.id === 'layer_subheadline') {
       setSubheadlineRect(newRect);
+    }
+    if (activeLayer.id === 'layer_png_overlay') {
+      setPngOverlayRect(newRect);
     }
     if (activeLayer.id === 'layer_speaker_box') {
       setSpeakerBoxRect(newRect);
@@ -6042,8 +6055,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     <img
                       src={primaryBackgroundAsset}
                       alt="Canvas Artwork"
-                      className="w-full h-full object-contain pointer-events-none absolute inset-0"
+                      className="object-contain pointer-events-none absolute"
                       style={{
+                        left: `${pngOverlayRect.x}%`,
+                        top: `${pngOverlayRect.y}%`,
+                        width: `${pngOverlayRect.width}%`,
+                        height: `${pngOverlayRect.height}%`,
                         zIndex: 12,
                         clipPath: generatorMode === 'video' && !isDoubleVideo ? getInverseVideoCutoutClipPath(videoRect) : undefined,
                       }}
@@ -6273,6 +6290,21 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         <span>{activeLayer.visible !== false ? '✓ चालू (Visible: ON)' : '✕ बंद (Visible: OFF)'}</span>
                       </button>
                     </div>
+
+                    {/* Package Frame Quick Sizing Preset for Footer Photo (16:9) & PNG Cutout */}
+                    {activeLayer.type === 'photo' && (newsFrameCategory === 'package_frame' || designCategory === 'Package Frames' || designCategory === 'Package Frame') && (
+                      <div className="p-2.5 bg-amber-950/30 border border-amber-500/40 rounded-lg space-y-1.5">
+                        <span className="text-[10px] text-amber-300 font-bold block">पैकेज फ्रेम फुटर फोटो साइज (16:9 Footer BG):</span>
+                        <button
+                          type="button"
+                          disabled={isLayoutLocked}
+                          onClick={() => updateSelectedLayerRect({ x: 0, y: 47, width: 100, height: 45 })}
+                          className="w-full py-1.5 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer transition"
+                        >
+                          📐 16:9 फुटर बैकग्राउंड फोटो सेट करें (नीचे फुटर के ऊपर)
+                        </button>
+                      </div>
+                    )}
 
                     {/* Date Stamp Rotation & Style Selector */}
                     {activeLayer.type === 'date' && (
@@ -8578,8 +8610,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       <img
                         src={primaryBackgroundAsset}
                         alt="Frame Overlay"
-                        className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                        className="absolute object-contain pointer-events-none"
                         style={{
+                          left: `${pngOverlayRect.x}%`,
+                          top: `${pngOverlayRect.y}%`,
+                          width: `${pngOverlayRect.width}%`,
+                          height: `${pngOverlayRect.height}%`,
                           zIndex: 12,
                           clipPath: generatorMode === 'video' && !isDoubleVideo ? getInverseVideoCutoutClipPath(videoRect) : undefined,
                         }}

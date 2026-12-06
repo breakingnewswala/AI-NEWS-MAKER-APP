@@ -2202,15 +2202,16 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.drawImage(overlayImg, 0, 0, width, height);
   }
 
-  // LAYER 2.7: PACKAGE FRAME FIXED FOOTER/BACKGROUND PHOTO (Upward header blend; 35% opacity when PNG cutout is present)
-  if (isPackageFrame && card.packageBgPhoto) {
+  // LAYER 2.7: PACKAGE FRAME FIXED FOOTER/BACKGROUND PHOTO (Upward header blend; bottom footer area)
+  const effectivePkgBgPhoto = card.packageBgPhoto || (card.layout === 'single' ? card.images?.main : undefined);
+  if (isPackageFrame && effectivePkgBgPhoto) {
     try {
-      const pkgBgImg = await loadImage(getSafeImageUrl(card.packageBgPhoto));
+      const pkgBgImg = await loadImage(getSafeImageUrl(effectivePkgBgPhoto));
       if (pkgBgImg && pkgBgImg.naturalWidth > 1) {
-        const bgY = Math.round(height * (hasPackagePngOverlay ? 0.22 : 0.32));
-        const bgH = Math.round(height * (hasPackagePngOverlay ? 0.70 : 0.60));
+        const bgY = Math.round(height * (hasPackagePngOverlay ? 0.45 : 0.47));
+        const bgH = Math.round(height * (hasPackagePngOverlay ? 0.47 : 0.45));
         ctx.save();
-        ctx.globalAlpha = hasPackagePngOverlay ? 0.35 : 1.0;
+        ctx.globalAlpha = hasPackagePngOverlay ? 0.85 : 1.0;
         if (typeof document !== 'undefined') {
           const tempBg = document.createElement('canvas');
           tempBg.width = width;
@@ -2221,8 +2222,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
             bctx.globalCompositeOperation = 'destination-in';
             const grad = bctx.createLinearGradient(0, 0, 0, bgH);
             grad.addColorStop(0, 'rgba(0,0,0,0)');
-            grad.addColorStop(0.22, 'rgba(0,0,0,0.45)');
-            grad.addColorStop(0.46, 'rgba(0,0,0,1)');
+            grad.addColorStop(0.28, 'rgba(0,0,0,0.45)');
+            grad.addColorStop(0.58, 'rgba(0,0,0,1)');
             grad.addColorStop(1, 'rgba(0,0,0,1)');
             bctx.fillStyle = grad;
             bctx.fillRect(0, 0, width, bgH);
@@ -2851,8 +2852,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.restore();
   }
 
-  // 6.5 STATEMENT / BAYANBAZI SUBHEADLINE & SPEAKER NAME + DESIGNATION BOX
-  if (isStatementFrame) {
+  // 6.5 STATEMENT / BAYANBAZI / PACKAGE / TEXT BREAKING SUBHEADLINE & SPEAKER BOX
+  if (isStatementFrame || isPackageFrame || isTextBreakingFrame) {
     const stmtBgLower = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
     const isLightStmtBg = stmtBgLower === '#f1f5f9' || stmtBgLower === '#f4ece1' || stmtBgLower === '#ffffff';
 
@@ -2912,9 +2913,9 @@ async function drawAuthoritativeDynamicFrameCanvas(
     }
   }
 
-  // 6.6 PACKAGE FRAME & TEXT BREAKING CENTERED SUBHEADLINE / DETAILED DESCRIPTION
-  if ((isPackageFrame || isTextBreakingFrame) && card.subHeadline && card.subHeadline.trim()) {
-    const pkgSubText = card.subHeadline.trim();
+  // 6.6 PACKAGE FRAME & TEXT BREAKING CENTERED SUBHEADLINE / DETAILED DESCRIPTION (when no explicit subheadlineRect)
+  if ((isPackageFrame || isTextBreakingFrame) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim()) {
+    const pkgSubText = (card.subHeadline || df.statementOptions?.subheadlineText || '').trim();
     const pkgBgHex = (card.statementBackgroundColor || df.primaryBackgroundHex || '').toLowerCase();
     const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb';
     const subY = hy + hh + Math.round(14 * (width / 1080));

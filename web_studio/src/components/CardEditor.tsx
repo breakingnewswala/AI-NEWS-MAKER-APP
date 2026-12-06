@@ -2217,6 +2217,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         } else if (match?.textSlots?.[0]?.fontSize) {
                           updates.headlineFontSize = match.textSlots[0].fontSize;
                         }
+                        if (!card.subHeadline && match?.statementOptions?.subheadlineText) {
+                          updates.subHeadline = match.statementOptions.subheadlineText;
+                        }
                         if (match?.textSlots?.[0]?.textColor) {
                           updates.headlineTextColor = match.textSlots[0].textColor;
                         }
@@ -2536,6 +2539,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           updates.headlineFontSize = match.typographyConfig.primaryFontSize;
                         } else if (match?.textSlots?.[0]?.fontSize) {
                           updates.headlineFontSize = match.textSlots[0].fontSize;
+                        }
+                        if (!card.subHeadline && match?.statementOptions?.subheadlineText) {
+                          updates.subHeadline = match.statementOptions.subheadlineText;
                         }
                         if (match?.textSlots?.[0]?.textColor) {
                           updates.headlineTextColor = match.textSlots[0].textColor;
@@ -3020,6 +3026,37 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 placeholder="संदर्भ / सब-हेडलाइन लिखें..."
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
               />
+            </div>
+            <div className="pt-1 border-t border-amber-500/20 space-y-1.5">
+              <span className="text-[10px] font-bold text-amber-200 block">🎨 बैकग्राउंड लाइब्रेरी (Package Frame Background):</span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => onChange({ statementBackgroundColor: undefined, statementBackgroundImageUrl: undefined })}
+                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border shrink-0 cursor-pointer ${
+                    !card.statementBackgroundImageUrl && !card.statementBackgroundColor
+                      ? 'border-amber-400 bg-amber-500/20 text-white ring-1 ring-amber-400'
+                      : 'border-slate-700 bg-slate-900 text-slate-300'
+                  }`}
+                >
+                  डिफ़ॉल्ट (फ्रेम मूल)
+                </button>
+                {bgLibraryItems.map((bg) => (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() => onChange({ statementBackgroundImageUrl: bg.url, statementBackgroundColor: undefined })}
+                    className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
+                      card.statementBackgroundImageUrl === bg.url
+                        ? 'border-amber-400 ring-2 ring-amber-400/50'
+                        : 'border-slate-700 hover:border-slate-500'
+                    }`}
+                    title={bg.name}
+                  >
+                    <img src={bg.url} alt={bg.name} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -4622,6 +4659,37 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
               />
             </div>
+            <div className="pt-1 border-t border-amber-500/20 space-y-1.5">
+              <span className="text-[10px] font-bold text-amber-200 block">🎨 बैकग्राउंड लाइब्रेरी (Package Frame Background):</span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => onChange({ statementBackgroundColor: undefined, statementBackgroundImageUrl: undefined })}
+                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border shrink-0 cursor-pointer ${
+                    !card.statementBackgroundImageUrl && !card.statementBackgroundColor
+                      ? 'border-amber-400 bg-amber-500/20 text-white ring-1 ring-amber-400'
+                      : 'border-slate-700 bg-slate-900 text-slate-300'
+                  }`}
+                >
+                  डिफ़ॉल्ट (फ्रेम मूल)
+                </button>
+                {bgLibraryItems.map((bg) => (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() => onChange({ statementBackgroundImageUrl: bg.url, statementBackgroundColor: undefined })}
+                    className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
+                      card.statementBackgroundImageUrl === bg.url
+                        ? 'border-amber-400 ring-2 ring-amber-400/50'
+                        : 'border-slate-700 hover:border-slate-500'
+                    }`}
+                    title={bg.name}
+                  >
+                    <img src={bg.url} alt={bg.name} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
         {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
@@ -4786,8 +4854,88 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
             )}
 
-            {/* 1. Primary Layout Selection Tabs: 1 Image vs 2 Image vs Multi Grid vs Inset Circle */}
+            {/* 1. Primary Layout Selection Tabs: Package Frame 4 modes vs Standard modes */}
             {card.newsType !== 'text_breaking' && (
+              (card.newsType === 'package_frame' || currentDynamicFrame?.newsFrameCategory === 'package_frame' || currentDynamicFrame?.designCategory === 'Package Frames' || currentDynamicFrame?.designCategory === 'Package Frame') ? (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onChange({ layout: 'single', photoLayoutMode: 'single', showCirclePhoto: false })}
+                      className={`py-2.5 px-2.5 rounded-xl text-xs font-black transition-all flex flex-col items-center justify-center gap-1 cursor-pointer border ${
+                        card.layout === 'single' && !card.showCirclePhoto
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-300 shadow-sm ring-1 ring-amber-400/40'
+                          : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:border-neutral-700'
+                      }`}
+                    >
+                      <span>1 फोटो (फुटर BG)</span>
+                      <span className="text-[9px] font-normal opacity-80">नीचे फेड बैकग्राउंड फोटो</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ layout: 'package-png', photoLayoutMode: 'single', showCirclePhoto: false })}
+                      className={`py-2.5 px-2.5 rounded-xl text-xs font-black transition-all flex flex-col items-center justify-center gap-1 cursor-pointer border ${
+                        card.layout === 'package-png' && !card.showCirclePhoto
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-300 shadow-sm ring-1 ring-amber-400/40'
+                          : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:border-neutral-700'
+                      }`}
+                    >
+                      <span>1 फोटो + 1 PNG</span>
+                      <span className="text-[9px] font-normal opacity-80">फुटर फोटो + ऊपर PNG</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ layout: 'inset-circle', photoLayoutMode: 'circle', showCirclePhoto: true })}
+                      className={`py-2.5 px-2.5 rounded-xl text-xs font-black transition-all flex flex-col items-center justify-center gap-1 cursor-pointer border ${
+                        card.layout === 'inset-circle'
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-300 shadow-sm ring-1 ring-amber-400/40'
+                          : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:border-neutral-700'
+                      }`}
+                    >
+                      <span>1 फोटो + 1 सर्कल</span>
+                      <span className="text-[9px] font-normal opacity-80">फुटर फोटो + सर्कल (PNG बंद)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ layout: 'package-png-circle', photoLayoutMode: 'circle', showCirclePhoto: true })}
+                      className={`py-2.5 px-2.5 rounded-xl text-xs font-black transition-all flex flex-col items-center justify-center gap-1 cursor-pointer border ${
+                        card.layout === 'package-png-circle'
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-300 shadow-sm ring-1 ring-amber-400/40'
+                          : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:border-neutral-700'
+                      }`}
+                    >
+                      <span>1 फोटो + PNG + सर्कल</span>
+                      <span className="text-[9px] font-normal opacity-80">तीनों सक्रिय</span>
+                    </button>
+                  </div>
+
+                  {(card.layout === 'package-png' || card.layout === 'package-png-circle') && (
+                    <div className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-bold text-amber-300 block">फुटर बैकग्राउंड फोटो (Faded BG Photo):</span>
+                        <span className="text-[10px] text-slate-400">यह फोटो नीचे फुटर के ऊपर फेड होकर दिखेगी और मुख्य फोटो ऊपर PNG लेयर में दिखेगी।</span>
+                      </div>
+                      <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                        <span>{card.packageBgPhoto ? 'फुटर फोटो बदलें' : 'फुटर फोटो चुनें'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const r = new FileReader();
+                            r.onload = (ev) => {
+                              if (ev.target?.result) onChange({ packageBgPhoto: String(ev.target.result) });
+                            };
+                            r.readAsDataURL(f);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
@@ -4938,6 +5086,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </button>
               )}
             </div>
+              )
             )}
 
             {/* Sub-variant selector for Circle Photo Overlay */}

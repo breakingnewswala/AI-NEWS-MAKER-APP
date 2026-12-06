@@ -10,7 +10,9 @@ export type CardLayout =
   | 'grid-4' // 4 Photos (2 Top, 2 Bottom 2x2 Grid)
   | 'full'
   | 'inset-circle'
-  | 'split-h';
+  | 'split-h'
+  | 'package-png'
+  | 'package-png-circle';
 export type AspectRatio = '4:5' | '1:1' | '9:16';
 export type FrameDesign =
   | 'graphic_001'
