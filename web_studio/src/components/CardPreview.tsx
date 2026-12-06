@@ -350,7 +350,6 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
 
   React.useEffect(() => {
     if (card.frameDesign?.startsWith('df_') && !df && !card.customDynamicFrame) {
-      // Dynamic frame template not yet loaded or missing
       setFrameAssetStatus('error');
       onFrameLoadStatusChange?.('error');
       return;
@@ -360,14 +359,30 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       onFrameLoadStatusChange?.('error');
       return;
     }
-    if (dfBgArtworkUrl || customOverlayArtworkUrl) {
+    const isPngLayerHidden = Boolean(df?.layers?.find((l) => l.id === 'layer_png_overlay')?.visible === false);
+    const hasCustomStmtBg = Boolean(
+      card.statementBackgroundImageUrl ||
+      (card.statementBackgroundColor && card.statementBackgroundColor !== df?.statementOptions?.solidBackgroundHex)
+    );
+    const isArtworkSuppressed = isPngLayerHidden || hasCustomStmtBg || Boolean(df?.newsFrameCategory === 'text_breaking' || card.newsType === 'text_breaking');
+    if ((dfBgArtworkUrl && !isArtworkSuppressed) || customOverlayArtworkUrl) {
       setFrameAssetStatus('loading');
       onFrameLoadStatusChange?.('loading');
-      return;
+      // Safety fallback: never leave download button locked in 'loading' for cached/fast SVG or data URLs
+      const timer = window.setTimeout(() => {
+        setFrameAssetStatus((prev) => {
+          if (prev === 'loading') {
+            onFrameLoadStatusChange?.('ready');
+            return 'ready';
+          }
+          return prev;
+        });
+      }, 1200);
+      return () => window.clearTimeout(timer);
     }
     setFrameAssetStatus('ready');
     onFrameLoadStatusChange?.('ready');
-  }, [card.frameDesign, df?.id, dfBgArtworkUrl, customOverlayArtworkUrl, Boolean(card.customDynamicFrame)]);
+  }, [card.frameDesign, df?.id, dfBgArtworkUrl, customOverlayArtworkUrl, Boolean(card.customDynamicFrame), card.statementBackgroundImageUrl, card.statementBackgroundColor, card.newsType]);
 
   const isSuperBreaking = card.frameDesign === 'jacket-breaking-red';
   const resolvedMainRaw = (
@@ -965,7 +980,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           card.newsType === 'suvichar'
         );
         const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isBayanbazi || isTextBreaking || isPackage))
-          ? getAssetLibraryItemById('suvichar_bg_warm_sunset')?.url
+          ? '/assets/default_crimson_pattern_bg.jpg'
           : undefined;
         const effectiveBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl;
         const bgHex = isStatement
@@ -1132,6 +1147,16 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 ? 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 12%, rgba(0,0,0,1) 26%, rgba(0,0,0,1) 100%)'
                 : undefined;
 
+              const isBayanbaziSlot = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+              const isCutoutSlot = Boolean((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval);
+              const footerTopLimit = df.footerConfig?.rect?.y ?? 92;
+              const expandedTop = isBayanbaziSlot ? Math.max(36, slot.rect.y - 16) : slot.rect.y;
+              const expandedBottom = isBayanbaziSlot ? Math.min(footerTopLimit, slot.rect.y + slot.rect.height) : (slot.rect.y + slot.rect.height);
+              const expandedHeight = Math.max(slot.rect.height, expandedBottom - expandedTop);
+              const bayanDefaultZoomTransform = (!slotCrop?.zoom || slotCrop.zoom === 1) && isBayanbaziSlot && isCutoutSlot
+                ? 'scale(1.24)'
+                : slotCropStyle.transform;
+
               return (
                 <div
                   key={slot.id || sIdx}
@@ -1139,9 +1164,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   className="absolute overflow-hidden"
                   style={{
                     left: `${slot.rect.x}%`,
-                    top: `${slot.rect.y}%`,
+                    top: `${expandedTop}%`,
                     width: `${slot.rect.width}%`,
-                    height: `${slot.rect.height}%`,
+                    height: `${expandedHeight}%`,
                     borderRadius: slot.borderRadius ? `${slot.borderRadius}px` : undefined,
                     WebkitMaskImage: topBlendMask,
                     maskImage: topBlendMask,
@@ -1154,16 +1179,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     className="w-full h-full"
                     style={{
                       ...slotCropStyle,
-                      objectFit: ((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval) ? 'contain' : ((slot.cropMode as any) || 'cover'),
-                      objectPosition: (hasPackagePngOverlay && sIdx === 0)
+                      objectFit: isCutoutSlot ? 'contain' : ((slot.cropMode as any) || 'cover'),
+                      objectPosition: (hasPackagePngOverlay && sIdx === 0) || (isBayanbaziSlot && isCutoutSlot)
                         ? 'center bottom'
-                        : (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && (slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval)
-                        ? 'center top'
                         : undefined,
-                      transform: (!slotCrop?.zoom || slotCrop.zoom === 1) && (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') && (slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval)
-                        ? 'scale(1.12)'
-                        : slotCropStyle.transform,
-                      transformOrigin: (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi') ? 'top center' : slotCropStyle.transformOrigin,
+                      transformOrigin: isBayanbaziSlot ? 'center bottom' : slotCropStyle.transformOrigin,
+                      transform: bayanDefaultZoomTransform,
                     }}
                     onError={(e) => {
                       const target = e.currentTarget;
@@ -2215,9 +2236,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
               })()}
 
-              {/* Breaking News Ribbon */}
+              {/* Breaking News Ribbon (Never auto-show when df.ribbonConfig.enabled === false unless user uploaded customBreakingRibbonPng) */}
               {(!(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi')
-                ? ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl)))
+                ? ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng)))
                 : Boolean(df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)) && (
                 <div
                   className="absolute pointer-events-auto"
@@ -2462,19 +2483,19 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     <h1
                       className="font-black leading-snug drop-shadow-md w-full overflow-visible pb-0.5"
                       style={{
-                        color: slot0?.textColor || '#FFFFFF',
+                        color: card.headlineTextColor || slot0?.textColor || card.textColor || '#FFFFFF',
                         fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || slot0?.fontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                         fontSize: `${effectivePreviewFontSize}px`,
                         textAlign: effectiveHeadlineAlign,
                       }}
                     >
-                      {renderFormattedHeadline(slot0?.textColor || card.headlineTextColor || card.textColor)}
+                      {renderFormattedHeadline(card.headlineTextColor || slot0?.textColor || card.textColor)}
                     </h1>
                     {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim() && (
                       <p
-                        className="font-bold leading-snug w-full mt-2 px-2 line-clamp-2"
+                        className={`font-bold leading-snug w-full mt-2 px-2 overflow-visible ${isTextBreakingSub ? '' : 'line-clamp-2'}`}
                         style={{
-                          textAlign: card.subHeadlineAlignment || 'center',
+                          textAlign: card.subHeadlineAlignment || card.headlineAlignment || 'center',
                           fontSize: `${Math.max(11, Math.round(card.subHeadlineFontSize ? card.subHeadlineFontSize * previewScale : effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)))}px`,
                           color: isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A'),
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
@@ -2578,19 +2599,23 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 <>
                   {df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (
                     <div
-                      className={`absolute flex items-center px-2 pointer-events-none select-none overflow-hidden ${
-                        card.subHeadlineAlignment === 'left' ? 'justify-start text-left' : card.subHeadlineAlignment === 'right' ? 'justify-end text-right' : 'justify-center text-center'
+                      className={`absolute flex items-center px-2 pointer-events-none select-none overflow-visible ${
+                        (card.subHeadlineAlignment || card.headlineAlignment) === 'left'
+                          ? 'justify-start text-left'
+                          : (card.subHeadlineAlignment || card.headlineAlignment) === 'right'
+                          ? 'justify-end text-right'
+                          : 'justify-center text-center'
                       }`}
                       style={{
                         zIndex: 25,
                         left: `${df.statementOptions.subheadlineRect.x}%`,
                         top: `${df.statementOptions.subheadlineRect.y}%`,
                         width: `${df.statementOptions.subheadlineRect.width}%`,
-                        height: `${df.statementOptions.subheadlineRect.height}%`,
+                        minHeight: `${df.statementOptions.subheadlineRect.height}%`,
                       }}
                     >
                       <span
-                        className="font-bold leading-snug line-clamp-2 drop-shadow-sm"
+                        className="font-bold leading-snug drop-shadow-sm overflow-visible"
                         style={{
                           fontSize: `${Math.max(11, Math.round((card.subHeadlineFontSize || 26) * previewScale))}px`,
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
@@ -2609,20 +2634,23 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     if (!(card.speakerName || df.statementOptions?.speakerName || card.speakerDesignation || df.statementOptions?.speakerDesignation)) {
                       return null;
                     }
+                    const speakerAlign = card.headlineAlignment || 'center';
                     return (
                     <div
-                      className="absolute flex flex-col items-center justify-center text-center px-2 pointer-events-none select-none overflow-hidden leading-tight"
+                      className={`absolute flex flex-col justify-center px-2 py-1 pointer-events-none select-none overflow-visible leading-normal ${
+                        speakerAlign === 'left' ? 'items-start text-left' : speakerAlign === 'right' ? 'items-end text-right' : 'items-center text-center'
+                      }`}
                       style={{
                         zIndex: 26,
                         left: `${speakerRect.x}%`,
                         top: `${speakerRect.y}%`,
                         width: `${speakerRect.width}%`,
-                        height: `${speakerRect.height}%`,
+                        minHeight: `${speakerRect.height}%`,
                       }}
                     >
                       {(card.speakerName || df.statementOptions?.speakerName) && (
                         <span
-                          className="font-black truncate max-w-full drop-shadow-sm"
+                          className="font-black max-w-full drop-shadow-sm leading-normal py-0.5 overflow-visible"
                           style={{
                             fontFamily: `"${card.speakerFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                             fontSize: `${Math.max(12, Math.round(20 * previewScale))}px`,
@@ -2637,7 +2665,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       )}
                       {(card.speakerDesignation || df.statementOptions?.speakerDesignation) && (
                         <span
-                          className="font-semibold truncate max-w-full mt-0.5"
+                          className="font-semibold max-w-full mt-0.5 leading-normal overflow-visible"
                           style={{
                             fontFamily: `"${card.speakerFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                             fontSize: `${Math.max(9, Math.round(14 * previewScale))}px`,

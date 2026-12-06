@@ -1870,7 +1870,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
   const pkgMainPhotoCheck = (card.images?.main || (card as any).photoUrl || (card.extractedArticlePhotos || [])[0] || '').trim();
   const hasPackagePngOverlay = Boolean(isPackageFrame && card.packageBgPhoto && pkgMainPhotoCheck && pkgMainPhotoCheck !== card.packageBgPhoto);
   const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isStatementFrame || isTextBreakingFrame || isPackageFrame))
-    ? getAssetLibraryItemById('suvichar_bg_warm_sunset')?.url
+    ? '/assets/default_crimson_pattern_bg.jpg'
     : undefined;
   const effectiveStmtBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl;
   const hasCustomBgOverride = isChangeableBgMode && Boolean(
@@ -1960,10 +1960,14 @@ async function drawAuthoritativeDynamicFrameCanvas(
             throw new Error('अनिवार्य समाचार फोटो लोड नहीं हो सका। कृपया नेटवर्क कनेक्शन जांचें या फोटो पुनः चुनें।');
           }
         }
+        const isBayanbaziSlot = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+        const footerTopPct = df.footerConfig?.rect?.y ?? 92;
+        const expandedTopPct = isBayanbaziSlot ? Math.max(36, slot.rect.y - 16) : slot.rect.y;
+        const expandedBottomPct = isBayanbaziSlot ? Math.min(footerTopPct, slot.rect.y + slot.rect.height) : (slot.rect.y + slot.rect.height);
         const slotX = (slot.rect.x / 100) * width;
-        const slotY = (slot.rect.y / 100) * height;
+        const slotY = (expandedTopPct / 100) * height;
         const slotW = (slot.rect.width / 100) * width;
-        const slotH = (slot.rect.height / 100) * height;
+        const slotH = (Math.max(slot.rect.height, expandedBottomPct - expandedTopPct) / 100) * height;
 
         const slotKey = slot.id || (sIdx === 0 ? 'main' : sIdx === 1 ? 'second' : sIdx === 2 ? 'third' : sIdx === 3 ? 'fourth' : `slot_${sIdx}`);
         const crop = card.imagePositions?.[slotKey] || (sIdx === 0 ? (card.imagePositions?.main || card.imagePosition) : undefined) || { x: 50, y: 50, zoom: 1 };
@@ -2523,8 +2527,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.restore();
   }
 
-  // 4.6 BREAKING NEWS RIBBON (100% Preview-to-Export Parity for dynamic frames with Breaking News callout/ribbon enabled)
-  if ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && (df.ribbonConfig?.customRibbonUrl || card.customBreakingRibbonPng))) {
+  // 4.6 BREAKING NEWS RIBBON (100% Preview-to-Export Parity; never auto-show when disabled unless user uploaded customBreakingRibbonPng)
+  if ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng))) {
     const ribbonUrl = card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl || '/assets/breaking_news_ribbon.svg';
     const rRect = df.ribbonConfig?.rect || { x: 15, y: 60, width: 70, height: 8 };
     const rx = (rRect.x / 100) * width;
@@ -2887,7 +2891,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.beginPath();
       ctx.rect(sx, sy, sw, sh);
       ctx.clip();
-      const subAlign = (card.subHeadlineAlignment || 'center') as CanvasTextAlign;
+      const subAlign = (card.subHeadlineAlignment || card.headlineAlignment || 'center') as CanvasTextAlign;
       const subFontSizePx = Math.round((card.subHeadlineFontSize || 28) * (width / 1080));
       ctx.fillStyle = isLightStmtBg
         ? (isTextBreakingFrame ? '#0F172A' : '#B91C1C')
@@ -2935,25 +2939,27 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.beginPath();
       ctx.rect(bx, by, bw, bh);
       ctx.clip();
-      ctx.textAlign = 'center';
+      const spkAlign = (card.headlineAlignment || 'center') as CanvasTextAlign;
+      ctx.textAlign = spkAlign;
       ctx.textBaseline = 'middle';
       const hasBoth = Boolean(spkName && spkDesig);
-      const nameY = hasBoth ? by + bh * 0.38 : by + bh * 0.5;
+      const nameY = hasBoth ? by + bh * 0.36 : by + bh * 0.5;
       const desigY = hasBoth ? by + bh * 0.72 : by + bh * 0.5;
       const spkFont = card.speakerFontFamily || 'Noto Sans Devanagari';
+      const spkDrawX = spkAlign === 'left' ? bx + 12 : spkAlign === 'right' ? bx + bw - 12 : bx + bw / 2;
       if (spkName) {
         ctx.fillStyle = isLightStmtBg ? '#0F172A' : '#FFFFFF';
         ctx.font = `900 ${Math.round(36 * (width / 1080))}px "${spkFont}", "Noto Sans Devanagari", sans-serif`;
         ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)';
         ctx.shadowBlur = 4;
-        ctx.fillText(`- ${spkName}`, bx + bw / 2, nameY, bw - 20);
+        ctx.fillText(`- ${spkName}`, spkDrawX, nameY, bw - 20);
       }
       if (spkDesig) {
         ctx.fillStyle = isLightStmtBg ? '#475569' : '#FDE68A';
         ctx.font = `600 ${Math.round(25 * (width / 1080))}px "${spkFont}", "Noto Sans Devanagari", sans-serif`;
         ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.35)';
         ctx.shadowBlur = 3;
-        ctx.fillText(spkDesig, bx + bw / 2, desigY, bw - 20);
+        ctx.fillText(spkDesig, spkDrawX, desigY, bw - 20);
       }
       ctx.restore();
     }

@@ -69,17 +69,17 @@ export function normalizeUserPlanTier(tier?: string | null): GraphicPlanCategory
 }
 
 export const FRAME_CATEGORIES = [
+  'Custom Frame',
   'Regular Frame',
   'Package Frame',
+  'Special Frame',
   'Super Breaking Frame',
   'Text Breaking Frame',
   'बयानबाज़ी फ्रेम',
   'Suvichar',
   'Health',
   'Bollywood',
-  'Special Frame',
   'Bonus Frame',
-  'Custom Frame',
   'TEST_FRAMES',
 ] as const;
 

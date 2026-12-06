@@ -726,24 +726,32 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   const setMobileViewMode = onToggleMobileViewMode || setInternalMobileViewMode;
   const [selectedFrameCategory, setSelectedFrameCategory] = React.useState<string>('Custom Frame');
 
-  // Core Rule: When a dedicated news mode item is opened, auto-select its dedicated frame category tab (and lock Step 1 for Bayanbazi)
+  // Core Rule: When a dedicated news mode item or dedicated dynamic frame is opened, auto-select its dedicated frame category tab (and lock Step 1 for Bayanbazi)
   React.useEffect(() => {
     const modeCategoryMap: Record<string, string> = {
-      bayanbazi: 'बयानबाजी',
-      text_breaking: 'Text Breaking',
+      bayanbazi: 'बयानबाज़ी फ्रेम',
+      text_breaking: 'Text Breaking Frame',
       package_frame: 'Package Frame',
+      special_frame: 'Special Frame',
       suvichar: 'Suvichar',
       health: 'Health',
       bollywood: 'Bollywood',
     };
-    const targetCategory = card.newsType ? modeCategoryMap[card.newsType] : undefined;
+    const dfCat = currentDynamicFrame?.newsFrameCategory || (
+      currentDynamicFrame?.isStatementFrame ? 'bayanbazi'
+        : currentDynamicFrame?.designCategory === 'Special Frames' || currentDynamicFrame?.designCategory === 'Special Frame' ? 'special_frame'
+        : currentDynamicFrame?.designCategory === 'Package Frames' || currentDynamicFrame?.designCategory === 'Package Frame' ? 'package_frame'
+        : currentDynamicFrame?.designCategory === 'Text Breaking' ? 'text_breaking'
+        : undefined
+    );
+    const targetCategory = (card.newsType && modeCategoryMap[card.newsType]) || (dfCat && modeCategoryMap[dfCat]);
     if (targetCategory) {
       setSelectedFrameCategory(targetCategory);
     }
     if (card.newsType === 'bayanbazi' && activeStep === 1) {
       setActiveStep(2);
     }
-  }, [card.newsType, activeStep]);
+  }, [card.newsType, activeStep, currentDynamicFrame?.id, currentDynamicFrame?.newsFrameCategory, currentDynamicFrame?.designCategory, currentDynamicFrame?.isStatementFrame]);
   const [favoriteFrameIds, setFavoriteFrameIds] = React.useState<string[]>(() => {
     try {
       const storageKey = `ai_news_user_favorites_${currentUser?.email || 'guest'}`;
@@ -847,8 +855,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       'बयानबाज़ी फ्रेम': 'बयानबाज़ी',
       'Suvichar': 'सुविचार',
       'Health': 'हेल्थ',
-      'Bollywood': 'बॉलीवुड + एंटरटेनमेंट',
+      'Bollywood': 'एंटरटेनमेंट',
       'Special Frame': 'स्पेशल फ्रेम',
+      'Special Frames': 'स्पेशल फ्रेम',
       'Bonus Frame': 'बोनस फ्रेम',
     };
     return map[catName] || catName;
@@ -4072,6 +4081,47 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           </div>
 
+          {/* Headline Text Color Picker */}
+          <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-neutral-900/90 rounded-lg border border-neutral-800">
+            <span className="text-[11px] text-neutral-300 font-semibold flex items-center gap-1">
+              <Palette className="w-3.5 h-3.5 text-cyan-400" />
+              <span>टेक्स्ट कलर (Text Color):</span>
+            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { label: 'सफेद', color: '#FFFFFF' },
+                { label: 'काला', color: '#0F172A' },
+                { label: 'नेवी', color: '#1E293B' },
+                { label: 'पीला', color: '#FACC15' },
+                { label: 'लाल', color: '#DC2626' },
+                { label: 'आसमानी', color: '#38BDF8' },
+              ].map((tc) => {
+                const isSel = (card.headlineTextColor || '#FFFFFF').toUpperCase() === tc.color.toUpperCase();
+                return (
+                  <button
+                    key={tc.color}
+                    type="button"
+                    onClick={() => onChange({ headlineTextColor: tc.color, textColor: tc.color })}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                      isSel ? 'ring-2 ring-cyan-400 font-black scale-105 shadow-sm border-white' : 'border-neutral-700 opacity-90'
+                    }`}
+                    style={{ backgroundColor: tc.color, color: tc.color === '#FFFFFF' || tc.color === '#FACC15' || tc.color === '#38BDF8' ? '#0F172A' : '#FFFFFF' }}
+                  >
+                    <span>{tc.label}</span>
+                    {isSel && <span>✓</span>}
+                  </button>
+                );
+              })}
+              <input
+                type="color"
+                value={card.headlineTextColor || '#FFFFFF'}
+                onChange={(e) => onChange({ headlineTextColor: e.target.value, textColor: e.target.value })}
+                className="w-6 h-6 rounded border border-neutral-700 bg-transparent cursor-pointer"
+                title="कस्टम टेक्स्ट कलर चुनें"
+              />
+            </div>
+          </div>
+
           {/* Highlight Color Picker */}
           {effectiveTier === 'basic' && !effectiveAdmin ? (
             <div className="p-2.5 bg-neutral-900/90 rounded-lg border border-neutral-800 text-[11px] text-amber-300 flex items-center gap-1.5">
@@ -5080,20 +5130,26 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             )}
 
             {/* Leader / Celebrity PNG Cutout Library Quick-Picker */}
-            {(card.newsType === 'bayanbazi' || card.newsType === 'bollywood' || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || currentDynamicFrame?.newsFrameCategory === 'bollywood' || currentDynamicFrame?.isStatementFrame) && personCutoutItems.length > 0 && (() => {
+            {(card.newsType === 'bayanbazi' || card.newsType === 'bollywood' || card.newsType === 'package_frame' || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || currentDynamicFrame?.newsFrameCategory === 'bollywood' || currentDynamicFrame?.isStatementFrame || Boolean(card.speakerName)) && personCutoutItems.length > 0 && (() => {
               const isBollywoodCtx = card.newsType === 'bollywood' || currentDynamicFrame?.newsFrameCategory === 'bollywood';
               const targetType = isBollywoodCtx ? 'celebrity_cutout' : 'leader_cutout';
               const matchingCutouts = personCutoutItems.filter((it) => it.type === targetType);
               if (matchingCutouts.length === 0) return null;
               const personNames = Array.from(new Set(matchingCutouts.map((it) => it.category || 'general').filter((c) => c !== 'general')));
+              const speakerLower = (card.speakerName || '').trim().toLowerCase();
+              const autoSpeakerCat = speakerLower
+                ? personNames.find((p) => p.toLowerCase().includes(speakerLower) || speakerLower.includes(p.toLowerCase()))
+                : undefined;
+              const activePersonFilter = selectedStudioPersonCat !== 'all' ? selectedStudioPersonCat : (autoSpeakerCat || 'all');
+              const displayedCutouts = matchingCutouts.filter((it) => activePersonFilter === 'all' || it.category === activePersonFilter);
               return (
                 <div className="p-3 rounded-xl bg-sky-950/25 border border-sky-500/40 space-y-2 mb-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-black text-sky-300">
-                      {isBollywoodCtx ? '🌟 सेलिब्रिटी लाइब्रेरी (PNG कटआउट चुनें):' : '🎙️ लीडर लाइब्रेरी (PNG कटआउट चुनें):'}
+                      {isBollywoodCtx ? '🌟 सेलिब्रिटी लाइब्रेरी (PNG कटआउट चुनें):' : '🎙️ एसेट / लीडर लाइब्रेरी (PNG फोटो चुनें):'}
                     </span>
                     <select
-                      value={selectedStudioPersonCat}
+                      value={activePersonFilter}
                       onChange={(e) => setSelectedStudioPersonCat(e.target.value)}
                       className="px-2.5 py-1 bg-slate-950 border border-sky-500/40 rounded-lg text-[11px] font-bold text-white cursor-pointer"
                     >
@@ -5104,8 +5160,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     </select>
                   </div>
                   <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {matchingCutouts
-                      .filter((it) => selectedStudioPersonCat === 'all' || it.category === selectedStudioPersonCat)
+                    {(displayedCutouts.length > 0 ? displayedCutouts : matchingCutouts)
                       .map((it) => (
                         <button
                           key={it.id}
@@ -5129,8 +5184,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               );
             })()}
 
-            {/* 1. Primary Layout Selection Tabs: Package Frame 4 modes vs Standard modes */}
-            {card.newsType !== 'text_breaking' && (
+            {/* 1. Primary Layout Selection Tabs: Package Frame 4 modes vs Standard modes (Hidden completely for Text Breaking) */}
+            {!(card.newsType === 'text_breaking' || currentDynamicFrame?.newsFrameCategory === 'text_breaking' || currentDynamicFrame?.designCategory === 'Text Breaking') && (
               (card.newsType === 'package_frame' || currentDynamicFrame?.newsFrameCategory === 'package_frame' || currentDynamicFrame?.designCategory === 'Package Frames' || currentDynamicFrame?.designCategory === 'Package Frame') ? (
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
