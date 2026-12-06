@@ -34932,7 +34932,7 @@ app.post("/api/admin/reset-user-logo", requireAdminMiddleware, (req, res) => {
 // ==========================================
 // MASTER ADMIN DEVELOPMENT MODE API (15/30/60/90 MIN + NOTIFY)
 // ==========================================
-const DEV_MODE_DB_PATH = path.join(DATA_DIR, "development_mode_db.json");
+const DEV_MODE_DB_PATH = path.join(process.cwd(), "development_mode_db.json");
 
 interface DevModeSubscriber {
   email?: string;

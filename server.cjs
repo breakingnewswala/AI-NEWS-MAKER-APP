@@ -42860,7 +42860,7 @@ app.post("/api/admin/reset-user-logo", requireAdminMiddleware, (req, res) => {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-var DEV_MODE_DB_PATH = import_path2.default.join(DATA_DIR, "development_mode_db.json");
+var DEV_MODE_DB_PATH = import_path2.default.join(process.cwd(), "development_mode_db.json");
 function loadDevelopmentModeState() {
   const defaults = {
     enabled: false,
