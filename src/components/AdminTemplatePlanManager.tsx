@@ -56,13 +56,13 @@ export const CANONICAL_FRAME_CATEGORIES = [
   'TEST_FRAMES',
   'Regular Frames',
   'Package Frames',
+  'Special Frames',
   'Super Breaking',
   'Text Breaking',
   'बयानबाजी',
   'Suvichar',
   'Health',
   'Bollywood',
-  'Special Frames',
   'Bonus Frames',
   'Custom Frames',
 ] as const;
@@ -78,7 +78,7 @@ export const CATEGORY_HINDI_MAP: Record<CanonicalFrameCategory, string> = {
   'बयानबाजी': 'बयानबाजी',
   'Suvichar': 'सुविचार (Suvichar)',
   'Health': 'हेल्थ (Health)',
-  'Bollywood': 'बॉलीवुड + एंटरटेनमेंट (Bollywood)',
+  'Bollywood': 'एंटरटेनमेंट',
   'Special Frames': 'स्पेशल फ्रेम',
   'Bonus Frames': 'बोनस फ्रेम',
   'Custom Frames': 'कस्टम फ्रेम',
@@ -96,7 +96,7 @@ export function normalizeToCanonicalCategory(cat?: string): CanonicalFrameCatego
   if (c === 'बयानबाज़ी फ्रेम' || c === 'बयानबाजी' || c === 'बयानबाज़ी') return 'बयानबाजी';
   if (c === 'Suvichar' || c === 'सुविचार' || c === 'सुविचार (Suvichar)') return 'Suvichar';
   if (c === 'Health' || c === 'हेल्थ' || c === 'हेल्थ (Health)') return 'Health';
-  if (c === 'Bollywood' || c === 'बॉलीवुड' || c === 'बॉलीवुड (Bollywood)') return 'Bollywood';
+  if (c === 'Bollywood' || c === 'बॉलीवुड' || c === 'बॉलीवुड (Bollywood)' || c === 'एंटरटेनमेंट' || c === 'मनोरंजन') return 'Bollywood';
   if (c === 'Special Frame' || c === 'Special Frames' || c === 'स्पेशल फ्रेम') return 'Special Frames';
   if (c === 'Bonus Frame' || c === 'Bonus Frames' || c === 'बोनस फ्रेम') return 'Bonus Frames';
   if (c === 'Custom Frame' || c === 'Custom Frames' || c === 'Sample Frame' || c === 'Sample Frames' || c === 'कस्टम फ्रेम') return 'Custom Frames';

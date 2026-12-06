@@ -1866,7 +1866,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
     df.designCategory === 'Package Frame' ||
     card.newsType === 'package_frame'
   );
-  const isChangeableBgMode = isStatementFrame || isTextBreakingFrame || isPackageFrame || df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar';
+  const isSuvicharFrame = Boolean(df.newsFrameCategory === 'suvichar' || df.designCategory === 'Suvichar' || card.newsType === 'suvichar');
+  const isChangeableBgMode = isStatementFrame || isTextBreakingFrame || isPackageFrame || isSuvicharFrame;
   const pkgMainPhotoCheck = (card.images?.main || (card as any).photoUrl || (card.extractedArticlePhotos || [])[0] || '').trim();
   const isPkgPngLayoutExp = card.layout === 'package-png' || card.layout === 'package-png-circle';
   const hasPackagePngOverlay = Boolean(isPackageFrame && isPkgPngLayoutExp && pkgMainPhotoCheck && pkgMainPhotoCheck !== card.packageBgPhoto);
@@ -1881,7 +1882,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
 
   // 0. BASE CANVAS FILL (Supports changeable Bayanbazi / Text Breaking / Suvichar / Package backgrounds)
   ctx.fillStyle = isChangeableBgMode
-    ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '#7F1D1D')
+    ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || (isSuvicharFrame ? '#FFF8EB' : '#7F1D1D'))
     : (df.primaryBackgroundHex || '#0B1329');
   ctx.fillRect(0, 0, width, height);
 
@@ -2576,7 +2577,9 @@ async function drawAuthoritativeDynamicFrameCanvas(
   // 5. FULL STORY CALLOUT
   const isCalloutEnabled = Boolean(
     df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
-    ((df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
+    (!isSuvicharFrame &&
+      df.fullStoryCalloutConfig?.enabled !== false &&
+      (df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
       df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
       card.showCallout !== false)
   );

@@ -974,19 +974,19 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         const isBayanbazi = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
         const isTextBreaking = Boolean(df.newsFrameCategory === 'text_breaking' || df.designCategory === 'Text Breaking' || card.newsType === 'text_breaking');
         const isPackage = Boolean(df.newsFrameCategory === 'package_frame' || df.designCategory === 'Package Frames' || df.designCategory === 'Package Frame' || card.newsType === 'package_frame');
+        const isSuvicharFrame = Boolean(df.newsFrameCategory === 'suvichar' || df.designCategory === 'Suvichar' || card.newsType === 'suvichar');
         const isStatement = Boolean(
           isBayanbazi ||
           isTextBreaking ||
           isPackage ||
-          df.newsFrameCategory === 'suvichar' ||
-          card.newsType === 'suvichar'
+          isSuvicharFrame
         );
         const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isBayanbazi || isTextBreaking || isPackage))
           ? '/assets/default_crimson_pattern_bg.jpg'
           : undefined;
         const effectiveBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl;
         const bgHex = isStatement
-          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '#7F1D1D')
+          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || (isSuvicharFrame ? '#FFF8EB' : '#7F1D1D'))
           : (df.primaryBackgroundHex || '#0B1329');
         return (
           <div
@@ -998,6 +998,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 src={getProxiedImageUrl(effectiveBgUrl)}
                 alt="Background Library"
                 className="w-full h-full object-cover"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
               />
             )}
           </div>
@@ -2406,10 +2407,21 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               })()}
 
               {/* Full Story Callout */}
-              {(df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
-                ((df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
-                  df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
-                  card.showCallout !== false)) && (
+              {(() => {
+                const isSuvicharCalloutBlocked = Boolean(
+                  df.newsFrameCategory === 'suvichar' ||
+                  df.designCategory === 'Suvichar' ||
+                  card.newsType === 'suvichar'
+                );
+                return Boolean(
+                  df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
+                  (!isSuvicharCalloutBlocked &&
+                    df.fullStoryCalloutConfig?.enabled !== false &&
+                    (df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
+                    df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
+                    card.showCallout !== false)
+                );
+              })() && (
                 (() => {
                   let calloutUrl = card.customCalloutAssetUrl || df.calloutAssetUrl || df.fullStoryCalloutConfig?.manualCalloutAsset;
                   if (!calloutUrl) {

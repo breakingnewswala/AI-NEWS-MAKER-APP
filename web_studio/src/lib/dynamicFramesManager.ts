@@ -1662,6 +1662,66 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     ],
     "createdAt": 1794350000000,
     "updatedAt": 1796410000000
+  },
+  {
+    "id": "suvichar_callout_suvichar",
+    "name": "🙏 सुविचार",
+    "category": "suvichar",
+    "type": "suvichar_callout",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='64' viewBox='0 0 320 64'><rect x='2' y='4' width='316' height='56' rx='28' fill='%23F59E0B' stroke='%23FEF3C7' stroke-width='2'/><text x='160' y='40' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='26' fill='%231E293B'>🙏 सुविचार</text></svg>",
+    "enabled": true,
+    "createdAt": 1796580000000,
+    "updatedAt": 1796580000000
+  },
+  {
+    "id": "suvichar_callout_suprabhat",
+    "name": "🌅 सुप्रभात",
+    "category": "morning",
+    "type": "suvichar_callout",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='64' viewBox='0 0 320 64'><rect x='2' y='4' width='316' height='56' rx='28' fill='%23EA580C' stroke='%23FFEDD5' stroke-width='2'/><text x='160' y='40' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='26' fill='%23FFFFFF'>🌅 सुप्रभात</text></svg>",
+    "enabled": true,
+    "createdAt": 1796580000000,
+    "updatedAt": 1796580000000
+  },
+  {
+    "id": "suvichar_callout_good_morning",
+    "name": "☀️ Good Morning",
+    "category": "morning",
+    "type": "suvichar_callout",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='340' height='64' viewBox='0 0 340 64'><rect x='2' y='4' width='336' height='56' rx='28' fill='%230284C7' stroke='%23E0F2FE' stroke-width='2'/><text x='170' y='40' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='24' fill='%23FFFFFF'>☀️ Good Morning</text></svg>",
+    "enabled": true,
+    "createdAt": 1796580000000,
+    "updatedAt": 1796580000000
+  },
+  {
+    "id": "suvichar_callout_shanti_mantra",
+    "name": "🧘 मानसिक शांति मंत्र",
+    "category": "spiritual",
+    "type": "suvichar_callout",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='380' height='64' viewBox='0 0 380 64'><rect x='2' y='4' width='376' height='56' rx='28' fill='%230D9488' stroke='%23CCFBF1' stroke-width='2'/><text x='190' y='40' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='23' fill='%23FFFFFF'>🧘 मानसिक शांति मंत्र</text></svg>",
+    "enabled": true,
+    "createdAt": 1796580000000,
+    "updatedAt": 1796580000000
+  },
+  {
+    "id": "suvichar_callout_dhairya",
+    "name": "💪 धैर्य और साहस",
+    "category": "motivation",
+    "type": "suvichar_callout",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='64' viewBox='0 0 360 64'><rect x='2' y='4' width='356' height='56' rx='28' fill='%237C3AED' stroke='%23EDE9FE' stroke-width='2'/><text x='180' y='40' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='24' fill='%23FFFFFF'>💪 धैर्य और साहस</text></svg>",
+    "enabled": true,
+    "createdAt": 1796580000000,
+    "updatedAt": 1796580000000
+  },
+  {
+    "id": "suvichar_callout_naya_din",
+    "name": "✨ नया दिन नई शुरुआत",
+    "category": "motivation",
+    "type": "suvichar_callout",
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='380' height='64' viewBox='0 0 380 64'><rect x='2' y='4' width='376' height='56' rx='28' fill='%23B45309' stroke='%23FEF3C7' stroke-width='2'/><text x='190' y='40' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='23' fill='%23FFFFFF'>✨ नया दिन नई शुरुआत</text></svg>",
+    "enabled": true,
+    "createdAt": 1796580000000,
+    "updatedAt": 1796580000000
   }
 ];
 

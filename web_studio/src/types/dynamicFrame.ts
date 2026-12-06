@@ -236,7 +236,7 @@ export interface AssetLibraryItem {
   name: string;
   category?: string; // For suvichar backgrounds: 'morning' | 'spiritual' | 'motivation' | 'general'
   url: string;
-  type: 'location_badge' | 'callout_png' | 'suvichar_background' | 'custom_footer' | 'leader_cutout' | 'celebrity_cutout';
+  type: 'location_badge' | 'callout_png' | 'suvichar_background' | 'suvichar_callout' | 'custom_footer' | 'leader_cutout' | 'celebrity_cutout';
   targetModes?: string[]; // e.g. ['bayanbazi', 'suvichar', 'health', 'bollywood', 'package_frame']
   enabled: boolean;
   createdAt: number;
@@ -325,13 +325,13 @@ export type DynamicDesignCategory =
 export const DYNAMIC_FRAME_CATEGORIES: DynamicDesignCategory[] = [
   'Regular Frames',
   'Package Frames',
+  'Special Frames',
   'Super Breaking',
   'Text Breaking',
   'बयानबाजी',
   'Suvichar',
   'Health',
   'Bollywood',
-  'Special Frames',
   'Bonus Frames',
   'Custom Frames',
   'Story Frames',

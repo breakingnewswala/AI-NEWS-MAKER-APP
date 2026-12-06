@@ -39,7 +39,7 @@ interface AdminAssetLibrariesManagerProps {
 export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProps> = ({
   onSelectAsset,
 }) => {
-  const [activeTab, setActiveTab] = useState<'location_badge' | 'callout_png' | 'suvichar_background' | 'custom_footer' | 'leader_cutout' | 'celebrity_cutout'>('location_badge');
+  const [activeTab, setActiveTab] = useState<'location_badge' | 'callout_png' | 'suvichar_background' | 'suvichar_callout' | 'custom_footer' | 'leader_cutout' | 'celebrity_cutout'>('location_badge');
   const [editingBgTagItemId, setEditingBgTagItemId] = useState<string | null>(null);
   const [items, setItems] = useState<AssetLibraryItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -552,12 +552,12 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
           className="px-4 py-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs rounded-xl shadow-md flex items-center gap-2 cursor-pointer transition shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>+ नया {activeTab === 'location_badge' ? 'लोकेशन बैज' : activeTab === 'callout_png' ? 'कॉलआउट PNG' : activeTab === 'custom_footer' ? 'कस्टम फ़ुटर' : activeTab === 'leader_cutout' ? 'लीडर PNG' : activeTab === 'celebrity_cutout' ? 'सेलिब्रिटी PNG' : 'बैकग्राउंड'} जोड़ें</span>
+          <span>+ नया {activeTab === 'location_badge' ? 'लोकेशन बैज' : activeTab === 'callout_png' ? 'कॉलआउट PNG' : activeTab === 'suvichar_callout' ? 'सुविचार कॉलआउट' : activeTab === 'custom_footer' ? 'कस्टम फ़ुटर' : activeTab === 'leader_cutout' ? 'लीडर PNG' : activeTab === 'celebrity_cutout' ? 'सेलिब्रिटी PNG' : 'बैकग्राउंड'} जोड़ें</span>
         </button>
       </div>
 
-      {/* 6 Tabs (2 cols mobile, 3/6 cols desktop) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {/* 7 Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('location_badge')}
@@ -663,6 +663,24 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'celebrity_cutout').length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('suvichar_callout')}
+          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
+            activeTab === 'suvichar_callout'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 truncate">
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">7. सुविचार कॉलआउट</span>
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 text-white shrink-0">
+            {items.filter((it) => it.type === 'suvichar_callout').length}
           </span>
         </button>
       </div>
@@ -1258,7 +1276,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                         { id: 'bayanbazi', label: 'बयानबाजी' },
                         { id: 'news', label: 'रेगुलर न्यूज़' },
                         { id: 'health', label: 'हेल्थ' },
-                        { id: 'bollywood', label: 'बॉलीवुड' },
+                        { id: 'bollywood', label: 'एंटरटेनमेंट' },
                       ].map((mode) => {
                         const checked = newTargetModes.includes(mode.id);
                         return (
@@ -1737,6 +1755,8 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               ? 'अभी कोई Location Badge उपलब्ध नहीं है। नया PNG अपलोड करें।'
               : activeTab === 'callout_png'
               ? 'अभी कोई Story Callout उपलब्ध नहीं है। नया PNG अपलोड करें।'
+              : activeTab === 'suvichar_callout'
+              ? 'अभी कोई सुविचार कॉलआउट उपलब्ध नहीं है। नया PNG अपलोड करें।'
               : 'कोई एसेट नहीं मिला'}
           </p>
           <p className="text-[11px] text-slate-500">ऊपर दिए गए "+ नया जोड़ें" बटन से पारदर्शी PNG अपलोड करें।</p>

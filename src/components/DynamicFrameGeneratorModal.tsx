@@ -1539,8 +1539,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         newsFrameCategory === 'bayanbazi' ||
         newsFrameCategory === 'package_frame' ||
         newsFrameCategory === 'text_breaking' ||
+        newsFrameCategory === 'suvichar' ||
         designCategory === 'Package Frames' ||
-        designCategory === 'Text Breaking'
+        designCategory === 'Text Breaking' ||
+        designCategory === 'Suvichar'
       );
       newLayers.push({
         id: 'layer_subheadline',
@@ -3995,7 +3997,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           { id: 'package_frame', label: 'पैकेज फ्रेम (Package Frame)', desc: '4:5 बैकग्राउंड + केंद्रित PNG कटआउट, हेडलाइन व सब-हेडलाइन' },
                           { id: 'suvichar', label: 'सुविचार (Suvichar)', desc: '4:5 प्रेरक सुविचार फ्रेम (सेंटर टेक्स्ट + लोगो + फुटर)' },
                           { id: 'health', label: 'हेल्थ (Health)', desc: '4:5 स्वास्थ्य टिप्स व इन्फोग्राफिक फ्रेम (फिक्स्ड हेडर-फुटर)' },
-                          { id: 'bollywood', label: 'बॉलीवुड (Bollywood)', desc: '4:5 मनोरंजन व बॉलीवुड विशेष ग्राफिक फ्रेम' },
+                          { id: 'bollywood', label: 'एंटरटेनमेंट', desc: '4:5 मनोरंजन व बॉलीवुड विशेष ग्राफिक फ्रेम' },
                         ].map((cat) => {
                           const isSelectedCat = newsFrameCategory === cat.id;
                           return (

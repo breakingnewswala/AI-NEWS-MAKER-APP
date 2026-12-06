@@ -3765,6 +3765,14 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           '/assets/breaking_news_ribbon.svg';
                         const tbHeadline = cleanViewerHeadline(post.title);
                         const tbSub = (post.subheadline || (post as any).subHeadline || post.summary || '').trim();
+                        const tbCalloutChoices = ['⚡ ताज़ा ख़बर', '🔥 बड़ी ख़बर', '🚨 बिग ब्रेकिंग', '📢 ब्रेकिंग न्यूज़'];
+                        const tbCalloutLabel = (post as any).breakingCalloutLabel || tbCalloutChoices[idx % tbCalloutChoices.length];
+                        const tbHeadlineSizeClass =
+                          tbHeadline.length > 75
+                            ? 'text-sm sm:text-base'
+                            : tbHeadline.length > 50
+                            ? 'text-base sm:text-lg'
+                            : 'text-lg sm:text-xl';
                         return (
                           <div
                             onClick={() => setDetailModalPost(post)}
@@ -3778,8 +3786,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             }}
                           >
                             {tbBgUrl && <div className="absolute inset-0 bg-black/25 pointer-events-none" />}
-                            <div className="relative z-10 flex items-center justify-between px-2.5 pt-2">
-                              <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-black shadow">⚡ ताज़ा ख़बर</span>
+                            <div className="relative z-10 flex items-center justify-between px-2.5 pt-2 shrink-0">
+                              <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-black shadow">{tbCalloutLabel}</span>
                               {canModerate && (
                                 <button
                                   type="button"
@@ -3794,22 +3802,22 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                                 </button>
                               )}
                             </div>
-                            <div className="relative z-10 flex-1 flex flex-col items-center justify-start pt-3 px-3 text-center gap-2.5">
+                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center py-2 px-3 text-center gap-2 min-h-0">
                               <img
                                 src={tbRibbonUrl}
-                                alt="ताज़ा ख़बर"
-                                className="h-9 w-auto object-contain drop-shadow-md"
+                                alt={tbCalloutLabel}
+                                className="h-8 w-auto object-contain drop-shadow-md shrink-0"
                               />
-                              <h4 className={`text-lg font-black leading-snug line-clamp-3 ${isDarkTbBg ? 'text-white drop-shadow' : 'text-slate-950'}`}>
+                              <h4 className={`${tbHeadlineSizeClass} font-black leading-snug line-clamp-3 [text-wrap:balance] ${isDarkTbBg ? 'text-white drop-shadow' : 'text-slate-950'}`}>
                                 {tbHeadline}
                               </h4>
                               {tbSub && (
-                                <p className={`text-xs font-bold line-clamp-2 leading-snug ${isDarkTbBg ? 'text-amber-200' : 'text-slate-800'}`}>
+                                <p className={`text-[11px] font-bold line-clamp-3 leading-snug [text-wrap:balance] ${isDarkTbBg ? 'text-amber-200' : 'text-slate-800'}`}>
                                   {tbSub}
                                 </p>
                               )}
                             </div>
-                            <div className="relative z-10 bg-slate-950/90 text-white px-2.5 py-1 flex items-center justify-between text-[9px] font-bold border-t border-red-600">
+                            <div className="relative z-10 bg-slate-950/90 text-white px-2.5 py-1 flex items-center justify-between text-[9px] font-bold border-t border-red-600 shrink-0">
                               <span className="truncate">{currentUser?.channelName || 'BREAKING NEWS'}</span>
                               <span className="text-amber-300">{formatDynamicTime(post.timestamp, post.publishedTime)}</span>
                             </div>
@@ -4512,46 +4520,53 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
                   <div>
                     {post.newsType === 'suvichar' ? (
-                      <div
-                        onClick={() => setDetailModalPost(post)}
-                        className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-br from-amber-900 via-slate-900 to-amber-950 cursor-pointer flex items-center justify-center p-4 text-center"
-                        title="क्लिक करके पूरा सुविचार देखें"
-                      >
-                        {post.imageUrl && !isFallbackThumbnail(post.imageUrl) && (
-                          <img
-                            src={post.imageUrl}
-                            alt=""
-                            aria-hidden="true"
-                            className="absolute inset-0 w-full h-full object-cover"
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        )}
-                        {!((post as any).isUploadedGraphic && post.imageUrl && !isFallbackThumbnail(post.imageUrl)) && (
-                          <>
-                            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/45 to-black/55" />
-                            <div className="relative z-10 max-w-[92%] rounded-2xl bg-black/55 backdrop-blur-md border border-amber-400/35 px-4 py-5 shadow-2xl space-y-2.5">
-                              <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow">
-                                {(post as any).badgeText || '🌅 आज का विचार'}
-                              </span>
-                              <p className="text-sm sm:text-base font-black text-white leading-relaxed drop-shadow">
-                                {cleanViewerHeadline(post.title)}
-                              </p>
-                              {(post as any).thoughtQuote && (
-                                <p className="text-[11px] font-semibold text-amber-200/95 leading-snug pt-1 border-t border-amber-400/25">
-                                  {(post as any).thoughtQuote}
-                                </p>
-                              )}
+                      (() => {
+                        const suvicharHeadline = cleanViewerHeadline(post.title);
+                        const suvicharSub = ((post as any).thoughtQuote || post.subheadline || (post as any).subHeadline || post.summary || '').trim();
+                        const suvicharCallout = (post as any).suvicharCalloutText || (post as any).badgeText || '🙏 सुविचार';
+                        return (
+                          <div
+                            onClick={() => setDetailModalPost(post)}
+                            className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-br from-amber-900 via-slate-900 to-amber-950 cursor-pointer flex flex-col items-center justify-center p-4 text-center"
+                            title="क्लिक करके पूरा सुविचार देखें"
+                          >
+                            {post.imageUrl && !isFallbackThumbnail(post.imageUrl) && (
+                              <img
+                                src={post.imageUrl}
+                                alt=""
+                                aria-hidden="true"
+                                className="absolute inset-0 w-full h-full object-cover"
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+                            )}
+                            {!((post as any).isUploadedGraphic && post.imageUrl && !isFallbackThumbnail(post.imageUrl)) && (
+                              <>
+                                <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/45 to-black/60" />
+                                <div className="relative z-10 w-[92%] rounded-2xl bg-black/55 backdrop-blur-md border border-amber-400/40 px-4 py-5 shadow-2xl space-y-3">
+                                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black shadow">
+                                    {suvicharCallout}
+                                  </span>
+                                  <h4 className="text-lg sm:text-xl font-black text-white leading-snug [text-wrap:balance] drop-shadow">
+                                    {suvicharHeadline}
+                                  </h4>
+                                  {suvicharSub && (
+                                    <p className="text-xs sm:text-sm font-semibold text-amber-200/95 leading-snug line-clamp-3 pt-2 border-t border-amber-400/25 [text-wrap:balance]">
+                                      {suvicharSub}
+                                    </p>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+                              {renderCardActions(post)}
                             </div>
-                          </>
-                        )}
-                        <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
-                          {renderCardActions(post)}
-                        </div>
-                      </div>
+                          </div>
+                        );
+                      })()
                     ) : post.newsType === 'health' ? (
                       <div
                         onClick={() => setDetailModalPost(post)}
@@ -4602,6 +4617,15 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         const hlStart = tbWords.length >= 4 ? Math.floor(tbWords.length * 0.25) : 0;
                         const hlEnd = tbWords.length >= 4 ? Math.ceil(tbWords.length * 0.72) : tbWords.length;
                         const tbSubText = (post.subheadline || (post as any).subHeadline || post.summary || '').trim();
+                        const tbCalloutChoices = ['⚡ ताज़ा ख़बर', '🔥 बड़ी ख़बर', '🚨 बिग ब्रेकिंग', '📢 ब्रेकिंग न्यूज़'];
+                        const tbHash = String(post.id || tbHeadline).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+                        const tbCalloutLabel = (post as any).breakingCalloutLabel || tbCalloutChoices[tbHash % tbCalloutChoices.length];
+                        const tbHeadlineSizeClass =
+                          tbHeadline.length > 80
+                            ? 'text-base sm:text-lg'
+                            : tbHeadline.length > 52
+                            ? 'text-lg sm:text-xl'
+                            : 'text-xl sm:text-2xl';
                         return (
                           <div
                             onClick={() => setDetailModalPost(post)}
@@ -4621,24 +4645,24 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           >
                             {tbBgUrl && <div className="absolute inset-0 bg-black/25 pointer-events-none" />}
                             {/* Top Badge + Quick Actions */}
-                            <div className="relative z-10 flex items-center justify-between gap-2 px-3 pt-2.5">
+                            <div className="relative z-10 flex items-center justify-between gap-2 px-3 pt-2.5 shrink-0">
                               <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black tracking-wider uppercase shadow-md ring-1 ring-white/30">
-                                ⚡ ताज़ा ख़बर
+                                {tbCalloutLabel}
                               </span>
                               <div className="flex items-center gap-1.5">
                                 {renderCardActions(post)}
                               </div>
                             </div>
 
-                            {/* Top-Aligned Editorial Structure (No Logo): Ribbon -> Larger Highlighted Headline -> Subheadline */}
-                            <div className="relative z-10 flex-1 flex flex-col items-center justify-start pt-4 px-4 pb-2 text-center gap-3">
+                            {/* Vertically & Horizontally Centered Safe-Zone Layout */}
+                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-2 text-center gap-2.5 min-h-0">
                               <img
                                 src={tbRibbonUrl}
-                                alt="Breaking Ribbon"
-                                className="h-10 sm:h-12 w-auto max-w-[220px] object-contain drop-shadow-md"
+                                alt={tbCalloutLabel}
+                                className="h-9 sm:h-11 w-auto max-w-[210px] object-contain drop-shadow-md shrink-0"
                               />
                               <h4
-                                className={`text-xl sm:text-2xl font-black leading-snug tracking-tight ${
+                                className={`${tbHeadlineSizeClass} font-black leading-snug tracking-tight line-clamp-3 [text-wrap:balance] ${
                                   isDarkTbBg ? 'text-white drop-shadow' : 'text-slate-950'
                                 }`}
                               >
@@ -4659,9 +4683,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                               </h4>
                               {tbSubText && (
                                 <p
-                                  className={`text-xs sm:text-sm font-bold leading-snug line-clamp-2 px-2.5 py-1.5 rounded-lg ${
+                                  className={`text-[11px] sm:text-xs font-bold leading-snug line-clamp-3 px-2.5 py-1.5 rounded-lg [text-wrap:balance] ${
                                     isDarkTbBg
-                                      ? 'text-amber-100 bg-black/40 border border-red-500/30'
+                                      ? 'text-amber-100 bg-black/45 border border-red-500/30'
                                       : 'text-slate-800 bg-white/85 border border-red-200'
                                   }`}
                                 >
@@ -4671,7 +4695,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             </div>
 
                             {/* Bottom Footer Bar */}
-                            <div className="relative z-10 bg-slate-950/90 text-white px-3 py-1.5 flex items-center justify-between text-[10px] font-bold border-t-2 border-red-600">
+                            <div className="relative z-10 bg-slate-950/90 text-white px-3 py-1.5 flex items-center justify-between text-[10px] font-bold border-t-2 border-red-600 shrink-0">
                               <span className="truncate">{currentUser?.channelName || (post.location ? `📍 ${post.location}` : 'BREAKING NEWS')}</span>
                               <span className="text-amber-300 shrink-0">{formatDynamicTime(post.timestamp, post.publishedTime)}</span>
                             </div>

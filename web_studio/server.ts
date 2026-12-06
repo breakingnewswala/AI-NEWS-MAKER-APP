@@ -17937,6 +17937,8 @@ app.get(["/api/asset-libraries", "/api/admin/asset-libraries"], async (req, res)
           }
           return (it.name && /callout|कॉलआउट|विवरण|डिस्क्रिप्शन|story|bully|forward/i.test(it.name));
         });
+      } else if (q === 'suvichar_callout') {
+        items = items.filter((it: any) => it.type === 'suvichar_callout' || it.category === 'suvichar_callout');
       } else if (q === 'suvichar_background' || q === 'suvichar') {
         items = items.filter((it: any) => {
           if (it.type) {
@@ -18086,7 +18088,7 @@ app.post("/api/admin/asset-libraries", requireAdminMiddleware, async (req, res) 
     const { id: customId, name, type, category, url, dataUrl, enabled, textRegion, typographyConfig, sliceConfig, footerConfig, designation, description, targetModes, theme, bgTheme } = req.body || {};
     let effectiveUrl = url || dataUrl || '';
     if (!name || !type || (!effectiveUrl && type !== 'custom_footer')) {
-      return res.status(400).json({ error: "Name, type ('location_badge' | 'callout_png' | 'suvichar_background' | 'custom_footer'), and URL (or footerConfig for custom_footer) are required." });
+      return res.status(400).json({ error: "Name, type ('location_badge' | 'callout_png' | 'suvichar_background' | 'suvichar_callout' | 'custom_footer' | 'leader_cutout' | 'celebrity_cutout'), and URL (or footerConfig for custom_footer) are required." });
     }
 
     // Persist base64 images to Cloud Storage / file system to avoid exceeding Firestore document size limits
