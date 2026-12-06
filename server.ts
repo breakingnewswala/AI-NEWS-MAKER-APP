@@ -19391,9 +19391,22 @@ app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
       }
     }
 
-    const additionalPhotosList: string[] = Array.isArray(payload.additionalPhotos)
+    const rawAdditionalList: string[] = Array.isArray(payload.additionalPhotos)
       ? payload.additionalPhotos
       : (payload.additionalImageUrl ? [payload.additionalImageUrl] : []);
+    const additionalPhotosList: string[] = [];
+    for (const extraImg of rawAdditionalList) {
+      if (typeof extraImg === "string" && extraImg.startsWith("data:image/")) {
+        try {
+          const savedUrl = await saveFrameBase64AssetAsync(extraImg, "raw_extra");
+          additionalPhotosList.push(savedUrl || extraImg);
+        } catch {
+          additionalPhotosList.push(extraImg);
+        }
+      } else if (typeof extraImg === "string" && extraImg.trim()) {
+        additionalPhotosList.push(extraImg.trim());
+      }
+    }
 
     const rawItem: StoredRawNews = {
       id,
@@ -19447,7 +19460,7 @@ app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
         imageUrl: (isTextBreaking || isSuvichar || isHealth) ? (rawItem.imageUrl || "") : (rawItem.imageUrl || getCategoryFallbackImage("general")),
         additionalPhotos: (isTextBreaking || isSuvichar || isHealth) ? [] : additionalPhotosList,
         breaking: !isBayanbazi && !isSuvichar && !isHealth,
-        isExclusive: true,
+        isExclusive: false,
         isManualRawNews: true,
         fullContent: rawItem.rawText || rawItem.description || rawItem.headline,
         location: (isSuvichar || isHealth) ? "" : (rawItem.location || ""),
@@ -19456,6 +19469,11 @@ app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
         textBreakingMode: payload.textBreakingMode || undefined,
         approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : undefined,
         subheadlines: Array.isArray(payload.subheadlines) ? payload.subheadlines : undefined,
+        textBreakingBgUrl: payload.textBreakingBgUrl || undefined,
+        textBreakingBgHex: payload.textBreakingBgHex || undefined,
+        textBreakingRibbonId: payload.textBreakingRibbonId || undefined,
+        textBreakingRibbonUrl: payload.textBreakingRibbonUrl || undefined,
+        textBreakingRibbonLabel: payload.textBreakingRibbonLabel || undefined,
         subheadline: payload.subheadline || undefined,
         badgeText: payload.badgeText || undefined,
         thoughtQuote: payload.thoughtQuote || undefined,

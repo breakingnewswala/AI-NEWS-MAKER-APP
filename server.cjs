@@ -30398,7 +30398,20 @@ app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
         console.warn("[RawNews] Base64 image persist warning:", imgSaveErr);
       }
     }
-    const additionalPhotosList = Array.isArray(payload.additionalPhotos) ? payload.additionalPhotos : payload.additionalImageUrl ? [payload.additionalImageUrl] : [];
+    const rawAdditionalList = Array.isArray(payload.additionalPhotos) ? payload.additionalPhotos : payload.additionalImageUrl ? [payload.additionalImageUrl] : [];
+    const additionalPhotosList = [];
+    for (const extraImg of rawAdditionalList) {
+      if (typeof extraImg === "string" && extraImg.startsWith("data:image/")) {
+        try {
+          const savedUrl = await saveFrameBase64AssetAsync(extraImg, "raw_extra");
+          additionalPhotosList.push(savedUrl || extraImg);
+        } catch {
+          additionalPhotosList.push(extraImg);
+        }
+      } else if (typeof extraImg === "string" && extraImg.trim()) {
+        additionalPhotosList.push(extraImg.trim());
+      }
+    }
     const rawItem = {
       id,
       rawText: payload.rawText || "",
@@ -30448,7 +30461,7 @@ app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
         imageUrl: isTextBreaking || isSuvichar || isHealth ? rawItem.imageUrl || "" : rawItem.imageUrl || getCategoryFallbackImage("general"),
         additionalPhotos: isTextBreaking || isSuvichar || isHealth ? [] : additionalPhotosList,
         breaking: !isBayanbazi && !isSuvichar && !isHealth,
-        isExclusive: true,
+        isExclusive: false,
         isManualRawNews: true,
         fullContent: rawItem.rawText || rawItem.description || rawItem.headline,
         location: isSuvichar || isHealth ? "" : rawItem.location || "",
@@ -30457,6 +30470,11 @@ app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
         textBreakingMode: payload.textBreakingMode || void 0,
         approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : void 0,
         subheadlines: Array.isArray(payload.subheadlines) ? payload.subheadlines : void 0,
+        textBreakingBgUrl: payload.textBreakingBgUrl || void 0,
+        textBreakingBgHex: payload.textBreakingBgHex || void 0,
+        textBreakingRibbonId: payload.textBreakingRibbonId || void 0,
+        textBreakingRibbonUrl: payload.textBreakingRibbonUrl || void 0,
+        textBreakingRibbonLabel: payload.textBreakingRibbonLabel || void 0,
         subheadline: payload.subheadline || void 0,
         badgeText: payload.badgeText || void 0,
         thoughtQuote: payload.thoughtQuote || void 0,

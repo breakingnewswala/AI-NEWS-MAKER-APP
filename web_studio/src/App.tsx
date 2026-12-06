@@ -4418,7 +4418,26 @@ export default function App() {
           (f) => f.publicationStatus === 'published' || f.approvalStatus === 'APPROVED'
         );
         if (nt === 'bayanbazi') {
-          return frames.find((f) => f.newsFrameCategory === 'bayanbazi' || f.isStatementFrame || f.designCategory === 'बयानबाजी');
+          const matchedPublished = frames.find(
+            (f) =>
+              f.newsFrameCategory === 'bayanbazi' ||
+              f.isStatementFrame ||
+              f.designCategory === 'बयानबाजी' ||
+              f.designCategory === 'बयानबाज़ी फ्रेम' ||
+              (f as any).targetCategory === 'बयानबाज़ी फ्रेम'
+          );
+          if (matchedPublished) return matchedPublished;
+          if (isAdminUser) {
+            return getLocalDynamicFrames().find(
+              (f) =>
+                f.newsFrameCategory === 'bayanbazi' ||
+                f.isStatementFrame ||
+                f.designCategory === 'बयानबाजी' ||
+                f.designCategory === 'बयानबाज़ी फ्रेम' ||
+                (f as any).targetCategory === 'बयानबाज़ी फ्रेम'
+            );
+          }
+          return undefined;
         }
         if (nt === 'text_breaking') {
           const matchedPublished = frames.find(

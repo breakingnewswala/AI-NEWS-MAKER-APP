@@ -2056,7 +2056,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
         imageUrl: (isTextBreaking || isSuvichar || isHealth) ? ((isSuvichar || isHealth) ? rawImageUrl : '') : (rawImageUrl || finalAdditionalPhotos[0] || ''),
         additionalPhotos: finalAdditionalPhotos,
         breaking: rawNewsType !== 'bayanbazi' && !isSuvichar && !isHealth,
-        isExclusive: true,
+        isExclusive: false,
         isManualRawNews: true,
         status: isPublishedStatus ? 'APPROVED' : rawStatus,
         isPublished: isPublishedStatus,
@@ -2116,6 +2116,11 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
           textBreakingMode: isTextBreaking ? rawTextBreakingMode : undefined,
           approvedHeadlines: tbHeadlines,
           subheadlines: tbSubheadlines,
+          textBreakingBgUrl: isTextBreaking ? (rawTextBreakingBgUrl || undefined) : undefined,
+          textBreakingBgHex: isTextBreaking ? (rawTextBreakingBgHex || '#F8FAFC') : undefined,
+          textBreakingRibbonId: isTextBreaking ? (rawTextBreakingRibbonId || BUILTIN_RIBBONS[0]?.id || 'speed-blue-red') : undefined,
+          textBreakingRibbonUrl: isTextBreaking ? (BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.url || BUILTIN_RIBBONS[0]?.url) : undefined,
+          textBreakingRibbonLabel: isTextBreaking ? (BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.name || 'BREAKING NEWS') : undefined,
           badgeText: isSuvichar ? (rawSuvicharBadge.trim() || '🌅 आज का विचार') : undefined,
           thoughtQuote: isSuvichar ? (rawSuvicharThoughtQuote.trim() || undefined) : undefined,
           formattedHeadline: isSuvichar ? (rawSuvicharFormattedHeadline.trim() || finalTitle) : undefined,
@@ -2889,19 +2894,11 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
     const unremovedFiltered = filteredPosts.filter((p) => !removedHighlightIds.has(p.id));
     const pinnedPosts = unremovedFiltered.filter((p) => (p.isPinned || (p as any).pinned) && isStrictlyApproved(p));
-    const boardPosts = unremovedFiltered.filter((p) => (adminNotificationBoardIds.has(p.id) || p.isHighlighted) && isStrictlyApproved(p));
+    const boardPosts = unremovedFiltered.filter((p) => (adminNotificationBoardIds.has(p.id) || p.isHighlighted || p.isExclusive) && isStrictlyApproved(p));
 
-    // Combine Mode A (Pinned) and Mode B (Highlighted Board)
+    // Combine Mode A (Pinned) and Mode B (Manually Highlighted by Admin/Master Admin — NO auto-highlight)
     const combinedHighlight = Array.from(new Set([...pinnedPosts, ...boardPosts]));
-    if (combinedHighlight.length > 0) {
-      return combinedHighlight.slice(0, 9);
-    }
-    // Active Home Feed Presence: Fallback to top approved breaking news
-    const fallbackTop = unremovedFiltered.filter((p) => isStrictlyApproved(p) && p.breaking);
-    if (fallbackTop.length > 0) {
-      return fallbackTop.slice(0, 6);
-    }
-    return unremovedFiltered.filter((p) => isStrictlyApproved(p)).slice(0, 3);
+    return combinedHighlight.slice(0, 9);
   }, [filteredPosts, removedHighlightIds, adminNotificationBoardIds, localPosts, approvedRssIds]);
 
   // 1. Ticker State: Single News visible, auto-changes every 4 seconds
@@ -3647,7 +3644,67 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   className={`bg-slate-50 dark:bg-slate-950/80 rounded-xl p-3 sm:p-3.5 flex flex-col justify-between transition-all duration-300 group border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500/60 shadow-sm hover:shadow-md ${cardBorderClass}`}
                 >
                   <div>
-                    {/* Media Image Banner: Perfect 16:9 Aspect Ratio thumbnail, no vertical stretching */}
+                    {/* Media Image Banner: 4:5 Text Breaking Box when newsType==='text_breaking', otherwise 16:9 Thumbnail */}
+                    {post.newsType === 'text_breaking' ? (
+                      (() => {
+                        const tbBgUrl = (post as any).textBreakingBgUrl || '';
+                        const tbBgHex = (post as any).textBreakingBgHex || '#F1F5F9';
+                        const isDarkTbBg = Boolean(tbBgUrl) || ['#0F172A', '#7F1D1D', '#1E3A8A', '#000000'].includes(tbBgHex.toUpperCase());
+                        const tbRibbonUrl =
+                          (post as any).textBreakingRibbonUrl ||
+                          BUILTIN_RIBBONS.find((r) => r.id === (post as any).textBreakingRibbonId)?.url ||
+                          '/assets/breaking_news_ribbon.svg';
+                        const tbLogoUrl = (currentUser as any)?.channelLogo || (currentUser as any)?.profileLogo || '/assets/breaking_news_wala_logo.png';
+                        const tbHeadline = cleanViewerHeadline(post.title);
+                        return (
+                          <div
+                            onClick={() => setDetailModalPost(post)}
+                            className="relative w-full aspect-[4/5] rounded-lg overflow-hidden mb-2.5 cursor-pointer flex flex-col justify-between border border-red-600/60"
+                            style={{
+                              backgroundColor: tbBgHex,
+                              backgroundImage: tbBgUrl ? `url(${tbBgUrl})` : undefined,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                              fontFamily: "'Baloo 2', 'Noto Sans Devanagari', sans-serif",
+                            }}
+                          >
+                            {tbBgUrl && <div className="absolute inset-0 bg-black/45 pointer-events-none" />}
+                            <div className="relative z-10 flex items-center justify-between px-2.5 pt-2">
+                              <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-black">⚡ टेक्स्ट ब्रेकिंग</span>
+                              {canModerate && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setConfirmRemoveHighlightPost(post);
+                                  }}
+                                  className="p-1 rounded-full bg-black/60 hover:bg-red-600 text-white border border-white/20 transition cursor-pointer"
+                                  title="प्रमुख खबरों से हटाएं"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-3 text-center gap-1.5">
+                              <img src={tbLogoUrl} alt="Logo" className="h-6 w-auto object-contain" />
+                              <img src={tbRibbonUrl} alt="Ribbon" className="h-7 w-auto object-contain" />
+                              <h4 className={`text-sm font-black leading-snug line-clamp-3 ${isDarkTbBg ? 'text-white' : 'text-slate-950'}`}>
+                                {tbHeadline}
+                              </h4>
+                              {(post.subheadline || (post as any).subHeadline) && (
+                                <p className={`text-[10px] font-bold line-clamp-2 ${isDarkTbBg ? 'text-amber-200' : 'text-slate-700'}`}>
+                                  {post.subheadline || (post as any).subHeadline}
+                                </p>
+                              )}
+                            </div>
+                            <div className="relative z-10 bg-slate-950/90 text-white px-2.5 py-1 flex items-center justify-between text-[9px] font-bold border-t border-red-600">
+                              <span className="truncate">{currentUser?.channelName || 'BREAKING NEWS'}</span>
+                              <span className="text-amber-300">{formatDynamicTime(post.timestamp, post.publishedTime)}</span>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : (
                     <div
                       onClick={() => setDetailModalPost(post)}
                       className="relative w-full aspect-video rounded-lg overflow-hidden bg-gradient-to-br from-slate-800 to-slate-900 mb-2.5 cursor-pointer group/img shadow-inner border border-slate-800/80"
@@ -3752,13 +3809,14 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             </span>
                           )}
                         </div>
-                        {canModerate && (
-                          <span className="px-2 py-0.5 bg-black/90 backdrop-blur-sm rounded-md text-[10px] text-slate-100 font-bold border border-slate-700/60 shadow-md">
-                            {formatDynamicTime(post.timestamp, post.publishedTime)}
-                          </span>
-                        )}
+                          {canModerate && (
+                            <span className="px-2 py-0.5 bg-black/90 backdrop-blur-sm rounded-md text-[10px] text-slate-100 font-bold border border-slate-700/60 shadow-md">
+                              {formatDynamicTime(post.timestamp, post.publishedTime)}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* Meta info (Channel badge only; Approve CTA belongs cleanly in lower action row) */}
                     {canModerate && (
@@ -3885,7 +3943,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             e.stopPropagation();
                             handleOpenStudioSafe(post);
                           }}
-                          className={`flex-1 py-1.5 px-3 ${
+                          className={`flex-1 ${
+                            post.newsType === 'bayanbazi' ? 'py-2.5 px-4 text-sm' : 'py-1.5 px-3 text-xs'
+                          } ${
                             post.newsType === 'text_breaking'
                               ? 'bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 border-2 border-red-400 ring-2 ring-red-500/40'
                               : isNewsGraphicCreated(currentUser?.email, post.id)
@@ -3920,8 +3980,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
 
 
-                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
-                      {canModerate && !['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
+                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar, Health, Text Breaking, Package Frame & Bayanbazi) */}
+                      {canModerate && !['suvichar', 'health', 'text_breaking', 'package_frame', 'bayanbazi'].includes(post.newsType || '') && (
                         (post.sourceUrl || post.url) ? (
                           <a
                             href={post.sourceUrl || post.url}
@@ -3960,8 +4020,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       )}
                     </div>
 
-                    {/* 4. Social Media Story Section (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
-                    {!['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
+                    {/* 4. Social Media Story Section (Hidden for Suvichar, Health, Text Breaking, Package Frame & Bayanbazi) */}
+                    {!['suvichar', 'health', 'text_breaking', 'package_frame', 'bayanbazi'].includes(post.newsType || '') && (
                     <div className="w-full mt-1.5 pt-1.5 border-t border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-900/60 p-1.5 rounded-xl border border-slate-800">
                       <div className="flex items-center gap-1 shrink-0">
                         <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
@@ -4287,7 +4347,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               const isRestricted = isPostRestricted(post);
               const isBonusClaimed = claimedBonusNewsIds.has(post.id);
 
-              const cardBorderClass = post.newsType === 'suvichar'
+              const cardBorderClass = post.newsType === 'bayanbazi'
+                ? 'border-2 border-emerald-500 ring-1 ring-emerald-400/50 shadow-lg shadow-emerald-500/15'
+                : post.newsType === 'suvichar'
                 ? 'border-2 border-amber-400 ring-1 ring-amber-400/60 shadow-lg shadow-amber-500/15'
                 : (isPaid && isBonus)
                 ? 'border-2 border-amber-500/90 ring-2 ring-emerald-500/60 shadow-lg shadow-amber-500/10'
@@ -4766,6 +4828,25 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         )}
                       </div>
 
+                      {/* Distinct Bayanbazi Statement Highlight Callout */}
+                      {post.newsType === 'bayanbazi' && (
+                        <div className="my-2 p-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/50 space-y-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[10px] font-black text-emerald-300 uppercase tracking-wide">
+                              🎙️ प्रमुख बयान (Statement)
+                            </span>
+                            {post.speakerName && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 truncate max-w-[140px]">
+                                {post.speakerName}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-extrabold text-amber-200 leading-snug italic">
+                            “{(post.statementQuotes && post.statementQuotes.find((q) => q && q.trim())) || cleanViewerHeadline(post.title)}”
+                          </p>
+                        </div>
+                      )}
+
                       {/* Summary - In-place expansion per Part F */}
                       <p
                         className={`text-xs text-slate-600 dark:text-slate-400 leading-relaxed transition-all ${
@@ -4860,7 +4941,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             e.stopPropagation();
                             handleOpenStudioSafe(post);
                           }}
-                          className={`flex-1 py-2 px-3 ${
+                          className={`flex-1 ${
+                            post.newsType === 'bayanbazi' ? 'py-2.5 px-4 text-sm' : 'py-2 px-3 text-xs'
+                          } ${
                             post.newsType === 'text_breaking'
                               ? 'bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 text-white border-2 border-red-400 ring-2 ring-red-500/40 shadow-red-600/30'
                               : isNewsGraphicCreated(currentUser?.email, post.id)
@@ -4895,8 +4978,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
 
 
-                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
-                      {canModerate && !['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
+                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar, Health, Text Breaking, Package Frame & Bayanbazi) */}
+                      {canModerate && !['suvichar', 'health', 'text_breaking', 'package_frame', 'bayanbazi'].includes(post.newsType || '') && (
                         (post.sourceUrl || post.url) ? (
                           <a
                             href={post.sourceUrl || post.url}
@@ -4935,8 +5018,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       )}
                     </div>
 
-                    {/* Social Media Story Section (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
-                    {!['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
+                    {/* Social Media Story Section (Hidden for Suvichar, Health, Text Breaking, Package Frame & Bayanbazi) */}
+                    {!['suvichar', 'health', 'text_breaking', 'package_frame', 'bayanbazi'].includes(post.newsType || '') && (
                     <div className="w-full mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-slate-950/60 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-1 shrink-0">
                         <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
@@ -5408,8 +5491,189 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </div>
               )}
 
-              {/* News Article URL with website navigation button per Part E (Hidden for Text Breaking) */}
-              {editingPost.newsType !== 'text_breaking' && (
+              {editingPost.newsType === 'bayanbazi' && (
+                <div className="space-y-3 p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/45">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-emerald-300">🎙️ बयानबाजी संपादन (Statement Mode)</span>
+                    <button
+                      type="button"
+                      disabled={isGeneratingEditorial}
+                      onClick={async () => {
+                        setIsGeneratingEditorial(true);
+                        try {
+                          const authHeaders = await getAdminAuthHeadersAsync().catch(() => ({}));
+                          const resp = await fetch(getApiUrl('/api/admin/raw-news-ai-parse'), {
+                            method: 'POST',
+                            headers: { ...authHeaders, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              rawText: (editingPost.summary || editingPost.title || '').trim(),
+                              newsType: 'bayanbazi',
+                            }),
+                          });
+                          if (resp.ok) {
+                            const data = await resp.json();
+                            setEditingPost((prev) => prev ? {
+                              ...prev,
+                              title: data?.headline || prev.title,
+                              summary: data?.description || prev.summary,
+                              location: data?.location || prev.location,
+                              speakerName: data?.speakerName || prev.speakerName,
+                              speakerDesignation: data?.speakerDesignation || prev.speakerDesignation,
+                              statementQuotes: Array.isArray(data?.statementQuotes) && data.statementQuotes.length > 0
+                                ? data.statementQuotes.slice(0, 3)
+                                : prev.statementQuotes,
+                            } : prev);
+                          }
+                        } catch {} finally {
+                          setIsGeneratingEditorial(false);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Zap className="w-3 h-3" />
+                      <span>{isGeneratingEditorial ? 'AI तैयार कर रहा है...' : '✨ AI से बयान भरें'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">वक्ता का नाम (Speaker Name):</label>
+                      <input
+                        type="text"
+                        value={editingPost.speakerName || ''}
+                        onChange={(e) => setEditingPost({ ...editingPost, speakerName: e.target.value })}
+                        placeholder="उदा. शिवराज सिंह चौहान"
+                        className="w-full px-3 py-1.5 bg-slate-950 border border-emerald-500/30 rounded-lg text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">पद / पहचान (Designation):</label>
+                      <input
+                        type="text"
+                        value={editingPost.speakerDesignation || ''}
+                        onChange={(e) => setEditingPost({ ...editingPost, speakerDesignation: e.target.value })}
+                        placeholder="उदा. केंद्रीय कृषि मंत्री"
+                        className="w-full px-3 py-1.5 bg-slate-950 border border-emerald-500/30 rounded-lg text-xs text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold text-amber-300">बयान विकल्प (1-3 मुख्य बयान — यूजर चुन सकेगा):</label>
+                    {[0, 1, 2].map((qIdx) => {
+                      const quotes = Array.isArray(editingPost.statementQuotes) ? [...editingPost.statementQuotes] : [''];
+                      while (quotes.length < 3) quotes.push('');
+                      return (
+                        <input
+                          key={qIdx}
+                          type="text"
+                          value={quotes[qIdx] || ''}
+                          onChange={(e) => {
+                            const nextQ = [...quotes];
+                            nextQ[qIdx] = e.target.value;
+                            setEditingPost({
+                              ...editingPost,
+                              statementQuotes: nextQ.map((q) => q.trim()).filter(Boolean),
+                            });
+                          }}
+                          placeholder={`बयान #${qIdx + 1}...`}
+                          className="w-full px-3 py-1.5 bg-slate-950 border border-emerald-500/30 rounded-lg text-xs text-white"
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-emerald-500/20">
+                    <div>
+                      <span className="block text-[11px] font-bold text-amber-300 mb-1.5">प्राइमरी फोटो (Thumbnail):</span>
+                      <div className="flex items-center gap-2">
+                        <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer flex items-center gap-1.5">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{editingPost.imageUrl ? 'फोटो बदलें' : 'फोटो अपलोड'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                const reader = new FileReader();
+                                reader.onload = (ev) => {
+                                  if (ev.target?.result) {
+                                    const url = String(ev.target.result);
+                                    setEditingPost({
+                                      ...editingPost,
+                                      imageSource: 'manual',
+                                      manualThumbnailUrl: url,
+                                      imageUrl: url,
+                                      thumbnail: url,
+                                    });
+                                  }
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }}
+                          />
+                        </label>
+                        {editingPost.imageUrl && !isFallbackThumbnail(editingPost.imageUrl) && (
+                          <img src={editingPost.imageUrl} alt="Primary" className="w-12 h-12 rounded-lg object-cover border border-emerald-500/50" />
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-[11px] font-bold text-cyan-300 mb-1.5">PNG / कटआउट फोटो (बयानबाजी फ्रेम हेतु):</span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-cyan-500/40 text-xs font-bold text-cyan-300 cursor-pointer flex items-center gap-1.5">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>+ PNG जोड़ें</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                const reader = new FileReader();
+                                reader.onload = (ev) => {
+                                  if (ev.target?.result) {
+                                    const cur = editingPost.additionalPhotos || [];
+                                    const updated = [...cur, String(ev.target.result)].slice(0, 3);
+                                    setEditingPost({
+                                      ...editingPost,
+                                      additionalPhotos: updated,
+                                      approvedPhotos: updated,
+                                    });
+                                  }
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }}
+                          />
+                        </label>
+                        {(editingPost.additionalPhotos || []).map((pUrl, pIdx) => (
+                          <div key={pIdx} className="relative w-11 h-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-slate-900">
+                            <img src={pUrl} alt={`PNG ${pIdx + 1}`} className="w-full h-full object-contain" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = (editingPost.additionalPhotos || []).filter((_, i) => i !== pIdx);
+                                setEditingPost({ ...editingPost, additionalPhotos: updated, approvedPhotos: updated });
+                              }}
+                              className="absolute top-0 right-0 w-4 h-4 bg-red-600 text-white text-[9px] flex items-center justify-center cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* News Article URL with website navigation button per Part E (Hidden for Text Breaking & Bayanbazi) */}
+              {!['text_breaking', 'bayanbazi'].includes(editingPost.newsType || '') && (
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold text-slate-300">
@@ -5517,8 +5781,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </div>
               </div>
 
-              {/* 1. Image Source & Manual Thumbnail Management (Parts 11, 12, 13 - Hidden for Text Breaking) */}
-              {editingPost.newsType !== 'text_breaking' && (
+              {/* 1. Image Source & Manual Thumbnail Management (Parts 11, 12, 13 - Hidden for Text Breaking & Bayanbazi) */}
+              {!['text_breaking', 'bayanbazi'].includes(editingPost.newsType || '') && (
               <>
               <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -6030,8 +6294,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </div>
                 </div>
 
-                {/* Photos & Layout Selection (Synchronized with Additional Photos - Hidden for Text Breaking) */}
-                {editingPost.newsType !== 'text_breaking' && (
+                {/* Photos & Layout Selection (Synchronized with Additional Photos - Hidden for Text Breaking & Bayanbazi) */}
+                {!['text_breaking', 'bayanbazi'].includes(editingPost.newsType || '') && (
                 <div className="space-y-2.5 pt-2 border-t border-slate-800">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] font-bold text-slate-300">
