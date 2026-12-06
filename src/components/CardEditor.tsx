@@ -2600,20 +2600,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       </div>
                     </div>
                   );
-                })}
-                {!isAllShown && orderedFrames.length > 8 && (
-                  <div className="col-span-full flex justify-center pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedTemplateCat(selectedFrameCategory)}
-                      className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-amber-500/40 text-amber-300 text-xs font-black cursor-pointer transition"
-                    >
-                      ✨ सभी {orderedFrames.length} फ्रेम्स दिखाएं ({orderedFrames.length - 8} और)
-                    </button>
-                  </div>
-                )}
-                </>
-                );
+                });
               })()}
 
             {/* List of Favorited Templates from any category (Eligible first, Locked last) */}
