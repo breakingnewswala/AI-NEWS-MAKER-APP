@@ -1204,7 +1204,19 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                         <button
                           key={person}
                           type="button"
-                          onClick={() => setNewCategory(person)}
+                          onClick={() => {
+                            setNewCategory(person);
+                            if (!newDesignation.trim()) {
+                              const existingWithDesig = items.find(
+                                (it) =>
+                                  it.type === activeTab &&
+                                  (it.category || '').trim() === person &&
+                                  Boolean((it as any).designation || (it as any).description)
+                              );
+                              const foundDesig = (existingWithDesig as any)?.designation || (existingWithDesig as any)?.description || '';
+                              if (foundDesig) setNewDesignation(String(foundDesig).trim());
+                            }
+                          }}
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
                             newCategory === person ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-950 text-slate-300 border-slate-700'
                           }`}

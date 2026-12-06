@@ -1077,7 +1077,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               bgRemoval: true,
               rect: (pngOverlaySlotRect && !(pngOverlaySlotRect.x === 0 && pngOverlaySlotRect.y === 0 && pngOverlaySlotRect.width === 100 && pngOverlaySlotRect.height === 100))
                 ? pngOverlaySlotRect
-                : { x: 14, y: 46, width: 72, height: 46 },
+                : { x: 10, y: 34, width: 80, height: 58 },
             }]
           : rawSlots;
         if (!effectiveSlots || effectiveSlots.length === 0) return null;
@@ -1182,15 +1182,22 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               const isBayanbaziSlot = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
               const isCutoutSlot = Boolean((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval);
               const footerTopLimit = df.footerConfig?.rect?.y ?? 92;
-              const expandedTop = isBayanbaziSlot ? Math.max(36, slot.rect.y - 16) : slot.rect.y;
-              const expandedBottom = isBayanbaziSlot ? Math.min(footerTopLimit, slot.rect.y + slot.rect.height) : (slot.rect.y + slot.rect.height);
+              const isPkgCutoutSlot = Boolean(isPackageFrame && isCutoutSlot);
+              const expandedTop = isBayanbaziSlot
+                ? Math.max(36, slot.rect.y - 16)
+                : isPkgCutoutSlot
+                ? Math.max(32, slot.rect.y - 12)
+                : slot.rect.y;
+              const expandedBottom = (isBayanbaziSlot || isPkgCutoutSlot)
+                ? Math.min(footerTopLimit, slot.rect.y + slot.rect.height)
+                : (slot.rect.y + slot.rect.height);
               const expandedHeight = Math.max(slot.rect.height, expandedBottom - expandedTop);
-              const panOffsetX = ((slotCrop?.x ?? 50) - 50) * 0.65;
-              const panOffsetY = ((slotCrop?.y ?? 50) - 50) * 0.65;
-              const effectiveBayanScale = (isBayanbaziSlot || (isPackageFrame && isCutoutSlot))
+              const panOffsetX = ((slotCrop?.x ?? 50) - 50) * (isPkgCutoutSlot ? 0.85 : 0.65);
+              const panOffsetY = ((slotCrop?.y ?? 50) - 50) * (isPkgCutoutSlot ? 0.85 : 0.65);
+              const effectiveBayanScale = (isBayanbaziSlot || isPkgCutoutSlot)
                 ? ((!slotCrop?.zoom || slotCrop.zoom === 1) ? (isBayanbaziSlot ? 1.24 : 1.05) : slotCrop.zoom * (isBayanbaziSlot ? 1.24 : 1.0))
                 : (slotCrop?.zoom ?? 1);
-              const bayanDefaultZoomTransform = (isBayanbaziSlot || (isPackageFrame && isCutoutSlot)) && isCutoutSlot
+              const bayanDefaultZoomTransform = (isBayanbaziSlot || isPkgCutoutSlot) && isCutoutSlot
                 ? `translate(${panOffsetX}%, ${panOffsetY}%) scale(${effectiveBayanScale})`
                 : slotCropStyle.transform;
 
@@ -1219,10 +1226,10 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       objectFit: isCutoutSlot ? 'contain' : ((slot.cropMode as any) || 'cover'),
                       objectPosition: (hasPackagePngOverlay && sIdx === 0)
                         ? 'center bottom'
-                        : (isBayanbaziSlot && isCutoutSlot)
+                        : ((isBayanbaziSlot || isPkgCutoutSlot) && isCutoutSlot)
                         ? 'center bottom'
                         : undefined,
-                      transformOrigin: isBayanbaziSlot ? 'center bottom' : slotCropStyle.transformOrigin,
+                      transformOrigin: ((isBayanbaziSlot || isPkgCutoutSlot) && isCutoutSlot) ? 'center bottom' : slotCropStyle.transformOrigin,
                       transform: bayanDefaultZoomTransform,
                     }}
                     onError={(e) => {
@@ -2565,30 +2572,44 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 const tbOverflowScale = (isTextBreakingSub && totalTextPctTB > effectiveSlotH)
                   ? Math.max(0.62, effectiveSlotH / totalTextPctTB)
                   : 1;
-                const pkgBgHex = (card.statementBackgroundColor || (!card.statementBackgroundImageUrl && isPackageFrameHeader ? '#7F1D1D' : df.primaryBackgroundHex) || '').toLowerCase();
+                const pkgBgHex = (
+                  card.statementBackgroundColor ||
+                  (!card.statementBackgroundImageUrl && isPackageFrameHeader ? '#7F1D1D' : (!card.statementBackgroundImageUrl ? df.primaryBackgroundHex : '')) ||
+                  ''
+                ).toLowerCase();
                 const bgImgHint = `${card.statementBackgroundImageUrl || ''}`.toLowerCase();
                 const matchedBgLibItem = card.statementBackgroundImageUrl
                   ? getDefaultAssetLibrariesFallback('suvichar_background').find((it) => it.url === card.statementBackgroundImageUrl)
                   : undefined;
                 const isLightPkgBg = Boolean(
-                  pkgBgHex === '#ffffff' ||
-                  pkgBgHex === '#f1f5f9' ||
-                  pkgBgHex === '#f4ece1' ||
-                  pkgBgHex === '#fff8eb' ||
-                  pkgBgHex === '#fef3c7' ||
-                  getHexLuminance(pkgBgHex) > 0.55 ||
+                  (pkgBgHex && (
+                    pkgBgHex === '#ffffff' ||
+                    pkgBgHex === '#f1f5f9' ||
+                    pkgBgHex === '#f4ece1' ||
+                    pkgBgHex === '#fff8eb' ||
+                    pkgBgHex === '#fef3c7' ||
+                    getHexLuminance(pkgBgHex) > 0.55
+                  )) ||
                   (matchedBgLibItem as any)?.bgTheme === 'light' ||
                   matchedBgLibItem?.theme === 'light' ||
                   /light|white|cream|mint|silver|ivory|beige|pastel|सफेद|क्रीम|हल्का/.test(bgImgHint)
                 );
+                const isDarkPkgBg = !isLightPkgBg && (
+                  Boolean(card.statementBackgroundImageUrl) ||
+                  Boolean(card.statementBackgroundColor) ||
+                  isPackageFrameHeader ||
+                  getHexLuminance(df.primaryBackgroundHex || '#0B1329') <= 0.55
+                );
                 const isDefaultDarkPkg = !card.statementBackgroundImageUrl && !card.statementBackgroundColor && isPackageFrameHeader;
-                let resolvedHlColor = card.headlineTextColor || (isDefaultDarkPkg ? '#FFFFFF' : slot0?.textColor) || card.textColor || '#FFFFFF';
-                if (isDefaultDarkPkg && getHexLuminance(resolvedHlColor) < 0.25) {
-                  resolvedHlColor = '#FFFFFF';
-                } else if (isLightPkgBg && getHexLuminance(resolvedHlColor) > 0.55) {
-                  resolvedHlColor = '#0F172A';
+                let resolvedHlColor = card.headlineTextColor || (isLightPkgBg ? '#0F172A' : (isDarkPkgBg ? '#FFFFFF' : (slot0?.textColor || card.textColor || '#FFFFFF')));
+                if (!card.headlineTextColor) {
+                  if (isDarkPkgBg && getHexLuminance(resolvedHlColor) < 0.25) {
+                    resolvedHlColor = '#FFFFFF';
+                  } else if (isLightPkgBg && getHexLuminance(resolvedHlColor) > 0.55) {
+                    resolvedHlColor = '#0F172A';
+                  }
                 }
-                const resolvedHlHighlight = isLightPkgBg ? '#DC2626' : (isDefaultDarkPkg ? '#FFE600' : undefined);
+                const resolvedHlHighlight = card.highlightColor || (isLightPkgBg ? '#DC2626' : (isDarkPkgBg ? '#FFE600' : undefined));
                 const defaultTbSubPlaceholder = (isTextBreakingSub && card.textBreakingMode !== 'headline_only' && !(card.subHeadline || df.statementOptions?.subheadlineText || '').trim())
                   ? 'कृपया स्टेप 3 (सब-हेडलाइन) में जाकर अपनी मुख्य खबर का उपशीर्षक दर्ज करें'
                   : '';
@@ -2760,6 +2781,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     </div>
                   )}
                   {(() => {
+                    const isBayanSpeakerAllowed = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+                    if (!isBayanSpeakerAllowed) return null;
                     const speakerRect = df.statementOptions?.speakerBoxRect || { x: 48, y: 46, width: 46, height: 12 };
                     if (!(card.speakerName || df.statementOptions?.speakerName || card.speakerDesignation || df.statementOptions?.speakerDesignation)) {
                       return null;

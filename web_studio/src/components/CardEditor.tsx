@@ -2259,6 +2259,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         }
                         const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
+                        const isBayanbaziCat = Boolean(
+                          match?.isStatementFrame ||
+                          match?.newsFrameCategory === 'bayanbazi' ||
+                          normCatForLock === 'बयानबाजी'
+                        );
                         const updates: any = {
                           frameDesign: f.id,
                           customDynamicFrame: match ? match : null,
@@ -2267,6 +2272,23 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           logoX: undefined,
                           logoY: undefined,
                           isTestMode: false,
+                          ...(!isBayanbaziCat
+                            ? {
+                                speakerName: '',
+                                speakerDesignation: '',
+                                speakerTitle: '',
+                                secondSpeakerName: '',
+                                secondSpeakerDesignation: '',
+                                secondSpeakerQuote: '',
+                                secondSpeakerPhoto: '',
+                              }
+                            : {}),
+                          ...(isPackageCat
+                            ? {
+                                statementBackgroundImageUrl: undefined,
+                                statementBackgroundColor: undefined,
+                              }
+                            : {}),
                         };
                         // Bug D: Synchronize Master Admin's authoritative typography settings
                         if (match?.typographyConfig?.primaryFontFamily) {
@@ -2282,7 +2304,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         if (!card.subHeadline && match?.statementOptions?.subheadlineText) {
                           updates.subHeadline = match.statementOptions.subheadlineText;
                         }
-                        if (isPackageCat && !card.statementBackgroundImageUrl && !card.statementBackgroundColor) {
+                        if (isPackageCat) {
                           updates.headlineTextColor = '#FFFFFF';
                           updates.textColor = '#FFFFFF';
                           updates.highlightColor = '#FFE600';
@@ -2590,6 +2612,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       onClick={() => {
                         const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
+                        const isBayanbaziCat = Boolean(
+                          match?.isStatementFrame ||
+                          match?.newsFrameCategory === 'bayanbazi' ||
+                          normCatForLock === 'बयानबाजी'
+                        );
                         const updates: any = {
                           frameDesign: f.id,
                           customDynamicFrame: match ? match : null,
@@ -2598,6 +2625,23 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           logoX: undefined,
                           logoY: undefined,
                           isTestMode: false,
+                          ...(!isBayanbaziCat
+                            ? {
+                                speakerName: '',
+                                speakerDesignation: '',
+                                speakerTitle: '',
+                                secondSpeakerName: '',
+                                secondSpeakerDesignation: '',
+                                secondSpeakerQuote: '',
+                                secondSpeakerPhoto: '',
+                              }
+                            : {}),
+                          ...(isPackageCat
+                            ? {
+                                statementBackgroundImageUrl: undefined,
+                                statementBackgroundColor: undefined,
+                              }
+                            : {}),
                         };
                         if (match?.typographyConfig?.primaryFontFamily) {
                           updates.headlineFontFamily = match.typographyConfig.primaryFontFamily;
@@ -2612,7 +2656,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         if (!card.subHeadline && match?.statementOptions?.subheadlineText) {
                           updates.subHeadline = match.statementOptions.subheadlineText;
                         }
-                        if (isPackageCat && !card.statementBackgroundImageUrl && !card.statementBackgroundColor) {
+                        if (isPackageCat) {
                           updates.headlineTextColor = '#FFFFFF';
                           updates.textColor = '#FFFFFF';
                           updates.highlightColor = '#FFE600';
@@ -5316,12 +5360,24 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           key={it.id}
                           type="button"
                           onClick={() => {
-                            const leaderDesig = (it as any).designation || (it as any).description || '';
+                            const catKey = (it.category || '').trim();
+                            const siblingWithDesig = catKey && catKey !== 'general'
+                              ? matchingCutouts.find((sib) =>
+                                  (sib.category || '').trim().toLowerCase() === catKey.toLowerCase() &&
+                                  Boolean((sib as any).designation || (sib as any).description)
+                                )
+                              : undefined;
+                            const leaderDesig =
+                              (it as any).designation ||
+                              (it as any).description ||
+                              (siblingWithDesig as any)?.designation ||
+                              (siblingWithDesig as any)?.description ||
+                              '';
                             onChange({
                               photoUrl: it.url,
                               images: { ...card.images, main: it.url },
                               imagePositions: { ...(card.imagePositions || {}), main: { x: 50, y: 50, zoom: 1 } },
-                              ...(it.category && it.category !== 'general' ? { speakerName: it.category.trim() } : {}),
+                              ...(catKey && catKey !== 'general' ? { speakerName: catKey } : {}),
                               ...(leaderDesig ? { speakerDesignation: String(leaderDesig).trim() } : {}),
                             });
                           }}

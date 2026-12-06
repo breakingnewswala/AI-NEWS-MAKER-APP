@@ -1898,12 +1898,25 @@ async function drawAuthoritativeDynamicFrameCanvas(
   }
 
   // LAYER 1: PHOTO SLOTS (Regular/Breaking: underneath PNG artwork; Bayanbazi/Package/SecondLayer: above BG artwork)
+  const rawResolvedSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout).filter((slot, idx) => {
+    const photoLayer = df.layers?.find((l) => l.id === `layer_photo_${slot.id}`) || (idx === 0 ? df.layers?.find((l) => l.type === 'photo') : undefined);
+    return photoLayer ? photoLayer.visible !== false : true;
+  });
+  const pngOverlaySlotRectExp = df.layers?.find((l) => l.id === 'layer_png_overlay')?.rect;
   const effectivePhotoSlots = isTextBreakingFrame
     ? []
-    : resolveEffectivePhotoSlots(df.photoSlots, card.layout).filter((slot, idx) => {
-        const photoLayer = df.layers?.find((l) => l.id === `layer_photo_${slot.id}`) || (idx === 0 ? df.layers?.find((l) => l.type === 'photo') : undefined);
-        return photoLayer ? photoLayer.visible !== false : true;
-      });
+    : (isPackageFrame && isPkgPngLayoutExp)
+    ? [{
+        id: 'slot_pkg_png',
+        name: 'पैकेज PNG कटआउट',
+        slotType: 'cutout' as const,
+        cropMode: 'contain' as const,
+        bgRemoval: true,
+        rect: (pngOverlaySlotRectExp && !(pngOverlaySlotRectExp.x === 0 && pngOverlaySlotRectExp.y === 0 && pngOverlaySlotRectExp.width === 100 && pngOverlaySlotRectExp.height === 100))
+          ? pngOverlaySlotRectExp
+          : { x: 10, y: 34, width: 80, height: 58 },
+      }]
+    : rawResolvedSlots;
   const explicitPhotoLayerZ = df.layers?.find((l) => l.type === 'photo')?.zIndex;
   const isPhotoSecondLayer = explicitPhotoLayerZ !== undefined
     ? explicitPhotoLayerZ >= 10
@@ -1963,9 +1976,16 @@ async function drawAuthoritativeDynamicFrameCanvas(
           }
         }
         const isBayanbaziSlot = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+        const isPkgCutoutSlot = Boolean(hasPackagePngOverlay && sIdx === 0);
         const footerTopPct = df.footerConfig?.rect?.y ?? 92;
-        const expandedTopPct = isBayanbaziSlot ? Math.max(36, slot.rect.y - 16) : slot.rect.y;
-        const expandedBottomPct = isBayanbaziSlot ? Math.min(footerTopPct, slot.rect.y + slot.rect.height) : (slot.rect.y + slot.rect.height);
+        const expandedTopPct = isBayanbaziSlot
+          ? Math.max(36, slot.rect.y - 16)
+          : isPkgCutoutSlot
+          ? Math.max(32, slot.rect.y - 12)
+          : slot.rect.y;
+        const expandedBottomPct = (isBayanbaziSlot || isPkgCutoutSlot)
+          ? Math.min(footerTopPct, slot.rect.y + slot.rect.height)
+          : (slot.rect.y + slot.rect.height);
         const slotX = (slot.rect.x / 100) * width;
         const slotY = (expandedTopPct / 100) * height;
         const slotW = (slot.rect.width / 100) * width;
@@ -2016,8 +2036,11 @@ async function drawAuthoritativeDynamicFrameCanvas(
           }
         } else if ((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval) {
           const isBayanCutout = Boolean(isStatementFrame && !(hasPackagePngOverlay && sIdx === 0));
+          const isPkgPngCutout = Boolean(hasPackagePngOverlay && sIdx === 0);
           const effectiveZoom = isBayanCutout
             ? ((!crop.zoom || crop.zoom === 1) ? 1.24 : zoom * 1.24)
+            : isPkgPngCutout
+            ? ((!crop.zoom || crop.zoom === 1) ? 1.05 : zoom)
             : zoom;
           const imgRatio = pImg.naturalWidth / Math.max(1, pImg.naturalHeight);
           const slotRatio = slotW / Math.max(1, slotH);
@@ -2030,8 +2053,9 @@ async function drawAuthoritativeDynamicFrameCanvas(
           }
           const zoomedW = dw * effectiveZoom;
           const zoomedH = dh * effectiveZoom;
-          const panShiftX = isBayanCutout ? (((crop.x ?? 50) - 50) / 100) * slotW * 0.65 : 0;
-          const panShiftY = isBayanCutout ? (((crop.y ?? 50) - 50) / 100) * slotH * 0.65 : 0;
+          const panFactor = isPkgPngCutout ? 0.85 : (isBayanCutout ? 0.65 : 0);
+          const panShiftX = panFactor ? (((crop.x ?? 50) - 50) / 100) * slotW * panFactor : 0;
+          const panShiftY = panFactor ? (((crop.y ?? 50) - 50) / 100) * slotH * panFactor : 0;
           const dx = (slotX + (slotW - zoomedW) * 0.5) + panShiftX;
           const dy = (slotY + (slotH - zoomedH)) + panShiftY;
           ctx.save();
@@ -2777,7 +2801,30 @@ async function drawAuthoritativeDynamicFrameCanvas(
   const hh = (textSlot.rect.height / 100) * height;
 
   const rawHeadline = resolveEffectiveHeadline(card.headline, card.formattedHeadline);
-  const textColor = card.headlineTextColor || card.textColor || (df as any).quoteTextColor || textSlot.textColor || '#FFFFFF';
+  const pkgBgHexExp = (
+    card.statementBackgroundColor ||
+    (!card.statementBackgroundImageUrl && isPackageFrame ? '#7F1D1D' : (!card.statementBackgroundImageUrl ? df.primaryBackgroundHex : '')) ||
+    ''
+  ).toLowerCase();
+  const bgImgHintExp = `${card.statementBackgroundImageUrl || ''}`.toLowerCase();
+  const isLightPkgBgExp = Boolean(
+    (pkgBgHexExp && (
+      pkgBgHexExp === '#ffffff' ||
+      pkgBgHexExp === '#f1f5f9' ||
+      pkgBgHexExp === '#f4ece1' ||
+      pkgBgHexExp === '#fff8eb' ||
+      pkgBgHexExp === '#fef3c7' ||
+      getHexLuminance(pkgBgHexExp) > 0.55
+    )) ||
+    /light|white|cream|mint|silver|ivory|beige|pastel|सफेद|क्रीम|हल्का/.test(bgImgHintExp)
+  );
+  const isDarkPkgBgExp = !isLightPkgBgExp && (
+    Boolean(card.statementBackgroundImageUrl) ||
+    Boolean(card.statementBackgroundColor) ||
+    isPackageFrame ||
+    getHexLuminance(df.primaryBackgroundHex || '#0B1329') <= 0.55
+  );
+  const textColor = card.headlineTextColor || (isLightPkgBgExp ? '#0F172A' : (isDarkPkgBgExp ? '#FFFFFF' : ((df as any).quoteTextColor || textSlot.textColor || card.textColor || '#FFFFFF')));
   const isBlack = textColor.toLowerCase() === '#000000' || textColor.toLowerCase() === 'black' || textColor.toLowerCase() === '#0f172a';
 
   const hasBg = textSlot.backgroundColor && textSlot.backgroundColor !== 'transparent';
@@ -2821,7 +2868,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
   if (rawHeadline && rawHeadline.trim().length > 0) {
     ctx.save();
     const fontFam = card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || textSlot.fontFamily || 'Baloo 2';
-    const highlightColor = card.highlightColor || (df as any).primaryHighlightColor || (df as any).quoteHighlightColor || textSlot.highlightColor || (isBlack ? '#DC2626' : '#FFE600');
+    const highlightColor = card.highlightColor || (isLightPkgBgExp ? '#DC2626' : (isDarkPkgBgExp ? '#FFE600' : ((df as any).primaryHighlightColor || (df as any).quoteHighlightColor || textSlot.highlightColor || (isBlack ? '#DC2626' : '#FFE600'))));
 
     const align = ((card as any).headlineAlignment || textSlot.alignment || 'center') as CanvasTextAlign;
     const paddedHw = Math.max(50, hw - 30);
@@ -2947,8 +2994,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.restore();
     }
 
-    const spkName = (card.speakerName || df.statementOptions?.speakerName || '').trim();
-    const spkDesig = (card.speakerDesignation || df.statementOptions?.speakerDesignation || '').trim();
+    const spkName = isStatementFrame ? (card.speakerName || df.statementOptions?.speakerName || '').trim() : '';
+    const spkDesig = isStatementFrame ? (card.speakerDesignation || df.statementOptions?.speakerDesignation || '').trim() : '';
     if (spkName || spkDesig) {
       const spkRect = df.statementOptions?.speakerBoxRect || { x: 48, y: 46, width: 46, height: 12 };
       const bx = (spkRect.x / 100) * width;
