@@ -60,7 +60,7 @@ import {
 } from 'lucide-react';
 import { fetchUserFavorites, toggleUserFavorite, getUserFavoritesLocal } from '../lib/userFavoritesManager';
 import { scheduleNewsReminder, cancelNewsReminder, getUserRemindersLocal, UserReminderItem } from '../lib/reminderManager';
-import { NewsFeedPost, filterActiveNews, isRealHindiNews, isPostMatchingAssignedCategory, THREE_DAYS_MS } from '../data/newsFeedData';
+import { NewsFeedPost, filterActiveNews, isRealHindiNews, isPostMatchingAssignedCategory, isManualRawNewsPost, THREE_DAYS_MS } from '../data/newsFeedData';
 import type { CardLayout } from '../types';
 import { inferStateFromDistrict } from '../data/indianStatesDistricts';
 const WhatsAppNotificationCenterModal = React.lazy(() => import('./WhatsAppNotificationCenterModal').then((m) => ({ default: m.WhatsAppNotificationCenterModal })));
@@ -1606,7 +1606,18 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
   const [localPosts, setLocalPosts] = useState<NewsFeedPost[]>(() => posts);
   useEffect(() => {
-    setLocalPosts(posts);
+    setLocalPosts((prev) => {
+      const now = Date.now();
+      const serverIds = new Set((posts || []).map((p) => p?.id).filter(Boolean));
+      const recentManual = (prev || []).filter((p) => {
+        if (!p?.id) return false;
+        const isManual = String(p.id).startsWith('raw-') || String(p.id).startsWith('post-raw-') || (p as any).isManualRawNews === true;
+        if (!isManual || serverIds.has(p.id)) return false;
+        const ts = Number(p.timestamp || 0);
+        return ts > 0 && now - ts < 5 * 60 * 1000;
+      });
+      return recentManual.length > 0 ? [...recentManual, ...(posts || [])] : posts;
+    });
   }, [posts]);
 
   useEffect(() => {
@@ -1641,13 +1652,16 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [rawStatus, setRawStatus] = useState<'Draft' | 'Pending' | 'Published'>('Published');
   const [rawSaving, setRawSaving] = useState(false);
   const [rawPreviewMode, setRawPreviewMode] = useState(false);
-  const [rawBreakingHeadlines, setRawBreakingHeadlines] = useState<string[]>([]);
+  const [rawBreakingHeadlines, setRawBreakingHeadlines] = useState<string[]>(['', '', '', '', '']);
+  const [rawBreakingSubheadlines, setRawBreakingSubheadlines] = useState<string[]>(['', '', '']);
   const [rawTextBreakingMode, setRawTextBreakingMode] = useState<'headline_only' | 'headline_with_desc'>('headline_only');
   const [rawSuvicharCategories, setRawSuvicharCategories] = useState<string[]>([]);
   const [rawSuvicharCustomTopic, setRawSuvicharCustomTopic] = useState('');
   const [rawSuvicharBadge, setRawSuvicharBadge] = useState('🌅 आज का विचार');
   const [rawSuvicharThoughtQuote, setRawSuvicharThoughtQuote] = useState('');
   const [rawSuvicharFormattedHeadline, setRawSuvicharFormattedHeadline] = useState('');
+  const [rawSuvicharChatGptPrompt, setRawSuvicharChatGptPrompt] = useState('');
+  const [rawSuvicharIsUploadedGraphic, setRawSuvicharIsUploadedGraphic] = useState(false);
   const [isGeneratingRawSuvichar, setIsGeneratingRawSuvichar] = useState(false);
   const [rawHealthCategories, setRawHealthCategories] = useState<string[]>([]);
   const [rawHealthCustomTopic, setRawHealthCustomTopic] = useState('');
@@ -1687,13 +1701,19 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       if (resp.ok) {
         const data = await resp.json();
         if (rawNewsType === 'text_breaking' && Array.isArray(data?.breakingHeadlines) && data.breakingHeadlines.length > 0) {
-          setRawBreakingHeadlines(data.breakingHeadlines.slice(0, 5));
-          setRawHeadline(data.breakingHeadlines[0] || data?.headline || '');
+          const padded = [0, 1, 2, 3, 4].map((i) => String(data.breakingHeadlines[i] || '').trim());
+          setRawBreakingHeadlines(padded);
+          setRawHeadline(padded[0] || data?.headline || '');
         } else if (data?.headline) {
           setRawHeadline(data.headline);
         }
-        if (rawNewsType === 'text_breaking' && data?.subheadline && !rawSubheadline) {
-          setRawSubheadline(data.subheadline);
+        if (rawNewsType === 'text_breaking' && data?.subheadline) {
+          if (!rawSubheadline) setRawSubheadline(data.subheadline);
+          setRawBreakingSubheadlines((prev) => [
+            prev[0] || data.subheadline || '',
+            prev[1] || (Array.isArray(data?.subheadlines) ? data.subheadlines[1] : '') || '',
+            prev[2] || (Array.isArray(data?.subheadlines) ? data.subheadlines[2] : '') || '',
+          ]);
         }
         if (data?.description) setRawDescription(data.description);
         if (data?.location) setRawLocation(data.location);
@@ -1745,10 +1765,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       });
       if (resp.ok) {
         const data = await resp.json();
+        if (withImage && data?.imageUrl) setRawImageUrl(data.imageUrl);
         if (data?.headline) setRawHeadline(data.headline);
         if (data?.description) setRawDescription(data.description);
         if (data?.chatGptPrompt) setRawHealthChatGptPrompt(data.chatGptPrompt);
-        if (withImage && data?.imageUrl) setRawImageUrl(data.imageUrl);
+        if (withImage && data?.imageUrl) {
+          showAppSuccess('4:5 हेल्थ ग्राफिक और टेक्स्ट कंटेंट तैयार हो गया!', 'हेल्थ ग्राफिक');
+        }
       }
     } catch {}
     finally {
@@ -1760,9 +1783,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     if (isGeneratingRawSuvichar) return;
     setIsGeneratingRawSuvichar(true);
     try {
+      const authHeaders = await getAdminAuthHeadersAsync().catch(() => ({}));
       const resp = await fetch(getApiUrl('/api/generate-morning-jacket'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           categories: rawSuvicharCategories,
           customTopic: rawSuvicharCustomTopic.trim() || rawText.trim(),
@@ -1783,6 +1807,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         if (d?.summary) setRawDescription(d.summary);
         if (resJson?.imageUrl) {
           setRawImageUrl(resJson.imageUrl);
+          setRawSuvicharIsUploadedGraphic(false);
         } else {
           const fallbackBgs = [
             'https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1080&auto=format&fit=crop',
@@ -1790,6 +1815,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
             'https://images.unsplash.com/photo-1439853949127-fa647821eba0?q=80&w=1080&auto=format&fit=crop',
           ];
           setRawImageUrl(fallbackBgs[Date.now() % fallbackBgs.length]);
+          setRawSuvicharIsUploadedGraphic(false);
         }
       }
     } catch {}
@@ -1798,12 +1824,38 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     }
   };
 
+  const handleGenerateSuvicharPrompt = () => {
+    const topicText = rawSuvicharCustomTopic.trim() || rawSuvicharCategories.join(' + ') || 'सकारात्मक सोच और जीवन दर्शन';
+    const mainQuote = (rawHeadline || rawSuvicharFormattedHeadline || rawText || 'भीतर की जाग्रत चेतना से ही जीवन के अंधकार को मिटाकर स्वर्णिम प्रकाश का उदय संभव है।').trim();
+    const subQuote = rawSuvicharThoughtQuote.trim();
+    const badge = rawSuvicharBadge.trim() || '🌅 आज का विचार';
+    const promptText = `Create a complete, high-resolution 4:5 vertical (1080x1350) Hindi Suvichar (Motivational Quote) Poster ready to publish.
+
+📌 THEME / CATEGORY: ${topicText}
+🏷️ TOP BADGE TEXT: ${badge}
+
+📝 EXACT HINDI TEXT TO WRITE ON THE GRAPHIC (Devanagari Bold & Clean Typography):
+- MAIN SUVICHAR QUOTE (Center, Bold & Clear):
+  "${mainQuote}"
+${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` : ''}
+
+🎨 DESIGN & LAYOUT INSTRUCTIONS:
+1. Aspect Ratio: Strictly 4:5 Portrait (1080x1350).
+2. HEADER SAFE ZONE: Leave top 14% completely clean & uncluttered (space for channel logo).
+3. FOOTER SAFE ZONE: Leave bottom 10% completely clean solid/soft space (space for channel footer bar).
+4. VISUAL AESTHETIC: Warm spiritual/sunrise editorial palette with high contrast Devanagari typography, subtle golden glow, strictly NO watermark, NO random logos, NO gibberish text.`;
+    setRawSuvicharChatGptPrompt(promptText);
+  };
+
   const handleRawImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (loadEvt) => {
       setRawImageUrl(loadEvt.target?.result as string);
+      if (rawNewsType === 'suvichar') {
+        setRawSuvicharIsUploadedGraphic(true);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -1930,13 +1982,16 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   };
 
   const handleSaveRawNews = async () => {
-    if (!rawHeadline.trim() && !rawText.trim()) {
+    const firstTbHeadline = rawNewsType === 'text_breaking'
+      ? (rawHeadline.trim() || rawBreakingHeadlines.find((h) => h.trim()) || '')
+      : '';
+    if (!rawHeadline.trim() && !rawText.trim() && !firstTbHeadline) {
       showAppWarning('कृपया कम से कम हेडलाइन या रॉ टेक्स्ट दर्ज करें।', 'अनिवार्य विवरण');
       return;
     }
     setRawSaving(true);
     try {
-      const finalTitle = rawHeadline.trim() || rawText.slice(0, 120);
+      const finalTitle = rawHeadline.trim() || firstTbHeadline || rawText.slice(0, 120);
       const finalSummary = rawDescription.trim() || rawText;
 
       const isTextBreaking = rawNewsType === 'text_breaking';
@@ -1949,6 +2004,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       const tbHeadlines = isTextBreaking
         ? Array.from(new Set([finalTitle, ...rawBreakingHeadlines].map((h) => h.trim()).filter(Boolean))).slice(0, 5)
         : undefined;
+      const tbSubheadlines = (isTextBreaking && rawTextBreakingMode === 'headline_with_desc')
+        ? Array.from(new Set([rawSubheadline, ...rawBreakingSubheadlines].map((s) => s.trim()).filter(Boolean))).slice(0, 3)
+        : undefined;
+      const resolvedSubheadline = (isTextBreaking && rawTextBreakingMode === 'headline_only')
+        ? undefined
+        : ((tbSubheadlines && tbSubheadlines[0]) || rawSubheadline.trim() || undefined);
+      const isPublishedStatus = rawStatus === 'Published';
       const newRawPost: NewsFeedPost = {
         id: `raw-${Date.now()}`,
         title: finalTitle,
@@ -1975,23 +2037,28 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         additionalPhotos: finalAdditionalPhotos,
         breaking: rawNewsType !== 'bayanbazi' && !isSuvichar && !isHealth,
         isExclusive: true,
+        isManualRawNews: true,
+        status: isPublishedStatus ? 'APPROVED' : rawStatus,
+        isPublished: isPublishedStatus,
+        approvedAt: isPublishedStatus ? Date.now() : undefined,
         timestamp: Date.now(),
         location: (isSuvichar || isHealth) ? '' : (rawLocation || 'सेंट्रल डेस्क'),
         fullContent: finalSummary,
         newsType: rawNewsType,
-        ...(isTextBreaking ? { textBreakingMode: rawTextBreakingMode, approvedHeadlines: tbHeadlines } as any : {}),
+        ...(isTextBreaking ? { textBreakingMode: rawTextBreakingMode, approvedHeadlines: tbHeadlines, subheadlines: tbSubheadlines } as any : {}),
         ...(isSuvichar ? {
           badgeText: rawSuvicharBadge.trim() || '🌅 आज का विचार',
           thoughtQuote: rawSuvicharThoughtQuote.trim() || undefined,
           formattedHeadline: rawSuvicharFormattedHeadline.trim() || finalTitle,
           suvicharCategories: rawSuvicharCategories,
+          isUploadedGraphic: rawSuvicharIsUploadedGraphic,
         } as any : {}),
         ...(isHealth ? { healthCategories: rawHealthCategories } as any : {}),
-        subheadline: (isTextBreaking && rawTextBreakingMode === 'headline_only') ? undefined : (rawSubheadline.trim() || undefined),
+        subheadline: resolvedSubheadline,
         speakerName: rawSpeakerName.trim() || undefined,
         speakerDesignation: rawSpeakerDesignation.trim() || undefined,
         statementQuotes: validStatements.length > 0 ? validStatements : undefined,
-      };
+      } as any;
 
       // 1. Prepend to local state & localStorage for zero-latency home feed publishing
       setLocalPosts((prev) => {
@@ -2019,12 +2086,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
           newsType: rawNewsType,
           textBreakingMode: isTextBreaking ? rawTextBreakingMode : undefined,
           approvedHeadlines: tbHeadlines,
+          subheadlines: tbSubheadlines,
           badgeText: isSuvichar ? (rawSuvicharBadge.trim() || '🌅 आज का विचार') : undefined,
           thoughtQuote: isSuvichar ? (rawSuvicharThoughtQuote.trim() || undefined) : undefined,
           formattedHeadline: isSuvichar ? (rawSuvicharFormattedHeadline.trim() || finalTitle) : undefined,
           suvicharCategories: isSuvichar ? rawSuvicharCategories : undefined,
           healthCategories: isHealth ? rawHealthCategories : undefined,
-          subheadline: (isTextBreaking && rawTextBreakingMode === 'headline_only') ? undefined : (rawSubheadline.trim() || undefined),
+          subheadline: resolvedSubheadline,
           speakerName: rawSpeakerName.trim() || undefined,
           speakerDesignation: rawSpeakerDesignation.trim() || undefined,
           statementQuotes: validStatements,
@@ -2035,6 +2103,19 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       if (!saveResp.ok) {
         const errData = await saveResp.json().catch(() => ({}));
         console.error('[RawNews] Save failed:', errData?.error || saveResp.status);
+        showAppError(errData?.error || `खबर सर्वर पर सेव नहीं हो सकी (HTTP ${saveResp.status})।`, 'रॉ न्यूज़ त्रुटि');
+        return;
+      }
+      const saveData = await saveResp.json().catch(() => ({}));
+      if (saveData?.homePost) {
+        setLocalPosts((prev) => {
+          const filtered = prev.filter((p) => p.id !== newRawPost.id && p.id !== saveData.homePost.id);
+          const merged = [saveData.homePost, ...filtered];
+          try {
+            localStorage.setItem('app_news_posts_v2', JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
       }
 
       if (isTextBreaking && rawStatus === 'Published') {
@@ -2063,10 +2144,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       setRawSuvicharBadge('🌅 आज का विचार');
       setRawSuvicharThoughtQuote('');
       setRawSuvicharFormattedHeadline('');
+      setRawSuvicharChatGptPrompt('');
+      setRawSuvicharIsUploadedGraphic(false);
       setRawHealthCategories([]);
       setRawHealthCustomTopic('');
       setRawHealthChatGptPrompt('');
-      setRawBreakingHeadlines([]);
+      setRawBreakingHeadlines(['', '', '', '', '']);
+      setRawBreakingSubheadlines(['', '', '']);
       setRawTextBreakingMode('headline_only');
       setRawSpeakerName('');
       setRawSpeakerDesignation('');
@@ -2602,8 +2686,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     const retentionLimitMs = (retentionConfig?.durationHours || 72) * 3600 * 1000 || THREE_DAYS_MS;
 
     const baseFiltered = combinedPosts.filter((p) => {
-      // 0a. Strict Category / Regional Scope Check (prevents non-MP stories from bleeding into Madhya Pradesh category)
-      if (!isPostMatchingAssignedCategory(p)) {
+      // 0a. Strict Category / Regional Scope Check (manual raw news items bypass RSS regional scope filter)
+      if (!isManualRawNewsPost(p) && !isPostMatchingAssignedCategory(p)) {
         return false;
       }
 
@@ -3105,10 +3189,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 title="लंबित RSS खबरें फ़िल्टर करें"
               >
                 <div className="flex items-center gap-1 font-black text-sm">
-                  <Clock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <Clock className={`w-4 h-4 shrink-0 ${adminPendingOnly ? 'text-slate-950' : 'text-amber-500'}`} />
                   <span>{pendingRssCount}</span>
                 </div>
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">लंबित खबरें</span>
+                <span className={`text-[10px] font-bold mt-0.5 ${adminPendingOnly ? 'text-slate-950 font-black' : 'text-slate-500 dark:text-slate-400'}`}>लंबित खबरें</span>
               </button>
 
               {/* Card 3: Refresh Button */}
@@ -3310,21 +3394,18 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       <section aria-label="लाइव ब्रेकिंग न्यूज़ टिकर" className="w-full mb-3 select-none">
         <div className="rounded-2xl bg-gradient-to-r from-red-950/40 via-slate-900/90 to-red-950/40 border border-red-500/30 p-3 sm:p-4 shadow-xl backdrop-blur-md overflow-hidden relative group">
           {/* Ticker Top Bar */}
-          <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-red-500/20">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5">
+          <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-red-500/20">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
               </span>
-              <span className="text-xs sm:text-sm font-black text-red-500 tracking-wider uppercase flex items-center gap-1.5">
-                <Radio className="w-4 h-4 text-red-500 animate-pulse" />
-                लाइव ब्रेकिंग न्यूज़ टिकर
-              </span>
-              <span className="inline-flex text-[10px] font-extrabold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/30">
-                LIVE BULLETIN
+              <span className="text-xs sm:text-sm font-black text-red-500 tracking-wider uppercase flex items-center gap-1.5 truncate">
+                <Radio className="w-4 h-4 text-red-500 animate-pulse shrink-0" />
+                <span className="truncate">लाइव ब्रेकिंग न्यूज़ टिकर</span>
               </span>
             </div>
-            <div className="flex items-center gap-2 text-[10px] sm:text-xs text-slate-400 font-medium">
+            <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400 font-medium shrink-0">
               <span className="hidden md:inline">रोकने के लिए कर्सर रखें • क्लिक करके खबर बनाएं</span>
               <span className="inline-flex items-center gap-1 text-amber-400 font-bold">
                 <Zap className="w-3 h-3 text-amber-400" />
@@ -3802,8 +3883,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
 
 
-                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar) */}
-                      {canModerate && post.newsType !== 'suvichar' && (
+                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
+                      {canModerate && !['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
                         (post.sourceUrl || post.url) ? (
                           <a
                             href={post.sourceUrl || post.url}
@@ -3842,7 +3923,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       )}
                     </div>
 
-                    {/* 4. Social Media Story Section (Part H: UI Only, Full Width) */}
+                    {/* 4. Social Media Story Section (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
+                    {!['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
                     <div className="w-full mt-1.5 pt-1.5 border-t border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-900/60 p-1.5 rounded-xl border border-slate-800">
                       <div className="flex items-center gap-1 shrink-0">
                         <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
@@ -3886,6 +3968,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         </button>
                       )}
                     </div>
+                    )}
                   </div>
                 </div>
               );
@@ -4224,28 +4307,104 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                         {post.imageUrl && !isFallbackThumbnail(post.imageUrl) && (
                           <img
                             src={post.imageUrl}
-                            alt={post.title}
+                            alt=""
+                            aria-hidden="true"
                             className="absolute inset-0 w-full h-full object-cover"
                             loading="lazy"
                             referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
                           />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/45 to-black/55" />
-                        <div className="relative z-10 max-w-[92%] rounded-2xl bg-black/55 backdrop-blur-md border border-amber-400/35 px-4 py-5 shadow-2xl space-y-2.5">
-                          <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow">
-                            {(post as any).badgeText || '🌅 आज का विचार'}
+                        {!((post as any).isUploadedGraphic && post.imageUrl && !isFallbackThumbnail(post.imageUrl)) && (
+                          <>
+                            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/45 to-black/55" />
+                            <div className="relative z-10 max-w-[92%] rounded-2xl bg-black/55 backdrop-blur-md border border-amber-400/35 px-4 py-5 shadow-2xl space-y-2.5">
+                              <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow">
+                                {(post as any).badgeText || '🌅 आज का विचार'}
+                              </span>
+                              <p className="text-sm sm:text-base font-black text-white leading-relaxed drop-shadow">
+                                {cleanViewerHeadline(post.title)}
+                              </p>
+                              {(post as any).thoughtQuote && (
+                                <p className="text-[11px] font-semibold text-amber-200/95 leading-snug pt-1 border-t border-amber-400/25">
+                                  {(post as any).thoughtQuote}
+                                </p>
+                              )}
+                            </div>
+                          </>
+                        )}
+                        <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+                          {renderCardActions(post)}
+                        </div>
+                      </div>
+                    ) : post.newsType === 'health' ? (
+                      <div
+                        onClick={() => setDetailModalPost(post)}
+                        className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-br from-emerald-950 via-slate-900 to-teal-950 cursor-pointer flex items-center justify-center p-4 text-center"
+                        title="क्लिक करके पूरा हेल्थ ग्राफिक देखें"
+                      >
+                        {post.imageUrl && !isFallbackThumbnail(post.imageUrl) && (
+                          <img
+                            src={post.imageUrl}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 w-full h-full object-cover"
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        )}
+                        {(!post.imageUrl || isFallbackThumbnail(post.imageUrl)) && (
+                          <>
+                            <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/60 via-slate-900/70 to-emerald-950/80" />
+                            <div className="relative z-10 max-w-[92%] rounded-2xl bg-black/55 backdrop-blur-md border border-emerald-400/40 px-4 py-5 shadow-2xl space-y-2">
+                              <span className="inline-block px-3 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow">
+                                🩺 हेल्थ टिप्स
+                              </span>
+                              <p className="text-sm sm:text-base font-black text-white leading-relaxed drop-shadow">
+                                {cleanViewerHeadline(post.title)}
+                              </p>
+                            </div>
+                          </>
+                        )}
+                        <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+                          {renderCardActions(post)}
+                        </div>
+                      </div>
+                    ) : post.newsType === 'text_breaking' ? (
+                      <div
+                        onClick={() => setDetailModalPost(post)}
+                        className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-br from-red-950 via-slate-950 to-amber-950 cursor-pointer flex flex-col justify-between p-4 text-center border-b border-red-500/30"
+                        title="क्लिक करके पूरा ब्रेकिंग समाचार देखें"
+                      >
+                        <div className="flex items-center justify-between gap-2 z-10">
+                          <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black tracking-wider uppercase shadow">
+                            ⚡ टेक्स्ट ब्रेकिंग
                           </span>
-                          <p className="text-sm sm:text-base font-black text-white leading-relaxed drop-shadow">
+                          <div className="flex items-center gap-1.5">
+                            {renderCardActions(post)}
+                          </div>
+                        </div>
+                        <div className="relative z-10 my-auto rounded-2xl bg-black/60 backdrop-blur-md border-2 border-red-500/60 px-4 py-5 shadow-2xl space-y-2.5">
+                          <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                            BREAKING NEWS
+                          </span>
+                          <h4 className="text-base sm:text-lg font-black text-white leading-snug drop-shadow">
                             {cleanViewerHeadline(post.title)}
-                          </p>
-                          {(post as any).thoughtQuote && (
-                            <p className="text-[11px] font-semibold text-amber-200/95 leading-snug pt-1 border-t border-amber-400/25">
-                              {(post as any).thoughtQuote}
+                          </h4>
+                          {(post.subheadline || (post as any).subHeadline) && (
+                            <p className="text-xs font-bold text-amber-200 leading-snug pt-1.5 border-t border-red-500/30">
+                              {post.subheadline || (post as any).subHeadline}
                             </p>
                           )}
                         </div>
-                        <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
-                          {renderCardActions(post)}
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-300 z-10">
+                          <span>{post.location ? `📍 ${post.location}` : 'सेंट्रल डेस्क'}</span>
+                          <span>{formatDynamicTime(post.timestamp, post.publishedTime)}</span>
                         </div>
                       </div>
                     ) : post.newsType === 'package_frame' ? (
@@ -4275,15 +4434,20 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                               />
                             </div>
 
-                            {/* Centered Header: Headline + Subheadline */}
+                            {/* Centered Header: Headline + Subheadline + Speaker Name */}
                             <div className="relative z-20 px-4 pt-1.5 text-center space-y-1">
                               <h4 className="text-sm sm:text-base font-black text-slate-900 leading-snug line-clamp-3">
                                 {cleanViewerHeadline(post.title)}
                               </h4>
-                              {(post as any).subHeadline && (
+                              {(post.subheadline || (post as any).subHeadline) && (
                                 <p className="text-[11px] font-bold italic text-slate-700 leading-snug line-clamp-2">
-                                  {(post as any).subHeadline}
+                                  {post.subheadline || (post as any).subHeadline}
                                 </p>
+                              )}
+                              {post.speakerName && (
+                                <span className="inline-block px-2 py-0.5 rounded-full bg-slate-900/90 text-amber-300 text-[10px] font-black shadow-sm">
+                                  {post.speakerName}{post.speakerDesignation ? ` · ${post.speakerDesignation}` : ''}
+                                </span>
                               )}
                             </div>
 
@@ -4460,7 +4624,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                     </div>
                     )}
 
-                    {post.newsType !== 'suvichar' && (
+                    {!['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
                     <div className="p-4 space-y-2">
                       {canModerate && (
                         <div className="text-xs text-amber-400/90 font-medium">
@@ -4618,8 +4782,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
 
 
-                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar) */}
-                      {canModerate && post.newsType !== 'suvichar' && (
+                      {/* Admin / Master Admin Only: वेबसाइट पर जाएँ button (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
+                      {canModerate && !['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
                         (post.sourceUrl || post.url) ? (
                           <a
                             href={post.sourceUrl || post.url}
@@ -4658,8 +4822,8 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       )}
                     </div>
 
-                    {/* Social Media Story Section (Hidden for Suvichar so only single CTA button shows) */}
-                    {post.newsType !== 'suvichar' && (
+                    {/* Social Media Story Section (Hidden for Suvichar, Health, Text Breaking & Package Frame) */}
+                    {!['suvichar', 'health', 'text_breaking', 'package_frame'].includes(post.newsType || '') && (
                     <div className="w-full mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-slate-950/60 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-1 shrink-0">
                         <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
@@ -6044,15 +6208,24 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                 <div className="p-3 bg-amber-950/30 border border-amber-500/40 rounded-xl space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-black text-amber-300">🌅 AI सुविचार टेस्ट फ्यूजन (12 श्रेणियाँ — 1 या अधिक चुनें):</span>
-                    <button
-                      type="button"
-                      disabled={isGeneratingRawSuvichar}
-                      onClick={handleGenerateRawSuvichar}
-                      className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow"
-                    >
-                      <Sparkles className={`w-3.5 h-3.5 ${isGeneratingRawSuvichar ? 'animate-spin' : ''}`} />
-                      <span>{isGeneratingRawSuvichar ? 'AI सुविचार बना रहा है...' : '✨ 1-क्लिक AI सुविचार बनाएं'}</span>
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={isGeneratingRawSuvichar}
+                        onClick={handleGenerateRawSuvichar}
+                        className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow"
+                      >
+                        <Sparkles className={`w-3.5 h-3.5 ${isGeneratingRawSuvichar ? 'animate-spin' : ''}`} />
+                        <span>{isGeneratingRawSuvichar ? 'AI सुविचार बना रहा है...' : '✨ 1-क्लिक AI सुविचार बनाएं'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleGenerateSuvicharPrompt}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-black text-xs cursor-pointer"
+                      >
+                        📋 प्रॉम्प्ट प्राप्त करें (ChatGPT)
+                      </button>
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {[
@@ -6115,6 +6288,38 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                     placeholder="सारगर्भित जीवन-सूत्र / सब-कोट (Thought Quote)..."
                     className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
                   />
+                  <div className="pt-1.5 border-t border-amber-500/20 flex items-center gap-3 flex-wrap">
+                    <label className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
+                      <Upload className="w-3.5 h-3.5 text-amber-400" />
+                      <span>{rawImageUrl ? '4:5 सुविचार ग्राफिक बदलें' : 'सिंगल 4:5 सुविचार ग्राफिक अपलोड करें'}</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handleRawImageUpload} />
+                    </label>
+                    {rawImageUrl && (
+                      <div className="flex items-center gap-2">
+                        <img src={rawImageUrl} alt="Suvichar Preview" className="w-12 h-14 object-cover rounded-lg border border-amber-500/50 shadow" />
+                        <span className="text-[11px] text-emerald-300 font-bold">✓ इमेज तैयार</span>
+                        <button type="button" onClick={() => { setRawImageUrl(''); setRawSuvicharIsUploadedGraphic(false); }} className="text-xs text-red-400 font-bold cursor-pointer">✕</button>
+                      </div>
+                    )}
+                  </div>
+                  {rawSuvicharChatGptPrompt && (
+                    <div className="p-2.5 rounded-lg bg-slate-950 border border-amber-500/30 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
+                        <span>ChatGPT सुविचार इमेज प्रॉम्प्ट (कॉपी करके ChatGPT में उपयोग करें):</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(rawSuvicharChatGptPrompt).catch(() => {});
+                            showAppSuccess('सुविचार प्रॉम्प्ट क्लिपबोर्ड में कॉपी हो गया!', 'कॉपी');
+                          }}
+                          className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[10px] cursor-pointer"
+                        >
+                          कॉपी करें
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-300 whitespace-pre-line">{rawSuvicharChatGptPrompt}</p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -6151,23 +6356,56 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
                       हेडलाइन + विवरण (Subheadline)
                     </button>
                   </div>
-                  {rawBreakingHeadlines.length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-amber-500/20">
+                    <span className="text-[11px] font-bold text-amber-200 block">
+                      5 ब्रेकिंग हेडलाइन्स (पहली हेडलाइन होम कार्ड पर दिखेगी):
+                    </span>
+                    <div className="space-y-1.5">
+                      {[0, 1, 2, 3, 4].map((bIdx) => (
+                        <div key={bIdx} className="flex items-center gap-1.5">
+                          <span className="text-[11px] font-black text-amber-400 w-5 text-center shrink-0">{bIdx + 1}.</span>
+                          <input
+                            type="text"
+                            value={bIdx === 0 ? (rawHeadline || rawBreakingHeadlines[0] || '') : (rawBreakingHeadlines[bIdx] || '')}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (bIdx === 0) setRawHeadline(val);
+                              setRawBreakingHeadlines((prev) => {
+                                const next = [0, 1, 2, 3, 4].map((i) => prev[i] || '');
+                                next[bIdx] = val;
+                                return next;
+                              });
+                            }}
+                            placeholder={`ब्रेकिंग हेडलाइन #${bIdx + 1}${bIdx === 0 ? ' (मुख्य / होम कार्ड)' : ' (वैकल्पिक)'}...`}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  {rawTextBreakingMode === 'headline_with_desc' && (
                     <div className="space-y-1.5 pt-1 border-t border-amber-500/20">
-                      <span className="text-[11px] font-bold text-amber-200 block">AI जनरेटेड 5 ब्रेकिंग हेडलाइन विकल्प (चुनें):</span>
-                      <div className="space-y-1">
-                        {rawBreakingHeadlines.map((bh, bIdx) => (
-                          <button
-                            key={bIdx}
-                            type="button"
-                            onClick={() => setRawHeadline(bh)}
-                            className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                              rawHeadline === bh
-                                ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                                : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-amber-500/40'
-                            }`}
-                          >
-                            {bIdx + 1}. {bh}
-                          </button>
+                      <span className="text-[11px] font-bold text-amber-200 block">
+                        सब-हेडलाइन्स (2-3 वैकल्पिक सब-हेडलाइन):
+                      </span>
+                      <div className="space-y-1.5">
+                        {[0, 1, 2].map((sIdx) => (
+                          <input
+                            key={sIdx}
+                            type="text"
+                            value={sIdx === 0 ? (rawSubheadline || rawBreakingSubheadlines[0] || '') : (rawBreakingSubheadlines[sIdx] || '')}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (sIdx === 0) setRawSubheadline(val);
+                              setRawBreakingSubheadlines((prev) => {
+                                const next = [0, 1, 2].map((i) => prev[i] || '');
+                                next[sIdx] = val;
+                                return next;
+                              });
+                            }}
+                            placeholder={`सब-हेडलाइन #${sIdx + 1}...`}
+                            className="w-full px-2.5 py-1.5 bg-slate-950 border border-amber-500/30 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                          />
                         ))}
                       </div>
                     </div>
@@ -7880,7 +8118,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         <button
           type="button"
           onClick={scrollToTop}
-          className="fixed bottom-20 right-4 z-40 px-3.5 py-2 bg-slate-900/90 hover:bg-slate-800 text-amber-400 border border-amber-400/40 rounded-full shadow-2xl backdrop-blur-md flex items-center gap-1.5 text-xs font-black transition-all transform hover:scale-105 cursor-pointer animate-in fade-in slide-in-from-bottom-4"
+          className="fixed bottom-20 left-3 sm:left-auto sm:bottom-16 sm:right-5 z-40 px-3 sm:px-3.5 py-2 bg-slate-900/95 hover:bg-slate-800 text-amber-400 border border-amber-400/40 rounded-full shadow-2xl backdrop-blur-md flex items-center gap-1.5 text-xs font-black transition-all transform hover:scale-105 cursor-pointer animate-in fade-in slide-in-from-bottom-4"
           title="शीर्ष पर वापस जाएं"
         >
           <ArrowUp className="w-4 h-4 text-amber-400" />

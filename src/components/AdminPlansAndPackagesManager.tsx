@@ -6592,20 +6592,21 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 </span>
               </div>
 
-              <form onSubmit={handleAddCategoryUnified} className="flex items-center gap-2">
+              <form onSubmit={handleAddCategoryUnified} className="flex items-center gap-2 w-full min-w-0">
                 <input
                   type="text"
                   value={newCatInput}
                   onChange={(e) => setNewCatInput(e.target.value)}
-                  placeholder="नई श्रेणी का नाम जोड़ें (उदा. खेती-किसानी, स्वास्थ्य, क्राइम, टेक...)"
-                  className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-hidden"
+                  placeholder="नई श्रेणी का नाम जोड़ें (उदा. खेती-किसानी, स्वास्थ्य...)"
+                  className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-hidden"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-xs rounded-xl shadow cursor-pointer transition flex items-center gap-1 shrink-0"
+                  className="px-3 sm:px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-xs rounded-xl shadow cursor-pointer transition flex items-center gap-1 shrink-0 whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>+ नई श्रेणी जोड़ें</span>
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span className="sm:hidden">जोड़ें</span>
+                  <span className="hidden sm:inline">नई श्रेणी जोड़ें</span>
                 </button>
               </form>
 
@@ -7284,41 +7285,43 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
           {subTab === 'analytics' && (
             <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200 space-y-5">
               {/* Top Sub-Nav & Refresh */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/80 p-3 rounded-xl border border-slate-800">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAnalyticsTab('news')}
-                    className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
-                      analyticsTab === 'news'
-                        ? 'bg-amber-500 text-slate-950 shadow-md'
-                        : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
-                    }`}
-                  >
-                    <span>📰 समाचार विश्लेषण (News Analytics)</span>
-                  </button>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:flex sm:items-center sm:justify-between gap-2 sm:gap-3 bg-slate-900/80 p-2.5 sm:p-3 rounded-xl border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsTab('news')}
+                  className={`px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 min-w-0 ${
+                    analyticsTab === 'news'
+                      ? 'bg-amber-500 text-slate-950 shadow-md'
+                      : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  <span className="truncate sm:hidden">📰 समाचार विश्लेषण</span>
+                  <span className="hidden sm:inline">📰 समाचार विश्लेषण (News Analytics)</span>
+                </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setAnalyticsTab('video')}
-                    className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
-                      analyticsTab === 'video'
-                        ? 'bg-purple-600 text-white shadow-md'
-                        : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
-                    }`}
-                  >
-                    <span>🎬 वीडियो विश्लेषण (Video Analytics)</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsTab('video')}
+                  className={`px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 min-w-0 ${
+                    analyticsTab === 'video'
+                      ? 'bg-purple-600 text-white shadow-md'
+                      : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  <span className="truncate sm:hidden">🎬 वीडियो विश्लेषण</span>
+                  <span className="hidden sm:inline">🎬 वीडियो विश्लेषण (Video Analytics)</span>
+                </button>
 
                 <button
                   type="button"
                   onClick={fetchAnalytics}
                   disabled={isLoadingAnalytics}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer self-start sm:self-auto"
+                  title="डेटा रीफ्रेश करें"
+                  className="px-2.5 sm:px-3 py-2 sm:py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] sm:text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 sm:ml-auto"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingAnalytics ? 'animate-spin text-amber-400' : ''}`} />
-                  <span>{isLoadingAnalytics ? 'लोड हो रहा है...' : 'रीफ्रेश डेटा'}</span>
+                  <span className="hidden sm:inline">{isLoadingAnalytics ? 'लोड हो रहा है...' : 'रीफ्रेश डेटा'}</span>
+                  <span className="sm:hidden">{isLoadingAnalytics ? '...' : 'रीफ्रेश'}</span>
                 </button>
               </div>
 

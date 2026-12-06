@@ -4047,7 +4047,7 @@ export default function App() {
       return new Set();
     };
 
-    if (!targetImageForStudio) {
+    if (!targetImageForStudio && !['suvichar', 'health', 'text_breaking'].includes(post.newsType || '')) {
       try {
         addNotification({
           title: 'फोटो अपलोड आवश्यक (Step 4)',
@@ -4477,13 +4477,25 @@ export default function App() {
                   id: 'slot_headline_1',
                   name: 'मुख्य हेडलाइन',
                   role: 'headline',
-                  rect: { x: 6, y: 13, width: 88, height: 15 },
+                  rect: { x: 6, y: 12, width: 88, height: 14 },
                   fontFamily: 'Baloo 2',
-                  fontSize: 54,
+                  fontSize: 52,
                   fontWeight: '900',
                   textColor: '#0F172A',
                   alignment: 'center',
                   maxLines: 3,
+                },
+                {
+                  id: 'slot_subheadline_1',
+                  name: 'सब-हेडलाइन / नेता का नाम',
+                  role: 'subheadline',
+                  rect: { x: 8, y: 27, width: 84, height: 10 },
+                  fontFamily: 'Noto Sans Devanagari',
+                  fontSize: 30,
+                  fontWeight: '700',
+                  textColor: '#334155',
+                  alignment: 'center',
+                  maxLines: 2,
                 },
               ],
               photoSlots: [
@@ -4595,7 +4607,7 @@ export default function App() {
           category: post.categoryName,
           summary: post.summary || '',
           newsType: post.newsType,
-          subHeadline: (post as any).subHeadline || post.subheadline || '',
+          subHeadline: (post as any).subHeadline || post.subheadline || ((post.newsType === 'package_frame' && post.speakerName) ? `${post.speakerName}${post.speakerDesignation ? ` · ${post.speakerDesignation}` : ''}` : ''),
           speakerName: post.speakerName || '',
           speakerDesignation: post.speakerDesignation || '',
           statementQuotes: post.statementQuotes || undefined,

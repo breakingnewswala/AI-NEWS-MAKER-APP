@@ -184,7 +184,7 @@ var require_server_firestore_adapter = __commonJS({
       }
       return res;
     }
-    async function firestoreWriteDoc(collection, docId, data) {
+    async function firestoreWriteDoc2(collection, docId, data) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
       const fields = {};
@@ -228,7 +228,7 @@ var require_server_firestore_adapter = __commonJS({
         req.end();
       });
     }
-    async function firestoreReadDoc(collection, docId) {
+    async function firestoreReadDoc2(collection, docId) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
       const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
@@ -327,7 +327,7 @@ var require_server_firestore_adapter = __commonJS({
         serviceAccount: sa,
         databaseId: DATABASE_ID
       };
-      const writeRes = await firestoreWriteDoc("system_health", testId, testPayload);
+      const writeRes = await firestoreWriteDoc2("system_health", testId, testPayload);
       if (!writeRes.success) {
         return {
           success: false,
@@ -338,7 +338,7 @@ var require_server_firestore_adapter = __commonJS({
           error: writeRes.error || "Write failed"
         };
       }
-      const readRes = await firestoreReadDoc("system_health", testId);
+      const readRes = await firestoreReadDoc2("system_health", testId);
       if (!readRes.success) {
         return {
           success: false,
@@ -365,8 +365,8 @@ var require_server_firestore_adapter = __commonJS({
       USE_FIRESTORE,
       getMetadataAccessToken,
       getRuntimeServiceAccount,
-      firestoreWriteDoc,
-      firestoreReadDoc,
+      firestoreWriteDoc: firestoreWriteDoc2,
+      firestoreReadDoc: firestoreReadDoc2,
       uploadToFirebaseStorage,
       runDiagnosticSelfTest
     };
@@ -459,7 +459,7 @@ var require_server_firestore_adapter = __commonJS({
       const cleanKey = (walletKey || "").toLowerCase().trim();
       if (!cleanKey) return { success: false, error: "Invalid walletKey" };
       const numAmount = Math.max(0, Number(amount) || 0);
-      const readRes = await firestoreReadDoc("wallets", cleanKey);
+      const readRes = await firestoreReadDoc2("wallets", cleanKey);
       const currentWallet = readRes.success && readRes.data ? readRes.data : {
         walletKey: cleanKey,
         coinBalance: 0,
@@ -485,7 +485,7 @@ var require_server_firestore_adapter = __commonJS({
       }
       currentWallet.coinBalance = newBalance;
       currentWallet.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-      const walletRes = await firestoreWriteDoc("wallets", cleanKey, currentWallet);
+      const walletRes = await firestoreWriteDoc2("wallets", cleanKey, currentWallet);
       if (!walletRes.success) return { success: false, error: walletRes.error };
       const txId = `tx_${type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const txPayload = {
@@ -501,7 +501,7 @@ var require_server_firestore_adapter = __commonJS({
         timestamp: Date.now(),
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      await firestoreWriteDoc("wallet_transactions", txId, txPayload);
+      await firestoreWriteDoc2("wallet_transactions", txId, txPayload);
       return {
         success: true,
         txId,
@@ -518,7 +518,7 @@ var require_server_firestore_adapter = __commonJS({
         orderId: cleanOrderId,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      const payRes = await firestoreWriteDoc("payment_transactions", cleanOrderId, paymentDoc);
+      const payRes = await firestoreWriteDoc2("payment_transactions", cleanOrderId, paymentDoc);
       if (!payRes.success) return { success: false, error: payRes.error };
       const email = (paymentData.customerEmail || "").toLowerCase().trim();
       if (email && (paymentData.orderStatus === "PAID" || paymentData.orderStatus === "SUCCESS")) {
@@ -532,7 +532,7 @@ var require_server_firestore_adapter = __commonJS({
     async function atomicUpdateMembership(email, tier, planName, durationDays = 365) {
       const cleanEmail = (email || "").toLowerCase().trim();
       if (!cleanEmail) return { success: false, error: "Invalid email" };
-      const userRes = await firestoreReadDoc("users", cleanEmail);
+      const userRes = await firestoreReadDoc2("users", cleanEmail);
       const existingUser = userRes.success && userRes.data ? userRes.data : {
         email: cleanEmail,
         role: "user",
@@ -549,7 +549,7 @@ var require_server_firestore_adapter = __commonJS({
         isProfileLocked: true,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      await firestoreWriteDoc("users", cleanEmail, updatedUser);
+      await firestoreWriteDoc2("users", cleanEmail, updatedUser);
       return { success: true, email: cleanEmail, tier, planName, expiresAt };
     }
     module2.exports.atomicCoinTransaction = atomicCoinTransaction;
@@ -972,7 +972,7 @@ var require_server_firestore_adapter2 = __commonJS({
       }
       return res;
     }
-    async function firestoreWriteDoc(collection, docId, data) {
+    async function firestoreWriteDoc2(collection, docId, data) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
       const fields = {};
@@ -1017,7 +1017,7 @@ var require_server_firestore_adapter2 = __commonJS({
         req.end();
       });
     }
-    async function firestoreReadDoc(collection, docId) {
+    async function firestoreReadDoc2(collection, docId) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
       const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
@@ -1117,7 +1117,7 @@ var require_server_firestore_adapter2 = __commonJS({
         serviceAccount: sa,
         databaseId: DATABASE_ID
       };
-      const writeRes = await firestoreWriteDoc("system_health", testId, testPayload);
+      const writeRes = await firestoreWriteDoc2("system_health", testId, testPayload);
       if (!writeRes.success) {
         return {
           success: false,
@@ -1128,7 +1128,7 @@ var require_server_firestore_adapter2 = __commonJS({
           error: writeRes.error || "Write failed"
         };
       }
-      const readRes = await firestoreReadDoc("system_health", testId);
+      const readRes = await firestoreReadDoc2("system_health", testId);
       if (!readRes.success) {
         return {
           success: false,
@@ -1155,8 +1155,8 @@ var require_server_firestore_adapter2 = __commonJS({
       USE_FIRESTORE,
       getMetadataAccessToken,
       getRuntimeServiceAccount,
-      firestoreWriteDoc,
-      firestoreReadDoc,
+      firestoreWriteDoc: firestoreWriteDoc2,
+      firestoreReadDoc: firestoreReadDoc2,
       uploadToFirebaseStorage,
       runDiagnosticSelfTest
     };
@@ -1251,7 +1251,7 @@ var require_server_firestore_adapter2 = __commonJS({
       const cleanKey = (walletKey || "").toLowerCase().trim();
       if (!cleanKey) return { success: false, error: "Invalid walletKey" };
       const numAmount = Math.max(0, Number(amount) || 0);
-      const readRes = await firestoreReadDoc("wallets", cleanKey);
+      const readRes = await firestoreReadDoc2("wallets", cleanKey);
       const currentWallet = readRes.success && readRes.data ? readRes.data : {
         walletKey: cleanKey,
         coinBalance: 0,
@@ -1277,7 +1277,7 @@ var require_server_firestore_adapter2 = __commonJS({
       }
       currentWallet.coinBalance = newBalance;
       currentWallet.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-      const walletRes = await firestoreWriteDoc("wallets", cleanKey, currentWallet);
+      const walletRes = await firestoreWriteDoc2("wallets", cleanKey, currentWallet);
       if (!walletRes.success) return { success: false, error: walletRes.error };
       const txId = `tx_${type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const txPayload = {
@@ -1293,7 +1293,7 @@ var require_server_firestore_adapter2 = __commonJS({
         timestamp: Date.now(),
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      await firestoreWriteDoc("wallet_transactions", txId, txPayload);
+      await firestoreWriteDoc2("wallet_transactions", txId, txPayload);
       return {
         success: true,
         txId,
@@ -1310,7 +1310,7 @@ var require_server_firestore_adapter2 = __commonJS({
         orderId: cleanOrderId,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      const payRes = await firestoreWriteDoc("payment_transactions", cleanOrderId, paymentDoc);
+      const payRes = await firestoreWriteDoc2("payment_transactions", cleanOrderId, paymentDoc);
       if (!payRes.success) return { success: false, error: payRes.error };
       const email = (paymentData.customerEmail || "").toLowerCase().trim();
       if (email && (paymentData.orderStatus === "PAID" || paymentData.orderStatus === "SUCCESS")) {
@@ -1324,7 +1324,7 @@ var require_server_firestore_adapter2 = __commonJS({
     async function atomicUpdateMembership(email, tier, planName, durationDays = 365) {
       const cleanEmail = (email || "").toLowerCase().trim();
       if (!cleanEmail) return { success: false, error: "Invalid email" };
-      const userRes = await firestoreReadDoc("users", cleanEmail);
+      const userRes = await firestoreReadDoc2("users", cleanEmail);
       const existingUser = userRes.success && userRes.data ? userRes.data : {
         email: cleanEmail,
         role: "user",
@@ -1341,7 +1341,7 @@ var require_server_firestore_adapter2 = __commonJS({
         isProfileLocked: true,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      await firestoreWriteDoc("users", cleanEmail, updatedUser);
+      await firestoreWriteDoc2("users", cleanEmail, updatedUser);
       return { success: true, email: cleanEmail, tier, planName, expiresAt };
     }
     module2.exports.atomicCoinTransaction = atomicCoinTransaction;
@@ -19337,8 +19337,25 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
     let isGif = magic.format === "gif" || req.body?.logoType === "gif" || Boolean(req.body?.fileName && req.body.fileName.toLowerCase().endsWith(".gif"));
     if (isGif && !isAdmin) {
       const usersDb = loadUsersDatabase();
-      const reqUserRec = usersDb[requestingEmail] || Object.values(usersDb).find((u) => (u.email || "").toLowerCase().trim() === requestingEmail);
-      const uTier = String(reqUserRec?.tier || reqUserRec?.planName || authUser?.tier || "").toLowerCase();
+      const reqUserRec = (Array.isArray(usersDb) ? usersDb : Object.values(usersDb)).find(
+        (u) => (u?.email || "").toLowerCase().trim() === requestingEmail
+      ) || usersDb[requestingEmail];
+      const allProfiles = loadProfilesDatabase();
+      const profRec = allProfiles[requestingEmail] || Object.values(allProfiles).find(
+        (p) => (p?.email || "").toLowerCase().trim() === requestingEmail
+      );
+      const uTier = [
+        reqUserRec?.tier,
+        reqUserRec?.planName,
+        reqUserRec?.planKey,
+        reqUserRec?.subscriptionTier,
+        reqUserRec?.activePlan,
+        reqUserRec?.package,
+        profRec?.tier,
+        profRec?.planName,
+        authUser?.tier,
+        authUser?.planName
+      ].filter(Boolean).join(" ").toLowerCase();
       const isProOrVip = ["pro", "professional", "vip", "vip desk", "ultra"].some((t) => uTier.includes(t));
       if (!isProOrVip) {
         return res.status(403).json({ error: "\u{1F512} \u090F\u0928\u093F\u092E\u0947\u091F\u0947\u0921 GIF \u0932\u094B\u0917\u094B \u0915\u0947\u0935\u0932 Pro, VIP Desk \u0914\u0930 Master Admin \u0915\u0947 \u0932\u093F\u090F \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0964" });
@@ -27020,7 +27037,10 @@ app.get(["/api/user-profile", "/api/user/profile"], (req, res) => {
         match.whatsappVerifiedAt = reg.verifiedAt || match.whatsappVerifiedAt || Date.now();
       }
     }
-    const safeProfile = { ...match };
+    const safeProfile = {
+      ...match,
+      username: typeof match.username === "string" ? match.username.replace(/\s+/g, "").replace(/[^a-zA-Z0-9._@-]/g, "") : ""
+    };
     const cleanProfileEmail = (match.email || "").toLowerCase().trim();
     const cleanProfilePhone = (match.whatsappNumber || match.mobileNumber || match.mobile || "").toString().replace(/\D/g, "").slice(-10);
     const trialLedgerData = loadTrialLedger();
@@ -27213,7 +27233,7 @@ app.post(["/api/user-profile", "/api/user/profile"], async (req, res) => {
       defaultLocation: profile.defaultLocation !== void 0 && profile.defaultLocation !== null && String(profile.defaultLocation).trim() !== "" ? String(profile.defaultLocation).trim() : profile.district ? `${profile.district}${profile.state ? `, ${profile.state}` : ""}` : existing.defaultLocation || "",
       userId: profile.userId || profile.uid || existing.userId || cleanId,
       uid: profile.uid || profile.userId || existing.uid || cleanId,
-      username: finalUsername || "",
+      username: (finalUsername || "").toString().replace(/\s+/g, "").replace(/[^a-zA-Z0-9._@-]/g, ""),
       fullName: profile.fullName || profile.name || existing.fullName || "",
       role: safeRole,
       tier: safeTier,
@@ -30281,7 +30301,31 @@ ${tips.map((t, i) => `  ${i + 1}. ${t}`).join("\n")}
         console.warn("[Health AI Image] fallback:", imgErr?.message?.slice(0, 80));
       }
       if (!imageUrl) {
-        const safeSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="55%" stop-color="#D1FAE5"/><stop offset="100%" stop-color="#F0FDF4"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#hg)"/><circle cx="540" cy="675" r="290" fill="#10B981" fill-opacity="0.10"/><circle cx="540" cy="675" r="200" fill="#059669" fill-opacity="0.12"/><path d="M510 555h60v90h90v60h-90v90h-60v-90h-90v-60h90z" fill="#059669" fill-opacity="0.28"/></svg>`;
+        const escXml = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        const wrapLines = (text, maxChars) => {
+          const words = String(text || "").trim().split(/\s+/);
+          const lines = [];
+          let cur = "";
+          for (const w of words) {
+            if ((cur + " " + w).trim().length <= maxChars) {
+              cur = (cur + " " + w).trim();
+            } else {
+              if (cur) lines.push(cur);
+              cur = w;
+            }
+          }
+          if (cur) lines.push(cur);
+          return lines.slice(0, 3);
+        };
+        const hLines = wrapLines(headline, 28);
+        const hSvg = hLines.map((ln, idx) => `<text x="540" y="${265 + idx * 54}" text-anchor="middle" font-family="Noto Sans Devanagari, Arial, sans-serif" font-size="42" font-weight="900" fill="#064E3B">${escXml(ln)}</text>`).join("");
+        const tipsSvg = tips.slice(0, 4).map((t, idx) => {
+          const boxY = 470 + idx * 175;
+          const tLines = wrapLines(t, 36).slice(0, 2);
+          const tText = tLines.map((ln, li) => `<text x="195" y="${boxY + 62 + li * 38}" font-family="Noto Sans Devanagari, Arial, sans-serif" font-size="29" font-weight="700" fill="#0F172A">${escXml(ln)}</text>`).join("");
+          return `<rect x="84" y="${boxY}" width="912" height="145" rx="26" fill="#FFFFFF" fill-opacity="0.94" stroke="#10B981" stroke-width="3"/><circle cx="140" cy="${boxY + 72}" r="28" fill="#059669"/><text x="140" y="${boxY + 83}" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF">${idx + 1}</text>${tText}`;
+        }).join("");
+        const safeSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="55%" stop-color="#D1FAE5"/><stop offset="100%" stop-color="#F0FDF4"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#hg)"/><rect x="370" y="165" width="340" height="44" rx="22" fill="#059669"/><text x="540" y="195" text-anchor="middle" font-family="Noto Sans Devanagari, Arial, sans-serif" font-size="22" font-weight="900" fill="#FFFFFF">${escXml(cats[0] || "\u0939\u0947\u0932\u094D\u0925 \u0935\u093F\u0936\u0947\u0937")}</text>${hSvg}${tipsSvg}</svg>`;
         imageUrl = `data:image/svg+xml;base64,${Buffer.from(safeSvg, "utf8").toString("base64")}`;
       }
     }
@@ -30298,7 +30342,7 @@ ${tips.map((t, i) => `  ${i + 1}. ${t}`).join("\n")}
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.post("/api/admin/raw-news", (req, res) => {
+app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0905\u0927\u093F\u0915\u0943\u0924 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 \u0939\u0940 \u0930\u0949 \u0928\u094D\u092F\u0942\u091C\u093C \u092A\u094D\u0930\u092C\u0902\u0927\u093F\u0924 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
@@ -30310,6 +30354,39 @@ app.post("/api/admin/raw-news", (req, res) => {
     const id = payload.id || `raw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const status = payload.status || "Draft";
     const now = Date.now();
+    let resolvedImageUrl = typeof payload.imageUrl === "string" ? payload.imageUrl.trim() : "";
+    if (resolvedImageUrl.startsWith("data:image/")) {
+      try {
+        const m = resolvedImageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (m) {
+          const extRaw = m[1].toLowerCase().replace("jpeg", "jpg").replace("svg+xml", "svg");
+          const ext = ["png", "jpg", "webp", "gif", "svg"].includes(extRaw) ? extRaw : "png";
+          const imgBuf = Buffer.from(m[2], "base64");
+          if (imgBuf.length > 0 && imgBuf.length <= 20 * 1024 * 1024) {
+            const fname = `raw-${id}-${Date.now()}.${ext}`;
+            if (cloudStorage) {
+              const up = await cloudStorage.saveMedia({
+                buffer: imgBuf,
+                filename: fname,
+                contentType: `image/${ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext}`,
+                category: "thumbnails",
+                publicRead: true
+              });
+              if (up && up.url) resolvedImageUrl = up.url;
+            } else {
+              import_fs2.default.writeFileSync(import_path2.default.join(UPLOAD_THUMBNAILS_DIR, fname), imgBuf);
+              try {
+                import_fs2.default.writeFileSync(import_path2.default.join(WEB_UPLOAD_THUMBNAILS_DIR, fname), imgBuf);
+              } catch {
+              }
+              resolvedImageUrl = `/uploads/thumbnails/${fname}`;
+            }
+          }
+        }
+      } catch (imgSaveErr) {
+        console.warn("[RawNews] Base64 image persist warning:", imgSaveErr);
+      }
+    }
     const additionalPhotosList = Array.isArray(payload.additionalPhotos) ? payload.additionalPhotos : payload.additionalImageUrl ? [payload.additionalImageUrl] : [];
     const rawItem = {
       id,
@@ -30318,7 +30395,7 @@ app.post("/api/admin/raw-news", (req, res) => {
       description: payload.description || payload.summary || "",
       location: payload.location || "\u0938\u0947\u0902\u091F\u094D\u0930\u0932 \u0921\u0947\u0938\u094D\u0915",
       sourceUrl: payload.sourceUrl || "",
-      imageUrl: payload.imageUrl || "",
+      imageUrl: resolvedImageUrl,
       additionalImageUrl: payload.additionalImageUrl || "",
       additionalPhotos: additionalPhotosList,
       newsType: payload.newsType || void 0,
@@ -30341,6 +30418,7 @@ app.post("/api/admin/raw-news", (req, res) => {
     const all = loadRawNewsDatabase();
     const updated = [rawItem, ...all.filter((r) => r.id !== id)];
     saveRawNewsDatabase(updated);
+    let createdHomePost2 = null;
     if (status === "Published") {
       const isBayanbazi = payload.newsType === "bayanbazi";
       const isTextBreaking = payload.newsType === "text_breaking";
@@ -30367,6 +30445,7 @@ app.post("/api/admin/raw-news", (req, res) => {
         newsType: payload.newsType || void 0,
         textBreakingMode: payload.textBreakingMode || void 0,
         approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : void 0,
+        subheadlines: Array.isArray(payload.subheadlines) ? payload.subheadlines : void 0,
         subheadline: payload.subheadline || void 0,
         badgeText: payload.badgeText || void 0,
         thoughtQuote: payload.thoughtQuote || void 0,
@@ -30382,6 +30461,7 @@ app.post("/api/admin/raw-news", (req, res) => {
       const existingPosts = loadNewsDatabase();
       const updatedPosts = [homePost, ...existingPosts.filter((p) => p.id !== homePost.id)];
       saveNewsDatabase(updatedPosts);
+      createdHomePost2 = homePost;
       if (isTextBreaking) {
         try {
           broadcastNewsPublishedNotification(homePost.id, homePost.title, homePost.location, "\u091F\u0947\u0915\u094D\u0938\u094D\u091F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917");
@@ -30412,12 +30492,12 @@ ${homePost.subheadline}
         }
       }
     }
-    return res.json({ success: true, rawNews: rawItem, all: updated });
+    return res.json({ success: true, rawNews: rawItem, homePost: createdHomePost2, all: updated });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.put("/api/admin/raw-news/:id", (req, res) => {
+app.put("/api/admin/raw-news/:id", requireAdminMiddleware, (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0905\u0927\u093F\u0915\u0943\u0924 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 \u0939\u0940 \u0930\u0949 \u0928\u094D\u092F\u0942\u091C\u093C \u092A\u094D\u0930\u092C\u0902\u0927\u093F\u0924 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
@@ -30460,6 +30540,7 @@ app.put("/api/admin/raw-news/:id", (req, res) => {
       const existingPosts = loadNewsDatabase();
       const updatedPosts = [homePost, ...existingPosts.filter((p) => p.id !== homePost.id)];
       saveNewsDatabase(updatedPosts);
+      createdHomePost = homePost;
     }
     return res.json({ success: true, rawNews: updatedItem });
   } catch (err) {
@@ -42890,6 +42971,13 @@ function saveDevelopmentModeState(state) {
   } catch (e) {
     console.warn("[DevMode] Save error:", e);
   }
+  try {
+    if (typeof firestoreWriteDoc === "function") {
+      firestoreWriteDoc("system_config", "development_mode", state).catch(() => {
+      });
+    }
+  } catch {
+  }
 }
 async function dispatchDevelopmentModeLiveNotifications(state) {
   const subs = Array.isArray(state.subscribers) ? state.subscribers : [];
@@ -42920,9 +43008,32 @@ async function dispatchDevelopmentModeLiveNotifications(state) {
     }
   }
 }
+async function loadDevelopmentModeStateAsync() {
+  const local = loadDevelopmentModeState();
+  if (import_fs2.default.existsSync(DEV_MODE_DB_PATH)) return local;
+  try {
+    if (typeof firestoreReadDoc === "function") {
+      const remote = await firestoreReadDoc("system_config", "development_mode");
+      if (remote && typeof remote === "object") {
+        const merged = {
+          ...local,
+          ...remote,
+          subscribers: Array.isArray(remote.subscribers) ? remote.subscribers : []
+        };
+        try {
+          import_fs2.default.writeFileSync(DEV_MODE_DB_PATH, JSON.stringify(merged, null, 2), "utf8");
+        } catch {
+        }
+        return merged;
+      }
+    }
+  } catch {
+  }
+  return local;
+}
 app.get("/api/development-mode", async (_req, res) => {
   try {
-    const state = loadDevelopmentModeState();
+    const state = await loadDevelopmentModeStateAsync();
     const now = Date.now();
     if (state.enabled && state.endsAt > 0 && now >= state.endsAt) {
       state.enabled = false;
@@ -42958,7 +43069,7 @@ app.post("/api/admin/development-mode", requireAdminMiddleware, async (req, res)
       return res.status(403).json({ error: "\u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0939\u0940 \u0921\u0947\u0935\u0932\u092A\u092E\u0947\u0902\u091F \u092E\u094B\u0921 \u092C\u0926\u0932 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
     }
     const { enabled, durationMinutes, headline, tagline } = req.body || {};
-    const current = loadDevelopmentModeState();
+    const current = await loadDevelopmentModeStateAsync();
     const validDurations = /* @__PURE__ */ new Set([15, 30, 60, 90]);
     const dur = validDurations.has(Number(durationMinutes)) ? Number(durationMinutes) : current.durationMinutes || 30;
     const now = Date.now();

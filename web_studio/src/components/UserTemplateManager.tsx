@@ -112,12 +112,14 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   const [isStoryExpanded, setIsStoryExpanded] = useState(false);
   const [isApprovalExpanded, setIsApprovalExpanded] = useState(false);
   const [isFrameGenExpanded, setIsFrameGenExpanded] = useState(false);
+  const [isGraphicGenExpanded, setIsGraphicGenExpanded] = useState(false);
 
   // Section D: AI Frame Generator Modal & Frame Management State
   const [isDynamicFrameModalOpen, setIsDynamicFrameModalOpen] = useState(false);
   const [selectedGeneratorMode, setSelectedGeneratorMode] = useState<'photo' | 'video'>('photo');
   const [selectedGeneratorAspect, setSelectedGeneratorAspect] = useState<DynamicAspectRatio>('4:5');
   const [selectedGeneratorFrameType, setSelectedGeneratorFrameType] = useState<'standard' | 'story' | 'statement'>('standard');
+  const [selectedGeneratorCategory, setSelectedGeneratorCategory] = useState<import('../types/dynamicFrame').NewsFrameCategory | undefined>(undefined);
   const [selectedEditFrame, setSelectedEditFrame] = useState<DynamicFrameTemplate | null>(null);
   const [dynamicFramesList, setDynamicFramesList] = useState<DynamicFrameTemplate[]>(() =>
     typeof window !== 'undefined' ? getLocalDynamicFrames() : []
@@ -1952,6 +1954,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   setIsVideoExpanded(false);
                   setIsStoryExpanded(false);
                   setIsApprovalExpanded(false);
+                  setIsGraphicGenExpanded(false);
                 }}
                 className={`p-1.5 rounded-xl border text-center flex flex-col items-center justify-center gap-1 transition shadow-xs cursor-pointer ${
                   isFrameGenExpanded
@@ -1961,6 +1964,26 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                 <span className="text-[9.5px] font-bold leading-tight">E. सेंट्रल एसेट</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsGraphicGenExpanded(!isGraphicGenExpanded);
+                  setIsGraphicsExpanded(false);
+                  setIsVideoExpanded(false);
+                  setIsStoryExpanded(false);
+                  setIsApprovalExpanded(false);
+                  setIsFrameGenExpanded(false);
+                }}
+                className={`col-span-5 p-2 rounded-xl border text-center flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer ${
+                  isGraphicGenExpanded
+                    ? 'bg-gradient-to-r from-rose-600 to-amber-500 text-white border-amber-400 font-black shadow-md'
+                    : 'bg-slate-900 text-rose-300 border-rose-500/30'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <span className="text-[11px] font-black leading-tight">F. ग्राफिक फ्रेम जनरेटर (सुविचार • हेल्थ • टेक्स्ट ब्रेकिंग • बॉलीवुड • पैकेज)</span>
               </button>
             </div>
             )}
@@ -2037,6 +2060,37 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             {isFrameGenExpanded && (
               <div className="p-3 bg-slate-950/80 border border-emerald-500/40 rounded-xl animate-in fade-in space-y-4">
                 <AdminAssetLibrariesManager />
+              </div>
+            )}
+            {isGraphicGenExpanded && (
+              <div className="p-3 bg-slate-950/80 border border-rose-500/40 rounded-xl animate-in fade-in space-y-3">
+                <div className="text-xs font-black text-amber-300">✨ ग्राफिक फ्रेम जनरेटर (4:5 विशेष फ्रेम्स):</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    { id: 'suvichar' as const, label: '🌅 सुविचार फ्रेम (Suvichar)', desc: 'सेंटर सुविचार टेक्स्ट + लोगो व डिफॉल्ट फुटर' },
+                    { id: 'health' as const, label: '🩺 हेल्थ फ्रेम (Health)', desc: '4:5 स्वास्थ्य टिप्स व इन्फोग्राफिक फ्रेम' },
+                    { id: 'text_breaking' as const, label: '⚡ टेक्स्ट ब्रेकिंग फ्रेम', desc: '4:5 ब्रेकिंग न्यूज़ टेम्पलेट (कोर रूल)' },
+                    { id: 'bollywood' as const, label: '🎬 बॉलीवुड फ्रेम (Bollywood)', desc: '4:5 मनोरंजन व बॉलीवुड विशेष फ्रेम' },
+                    { id: 'package_frame' as const, label: '📦 पैकेज फ्रेम (Package Frame)', desc: '4:5 हेडर + सबहेडलाइन + PNG कटआउट' },
+                  ].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedEditFrame(null);
+                        setSelectedGeneratorMode('photo');
+                        setSelectedGeneratorAspect('4:5');
+                        setSelectedGeneratorFrameType('standard');
+                        setSelectedGeneratorCategory(item.id);
+                        setIsDynamicFrameModalOpen(true);
+                      }}
+                      className="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-rose-500/30 hover:border-amber-400 text-left transition cursor-pointer space-y-1"
+                    >
+                      <div className="text-xs font-black text-white">{item.label}</div>
+                      <div className="text-[10px] text-slate-400">{item.desc}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -2269,6 +2323,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
 
             {/* 15.5 SECTION E: Central Asset Libraries (Master Admin Only) */}
             {isMasterAdmin && (
+            <>
             <div id="admin-asset-libraries-section" className="border border-emerald-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">
               <button
                 type="button"
@@ -2304,6 +2359,75 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
               )}
             </div>
+
+            {/* 15.6 SECTION F: ग्राफिक फ्रेम जनरेटर (Suvichar, Health, Text Breaking, Bollywood, Package Frame) */}
+            <div id="admin-graphic-frame-gen-section" className="border border-rose-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">
+              <button
+                type="button"
+                onClick={() => setIsGraphicGenExpanded(!isGraphicGenExpanded)}
+                className="w-full p-4 bg-gradient-to-r from-rose-950/80 via-slate-900 to-amber-950/70 flex items-center justify-between text-left hover:bg-slate-800/80 transition cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-rose-600/30 border border-rose-500/50 text-rose-300">
+                    <Sparkles className="w-5 h-5 text-amber-300" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="text-base font-black text-white">F. ग्राफिक फ्रेम जनरेटर (Graphic Frame Generator)</h4>
+                      <span className="px-2 py-0.5 text-[10px] bg-rose-500/20 text-rose-300 font-bold rounded-full border border-rose-500/40">
+                        सुविचार • हेल्थ • टेक्स्ट ब्रेकिंग • बॉलीवुड • पैकेज फ्रेम
+                      </span>
+                      <span className="px-2 py-0.5 text-[9px] bg-red-600/40 text-red-200 font-black rounded border border-red-500/50">
+                        MASTER ADMIN
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      सुविचार, हेल्थ, टेक्स्ट ब्रेकिंग, बॉलीवुड एवं पैकेज फ्रेम के लिए सीधे 4:5 कस्टम फ्रेम जनरेट व पब्लिश करें
+                    </p>
+                  </div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-slate-800 text-slate-300">
+                  {isGraphicGenExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                </div>
+              </button>
+              {isGraphicGenExpanded && (
+                <div className="p-4 sm:p-6 border-t border-rose-500/20 bg-slate-950/40 animate-in fade-in">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    {[
+                      { id: 'suvichar' as const, label: '🌅 सुविचार फ्रेम', sub: 'Suvichar 4:5', desc: 'सेंटर सुविचार टेक्स्ट, लोगो व डिफॉल्ट फुटर' },
+                      { id: 'health' as const, label: '🩺 हेल्थ फ्रेम', sub: 'Health 4:5', desc: 'हेल्थ ग्राफिक व टिप्स हेतु 4:5 फ्रेम' },
+                      { id: 'text_breaking' as const, label: '⚡ टेक्स्ट ब्रेकिंग', sub: 'Text Breaking 4:5', desc: 'मल्टीपल हेडलाइन व ब्रेकिंग न्यूज़ कार्ड' },
+                      { id: 'bollywood' as const, label: '🎬 बॉलीवुड फ्रेम', sub: 'Bollywood 4:5', desc: 'मनोरंजन व बॉलीवुड विशेष 4:5 फ्रेम' },
+                      { id: 'package_frame' as const, label: '📦 पैकेज फ्रेम', sub: 'Package Frame 4:5', desc: 'हेडलाइन, सब-हेडलाइन व PNG कटआउट' },
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedEditFrame(null);
+                          setSelectedGeneratorMode('photo');
+                          setSelectedGeneratorAspect('4:5');
+                          setSelectedGeneratorFrameType('standard');
+                          setSelectedGeneratorCategory(item.id);
+                          setIsDynamicFrameModalOpen(true);
+                        }}
+                        className="p-4 rounded-2xl bg-slate-900 hover:bg-slate-800/90 border border-rose-500/30 hover:border-amber-400 text-left transition-all cursor-pointer flex flex-col justify-between gap-2 shadow-md hover:shadow-xl active:scale-95"
+                      >
+                        <div>
+                          <span className="text-sm font-black text-white block">{item.label}</span>
+                          <span className="text-[10px] font-bold text-amber-400">{item.sub}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-snug">{item.desc}</p>
+                        <span className="text-[11px] font-black text-rose-300 flex items-center gap-1 pt-1">
+                          <Plus className="w-3.5 h-3.5" /> फ्रेम जनरेट करें
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            </>
             )}
           </div>
         </div>
@@ -2319,11 +2443,13 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               initialMode={selectedGeneratorMode}
               initialAspectRatio={selectedGeneratorAspect}
               initialFrameType={selectedGeneratorFrameType}
+              initialNewsFrameCategory={selectedGeneratorCategory}
               onClose={() => {
                 setIsDynamicFrameModalOpen(false);
                 setSelectedEditFrame(null);
                 setSelectedGeneratorAspect('4:5');
                 setSelectedGeneratorFrameType('standard');
+                setSelectedGeneratorCategory(undefined);
               }}
               initialFrame={selectedEditFrame}
               currentUser={currentUser}
@@ -2332,6 +2458,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 setSelectedEditFrame(null);
                 setSelectedGeneratorAspect('4:5');
                 setSelectedGeneratorFrameType('standard');
+                setSelectedGeneratorCategory(undefined);
                 refreshDynamicFrames();
                 window.dispatchEvent(new CustomEvent('template_plans_updated'));
                 window.dispatchEvent(new CustomEvent('dynamic_frames_updated'));

@@ -4173,7 +4173,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         <button
           type="button"
           onClick={scrollToTop}
-          className="fixed bottom-20 right-4 z-40 px-3.5 py-2 bg-slate-900/90 hover:bg-slate-800 text-amber-400 border border-amber-400/40 rounded-full shadow-2xl backdrop-blur-md flex items-center gap-1.5 text-xs font-black transition-all transform hover:scale-105 cursor-pointer animate-in fade-in slide-in-from-bottom-4"
+          className="fixed bottom-20 left-3 sm:left-auto sm:bottom-16 sm:right-5 z-40 px-3 sm:px-3.5 py-2 bg-slate-900/95 hover:bg-slate-800 text-amber-400 border border-amber-400/40 rounded-full shadow-2xl backdrop-blur-md flex items-center gap-1.5 text-xs font-black transition-all transform hover:scale-105 cursor-pointer animate-in fade-in slide-in-from-bottom-4"
           title="शीर्ष पर वापस जाएं"
         >
           <ArrowUp className="w-4 h-4 text-amber-400" />

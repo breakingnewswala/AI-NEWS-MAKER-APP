@@ -265,7 +265,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
       channelNameEn: isAinewsAdmin ? 'AI News Maker' : (isBnwAdmin ? 'BREAKING NEWS WALA' : (localStorage.getItem('app_channel_name_en') || '')),
       channelLogoUrl: defaultAdminLogo,
       channelLogoPngUrl: defaultAdminLogo,
-      username: currentUser?.username || (isAinewsAdmin ? 'AI News Maker' : (isBnwAdmin ? 'breakingnewswala' : '')),
+      username: String(currentUser?.username || (isAinewsAdmin ? 'ainewsmaker' : (isBnwAdmin ? 'breakingnewswala' : ''))).replace(/\s+/g, '').replace(/[^a-zA-Z0-9._@-]/g, ''),
     };
   });
 
@@ -320,7 +320,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
               channelLogoPngUrl: resolvedLogo,
               channelLogoGifUrl: cloudP.channelLogoGifUrl || prev.channelLogoGifUrl || '',
               channelLogoType: cloudP.channelLogoType || prev.channelLogoType || 'png',
-              username: cloudP.username || prev.username,
+              username: String(cloudP.username || prev.username || '').replace(/\s+/g, '').replace(/[^a-zA-Z0-9._@-]/g, ''),
               mobileNumber: cloudP.mobileNumber || cloudP.mobile || prev.mobileNumber,
               whatsappNumber: cloudP.whatsappNumber || cloudP.mobileNumber || prev.whatsappNumber || prev.mobileNumber || '',
               whatsappDisplayNumber: cloudP.whatsappDisplayNumber || prev.whatsappDisplayNumber || cloudP.whatsappNumber || prev.whatsappNumber || '',
@@ -1660,13 +1660,31 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setGifUploadError('');
-    const isProOrVipOrAdmin = isAdmin || isUserMasterAdmin(currentUser) || subscription.tier === 'professional' || subscription.tier === 'ultra';
+    const subTierStr = String(subscription?.tier || '').toLowerCase();
+    const subPlanStr = String((subscription as any)?.planName || (subscription as any)?.planKey || '').toLowerCase();
+    const userTierStr = String((currentUser as any)?.tier || (currentUser as any)?.planName || '').toLowerCase();
+    const isProOrVipOrAdmin =
+      isAdmin ||
+      isUserMasterAdmin(currentUser) ||
+      ['pro', 'professional', 'vip', 'vip desk', 'ultra'].some(
+        (t) => subTierStr.includes(t) || subPlanStr.includes(t) || userTierStr.includes(t)
+      );
     if (!isProOrVipOrAdmin) {
-      setGifUploadError('🔒 एनिमेटेड GIF लोगो केवल Pro, VIP Desk और Master Admin के लिए उपलब्ध है।');
+      const msg = '🔒 एनिमेटेड GIF लोगो केवल Pro, VIP Desk और Master Admin के लिए उपलब्ध है।';
+      setGifUploadError(msg);
+      showAppWarning(msg, 'प्लान अपग्रेड आवश्यक');
       return;
     }
     if (!file.type.includes('gif') && !file.name.toLowerCase().endsWith('.gif')) {
-      setGifUploadError('कृपया केवल मान्य GIF फाइल (.gif) अपलोड करें');
+      const msg = 'कृपया केवल मान्य GIF फाइल (.gif) अपलोड करें';
+      setGifUploadError(msg);
+      showAppWarning(msg, 'अमान्य फाइल');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      const msg = 'GIF फ़ाइल का आकार 20MB से अधिक नहीं हो सकता।';
+      setGifUploadError(msg);
+      showAppWarning(msg, 'फ़ाइल आकार सीमा');
       return;
     }
     setGifUploadLoading(true);
@@ -2063,7 +2081,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
         channelName: channelProfile.channelNameHi,
         channelLogoUrl: primaryPngLogo,
         mobile: finalPhone || channelProfile.mobileNumber,
-        username: channelProfile.username,
+        username: String(channelProfile.username || '').replace(/\s+/g, '').replace(/[^a-zA-Z0-9._@-]/g, ''),
         district: finalDistrict,
         city: (channelProfile.city || '').trim(),
         designation: (channelProfile.designation || '').trim(),
@@ -2083,7 +2101,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
           uid: effectiveUser?.userId || currentUser?.userId || currentUser?.uid || cleanEmail,
           email: cleanEmail,
           fullName: channelProfile.fullName || currentUser?.name || 'संपादक',
-          username: channelProfile.username,
+          username: String(channelProfile.username || '').replace(/\s+/g, '').replace(/[^a-zA-Z0-9._@-]/g, ''),
           websiteUrl: channelProfile.websiteUrl,
           whatsappNumber: finalPhone,
           whatsappDisplayNumber: finalWhatsappDisplay,
@@ -2142,6 +2160,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
           setChannelProfile((p) => ({
             ...p,
             ...savedProf,
+            username: String(savedProf.username || p.username || '').replace(/\s+/g, '').replace(/[^a-zA-Z0-9._@-]/g, ''),
             district: savedProf.district || savedProf.location || p.district,
             city: savedProf.city || p.city || '',
             location: savedProf.location || savedProf.district || p.location,
@@ -2762,10 +2781,18 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
   const handleToggleDevMode = async (nextEnabled: boolean, durationOverride?: 15 | 30 | 60 | 90) => {
     setDevModeLoading(true);
     try {
+      const token = (await ensureAuthToken().catch(() => '')) || getAuthToken();
+      const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
       const targetDuration = durationOverride || devModeState.durationMinutes || 30;
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+        ...(cleanEmail ? { 'x-admin-email': cleanEmail } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
       const res = await fetch(getApiUrl('/api/admin/development-mode'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers,
         body: JSON.stringify({ enabled: nextEnabled, durationMinutes: targetDuration }),
       });
       const data = await res.json().catch(() => ({}));
@@ -2784,9 +2811,17 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
             : 'डेवलपमेंट मोड बंद कर दिया गया — ऐप व वेबसाइट अब सभी यूज़र्स के लिए लाइव हैं!',
           'डेवलपमेंट मोड'
         );
+      } else {
+        showAppError(
+          data?.error || `डेवलपमेंट मोड अपडेट नहीं हो सका (HTTP ${res.status})। कृपया पुनः लॉगिन करके प्रयास करें।`,
+          'डेवलपमेंट मोड त्रुटि'
+        );
       }
-    } catch {}
-    setDevModeLoading(false);
+    } catch (err: any) {
+      showAppError(err?.message || 'डेवलपमेंट मोड अपडेट करते समय नेटवर्क त्रुटि आई।', 'डेवलपमेंट मोड त्रुटि');
+    } finally {
+      setDevModeLoading(false);
+    }
   };
 
   const renderProfileOnlyContent = () => (

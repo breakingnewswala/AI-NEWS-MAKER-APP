@@ -6292,8 +6292,28 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
     // GIF Plan Gating: Only Pro, VIP Desk, and Admin/Master Admin can upload GIF logos
     if (isGif && !isAdmin) {
       const usersDb = loadUsersDatabase();
-      const reqUserRec = usersDb[requestingEmail] || Object.values(usersDb).find((u: any) => (u.email || "").toLowerCase().trim() === requestingEmail);
-      const uTier = String((reqUserRec as any)?.tier || (reqUserRec as any)?.planName || (authUser as any)?.tier || "").toLowerCase();
+      const reqUserRec = (Array.isArray(usersDb) ? usersDb : Object.values(usersDb)).find(
+        (u: any) => (u?.email || "").toLowerCase().trim() === requestingEmail
+      ) || (usersDb as any)[requestingEmail];
+      const allProfiles = loadProfilesDatabase();
+      const profRec = allProfiles[requestingEmail] || Object.values(allProfiles).find(
+        (p: any) => (p?.email || "").toLowerCase().trim() === requestingEmail
+      );
+      const uTier = [
+        (reqUserRec as any)?.tier,
+        (reqUserRec as any)?.planName,
+        (reqUserRec as any)?.planKey,
+        (reqUserRec as any)?.subscriptionTier,
+        (reqUserRec as any)?.activePlan,
+        (reqUserRec as any)?.package,
+        (profRec as any)?.tier,
+        (profRec as any)?.planName,
+        (authUser as any)?.tier,
+        (authUser as any)?.planName,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       const isProOrVip = ["pro", "professional", "vip", "vip desk", "ultra"].some((t) => uTier.includes(t));
       if (!isProOrVip) {
         return res.status(403).json({ error: "🔒 एनिमेटेड GIF लोगो केवल Pro, VIP Desk और Master Admin के लिए उपलब्ध है।" });
@@ -15341,7 +15361,10 @@ app.get(["/api/user-profile", "/api/user/profile"], (req, res) => {
     }
     // Module 2 Privacy Requirement:
     // city is strictly private data! Only return city if caller is Master Admin or the profile owner.
-    const safeProfile = { ...match };
+    const safeProfile = {
+      ...match,
+      username: typeof match.username === "string" ? match.username.replace(/\s+/g, "").replace(/[^a-zA-Z0-9._@-]/g, "") : "",
+    };
 
     // Anchor trial timestamps permanently so expiration never drifts forward across reloads
     const cleanProfileEmail = (match.email || '').toLowerCase().trim();
@@ -15617,7 +15640,7 @@ app.post(["/api/user-profile", "/api/user/profile"], async (req, res) => {
         : (profile.district ? `${profile.district}${profile.state ? `, ${profile.state}` : ''}` : (existing.defaultLocation || "")),
       userId: profile.userId || profile.uid || existing.userId || cleanId,
       uid: profile.uid || profile.userId || existing.uid || cleanId,
-      username: finalUsername || "",
+      username: (finalUsername || "").toString().replace(/\s+/g, "").replace(/[^a-zA-Z0-9._@-]/g, ""),
       fullName: profile.fullName || profile.name || existing.fullName || "",
       role: safeRole,
       tier: safeTier,
@@ -19255,7 +19278,43 @@ ${tips.map((t, i) => `  ${i + 1}. ${t}`).join("\n")}
         console.warn("[Health AI Image] fallback:", imgErr?.message?.slice(0, 80));
       }
       if (!imageUrl) {
-        const safeSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="55%" stop-color="#D1FAE5"/><stop offset="100%" stop-color="#F0FDF4"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#hg)"/><circle cx="540" cy="675" r="290" fill="#10B981" fill-opacity="0.10"/><circle cx="540" cy="675" r="200" fill="#059669" fill-opacity="0.12"/><path d="M510 555h60v90h90v60h-90v90h-60v-90h-90v-60h90z" fill="#059669" fill-opacity="0.28"/></svg>`;
+        const escXml = (s: string) =>
+          String(s || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        const wrapLines = (text: string, maxChars: number): string[] => {
+          const words = String(text || "").trim().split(/\s+/);
+          const lines: string[] = [];
+          let cur = "";
+          for (const w of words) {
+            if ((cur + " " + w).trim().length <= maxChars) {
+              cur = (cur + " " + w).trim();
+            } else {
+              if (cur) lines.push(cur);
+              cur = w;
+            }
+          }
+          if (cur) lines.push(cur);
+          return lines.slice(0, 3);
+        };
+        const hLines = wrapLines(headline, 28);
+        const hSvg = hLines
+          .map((ln, idx) => `<text x="540" y="${265 + idx * 54}" text-anchor="middle" font-family="Noto Sans Devanagari, Arial, sans-serif" font-size="42" font-weight="900" fill="#064E3B">${escXml(ln)}</text>`)
+          .join("");
+        const tipsSvg = tips
+          .slice(0, 4)
+          .map((t, idx) => {
+            const boxY = 470 + idx * 175;
+            const tLines = wrapLines(t, 36).slice(0, 2);
+            const tText = tLines
+              .map((ln, li) => `<text x="195" y="${boxY + 62 + li * 38}" font-family="Noto Sans Devanagari, Arial, sans-serif" font-size="29" font-weight="700" fill="#0F172A">${escXml(ln)}</text>`)
+              .join("");
+            return `<rect x="84" y="${boxY}" width="912" height="145" rx="26" fill="#FFFFFF" fill-opacity="0.94" stroke="#10B981" stroke-width="3"/><circle cx="140" cy="${boxY + 72}" r="28" fill="#059669"/><text x="140" y="${boxY + 83}" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF">${idx + 1}</text>${tText}`;
+          })
+          .join("");
+        const safeSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="55%" stop-color="#D1FAE5"/><stop offset="100%" stop-color="#F0FDF4"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#hg)"/><rect x="370" y="165" width="340" height="44" rx="22" fill="#059669"/><text x="540" y="195" text-anchor="middle" font-family="Noto Sans Devanagari, Arial, sans-serif" font-size="22" font-weight="900" fill="#FFFFFF">${escXml(cats[0] || "हेल्थ विशेष")}</text>${hSvg}${tipsSvg}</svg>`;
         imageUrl = `data:image/svg+xml;base64,${Buffer.from(safeSvg, "utf8").toString("base64")}`;
       }
     }
@@ -19274,7 +19333,7 @@ ${tips.map((t, i) => `  ${i + 1}. ${t}`).join("\n")}
   }
 });
 
-app.post("/api/admin/raw-news", (req, res) => {
+app.post("/api/admin/raw-news", requireAdminMiddleware, async (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही रॉ न्यूज़ प्रबंधित कर सकते हैं" });
@@ -19288,6 +19347,37 @@ app.post("/api/admin/raw-news", (req, res) => {
     const status = payload.status || "Draft";
     const now = Date.now();
 
+    let resolvedImageUrl = typeof payload.imageUrl === "string" ? payload.imageUrl.trim() : "";
+    if (resolvedImageUrl.startsWith("data:image/")) {
+      try {
+        const m = resolvedImageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (m) {
+          const extRaw = m[1].toLowerCase().replace("jpeg", "jpg").replace("svg+xml", "svg");
+          const ext = ["png", "jpg", "webp", "gif", "svg"].includes(extRaw) ? extRaw : "png";
+          const imgBuf = Buffer.from(m[2], "base64");
+          if (imgBuf.length > 0 && imgBuf.length <= 20 * 1024 * 1024) {
+            const fname = `raw-${id}-${Date.now()}.${ext}`;
+            if (cloudStorage) {
+              const up = await cloudStorage.saveMedia({
+                buffer: imgBuf,
+                filename: fname,
+                contentType: `image/${ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext}`,
+                category: "thumbnails",
+                publicRead: true,
+              });
+              if (up && up.url) resolvedImageUrl = up.url;
+            } else {
+              fs.writeFileSync(path.join(UPLOAD_THUMBNAILS_DIR, fname), imgBuf);
+              try { fs.writeFileSync(path.join(WEB_UPLOAD_THUMBNAILS_DIR, fname), imgBuf); } catch {}
+              resolvedImageUrl = `/uploads/thumbnails/${fname}`;
+            }
+          }
+        }
+      } catch (imgSaveErr) {
+        console.warn("[RawNews] Base64 image persist warning:", imgSaveErr);
+      }
+    }
+
     const additionalPhotosList: string[] = Array.isArray(payload.additionalPhotos)
       ? payload.additionalPhotos
       : (payload.additionalImageUrl ? [payload.additionalImageUrl] : []);
@@ -19299,7 +19389,7 @@ app.post("/api/admin/raw-news", (req, res) => {
       description: payload.description || payload.summary || "",
       location: payload.location || "सेंट्रल डेस्क",
       sourceUrl: payload.sourceUrl || "",
-      imageUrl: payload.imageUrl || "",
+      imageUrl: resolvedImageUrl,
       additionalImageUrl: payload.additionalImageUrl || "",
       additionalPhotos: additionalPhotosList,
       newsType: payload.newsType || undefined,
@@ -19324,6 +19414,7 @@ app.post("/api/admin/raw-news", (req, res) => {
     const updated = [rawItem, ...all.filter((r) => r.id !== id)];
     saveRawNewsDatabase(updated);
 
+    let createdHomePost: StoredNewsPost | null = null;
     // If published, immediately push/sync to Home feed (news_database.json)
     if (status === "Published") {
       const isBayanbazi = payload.newsType === "bayanbazi";
@@ -19351,6 +19442,7 @@ app.post("/api/admin/raw-news", (req, res) => {
         newsType: payload.newsType || undefined,
         textBreakingMode: payload.textBreakingMode || undefined,
         approvedHeadlines: Array.isArray(payload.approvedHeadlines) ? payload.approvedHeadlines : undefined,
+        subheadlines: Array.isArray(payload.subheadlines) ? payload.subheadlines : undefined,
         subheadline: payload.subheadline || undefined,
         badgeText: payload.badgeText || undefined,
         thoughtQuote: payload.thoughtQuote || undefined,
@@ -19367,6 +19459,7 @@ app.post("/api/admin/raw-news", (req, res) => {
       const existingPosts = loadNewsDatabase();
       const updatedPosts = [homePost, ...existingPosts.filter((p) => p.id !== homePost.id)];
       saveNewsDatabase(updatedPosts);
+      createdHomePost = homePost;
 
       if (isTextBreaking) {
         try {
@@ -19394,13 +19487,13 @@ app.post("/api/admin/raw-news", (req, res) => {
       }
     }
 
-    return res.json({ success: true, rawNews: rawItem, all: updated });
+    return res.json({ success: true, rawNews: rawItem, homePost: createdHomePost, all: updated });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
 
-app.put("/api/admin/raw-news/:id", (req, res) => {
+app.put("/api/admin/raw-news/:id", requireAdminMiddleware, (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
       return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही रॉ न्यूज़ प्रबंधित कर सकते हैं" });
@@ -19448,6 +19541,7 @@ app.put("/api/admin/raw-news/:id", (req, res) => {
       const existingPosts = loadNewsDatabase();
       const updatedPosts = [homePost, ...existingPosts.filter((p) => p.id !== homePost.id)];
       saveNewsDatabase(updatedPosts);
+      createdHomePost = homePost;
     }
 
     return res.json({ success: true, rawNews: updatedItem });
@@ -34981,6 +35075,11 @@ function saveDevelopmentModeState(state: DevelopmentModeState) {
   } catch (e) {
     console.warn("[DevMode] Save error:", e);
   }
+  try {
+    if (typeof firestoreWriteDoc === "function") {
+      firestoreWriteDoc("system_config", "development_mode", state).catch(() => {});
+    }
+  } catch {}
 }
 
 async function dispatchDevelopmentModeLiveNotifications(state: DevelopmentModeState) {
@@ -35008,9 +35107,29 @@ async function dispatchDevelopmentModeLiveNotifications(state: DevelopmentModeSt
   }
 }
 
+async function loadDevelopmentModeStateAsync(): Promise<DevelopmentModeState> {
+  const local = loadDevelopmentModeState();
+  if (fs.existsSync(DEV_MODE_DB_PATH)) return local;
+  try {
+    if (typeof firestoreReadDoc === "function") {
+      const remote = await firestoreReadDoc("system_config", "development_mode");
+      if (remote && typeof remote === "object") {
+        const merged: DevelopmentModeState = {
+          ...local,
+          ...remote,
+          subscribers: Array.isArray((remote as any).subscribers) ? (remote as any).subscribers : [],
+        };
+        try { fs.writeFileSync(DEV_MODE_DB_PATH, JSON.stringify(merged, null, 2), "utf8"); } catch {}
+        return merged;
+      }
+    }
+  } catch {}
+  return local;
+}
+
 app.get("/api/development-mode", async (_req, res) => {
   try {
-    const state = loadDevelopmentModeState();
+    const state = await loadDevelopmentModeStateAsync();
     const now = Date.now();
     if (state.enabled && state.endsAt > 0 && now >= state.endsAt) {
       state.enabled = false;
@@ -35046,7 +35165,7 @@ app.post("/api/admin/development-mode", requireAdminMiddleware, async (req, res)
       return res.status(403).json({ error: "केवल मास्टर एडमिन ही डेवलपमेंट मोड बदल सकते हैं।" });
     }
     const { enabled, durationMinutes, headline, tagline } = req.body || {};
-    const current = loadDevelopmentModeState();
+    const current = await loadDevelopmentModeStateAsync();
     const validDurations = new Set([15, 30, 60, 90]);
     const dur = validDurations.has(Number(durationMinutes))
       ? (Number(durationMinutes) as 15 | 30 | 60 | 90)

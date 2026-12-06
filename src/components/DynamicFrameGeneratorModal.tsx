@@ -210,6 +210,7 @@ interface DynamicFrameGeneratorModalProps {
   initialMode?: 'photo' | 'video';
   initialAspectRatio?: DynamicAspectRatio;
   initialFrameType?: 'standard' | 'story' | 'statement';
+  initialNewsFrameCategory?: NewsFrameCategory;
   currentUser?: any;
 }
 
@@ -389,6 +390,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   initialMode = 'photo',
   initialAspectRatio,
   initialFrameType = 'standard',
+  initialNewsFrameCategory,
   currentUser,
 }) => {
   // Mobile Screen Detection
@@ -1096,7 +1098,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
   // Statement / Bayaanbaazi & Photo 3-Mode settings
   const [newsFrameCategory, setNewsFrameCategory] = useState<NewsFrameCategory>(
-    initialFrame?.newsFrameCategory || (initialFrame?.isStatementFrame || initialFrameType === 'statement' ? 'bayanbazi' : 'image_breaking')
+    initialFrame?.newsFrameCategory || initialNewsFrameCategory || (initialFrame?.isStatementFrame || initialFrameType === 'statement' ? 'bayanbazi' : 'image_breaking')
   );
   const [isDoubleVideo, setIsDoubleVideo] = useState<boolean>(
     initialFrame?.isDoubleVideo || initialFrame?.videoConfig?.isDoubleVideo || false
@@ -3810,6 +3812,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           { id: 'image_breaking', label: 'रेगुलर न्यूज़ (Regular News)', desc: 'रेगुलर फोटो न्यूज़ व ब्रेकिंग ग्राफ़िक के लिए' },
                           { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi / Quote)', desc: 'फुटर फोटो/PNG, बयान, उप-हेडलाइन व नाम-उपनाम' },
                           { id: 'package_frame', label: 'पैकेज फ्रेम (Package Frame)', desc: '4:5 बैकग्राउंड + केंद्रित PNG कटआउट, हेडलाइन व सब-हेडलाइन' },
+                          { id: 'suvichar', label: 'सुविचार (Suvichar)', desc: '4:5 प्रेरक सुविचार फ्रेम (सेंटर टेक्स्ट + लोगो + फुटर)' },
+                          { id: 'health', label: 'हेल्थ (Health)', desc: '4:5 स्वास्थ्य टिप्स व इन्फोग्राफिक फ्रेम (फिक्स्ड हेडर-फुटर)' },
+                          { id: 'bollywood', label: 'बॉलीवुड (Bollywood)', desc: '4:5 मनोरंजन व बॉलीवुड विशेष ग्राफिक फ्रेम' },
                         ].map((cat) => {
                           const isSelectedCat = newsFrameCategory === cat.id;
                           return (
@@ -3850,6 +3855,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                       cropMode: 'contain',
                                     },
                                   ]);
+                                } else if (nextCat === 'suvichar' || nextCat === 'health' || nextCat === 'bollywood' || nextCat === 'text_breaking') {
+                                  setIsStatementFrame(false);
+                                  setSelectedRatio('4:5');
+                                  setDesignCategory(
+                                    nextCat === 'suvichar'
+                                      ? 'Suvichar'
+                                      : nextCat === 'health'
+                                      ? 'Health'
+                                      : nextCat === 'bollywood'
+                                      ? 'Bollywood'
+                                      : 'Text Breaking'
+                                  );
                                 } else {
                                   setIsStatementFrame(false);
                                 }
