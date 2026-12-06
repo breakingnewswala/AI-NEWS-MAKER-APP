@@ -51,7 +51,7 @@ import { calculateEditorProgress } from './lib/aiCoreRules';
 import { generateGraphicDownloadFileName, getFormattedHindiDate } from './lib/dateUtils';
 import { getProfileHeaderFooter, getPermanentUserLogo } from './lib/profileConfig';
 import { formatCleanLocationText, extractLocationFromNewsText, resolveCityWithState, resolveNewsArticleLocation } from './lib/locationUtils';
-import { getDynamicFrameById } from './lib/dynamicFramesManager';
+import { getDynamicFrameById, getLocalDynamicFrames, type DynamicFrameTemplate as DynamicFrameConfig } from './lib/dynamicFramesManager';
 import { syncAndMigrateLocalApprovals } from './lib/rssSourceManager';
 import { trackSpaPageView, trackEvent } from './lib/analyticsTracker';
 import { FolderClockIcon } from './icons/FolderClockIcon';

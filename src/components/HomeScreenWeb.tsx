@@ -64,6 +64,7 @@ import { NewsFeedPost, filterActiveNews, isRealHindiNews, isPostMatchingAssigned
 import type { CardLayout } from '../types';
 import { BUILTIN_RIBBONS } from '../lib/ribbonPresets';
 import { fetchAssetLibraries, AssetLibraryItem } from '../lib/dynamicFramesManager';
+import { compressImageFile } from '../lib/autoImageCompressor';
 import { inferStateFromDistrict } from '../data/indianStatesDistricts';
 const WhatsAppNotificationCenterModal = React.lazy(() => import('./WhatsAppNotificationCenterModal').then((m) => ({ default: m.WhatsAppNotificationCenterModal })));
 const WebNotificationModal = React.lazy(() => import('./WebNotificationModal').then((m) => ({ default: m.WebNotificationModal })));
@@ -1366,6 +1367,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     } catch {}
 
     try {
+      const sub = getUserSubscription(currentUser?.email);
       const requestId = `req_create_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const res = await fetch(getApiUrl('/api/user/consume-graphic-creation-quota'), {
         method: 'POST',
@@ -1663,14 +1665,14 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [tbLibraryBackgrounds, setTbLibraryBackgrounds] = useState<AssetLibraryItem[]>([]);
 
   React.useEffect(() => {
-    if ((showAddRawNewsModal && rawNewsType === 'text_breaking') || (editingPost?.newsType === 'text_breaking')) {
+    if ((isRawNewsModalOpen && rawNewsType === 'text_breaking') || (editingPost?.newsType === 'text_breaking')) {
       fetchAssetLibraries('suvichar_bg')
         .then((items) => {
           if (Array.isArray(items) && items.length > 0) setTbLibraryBackgrounds(items);
         })
         .catch(() => {});
     }
-  }, [showAddRawNewsModal, rawNewsType, editingPost?.newsType]);
+  }, [isRawNewsModalOpen, rawNewsType, editingPost?.newsType]);
   const [rawSuvicharCategories, setRawSuvicharCategories] = useState<string[]>([]);
   const [rawSuvicharCustomTopic, setRawSuvicharCustomTopic] = useState('');
   const [rawSuvicharBadge, setRawSuvicharBadge] = useState('🌅 आज का विचार');
@@ -1867,33 +1869,28 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
     setRawSuvicharChatGptPrompt(promptText);
   };
 
-  const handleRawImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleRawImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (loadEvt) => {
-      setRawImageUrl(loadEvt.target?.result as string);
+    const compressed = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+    if (compressed) {
+      setRawImageUrl(compressed);
       if (rawNewsType === 'suvichar') {
         setRawSuvicharIsUploadedGraphic(true);
       }
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleRawAdditionalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    Array.from(files).forEach((file, idx) => {
-      const reader = new FileReader();
-      reader.onload = (loadEvt) => {
-        const result = loadEvt.target?.result as string;
-        if (!result) return;
-        if (idx === 0 && !rawAdditionalImageUrl) {
-          setRawAdditionalImageUrl(result);
-        }
-        setRawMultiPhotos((prev) => [...prev, result]);
-      };
-      reader.readAsDataURL(file);
+    Array.from(files).forEach(async (file, idx) => {
+      const result = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+      if (!result) return;
+      if (idx === 0 && !rawAdditionalImageUrl) {
+        setRawAdditionalImageUrl(result);
+      }
+      setRawMultiPhotos((prev) => [...prev, result]);
     });
   };
 
@@ -5594,23 +5591,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             type="file"
                             accept="image/*"
                             className="hidden"
-                            onChange={(e) => {
+                            onChange={async (e) => {
                               const file = e.target.files?.[0];
                               if (file) {
-                                const reader = new FileReader();
-                                reader.onload = (ev) => {
-                                  if (ev.target?.result) {
-                                    const url = String(ev.target.result);
-                                    setEditingPost({
-                                      ...editingPost,
-                                      imageSource: 'manual',
-                                      manualThumbnailUrl: url,
-                                      imageUrl: url,
-                                      thumbnail: url,
-                                    });
-                                  }
-                                };
-                                reader.readAsDataURL(file);
+                                const url = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+                                if (url) {
+                                  setEditingPost({
+                                    ...editingPost,
+                                    imageSource: 'manual',
+                                    manualThumbnailUrl: url,
+                                    imageUrl: url,
+                                    thumbnail: url,
+                                  });
+                                }
                               }
                             }}
                           />
@@ -5631,22 +5624,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             type="file"
                             accept="image/*"
                             className="hidden"
-                            onChange={(e) => {
+                            onChange={async (e) => {
                               const file = e.target.files?.[0];
                               if (file) {
-                                const reader = new FileReader();
-                                reader.onload = (ev) => {
-                                  if (ev.target?.result) {
-                                    const cur = editingPost.additionalPhotos || [];
-                                    const updated = [...cur, String(ev.target.result)].slice(0, 3);
-                                    setEditingPost({
-                                      ...editingPost,
-                                      additionalPhotos: updated,
-                                      approvedPhotos: updated,
-                                    });
-                                  }
-                                };
-                                reader.readAsDataURL(file);
+                                const url = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+                                if (url) {
+                                  const cur = editingPost.additionalPhotos || [];
+                                  const updated = [...cur, url].slice(0, 3);
+                                  setEditingPost({
+                                    ...editingPost,
+                                    additionalPhotos: updated,
+                                    approvedPhotos: updated,
+                                  });
+                                }
                               }
                             }}
                           />
@@ -5842,22 +5832,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         type="file"
                         accept="image/*"
                         className="hidden"
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (file) {
-                            const reader = new FileReader();
-                            reader.onload = (ev) => {
-                              if (ev.target?.result) {
-                                setEditingPost({
-                                  ...editingPost,
-                                  imageSource: 'manual',
-                                  manualThumbnailUrl: String(ev.target.result),
-                                  imageUrl: String(ev.target.result),
-                                  thumbnail: String(ev.target.result),
-                                });
-                              }
-                            };
-                            reader.readAsDataURL(file);
+                            const url = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+                            if (url) {
+                              setEditingPost({
+                                ...editingPost,
+                                imageSource: 'manual',
+                                manualThumbnailUrl: url,
+                                imageUrl: url,
+                                thumbnail: url,
+                              });
+                            }
                           }
                         }}
                       />

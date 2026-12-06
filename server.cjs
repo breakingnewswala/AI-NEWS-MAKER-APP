@@ -14501,7 +14501,7 @@ try {
   }
 }
 var app = (0, import_express.default)();
-app.use((0, import_compression.default)());
+app.use((0, import_compression.default)({ threshold: 512, level: 6 }));
 app.set("trust proxy", true);
 var PORT = parseInt(process.env.PORT || "8080", 10);
 app.use((req, res, next) => {
@@ -28128,6 +28128,61 @@ async function recordDeletedFrameTombstone(id) {
   return true;
 }
 var MAX_FRAME_DOCUMENT_SIZE_BYTES = 700 * 1024;
+async function compressImageBufferAsync(buffer, ext) {
+  if (!buffer || buffer.length < 150 * 1024) return buffer;
+  if (!["jpg", "png", "webp"].includes(ext)) return buffer;
+  let ffmpegBin = null;
+  try {
+    const ffmpegMod = await import("ffmpeg-static");
+    ffmpegBin = ffmpegMod.default || ffmpegMod;
+  } catch {
+  }
+  if (!ffmpegBin || typeof ffmpegBin !== "string") return buffer;
+  const tmpId = `imgcmp_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}`;
+  const tmpIn = import_path2.default.join(import_os.default.tmpdir(), `${tmpId}_in.${ext}`);
+  const tmpOut = import_path2.default.join(import_os.default.tmpdir(), `${tmpId}_out.${ext}`);
+  try {
+    import_fs2.default.writeFileSync(tmpIn, buffer);
+    const args = [
+      "-y",
+      "-i",
+      tmpIn,
+      "-vf",
+      "scale='min(1440,iw)':-2"
+    ];
+    if (ext === "jpg") {
+      args.push("-q:v", "4");
+    } else if (ext === "webp") {
+      args.push("-quality", "80");
+    } else if (ext === "png") {
+      args.push("-compression_level", "9");
+    }
+    args.push(tmpOut);
+    await new Promise((resolve, reject) => {
+      (0, import_child_process.execFile)(ffmpegBin, args, { timeout: 15e3 }, (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+    if (import_fs2.default.existsSync(tmpOut)) {
+      const outBuf = import_fs2.default.readFileSync(tmpOut);
+      if (outBuf.length > 0 && outBuf.length < buffer.length) {
+        return outBuf;
+      }
+    }
+  } catch {
+  } finally {
+    try {
+      if (import_fs2.default.existsSync(tmpIn)) import_fs2.default.unlinkSync(tmpIn);
+    } catch {
+    }
+    try {
+      if (import_fs2.default.existsSync(tmpOut)) import_fs2.default.unlinkSync(tmpOut);
+    } catch {
+    }
+  }
+  return buffer;
+}
 async function saveFrameBase64AssetAsync(base64Str, prefix = "frame_asset") {
   if (!base64Str || typeof base64Str !== "string") return base64Str;
   if (!base64Str.startsWith("data:image/") && !base64Str.startsWith("data:video/")) {
@@ -28142,7 +28197,10 @@ async function saveFrameBase64AssetAsync(base64Str, prefix = "frame_asset") {
     if (ext.includes("svg")) ext = "svg";
   }
   const cleanBase64 = base64Str.replace(/^data:(image|video)\/[a-zA-Z0-9+.-]+;base64,/, "");
-  const buffer = Buffer.from(cleanBase64, "base64");
+  let buffer = Buffer.from(cleanBase64, "base64");
+  if (!isVideo) {
+    buffer = await compressImageBufferAsync(buffer, ext);
+  }
   const filename = `${prefix}_${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}.${ext}`;
   const contentType = isVideo ? `video/${ext}` : ext === "jpg" ? "image/jpeg" : ext === "png" ? "image/png" : `image/${ext}`;
   if (cloudStorage && typeof cloudStorage.saveMedia === "function") {

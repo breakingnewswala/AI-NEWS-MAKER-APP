@@ -28,8 +28,12 @@ export default defineConfig(() => {
         ],
       },
     },
+    esbuild: {
+      drop: ['debugger'],
+    },
     build: {
       sourcemap: false,
+      chunkSizeWarningLimit: 900,
       rollupOptions: {
         output: {
           manualChunks(id) {
@@ -37,6 +41,12 @@ export default defineConfig(() => {
             if (normId.includes('/node_modules/')) {
               if (/\/node_modules\/(firebase|@firebase)\//.test(normId)) {
                 return 'vendor-firebase';
+              }
+              if (/\/node_modules\/(@google\/genai|openai)\//.test(normId)) {
+                return 'vendor-ai';
+              }
+              if (/\/node_modules\/(motion|framer-motion)\//.test(normId)) {
+                return 'vendor-motion';
               }
               if (/\/node_modules\/lucide-react\//.test(normId)) {
                 return 'vendor-icons';

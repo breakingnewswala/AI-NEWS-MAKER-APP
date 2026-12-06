@@ -118,7 +118,7 @@ try {
 }
 
 export const app = express();
-app.use(compression());
+app.use(compression({ threshold: 512, level: 6 }));
 app.set("trust proxy", true);
 const PORT = parseInt(process.env.PORT || "8080", 10);
 
@@ -16649,6 +16649,59 @@ async function recordDeletedFrameTombstone(id: string): Promise<boolean> {
 // --- DYNAMIC FRAMES PER-FRAME FIRESTORE ARCHITECTURE ---
 const MAX_FRAME_DOCUMENT_SIZE_BYTES = 700 * 1024; // 700 KiB safety limit (Firestore 1 MiB hard ceiling)
 
+async function compressImageBufferAsync(buffer: Buffer, ext: string): Promise<Buffer> {
+  if (!buffer || buffer.length < 150 * 1024) return buffer;
+  if (!["jpg", "png", "webp"].includes(ext)) return buffer;
+  let ffmpegBin: string | null = null;
+  try {
+    const ffmpegMod = await import("ffmpeg-static");
+    ffmpegBin = (ffmpegMod as any).default || (ffmpegMod as any);
+  } catch {}
+  if (!ffmpegBin || typeof ffmpegBin !== "string") return buffer;
+
+  const tmpId = `imgcmp_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  const tmpIn = path.join(os.tmpdir(), `${tmpId}_in.${ext}`);
+  const tmpOut = path.join(os.tmpdir(), `${tmpId}_out.${ext}`);
+  try {
+    fs.writeFileSync(tmpIn, buffer);
+    const args: string[] = [
+      "-y",
+      "-i",
+      tmpIn,
+      "-vf",
+      "scale='min(1440,iw)':-2",
+    ];
+    if (ext === "jpg") {
+      args.push("-q:v", "4");
+    } else if (ext === "webp") {
+      args.push("-quality", "80");
+    } else if (ext === "png") {
+      args.push("-compression_level", "9");
+    }
+    args.push(tmpOut);
+
+    await new Promise<void>((resolve, reject) => {
+      execFile(ffmpegBin!, args, { timeout: 15000 }, (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+
+    if (fs.existsSync(tmpOut)) {
+      const outBuf = fs.readFileSync(tmpOut);
+      if (outBuf.length > 0 && outBuf.length < buffer.length) {
+        return outBuf;
+      }
+    }
+  } catch {
+    // Fallback to original buffer
+  } finally {
+    try { if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn); } catch {}
+    try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch {}
+  }
+  return buffer;
+}
+
 async function saveFrameBase64AssetAsync(base64Str: string, prefix = "frame_asset"): Promise<string> {
   if (!base64Str || typeof base64Str !== "string") return base64Str;
   if (!base64Str.startsWith("data:image/") && !base64Str.startsWith("data:video/")) {
@@ -16663,7 +16716,10 @@ async function saveFrameBase64AssetAsync(base64Str: string, prefix = "frame_asse
     if (ext.includes("svg")) ext = "svg";
   }
   const cleanBase64 = base64Str.replace(/^data:(image|video)\/[a-zA-Z0-9+.-]+;base64,/, "");
-  const buffer = Buffer.from(cleanBase64, "base64");
+  let buffer = Buffer.from(cleanBase64, "base64");
+  if (!isVideo) {
+    buffer = await compressImageBufferAsync(buffer, ext);
+  }
   const filename = `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
   const contentType = isVideo ? `video/${ext}` : (ext === "jpg" ? "image/jpeg" : ext === "png" ? "image/png" : `image/${ext}`);
 
