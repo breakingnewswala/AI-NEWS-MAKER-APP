@@ -1232,6 +1232,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   const [isSyncingUsers, setIsSyncingUsers] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string>('');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'blocked' | 'trial_active' | 'trial_expired'>('all');
+  const [userSortOrder, setUserSortOrder] = useState<'newest' | 'oldest'>('newest');
 
   const handleSyncUsers = async () => {
     setIsSyncingUsers(true);
@@ -3973,9 +3974,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
           {/* 3. ADMIN USER CONTROL: ALL REGISTERED USERS DATABASE RECORDS */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
-            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+            <div className="flex flex-col gap-3 border-b border-slate-800 pb-3.5">
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-white flex flex-wrap items-center gap-2">
                   <span>पंजीकृत यूज़र्स व डेटाबेस रिकॉर्ड्स</span>
                   <span className="px-2 py-0.5 bg-amber-400 text-slate-950 text-xs font-black rounded-full">
                     {planUsers.length}
@@ -3986,13 +3987,25 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  सभी पंजीकृत Google व रिपोर्टर खाते, 3-दिवसीय VIP DESK ट्रायल स्थिति, सक्रिय/ब्लॉक स्थिति व पूर्ण खाता नियंत्रण।
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  सभी पंजीकृत Google व रिपोर्टर खाते — 3-दिवसीय VIP DESK ट्रायल स्थिति,
+                  <br className="hidden sm:inline" /> सक्रिय/ब्लॉक स्थिति व पूर्ण खाता नियंत्रण।
                 </p>
               </div>
 
-              {/* Controls: Filter, Search, Sync Button */}
-              <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+              {/* Controls: Filter, Sort, Search, Sync Button */}
+              <div className="flex flex-wrap items-center gap-2 w-full">
+                {/* Sort Order Filter */}
+                <select
+                  value={userSortOrder}
+                  onChange={(e) => setUserSortOrder(e.target.value as 'newest' | 'oldest')}
+                  className="bg-slate-950 border border-slate-700 text-emerald-300 rounded-xl px-2.5 py-1.5 text-xs font-bold cursor-pointer hover:border-emerald-400 focus:outline-hidden"
+                  title="यूज़र्स को रजिस्ट्रेशन समय के अनुसार क्रमबद्ध करें"
+                >
+                  <option value="newest">🕒 नए से पुराने (Newest First)</option>
+                  <option value="oldest">🕰️ पुराने से नए (Oldest First)</option>
+                </select>
+
                 {/* Status Filter */}
                 <select
                   value={userStatusFilter}
@@ -4101,6 +4114,11 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                       (u.channelName && u.channelName.toLowerCase().includes(s)) ||
                       (u.mobile && u.mobile.includes(s))
                     );
+                  })
+                  .sort((a, b) => {
+                    const ta = Number(a.createdAt || a.registeredAt || a.trialStartedAt || a.activatedAt || 0);
+                    const tb = Number(b.createdAt || b.registeredAt || b.trialStartedAt || b.activatedAt || 0);
+                    return userSortOrder === 'newest' ? tb - ta : ta - tb;
                   })
                   .map((u) => (
                     <div key={u.userId || u.email} className="p-3.5 bg-slate-900/90 border border-slate-800 rounded-xl space-y-2.5 shadow-sm">
@@ -4254,6 +4272,11 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                           (u.channelName && u.channelName.toLowerCase().includes(s)) ||
                           (u.mobile && u.mobile.includes(s))
                         );
+                      })
+                      .sort((a, b) => {
+                        const ta = Number(a.createdAt || a.registeredAt || a.trialStartedAt || a.activatedAt || 0);
+                        const tb = Number(b.createdAt || b.registeredAt || b.trialStartedAt || b.activatedAt || 0);
+                        return userSortOrder === 'newest' ? tb - ta : ta - tb;
                       })
                       .map((u) => {
                         const isSuper = isUserSuperAdmin(u.email) || u.role === 'superadmin';

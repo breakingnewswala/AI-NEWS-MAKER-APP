@@ -9195,25 +9195,32 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => {
-                            setAudioOption(opt.id as any);
-                            if (opt.id === 'original') {
-                              setBgmTrack('none');
-                              setBgmVolume(0);
-                              setVideoVolume(100);
-                              newsAudio.stop();
-                              setIsStandaloneBgmPlaying(false);
-                            } else if (opt.id === 'bgm') {
-                              if (bgmTrack === 'none') {
-                                setBgmTrack(BUILTIN_NEWS_TRACKS[0]?.id || 'breaking-1');
+                            try {
+                              setAudioOption(opt.id as any);
+                              if (opt.id === 'original') {
+                                setBgmTrack('none');
+                                setBgmVolume(0);
+                                setVideoVolume(100);
+                                newsAudio?.stop?.();
+                                setIsStandaloneBgmPlaying(false);
+                              } else if (opt.id === 'bgm') {
+                                const fallbackTrack = (typeof BUILTIN_NEWS_TRACKS !== 'undefined' && Array.isArray(BUILTIN_NEWS_TRACKS) && BUILTIN_NEWS_TRACKS[0]?.id)
+                                  || (Array.isArray(serverMusicTracks) && serverMusicTracks[0]?.id)
+                                  || 'breaking-1';
+                                if (bgmTrack === 'none') {
+                                  setBgmTrack(fallbackTrack);
+                                }
+                                setBgmVolume(35); // 35-50% relative to original audio per Section 6
+                                setVideoVolume(100);
+                              } else if (opt.id === 'none') {
+                                setBgmTrack('none');
+                                setBgmVolume(0);
+                                setVideoVolume(0);
+                                newsAudio?.stop?.();
+                                setIsStandaloneBgmPlaying(false);
                               }
-                              setBgmVolume(35); // 35-50% relative to original audio per Section 6
-                              setVideoVolume(100);
-                            } else if (opt.id === 'none') {
-                              setBgmTrack('none');
-                              setBgmVolume(0);
-                              setVideoVolume(0);
-                              newsAudio.stop();
-                              setIsStandaloneBgmPlaying(false);
+                            } catch (audioErr) {
+                              console.warn('VideoStudio audio option switch error:', audioErr);
                             }
                           }}
                           className={`p-3 rounded-xl border text-left transition flex flex-col gap-1 cursor-pointer ${

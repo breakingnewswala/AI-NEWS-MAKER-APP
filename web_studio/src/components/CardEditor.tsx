@@ -5857,7 +5857,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
             )}
 
-            {/* 2. Photo Slots Workspace */}
+            {/* 2. Photo Slots Workspace (Hidden for Text Breaking / Zero-Photo Frames) */}
+            {!(card.newsType === 'text_breaking' || currentDynamicFrame?.newsFrameCategory === 'text_breaking' || currentDynamicFrame?.designCategory === 'Text Breaking' || card.frameDesign === 'jacket-text-breaking' || (currentDynamicFrame && Array.isArray(currentDynamicFrame.photoSlots) && currentDynamicFrame.photoSlots.length === 0)) && (
             <div className="pt-2 border-t border-neutral-800/80 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-neutral-200 flex items-center gap-1.5">
@@ -6533,10 +6534,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
               )}
             </div>
+            )}
           </div>
         )}
 
-          {/* 3.1 Photo Crop & Move Controls (Left, Right, Center, Up, Down, Zoom) */}
+          {/* 3.1 Photo Crop & Move Controls (Left, Right, Center, Up, Down, Zoom — Hidden for Text Breaking / Zero-Photo Frames) */}
+          {!(card.newsType === 'text_breaking' || currentDynamicFrame?.newsFrameCategory === 'text_breaking' || currentDynamicFrame?.designCategory === 'Text Breaking' || card.frameDesign === 'jacket-text-breaking' || (currentDynamicFrame && Array.isArray(currentDynamicFrame.photoSlots) && currentDynamicFrame.photoSlots.length === 0)) && (
           <div className="bg-neutral-950/80 border border-neutral-800 rounded-lg p-3.5 space-y-3 pt-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
@@ -6583,6 +6586,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               onChange={(updates) => updateCrop(activeCropPhotoKey, updates)}
             />
           </div>
+          )}
 
           {/* प्रतीकात्मक फोटो टैग Section (Step 4 के सबसे लास्ट में) */}
           <div className="bg-neutral-950/80 border border-neutral-800 rounded-xl p-3.5 space-y-3">
@@ -6928,7 +6932,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span>स्थान / जिला:</span>
             </label>
             <div className="flex items-center gap-2">
-              {((card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && currentDynamicFrame?.headerConfig?.showLocation === false) ? (
+              {(card.newsType === 'suvichar' ||
+                currentDynamicFrame?.newsFrameCategory === 'suvichar' ||
+                currentDynamicFrame?.designCategory === 'Suvichar' ||
+                (currentDynamicFrame as any)?.locationConfig?.enabled === false ||
+                ((card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && currentDynamicFrame?.headerConfig?.showLocation === false)) ? (
                 <span className="text-[10px] font-bold px-2.5 py-0.5 rounded bg-neutral-900 border border-neutral-700 text-neutral-500">
                   🔒 इस फ्रेम में लोकेशन बॉक्स बंद है
                 </span>
@@ -6962,7 +6970,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               value={card.location || ''}
               onChange={(e) => onChange({ location: e.target.value })}
               placeholder="यहाँ अपना स्थान/जिला दर्ज करें (उदा. भोपाल / मध्य प्रदेश)"
-              disabled={card.showLocation === false || ((card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && currentDynamicFrame?.headerConfig?.showLocation === false)}
+              disabled={
+                card.showLocation === false ||
+                card.newsType === 'suvichar' ||
+                currentDynamicFrame?.newsFrameCategory === 'suvichar' ||
+                currentDynamicFrame?.designCategory === 'Suvichar' ||
+                (currentDynamicFrame as any)?.locationConfig?.enabled === false ||
+                ((card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && currentDynamicFrame?.headerConfig?.showLocation === false)
+              }
               className={`w-full bg-neutral-900 border rounded-lg px-3 py-2 text-xs focus:outline-none font-['Noto_Sans_Devanagari'] ${
                 card.showLocation === false
                   ? 'opacity-40 border-neutral-800 text-neutral-500 cursor-not-allowed'
@@ -7861,15 +7876,23 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span>📢 स्टोरी कॉलआउट (Story Callout)</span>
             </span>
             {(() => {
+              const isCalloutBlockedByFrame = Boolean(
+                card.newsType === 'suvichar' ||
+                currentDynamicFrame?.newsFrameCategory === 'suvichar' ||
+                currentDynamicFrame?.designCategory === 'Suvichar' ||
+                currentDynamicFrame?.fullStoryCalloutConfig?.enabled === false ||
+                currentDynamicFrame?.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'disabled' ||
+                currentDynamicFrame?.storyCalloutSupported === false
+              );
               const isFrameCalloutSupported = Boolean(
+                !isCalloutBlockedByFrame &&
                 card.frameDesign !== 'graphic_001' &&
                 (
                   currentDynamicFrame?.fullStoryCalloutConfig?.enabled ||
                   currentDynamicFrame?.ribbonConfig?.enabled ||
                   (currentDynamicFrame as any)?.storyCalloutSupported ||
                   card.frameDesign === 'jacket-breaking-red'
-                ) &&
-                currentDynamicFrame?.storyCalloutSupported !== false
+                )
               );
               const isCalloutExplicitlyOn = Boolean(
                 isFrameCalloutSupported && (
@@ -7877,6 +7900,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   (card.showCallout !== false && (currentDynamicFrame?.fullStoryCalloutConfig?.enabled || currentDynamicFrame?.ribbonConfig?.enabled))
                 )
               );
+              if (isCalloutBlockedByFrame) {
+                return (
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded bg-neutral-900 border border-neutral-700 text-neutral-500">
+                    🔒 इस फ्रेम में कॉलआउट बंद है
+                  </span>
+                );
+              }
               return (
                 <button
                   type="button"
@@ -7904,6 +7934,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </p>
 
           {Boolean(
+            !(
+              card.newsType === 'suvichar' ||
+              currentDynamicFrame?.newsFrameCategory === 'suvichar' ||
+              currentDynamicFrame?.designCategory === 'Suvichar' ||
+              currentDynamicFrame?.fullStoryCalloutConfig?.enabled === false ||
+              currentDynamicFrame?.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'disabled'
+            ) &&
             card.frameDesign !== 'graphic_001' &&
             currentDynamicFrame?.storyCalloutSupported !== false &&
             (
