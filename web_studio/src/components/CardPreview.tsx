@@ -242,18 +242,16 @@ const DynamicLocationBadgePreview: React.FC<{
     >
       {badgeAsset && !imgError ? (
         <div className="relative flex items-center justify-center h-full w-full overflow-hidden" style={{ borderRadius }}>
+          <div
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            style={{ borderRadius, backgroundColor: fallbackBg }}
+          />
           <canvas
             ref={canvasRef}
             width={Math.round(dynamicBw || 400)}
             height={Math.round(bh || 54)}
-            className="absolute inset-0 w-full h-full pointer-events-none"
+            className="relative z-5 w-full h-full pointer-events-none"
           />
-          {!imgLoaded && (
-            <div
-              className="absolute inset-0 w-full h-full pointer-events-none"
-              style={{ borderRadius, backgroundColor: fallbackBg }}
-            />
-          )}
           <div
             className="absolute inset-y-0 flex items-center justify-center text-center overflow-hidden px-1 z-10"
             style={{
@@ -266,7 +264,7 @@ const DynamicLocationBadgePreview: React.FC<{
               style={{
                 color: locColor,
                 fontFamily: `"${fontFamily}", "Noto Sans Devanagari", sans-serif`,
-                fontSize: `${Math.max(8, Math.round(fontSize * previewScale))}px`,
+                fontSize: `${Math.max(4.5, Number((fontSize * previewScale).toFixed(1)))}px`,
               }}
             >
               {cleanLoc}
@@ -5411,6 +5409,28 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           </div>
         </div>
       )}
+
+      {/* Preview Screen Subtle Watermark Overlay (Web & Mobile Preview Only — never exported to downloaded HD file) */}
+      <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden flex flex-col justify-around select-none opacity-40">
+        <div className="w-[200%] -ml-[50%] flex flex-col gap-10 -rotate-24">
+          {[0, 1, 2, 3, 4].map((rIdx) => (
+            <div key={rIdx} className="flex whitespace-nowrap gap-12 shrink-0 font-black tracking-widest">
+              {[0, 1, 2, 3, 4, 5].map((cIdx) => (
+                <span
+                  key={cIdx}
+                  className="uppercase text-white/30 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+                  style={{
+                    fontFamily: 'Arial, Helvetica, sans-serif',
+                    fontSize: `${Math.max(7, Math.round(28 * previewScale))}px`,
+                  }}
+                >
+                  AI NEWS MAKER • PREVIEW
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };

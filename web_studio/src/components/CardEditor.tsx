@@ -5808,9 +5808,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <ImageIcon className="w-3.5 h-3.5 text-yellow-400" />
                   <span>
                     {card.layout === 'single' || card.layout === 'full'
-                      ? 'फोटो वर्कस्पेस (1 Photo Slot)'
+                      ? 'फोटो वर्कस्पेस (1 फोटो स्लॉट)'
                       : card.layout === 'split-v' || card.layout === 'double' || card.layout === 'double-h' || card.layout === 'split-h'
-                      ? 'फोटो वर्कस्पेस (2 Photo Slots)'
+                      ? 'फोटो वर्कस्पेस (2 फोटो स्लॉट)'
                       : 'फोटो वर्कस्पेस (मल्टी फोटो स्लॉट)'}
                   </span>
                 </span>
@@ -6169,7 +6169,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-neutral-200 flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-yellow-400" />
-                      <span>मुख्य फोटो (Photo Slot 1)</span>
+                      <span>मुख्य फोटो (स्लॉट 1)</span>
                     </span>
                     <span className="text-yellow-400 text-[10px] font-bold bg-yellow-500/10 border border-yellow-500/20 px-2 py-0.5 rounded">
                       सिंगल फोटो
@@ -6533,10 +6533,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-xs text-amber-400 font-bold flex items-center gap-1.5">
                 <span>🏷️</span>
-                <span>प्रतीकात्मक फोटो टैग (Photo Tag):</span>
+                <span>प्रतीकात्मक फोटो टैग:</span>
               </label>
               <span className="text-[10px] text-neutral-400">
-                50/50 लेआउट • प्रतीकात्मक फोटो व AI Generated
+                50/50 लेआउट • प्रतीकात्मक फोटो व एआई निर्मित टैग
               </span>
             </div>
 
@@ -6568,7 +6568,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     : 'bg-neutral-900/90 text-neutral-300 border-neutral-800 hover:border-neutral-700'
                 }`}
               >
-                <span>✨ AI GENERATED</span>
+                <span>✨ एआई निर्मित</span>
                 <span className="text-[9px] opacity-75 font-normal">AI जनरेटेड इमेज</span>
               </button>
               <button
@@ -6745,7 +6745,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
 
           <p className="text-[10px] text-neutral-400">
-            इमेज के ऊपर चैनल नाम या टेक्स्ट का सूक्ष्म बैकग्राउंड वॉटरमार्क (Default: OFF)
+            इमेज के ऊपर चैनल नाम या टेक्स्ट का सूक्ष्म बैकग्राउंड वॉटरमार्क (डिफ़ॉल्ट: बंद)
           </p>
 
           {card.showTextWatermark && (
@@ -6834,7 +6834,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           <div className="flex items-center justify-between">
             <label className="text-xs text-neutral-200 font-bold flex items-center gap-1.5">
               <span>🔤</span>
-              <span>स्थान व दिनांक फॉन्ट (Unified Font):</span>
+              <span>स्थान व दिनांक फ़ॉन्ट:</span>
             </label>
             <span className="text-[10px] text-amber-400 font-mono font-bold">
               {card.locationFont || card.fontFamily || 'Baloo 2'}
@@ -7093,7 +7093,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <div className="flex items-center justify-between">
                   <label className="text-xs text-neutral-200 font-bold flex items-center gap-1.5">
                     <span>📍</span>
-                    <span>स्थान बैज चुनें (Location Badge Library): ({libraryLocationBadges.length} स्टाइल उपलब्ध)</span>
+                    <span>स्थान बैज चुनें: ({libraryLocationBadges.length} स्टाइल उपलब्ध)</span>
                   </label>
                   <span className="text-[10px] text-amber-400 font-mono font-bold">
                     {card.selectedLocationBadgeId || 'डिफ़ॉल्ट बैज'}
@@ -7286,7 +7286,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-purple-300 font-black">
                 <Sparkles className="w-4 h-4 text-purple-400" />
-                <span>🧪 टेस्ट मोड (Admin Sample Identity Preview)</span>
+                <span>🧪 टेस्ट मोड (एडमिन सैंपल पहचान प्रीव्यू)</span>
               </span>
               <button
                 type="button"
@@ -9028,7 +9028,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   AI NEWS MAKER
                 </span>
                 <span className="text-[9px] text-neutral-300 font-semibold">
-                  LIVE GRAPHIC PREVIEW
+                  लाइव ग्राफ़िक प्रीव्यू
                 </span>
               </div>
             </div>

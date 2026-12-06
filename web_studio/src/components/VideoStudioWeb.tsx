@@ -8705,8 +8705,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             /* UNIFIED QUICK VIDEO WORKFLOW (Web & Mobile - 7 Steps)        */
             /* ============================================================ */
             <div className="w-full flex flex-col gap-3 sm:gap-4">
-              {/* Stepper Header Card (Frozen at sticky top-14 z-30) */}
-              <div className="sticky top-14 z-30 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl">
+              {/* Stepper Header Card (Frozen at top on mobile, top-14 on desktop) */}
+              <div className="sticky top-0 lg:top-14 z-30 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl">
                 <div className="flex flex-col gap-1 pb-2 mb-2 border-b border-slate-800 px-1">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
@@ -9310,11 +9310,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                   </button>
                                 ))}
                               </div>
-                            </div>
-                          )}
-                          {adminMusicTracks.length === 0 && (
-                            <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400">
-                              एडमिन म्यूजिक लाइब्रेरी में अभी कोई ट्रैक नहीं है। कृपया एडमिन पैनल से अपना म्यूजिक जोड़ें या नीचे अपना MP3 अपलोड करें।
                             </div>
                           )}
                         </div>
@@ -10103,48 +10098,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 </div>
               )}
 
-              {/* Stepper Navigation Footer (Prev / Next Buttons) */}
-              <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs font-bold gap-2">
-                <button
-                  type="button"
-                  onClick={() => setQuickStep((s) => Math.max(1, s - 1))}
-                  disabled={quickStep === 1}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer hover:bg-slate-700 transition flex items-center justify-center gap-1.5 active:scale-95"
-                >
-                  <ChevronLeft className="w-4 h-4 text-slate-400" />
-                  <span>पिछला चरण</span>
-                </button>
-
-                {quickStep < 7 ? (
-                  <button
-                    type="button"
-                    onClick={() => setQuickStep((s) => Math.min(7, s + 1))}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-500 text-white cursor-pointer shadow hover:from-red-500 hover:to-amber-400 transition flex items-center justify-center gap-1.5 active:scale-95"
-                  >
-                    <span>अगला चरण (स्टेप {quickStep + 1})</span>
-                    <ChevronRight className="w-4 h-4 text-white" />
-                  </button>
-                ) : completedDownloadUrl ? (
-                  <button
-                    type="button"
-                    onClick={handleNavigateHome}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black cursor-pointer shadow hover:from-amber-300 transition flex items-center justify-center gap-1.5 active:scale-95"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>होम पेज पर लौटें</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadVideo(false)}
-                    disabled={!quickVideoValidation.isValid || isExporting}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white cursor-pointer shadow hover:from-emerald-500 hover:to-teal-400 transition flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Download className="w-4 h-4 text-white" />
-                    <span>{isExporting ? 'रेंडरिंग जारी...' : 'फुल HD वीडियो डाउनलोड करें'}</span>
-                  </button>
-                )}
-              </div>
             </div>
           ) : !isAdminOrMaster ? (
             /* ============================================================ */
@@ -11261,9 +11214,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               )}
             </div>
 
-            {/* Stepwise Navigation Footer */}
+            {/* Stepwise Navigation Footer (Hidden on mobile when fixed bottom bar is active) */}
             {studioViewMode === 'stepwise' && (
-              <div className="flex items-center justify-between gap-3 p-3 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-lg">
+              <div className="hidden lg:flex items-center justify-between gap-3 p-3 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-lg">
                 <button
                   type="button"
                   disabled={studioStep <= 1}

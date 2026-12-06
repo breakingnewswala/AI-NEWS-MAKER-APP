@@ -6586,7 +6586,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
               <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-800 pb-3">
                 <div className="flex items-center gap-2">
                   <FolderTree className="w-4 h-4 text-amber-400" />
-                  <h4 className="text-sm font-black text-white">केंद्रीय समाचार श्रेणी प्रबंधन (News Categories)</h4>
+                  <h4 className="text-sm font-black text-white">केंद्रीय समाचार श्रेणी प्रबंधन</h4>
                 </div>
                 <span className="text-xs text-amber-300 font-bold px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 rounded-lg">
                   {feedCategories.filter((c) => c.isActive).length} / {feedCategories.length} श्रेणियां सक्रिय
@@ -7331,7 +7331,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   }`}
                 >
                   <span className="truncate sm:hidden">📰 समाचार विश्लेषण</span>
-                  <span className="hidden sm:inline">📰 समाचार विश्लेषण (News Analytics)</span>
+                  <span className="hidden sm:inline">📰 समाचार विश्लेषण</span>
                 </button>
 
                 <button
@@ -7344,7 +7344,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   }`}
                 >
                   <span className="truncate sm:hidden">🎬 वीडियो विश्लेषण</span>
-                  <span className="hidden sm:inline">🎬 वीडियो विश्लेषण (Video Analytics)</span>
+                  <span className="hidden sm:inline">🎬 वीडियो विश्लेषण</span>
                 </button>
 
                 <button

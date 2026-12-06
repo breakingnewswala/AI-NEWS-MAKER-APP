@@ -2952,7 +2952,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-bold text-amber-300 flex items-center gap-1">
                           <span>📦</span>
-                          <span>PNG CHANNEL LOGO (प्राइमरी लोगो)</span>
+                          <span>पीएनजी चैनल लोगो (प्राइमरी लोगो)</span>
                         </span>
                         {isLogoLocked ? (
                           <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold border border-emerald-700">
@@ -3044,7 +3044,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-bold text-red-300 flex items-center gap-1">
                           <span>🎬</span>
-                          <span>GIF CHANNEL LOGO (केवल वीडियो फीड)</span>
+                          <span>जीआईएफ चैनल लोगो (केवल वीडियो फ़ीड)</span>
                         </span>
                         {channelProfile.channelLogoGifUrl ? (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700">
@@ -3747,7 +3747,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                    <span>शहर / कस्बा / तहसील (City)</span>
+                    <span>शहर / कस्बा / तहसील</span>
                   </label>
                   <input
                     type="text"
@@ -3766,7 +3766,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center justify-between">
-                    <span>सोशल यूज़रनेम (@username)</span>
+                    <span>सोशल यूज़रनेम</span>
                     {isLockedForUser && (
                       <span className="text-amber-400 text-[10px] font-bold flex items-center gap-1">
                         <Lock className="w-3 h-3" />
@@ -3800,7 +3800,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold text-slate-300 flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>प्राथमिक मोबाइल नंबर (Permanent Verified Identity)</span>
+                    <span>प्राथमिक मोबाइल नंबर (स्थायी सत्यापित पहचान)</span>
                   </label>
                   <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800 flex items-center gap-1">
                     <Lock className="w-2.5 h-2.5 text-emerald-400" />
@@ -3826,7 +3826,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
-                    🌐 वेबसाइट का पता (Website Address)
+                    🌐 वेबसाइट का पता
                   </label>
                   <input
                     type="text"
@@ -3841,7 +3841,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
-                    💬 WhatsApp नंबर (फुटर डिस्प्ले / Footer Display)
+                    💬 व्हाट्सएप नंबर (फ़ुटर डिस्प्ले)
                   </label>
                   <div className="relative">
                     <Phone className="absolute left-3 top-2.5 w-4 h-4 text-emerald-400" />
