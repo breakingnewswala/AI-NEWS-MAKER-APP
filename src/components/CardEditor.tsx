@@ -4119,64 +4119,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           </div>
 
-          {/* Column 2: Custom Font (VIP Desk Only) OR Line Gap (Regular Users) */}
-          {canUploadCustomFont ? (
-          <div className="space-y-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-neutral-800 sm:pl-3 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
-              <span className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>कस्टम फ़ॉन्ट व टूल्स:</span>
-              </span>
-              <span className="text-[10px] text-amber-400 font-bold bg-amber-400/10 px-1.5 py-0.5 rounded border border-amber-400/20">
-                VIP Desk
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-                <label className="flex-1 text-[11px] bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 border border-yellow-400/50 hover:border-yellow-400 px-2.5 py-1.5 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-sm">
-                  <Upload className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>+ फ़ॉन्ट अपलोड</span>
-                  <input
-                    type="file"
-                    accept=".ttf,.otf,.woff,.woff2,font/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        try {
-                          const fontName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-                          const newFont = await registerCustomFont(fontName, file);
-                          onChange({ headlineFontFamily: newFont.name });
-                          alert(`कस्टम फ़ॉन्ट "${fontName}" सफलतापूर्वक अपलोड व लागू किया गया!`);
-                        } catch (err: any) {
-                          alert(`फ़ॉन्ट अपलोड विफल: ${err.message || err}`);
-                        }
-                      }
-                    }}
-                  />
-                </label>
-
-              <button
-                type="button"
-                onClick={() => onChange({ headlineFontSize: 48 })}
-                className="px-2.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 text-[10px] font-bold rounded-lg border border-neutral-800 cursor-pointer transition active:scale-95"
-                title="डिफ़ॉल्ट 48px पर रीसेट करें"
-              >
-                48px रीसेट
-              </button>
-            </div>
-
-            <div className="flex justify-between items-center text-[9px] text-neutral-500 font-mono">
-              <span>हेडलाइन टाइपोग्राफी</span>
-              <span className="text-neutral-400">कस्टम फ़ॉन्ट सक्षम</span>
-            </div>
-          </div>
-          ) : (
+          {/* Column 2: Line Gap */}
           <div className="space-y-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-neutral-800 sm:pl-3 flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
               <span className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span>लाइन गैप (Line Gap):</span>
+                <span>लाइन गैप:</span>
               </span>
               <div className="flex items-center gap-1">
                 <button
@@ -4215,16 +4163,20 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span>+20px</span>
             </div>
           </div>
-          )}
         </div>
 
         {/* Interactive Manual Word Highlighting System */}
         <div className="bg-neutral-950/70 border border-neutral-800 rounded-xl p-3 space-y-2.5">
-          <div className="text-[11px] font-semibold text-neutral-400 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-yellow-300 font-bold">
-              <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-              हाइलाइट करने के लिए शब्द (चयनित रंग में दिखेंगे):
-            </span>
+          <div className="text-[11px] font-semibold text-neutral-400 flex items-start justify-between gap-2">
+            <div className="flex flex-col leading-snug">
+              <span className="flex items-center gap-1.5 text-yellow-300 font-bold">
+                <Sparkles className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                <span>हाइलाइट करने के लिए</span>
+              </span>
+              <span className="text-[10px] text-neutral-300 pl-5">
+                शब्द चयनित रंग में दिखेंगे:
+              </span>
+            </div>
             <div className="flex items-center gap-2">
               <span className="text-yellow-400 text-[10px] font-bold">
                 {card.highlightWords?.length || 0} शब्द हाइलाइटेड
@@ -7042,7 +6994,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-neutral-300 font-bold text-[11px] flex items-center gap-1.5">
                   <span>📐</span>
-                  <span>लोकेशन बैज आकार (Badge Size — छोटा / बड़ा):</span>
+                  <span>लोकेशन बैज आकार:</span>
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button

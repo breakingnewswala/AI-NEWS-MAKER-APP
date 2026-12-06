@@ -4024,7 +4024,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
             <Palette className="w-3.5 h-3.5 text-amber-400" />
-            <span>हेडर / फुटर स्ट्रिप रंग (Header/Footer Strip Color):</span>
+            <span>हेडर / फुटर स्ट्रिप रंग:</span>
           </span>
           <div className="flex items-center gap-2">
             {bannedStripColors.length > 0 && (
@@ -4083,7 +4083,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 gap-2">
         <div>
           <span className="text-[11px] font-bold text-slate-200 block">
-            फुटर / हेडर स्ट्रिप की चौड़ाई और ऊँचाई (Compact Sleek Strip):
+            फुटर / हेडर स्ट्रिप की चौड़ाई और ऊँचाई:
           </span>
           <span className="text-[10px] text-slate-400 block">
             स्लीक लुक के लिए स्ट्रिप की चौड़ाई थोड़ा समेटें (लगभग 92% केंद्रित)
@@ -4356,7 +4356,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center justify-between text-xs text-slate-300 font-bold flex-wrap gap-1.5">
           <span className="flex items-center gap-1.5 text-amber-300">
             <Palette className="w-3.5 h-3.5 text-amber-400" />
-            <span>हेडलाइन फ़ॉन्ट कलर (Headline Font Color):</span>
+            <span>हेडलाइन फ़ॉन्ट कलर:</span>
           </span>
           {headlineTextColor && (
             <button
@@ -4422,10 +4422,15 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       {/* Interactive Word Highlight Picker & Color Presets (1-2 words auto-highlighted by default) */}
       <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2.5">
         <div className="flex items-center justify-between text-xs flex-wrap gap-1.5">
-          <span className="font-bold text-amber-300 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>हाइलाइट करने के लिए शब्द चुनें (Word Highlight):</span>
-          </span>
+          <div className="flex flex-col leading-snug">
+            <span className="font-bold text-amber-300 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span>हाइलाइट करने के लिए</span>
+            </span>
+            <span className="text-[10px] font-semibold text-slate-300 pl-5">
+              शब्द चयनित रंग में दिखेंगे:
+            </span>
+          </div>
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-bold text-amber-400">
               {headlineHighlightWords.length} शब्द चुने गए
@@ -4517,7 +4522,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
           <span className="flex items-center gap-1.5">
             <span>📐</span>
-            <span>लोकेशन बैज आकार (Badge Size — छोटा / बड़ा):</span>
+            <span>लोकेशन बैज आकार:</span>
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -4561,7 +4566,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center justify-between text-xs text-slate-300 font-bold pt-2 border-t border-slate-800/80">
           <span className="flex items-center gap-1.5">
             <Type className="w-3.5 h-3.5 text-amber-400" />
-            <span>लोकेशन टेक्स्ट साइज़ (Badge Text Size):</span>
+            <span>लोकेशन टेक्स्ट साइज़:</span>
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -4613,7 +4618,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="p-3 bg-slate-950/90 border border-slate-800 rounded-xl space-y-2.5">
           <div className="flex items-center justify-between flex-wrap gap-1.5">
             <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-              <span>📍 स्थान बैज स्टाइल (Location Badge Library):</span>
+              <span>📍 स्थान बैज स्टाइल:</span>
             </span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-emerald-300">
               {Number.isFinite(allowedLocationBadgeLimit)
@@ -9154,7 +9159,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                       <Music className="w-4 h-4 text-amber-400" />
-                      2. संगीत व ऑडियो विकल्प (Music & Audio)
+                      2. संगीत व ऑडियो विकल्प
                     </span>
                     <button
                       type="button"
@@ -9359,7 +9364,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       3. आपकी हेडलाइंस (News Headlines)
                     </span>
                     <span className="text-[10px] text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-bold">
-                      आवश्यक (Required)
+                      अनिवार्य
                     </span>
                   </div>
 
@@ -9560,14 +9565,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-amber-400" />
-                      4. खबर की लोकेशन (News Location)
+                      4. खबर की लोकेशन
                     </span>
                     <span className={`text-[10px] px-2 py-0.5 rounded border font-bold ${
                       showLocation
                         ? 'text-amber-400 bg-amber-400/10 border-amber-400/20'
                         : 'text-slate-400 bg-slate-800 border-slate-700'
                     }`}>
-                      {showLocation ? 'आवश्यक (Required)' : 'बंद / वैकल्पिक'}
+                      {showLocation ? 'अनिवार्य' : 'बंद / वैकल्पिक'}
                     </span>
                   </div>
 
@@ -9588,7 +9593,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   {/* Location ON/OFF toggle respecting frame location rules */}
                   <div className="flex items-center justify-between p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
                     <div>
-                      <span className="text-xs font-bold text-white block">लोकेशन प्रदर्शित करें (Show Location)</span>
+                      <span className="text-xs font-bold text-white block">लोकेशन प्रदर्शित करें</span>
                       <span className="text-[10px] text-slate-400">फ्रेम पर स्थान / लोकेशन स्ट्रिप चालू या बंद करें</span>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer">
@@ -9644,7 +9649,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-amber-400" />
-                      5. लोगो व ब्रांडिंग (Logo & Branding)
+                      5. लोगो व ब्रांडिंग
                     </span>
                   </div>
 
@@ -9916,7 +9921,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                       <Shield className="w-4 h-4 text-amber-400" />
-                      6. वॉटरमार्क सेटिंग्स (Watermark)
+                      6. वॉटरमार्क सेटिंग्स
                     </span>
                     <button
                       type="button"
@@ -10430,7 +10435,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-amber-400" />
-                        3. हेडलाइन्स व टाइमलाइन शेड्यूलिंग (Headlines & Scheduling)
+                        3. हेडलाइन्स व टाइमलाइन शेड्यूलिंग
                       </span>
                     </div>
 
@@ -11200,7 +11205,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     {/* Watermark */}
                     <div className="pt-3 border-t border-slate-800 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-300">वॉटरमार्क सेटिंग्स (Watermark):</span>
+                        <span className="text-xs font-bold text-slate-300">वॉटरमार्क सेटिंग्स:</span>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
                             type="checkbox"
