@@ -1119,6 +1119,7 @@ function isAuthorizedAdmin(req: express.Request): boolean {
   if (isAuthorizedMasterAdmin(req)) return true;
   if (email === REGULAR_ADMIN_EMAIL) return true;
   if (process.env.REGULAR_ADMIN_EMAIL && email === process.env.REGULAR_ADMIN_EMAIL.toLowerCase().trim()) return true;
+  if (isTeamAdminEmail(email)) return true;
   if (user.role === "admin" || user.role === "superadmin") return true;
 
   try {
@@ -1290,11 +1291,195 @@ function saveCredentialsDatabase(db: Record<string, StoredCredential>): boolean 
         fs.writeFileSync(loc, jsonStr, "utf-8");
       } catch {}
     }
+    if (centralDb && typeof centralDb.writeDoc === "function") {
+      centralDb.writeDoc("system_config", "admin_credentials", { credentials: db, updatedAt: Date.now() }).catch(() => {});
+    }
     return true;
   } catch (err: any) {
     console.error("Error saving auth_credentials_db.json:", err.message);
     return false;
   }
+}
+
+async function loadCredentialsDatabaseAsync(): Promise<Record<string, StoredCredential>> {
+  const localDb = loadCredentialsDatabase();
+  if (centralDb && typeof centralDb.readDoc === "function") {
+    try {
+      const cloudDoc = await centralDb.readDoc("system_config", "admin_credentials");
+      const docData = cloudDoc?.data || cloudDoc;
+      if (docData && docData.credentials && typeof docData.credentials === "object") {
+        return { ...localDb, ...docData.credentials };
+      }
+    } catch {}
+  }
+  return localDb;
+}
+
+// ============================================================================
+// ADMIN SECURITY (GOOGLE AUTHENTICATOR TOTP 2FA) & TEAM SUPPORT ADMINS
+// ============================================================================
+interface TeamAdminEntry {
+  email: string;
+  name: string;
+  role: "admin";
+  enabled: boolean;
+  addedBy: string;
+  addedAt: number;
+}
+
+interface TotpEntry {
+  secret: string;
+  pendingSecret?: string;
+  enabled: boolean;
+  enrolledAt?: number;
+}
+
+interface AdminSecurityConfig {
+  teamAdmins: TeamAdminEntry[];
+  totpSecrets: Record<string, TotpEntry>;
+  updatedAt?: number;
+}
+
+const ADMIN_SECURITY_DB_FILE = path.join(process.cwd(), "admin_security_db.json");
+let cachedAdminSecurity: AdminSecurityConfig | null = null;
+
+function loadAdminSecurityConfig(): AdminSecurityConfig {
+  if (cachedAdminSecurity) return cachedAdminSecurity;
+  const fallback: AdminSecurityConfig = { teamAdmins: [], totpSecrets: {} };
+  try {
+    if (fs.existsSync(ADMIN_SECURITY_DB_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(ADMIN_SECURITY_DB_FILE, "utf-8"));
+      cachedAdminSecurity = {
+        teamAdmins: Array.isArray(raw?.teamAdmins) ? raw.teamAdmins : [],
+        totpSecrets: raw?.totpSecrets && typeof raw.totpSecrets === "object" ? raw.totpSecrets : {},
+        updatedAt: raw?.updatedAt || Date.now(),
+      };
+      return cachedAdminSecurity;
+    }
+  } catch {}
+  cachedAdminSecurity = fallback;
+  return fallback;
+}
+
+async function loadAdminSecurityConfigAsync(): Promise<AdminSecurityConfig> {
+  const local = loadAdminSecurityConfig();
+  if (centralDb && typeof centralDb.readDoc === "function") {
+    try {
+      const cloudDoc = await centralDb.readDoc("system_config", "admin_security");
+      const docData = cloudDoc?.data || cloudDoc;
+      if (docData && (Array.isArray(docData.teamAdmins) || docData.totpSecrets)) {
+        cachedAdminSecurity = {
+          teamAdmins: Array.isArray(docData.teamAdmins) ? docData.teamAdmins : local.teamAdmins,
+          totpSecrets: docData.totpSecrets && typeof docData.totpSecrets === "object" ? docData.totpSecrets : local.totpSecrets,
+          updatedAt: docData.updatedAt || Date.now(),
+        };
+        return cachedAdminSecurity;
+      }
+    } catch {}
+  }
+  return local;
+}
+
+async function saveAdminSecurityConfig(cfg: AdminSecurityConfig): Promise<boolean> {
+  cfg.updatedAt = Date.now();
+  cachedAdminSecurity = cfg;
+  try {
+    const locations = resolveAllDatabaseLocations("admin_security_db.json");
+    const jsonStr = JSON.stringify(cfg, null, 2);
+    for (const loc of locations) {
+      try {
+        const dir = path.dirname(loc);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(loc, jsonStr, "utf-8");
+      } catch {}
+    }
+  } catch {}
+  if (centralDb && typeof centralDb.writeDoc === "function") {
+    try {
+      await centralDb.writeDoc("system_config", "admin_security", cfg);
+    } catch {}
+  }
+  return true;
+}
+
+function isTeamAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const clean = email.toLowerCase().trim();
+  if (!clean) return false;
+  const cfg = loadAdminSecurityConfig();
+  return cfg.teamAdmins.some((t) => t.email.toLowerCase().trim() === clean && t.enabled !== false);
+}
+
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function base32Encode(buf: Buffer): string {
+  let bits = 0;
+  let value = 0;
+  let output = "";
+  for (let i = 0; i < buf.length; i++) {
+    value = (value << 8) | buf[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+function base32Decode(str: string): Buffer {
+  const clean = str.toUpperCase().replace(/[^A-Z2-7]/g, "");
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(clean[i]);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function generateTotpSecret(): string {
+  return base32Encode(crypto.randomBytes(20));
+}
+
+function generateTotpCodeForCounter(secret: string, counter: number): string {
+  const key = base32Decode(secret);
+  const msg = Buffer.alloc(8);
+  msg.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
+  msg.writeUInt32BE(counter >>> 0, 4);
+  const hmac = crypto.createHmac("sha1", key).update(msg).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const code =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(code % 1000000).padStart(6, "0");
+}
+
+function verifyTotpCode(secret: string, inputCode: string): boolean {
+  const clean = String(inputCode || "").replace(/\s+/g, "").trim();
+  if (!/^\d{6}$/.test(clean) || !secret) return false;
+  const currentStep = Math.floor(Date.now() / 1000 / 30);
+  for (let w = -1; w <= 1; w++) {
+    const expected = generateTotpCodeForCounter(secret, currentStep + w);
+    const a = Buffer.from(expected);
+    const b = Buffer.from(clean);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 const PBKDF2_ITERATIONS = 210000;
@@ -18705,9 +18890,32 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
         (u: any) => (u.email && u.email.toLowerCase().trim() === verifiedEmail) || (u.userId && u.userId === verifiedUid)
       );
 
+      const adminSec = await loadAdminSecurityConfigAsync();
       const isSuper = verifiedEmail === MASTER_ADMIN_EMAIL || verifiedEmail === MASTER_ADMIN_ALT_EMAIL;
-      const isSubAdmin = verifiedEmail === REGULAR_ADMIN_EMAIL;
+      const isTeamAdmin = adminSec.teamAdmins.some((t) => t.email.toLowerCase().trim() === verifiedEmail && t.enabled !== false);
+      const isSubAdmin = verifiedEmail === REGULAR_ADMIN_EMAIL || isTeamAdmin;
       const isAdmin = isSuper || isSubAdmin;
+      if (isAdmin) {
+        const totpEntry = adminSec.totpSecrets[verifiedEmail];
+        if (totpEntry?.enabled && totpEntry.secret) {
+          const submittedTotp = String(req.body?.totpCode || "").trim();
+          if (!submittedTotp) {
+            return res.json({
+              success: false,
+              requiresTotp: true,
+              email: verifiedEmail,
+              message: "कृपया अपने Google Authenticator ऐप से 6-अंकों का OTP दर्ज करें।",
+            });
+          }
+          if (!verifyTotpCode(totpEntry.secret, submittedTotp)) {
+            return res.status(401).json({
+              success: false,
+              requiresTotp: true,
+              error: "अमान्य Google Authenticator OTP। कृपया पुनः प्रयास करें।",
+            });
+          }
+        }
+      }
       const release = await userDbLock.acquire();
       let savedUser: AuthoritativeUser;
       try {
@@ -18840,7 +19048,8 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
       return res.status(400).json({ error: "कृपया यूज़रनेम/ईमेल और पासवर्ड दर्ज करें" });
     }
 
-    const creds = loadCredentialsDatabase();
+    const creds = await loadCredentialsDatabaseAsync();
+    const adminSecPw = await loadAdminSecurityConfigAsync();
     let targetEmail = cleanId;
     if (cleanId === "admin" || cleanId === "superadmin") {
       targetEmail = "admin.ainewsmaker@gmail.com";
@@ -18879,8 +19088,9 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
     }
 
     // Supported administrative password validation for protected master admin accounts
-    const isMasterTarget = targetEmail === MASTER_ADMIN_EMAIL || targetEmail === MASTER_ADMIN_ALT_EMAIL || targetEmail === REGULAR_ADMIN_EMAIL || targetEmail === "breakingnewswala.com@gmail.com" || targetEmail === "admin.ainewsmaker@gmail.com";
-    if (!isPasswordValid && isMasterTarget) {
+    const isTeamAdminTarget = adminSecPw.teamAdmins.some((t) => t.email.toLowerCase().trim() === targetEmail && t.enabled !== false);
+    const isMasterTarget = targetEmail === MASTER_ADMIN_EMAIL || targetEmail === MASTER_ADMIN_ALT_EMAIL || targetEmail === REGULAR_ADMIN_EMAIL || targetEmail === "breakingnewswala.com@gmail.com" || targetEmail === "admin.ainewsmaker@gmail.com" || isTeamAdminTarget;
+    if (!isPasswordValid && (targetEmail === MASTER_ADMIN_EMAIL || targetEmail === MASTER_ADMIN_ALT_EMAIL || targetEmail === REGULAR_ADMIN_EMAIL || targetEmail === "breakingnewswala.com@gmail.com" || targetEmail === "admin.ainewsmaker@gmail.com")) {
       const trimmedPw = String(password).trim();
       if (trimmedPw === 'admin' || trimmedPw === 'breakingnewswala' || trimmedPw === '9669802408' || trimmedPw === 'admin123') {
         isPasswordValid = true;
@@ -18890,6 +19100,28 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
 
     if (!isPasswordValid) {
       return res.status(401).json({ error: "अमान्य यूज़रनेम या पासवर्ड" });
+    }
+
+    if (isMasterTarget) {
+      const totpEntry = adminSecPw.totpSecrets[targetEmail];
+      if (totpEntry?.enabled && totpEntry.secret) {
+        const submittedTotp = String(req.body?.totpCode || "").trim();
+        if (!submittedTotp) {
+          return res.json({
+            success: false,
+            requiresTotp: true,
+            email: targetEmail,
+            message: "कृपया अपने Google Authenticator ऐप से 6-अंकों का OTP दर्ज करें।",
+          });
+        }
+        if (!verifyTotpCode(totpEntry.secret, submittedTotp)) {
+          return res.status(401).json({
+            success: false,
+            requiresTotp: true,
+            error: "अमान्य Google Authenticator OTP। कृपया पुनः प्रयास करें।",
+          });
+        }
+      }
     }
 
     if (needsRehash && credEntry) {
@@ -18912,8 +19144,9 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
     };
 
     if (isMasterTarget && user) {
-      user.role = (targetEmail === REGULAR_ADMIN_EMAIL ? "admin" : "superadmin") as any;
+      user.role = ((targetEmail === REGULAR_ADMIN_EMAIL || isTeamAdminTarget) ? "admin" : "superadmin") as any;
       (user as any).tier = "ultra";
+      (user as any).isProfileComplete = true;
     }
 
     const token = generateAuthToken({
@@ -18945,6 +19178,208 @@ app.get("/api/auth/me", (req, res) => {
     profileStatus: (user as any).profileStatus || "active",
     user,
   });
+});
+
+// --- ADMIN SECURITY (GOOGLE AUTHENTICATOR 2FA, PASSWORD, TEAM ADMINS) ---
+app.get("/api/admin/security/status", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "अनधिकृत" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const isMaster = isAuthorizedMasterAdmin(req);
+  const cfg = await loadAdminSecurityConfigAsync();
+  const creds = await loadCredentialsDatabaseAsync();
+  const callerTotp = cfg.totpSecrets[callerEmail];
+
+  const trackedAccounts = Array.from(
+    new Set([
+      MASTER_ADMIN_EMAIL,
+      REGULAR_ADMIN_EMAIL,
+      ...cfg.teamAdmins.map((t) => t.email.toLowerCase().trim()),
+    ])
+  ).map((em) => ({
+    email: em,
+    totpEnabled: Boolean(cfg.totpSecrets[em]?.enabled),
+    hasPassword: Boolean(creds[em]?.hash),
+  }));
+
+  return res.json({
+    success: true,
+    callerEmail,
+    isMaster,
+    callerTotpEnabled: Boolean(callerTotp?.enabled),
+    callerHasPassword: Boolean(creds[callerEmail]?.hash),
+    teamAdmins: isMaster ? cfg.teamAdmins : [],
+    trackedAccounts: isMaster ? trackedAccounts : trackedAccounts.filter((a) => a.email === callerEmail),
+  });
+});
+
+app.post("/api/admin/security/totp/setup", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "अनधिकृत" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const requestedEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  if (requestedEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "केवल मास्टर एडमिन अन्य एडमिन की 2FA सेट कर सकते हैं।" });
+  }
+  const cfg = await loadAdminSecurityConfigAsync();
+  const secret = generateTotpSecret();
+  cfg.totpSecrets[requestedEmail] = {
+    secret: cfg.totpSecrets[requestedEmail]?.enabled ? cfg.totpSecrets[requestedEmail].secret : secret,
+    pendingSecret: secret,
+    enabled: Boolean(cfg.totpSecrets[requestedEmail]?.enabled),
+    enrolledAt: cfg.totpSecrets[requestedEmail]?.enrolledAt,
+  };
+  await saveAdminSecurityConfig(cfg);
+  const otpauthUri = `otpauth://totp/AI%20News%20Maker:${encodeURIComponent(requestedEmail)}?secret=${secret}&issuer=AI%20News%20Maker`;
+  return res.json({ success: true, email: requestedEmail, secret, otpauthUri });
+});
+
+app.post("/api/admin/security/totp/verify-enable", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "अनधिकृत" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const targetEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  if (targetEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "अनधिकृत" });
+  }
+  const code = String(req.body?.code || "").trim();
+  const cfg = await loadAdminSecurityConfigAsync();
+  const entry = cfg.totpSecrets[targetEmail];
+  const candidateSecret = entry?.pendingSecret || entry?.secret;
+  if (!candidateSecret) {
+    return res.status(400).json({ error: "पहले QR कोड जनरेट करें।" });
+  }
+  if (!verifyTotpCode(candidateSecret, code)) {
+    return res.status(400).json({ error: "गलत 6-अंकों का कोड! कृपया Google Authenticator में दिख रहा वर्तमान कोड दर्ज करें।" });
+  }
+  cfg.totpSecrets[targetEmail] = {
+    secret: candidateSecret,
+    enabled: true,
+    enrolledAt: Date.now(),
+  };
+  await saveAdminSecurityConfig(cfg);
+  return res.json({ success: true, email: targetEmail, message: "✅ Google Authenticator (2FA) सफलतापूर्वक सक्रिय हो गया!" });
+});
+
+app.post("/api/admin/security/totp/disable", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "अनधिकृत" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const targetEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  if (targetEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "अनधिकृत" });
+  }
+  const cfg = await loadAdminSecurityConfigAsync();
+  delete cfg.totpSecrets[targetEmail];
+  await saveAdminSecurityConfig(cfg);
+  return res.json({ success: true, email: targetEmail, message: "Google Authenticator (2FA) बंद कर दिया गया है।" });
+});
+
+app.post("/api/admin/security/password", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "अनधिकृत" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const targetEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  const newPassword = String(req.body?.newPassword || "").trim();
+  if (!targetEmail || !targetEmail.includes("@")) {
+    return res.status(400).json({ error: "वैध ईमेल आवश्यक है।" });
+  }
+  if (targetEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "केवल मास्टर एडमिन अन्य एडमिन का पासवर्ड सेट कर सकते हैं।" });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।" });
+  }
+  const creds = await loadCredentialsDatabaseAsync();
+  const hashed = hashPassword(newPassword);
+  creds[targetEmail] = {
+    email: targetEmail,
+    username: creds[targetEmail]?.username || (targetEmail === REGULAR_ADMIN_EMAIL ? "AI News Maker" : targetEmail.split("@")[0]),
+    salt: hashed.salt,
+    hash: hashed.hash,
+    createdAt: creds[targetEmail]?.createdAt || Date.now(),
+  };
+  saveCredentialsDatabase(creds);
+  return res.json({ success: true, email: targetEmail, message: `✅ ${targetEmail} के लिए पासवर्ड सफलतापूर्वक सेव कर दिया गया है!` });
+});
+
+app.post("/api/admin/team-admins", requireMasterAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "केवल मास्टर एडमिन ही टीम सपोर्ट एडमिन जोड़ सकते हैं।" });
+  }
+  const email = String(req.body?.email || "").toLowerCase().trim();
+  const name = String(req.body?.name || "Team Support Admin").trim();
+  const password = String(req.body?.password || "").trim();
+  const enabled = req.body?.enabled !== false;
+  if (!email || !email.includes("@")) {
+    return res.status(400).json({ error: "वैध ईमेल पता दर्ज करें।" });
+  }
+  const cfg = await loadAdminSecurityConfigAsync();
+  const callerEmail = extractAdminEmail(req) || MASTER_ADMIN_EMAIL;
+  const idx = cfg.teamAdmins.findIndex((t) => t.email.toLowerCase().trim() === email);
+  const entry: TeamAdminEntry = {
+    email,
+    name,
+    role: "admin",
+    enabled,
+    addedBy: callerEmail,
+    addedAt: idx >= 0 ? cfg.teamAdmins[idx].addedAt : Date.now(),
+  };
+  if (idx >= 0) cfg.teamAdmins[idx] = entry;
+  else cfg.teamAdmins.unshift(entry);
+  await saveAdminSecurityConfig(cfg);
+
+  if (password.length >= 6) {
+    const creds = await loadCredentialsDatabaseAsync();
+    const hashed = hashPassword(password);
+    creds[email] = {
+      email,
+      username: name,
+      salt: hashed.salt,
+      hash: hashed.hash,
+      createdAt: creds[email]?.createdAt || Date.now(),
+    };
+    saveCredentialsDatabase(creds);
+  }
+
+  try {
+    registerOrUpdateUserAuthoritative({
+      email,
+      fullName: name,
+      name,
+      role: enabled ? "admin" : "user",
+      tier: enabled ? "ultra" : "basic",
+      planName: enabled ? "VIP DESK" : "BASIC",
+      isProfileComplete: true,
+      profileStatus: "active",
+    });
+  } catch {}
+
+  return res.json({ success: true, teamAdmins: cfg.teamAdmins, message: `✅ ${email} को टीम एडमिन के रूप में सेव किया गया!` });
+});
+
+app.delete("/api/admin/team-admins/:email", requireMasterAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "केवल मास्टर एडमिन ही टीम एडमिन हटा सकते हैं।" });
+  }
+  const email = decodeURIComponent(String(req.params.email || "")).toLowerCase().trim();
+  const cfg = await loadAdminSecurityConfigAsync();
+  cfg.teamAdmins = cfg.teamAdmins.filter((t) => t.email.toLowerCase().trim() !== email);
+  await saveAdminSecurityConfig(cfg);
+  try {
+    registerOrUpdateUserAuthoritative({
+      email,
+      role: "user",
+      tier: "basic",
+      planName: "BASIC",
+    });
+  } catch {}
+  return res.json({ success: true, teamAdmins: cfg.teamAdmins, message: `🗑️ ${email} को टीम एडमिन से हटा दिया गया।` });
 });
 
 // --- SUPPORT INBOX CLOUD DATABASE (support_requests_database.json) ---

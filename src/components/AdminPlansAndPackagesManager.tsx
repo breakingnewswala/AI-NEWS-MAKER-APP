@@ -152,6 +152,7 @@ import {
   deleteCategoryItem,
 } from '../lib/categoryManager';
 import { AdminApiKeysManager } from './AdminApiKeysManager';
+import { AdminSecurityAndTeamManager } from './AdminSecurityAndTeamManager';
 interface AdminPlansAndPackagesManagerProps {
   currentUser?: any;
   onPlanChanged?: () => void;
@@ -7242,6 +7243,40 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
           )}
         </div>
         )}
+
+        {/* STEP 11C-2: सुरक्षा, Google Authenticator (2FA), पासवर्ड व टीम एडमिन */}
+        <div id="section-security-team" className={`rounded-2xl border transition-all overflow-hidden shadow-lg ${subTab === 'security_team' ? 'border-emerald-400 bg-slate-900/95 ring-2 ring-emerald-400/20' : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'}`}>
+          <button
+            type="button"
+            onClick={() => setSubTab(subTab === 'security_team' ? '' : 'security_team')}
+            className={`w-full p-4 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${subTab === 'security_team' ? 'bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border-b border-slate-800/80' : 'hover:bg-slate-850'}`}
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-md">
+                <ShieldCheck className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm sm:text-base font-black text-white block truncate">
+                    Google Authenticator (2FA), पासवर्ड व टीम एडमिन
+                  </span>
+                  <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 text-[10px] font-black rounded uppercase border border-emerald-500/30">
+                    2FA व टीम सपोर्ट
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 truncate mt-0.5">
+                  Google Authenticator OTP कनेक्ट करें, ईमेल/पासवर्ड सेट करें व टीम सपोर्ट एडमिन जोड़ें
+                </p>
+              </div>
+            </div>
+            <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${subTab === 'security_team' ? 'rotate-180 text-emerald-400' : ''}`} />
+          </button>
+          {subTab === 'security_team' && (
+            <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200">
+              <AdminSecurityAndTeamManager currentUser={currentUser} />
+            </div>
+          )}
+        </div>
 
         {/* ========================================================================= */}
         {/* STEP 11D: एनालिटिक्स बोर्ड (ADMIN ANALYTICS BOARD - NEWS & VIDEO ANALYTICS) */}

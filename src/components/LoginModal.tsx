@@ -130,6 +130,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [totpPrompt, setTotpPrompt] = useState<{
+    mode: 'password' | 'google';
+    identifier?: string;
+    password?: string;
+    rawEmail?: string;
+    displayName?: string;
+    idToken?: string;
+    accessToken?: string;
+  } | null>(null);
+  const [totpCodeInput, setTotpCodeInput] = useState('');
 
   // Focus on mount
   useEffect(() => {
@@ -144,7 +154,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   if (!isOpen || !isAdminMode) return null;
 
   // Helper to process authenticated Google User
-  const processGoogleUser = async (rawEmail: string, displayName?: string, idToken?: string, accessToken?: string) => {
+  const processGoogleUser = async (rawEmail: string, displayName?: string, idToken?: string, accessToken?: string, overrideTotp?: string) => {
       // 1. Strict whitespace cleaning
       const cleanEmail = rawEmail.replace(/\s+/g, '').trim().toLowerCase();
 
@@ -225,6 +235,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             firebaseToken: idToken || activeToken || undefined,
             idToken: idToken || undefined,
             accessToken: accessToken || undefined,
+            ...(overrideTotp ? { totpCode: overrideTotp } : {}),
             profileData: {
               email: cleanEmail,
               name: user.name,
@@ -241,9 +252,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           return;
         }
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data.isBlocked || data.user?.isBlocked) {
+        if (res.ok || res.status === 401) {
+          const data = await res.json().catch(() => ({}));
+          if (data?.requiresTotp) {
+            setTotpPrompt({
+              mode: 'google',
+              rawEmail,
+              displayName,
+              idToken,
+              accessToken,
+            });
+            setLoading(false);
+            if (data.error) setErrorMessage(data.error);
+            else setSuccessMessage(data.message || 'कृपया Google Authenticator से 6-अंकों का OTP दर्ज करें।');
+            return;
+          }
+          if (res.ok) {
+            if (data.isBlocked || data.user?.isBlocked) {
             setLoading(false);
             setErrorMessage('अनधिकृत: आपका खाता व्यवस्थापक द्वारा ब्लॉक किया गया है।');
             localStorage.setItem(`user_blocked_${cleanEmail}`, 'true');
@@ -308,6 +333,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               window.dispatchEvent(new CustomEvent('open_auth_welcome_screen', { detail: { step: 2 } }));
             }
             return;
+          }
           }
         }
       } catch (authErr) {
@@ -526,11 +552,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const res = await fetch(getApiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: cleanUser, password: cleanPass }),
+        body: JSON.stringify({
+          identifier: cleanUser,
+          password: cleanPass,
+          ...(totpPrompt?.mode === 'password' && totpCodeInput.trim() ? { totpCode: totpCodeInput.trim() } : {}),
+        }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user) {
+      if (res.ok || res.status === 401) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.requiresTotp) {
+          setTotpPrompt({ mode: 'password', identifier: cleanUser, password: cleanPass });
+          setLoading(false);
+          if (data.error) setErrorMessage(data.error);
+          else setSuccessMessage(data.message || 'कृपया Google Authenticator से 6-अंकों का OTP दर्ज करें।');
+          return;
+        }
+        if (res.ok && data.success && data.user) {
           const authUser: ReporterUser = {
             username: data.user.username || cleanUser,
             name: data.user.fullName || data.user.name || cleanUser,
@@ -579,8 +616,15 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           }
           localStorage.removeItem('user_explicitly_logged_out');
           localStorage.setItem('reporter_auth_session', JSON.stringify(authUser));
+          setTotpPrompt(null);
+          setTotpCodeInput('');
           setLoading(false);
           onLoginSuccess(authUser);
+          return;
+        }
+        if (!res.ok) {
+          setErrorMessage(data?.error || 'अमान्य यूज़रनेम या पासवर्ड');
+          setLoading(false);
           return;
         }
       } else if (res.status === 401 || res.status === 400 || res.status === 403) {
@@ -787,8 +831,70 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           )}
 
+          {/* GOOGLE AUTHENTICATOR 2FA OTP STEP */}
+          {totpPrompt && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (totpCodeInput.trim().length !== 6) return;
+                setErrorMessage(null);
+                if (totpPrompt.mode === 'google' && totpPrompt.rawEmail) {
+                  setLoading(true);
+                  processGoogleUser(
+                    totpPrompt.rawEmail,
+                    totpPrompt.displayName,
+                    totpPrompt.idToken,
+                    totpPrompt.accessToken,
+                    totpCodeInput.trim()
+                  );
+                } else {
+                  handleLogin(undefined, totpPrompt.identifier, totpPrompt.password);
+                }
+              }}
+              className="space-y-4 p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40"
+            >
+              <div className="text-center space-y-1">
+                <div className="text-sm font-black text-emerald-300">🔐 Google Authenticator 2FA सत्यापन</div>
+                <p className="text-xs text-slate-300">
+                  अपने फोन में Google Authenticator ऐप से 6-अंकों का OTP दर्ज करें।
+                </p>
+              </div>
+              <input
+                type="text"
+                maxLength={6}
+                autoFocus
+                required
+                value={totpCodeInput}
+                onChange={(e) => setTotpCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full bg-neutral-950 border border-emerald-500/60 rounded-xl px-4 py-3 text-center text-xl font-mono tracking-[0.4em] text-white focus:outline-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTotpPrompt(null);
+                    setTotpCodeInput('');
+                    setErrorMessage(null);
+                    setSuccessMessage(null);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-neutral-800 text-neutral-300 text-xs font-bold cursor-pointer"
+                >
+                  वापस
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading || totpCodeInput.trim().length !== 6}
+                  className="flex-1 py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {loading ? 'सत्यापित हो रहा है...' : '✓ OTP सत्यापित कर लॉगिन करें'}
+                </button>
+              </div>
+            </form>
+          )}
+
           {/* SIGN IN FORM (Google Login + Admin Credentials Form) */}
-          {authMode === 'login' && (
+          {authMode === 'login' && !totpPrompt && (
             <div className="space-y-4 py-2">
               <div className="p-4 bg-gradient-to-r from-amber-500/10 via-slate-900 to-amber-500/10 border border-amber-500/30 rounded-2xl text-center space-y-2">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center text-slate-950 mx-auto shadow-lg">
@@ -850,7 +956,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="breakingnewswala.com@gmail.com या breakingnewswala"
+                    placeholder="admin.ainewsmaker@gmail.com या breakingnewswala.com@gmail.com"
                     className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition-colors"
                   />
                 </div>

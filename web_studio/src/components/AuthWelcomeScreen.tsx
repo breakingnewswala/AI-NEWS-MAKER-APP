@@ -356,6 +356,8 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   const [reporterIdentifier, setReporterIdentifier] = useState<string>('');
   const [reporterPassword, setReporterPassword] = useState<string>('');
   const [isCredentialsSubmitting, setIsCredentialsSubmitting] = useState<boolean>(false);
+  const [totpNeeded, setTotpNeeded] = useState<boolean>(false);
+  const [totpCode, setTotpCode] = useState<string>('');
 
   const handleCredentialsLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -372,11 +374,20 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       const res = await fetch(getApiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: cleanUser, password: cleanPass }),
+        body: JSON.stringify({
+          identifier: cleanUser,
+          password: cleanPass,
+          ...(totpNeeded && totpCode.trim() ? { totpCode: totpCode.trim() } : {}),
+        }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user) {
+      if (res.ok || res.status === 401) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.requiresTotp) {
+          setTotpNeeded(true);
+          setLoginErrorMsg(data.error || data.message || 'कृपया Google Authenticator से 6-अंकों का OTP दर्ज करें।');
+          return;
+        }
+        if (res.ok && data.success && data.user) {
           const authUser: ReporterUser = {
             username: data.user.username || cleanUser,
             name: data.user.fullName || data.user.name || cleanUser,
@@ -401,8 +412,13 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             setAuthToken(data.token);
           }
           safeLocalStorageSet('reporter_auth_session', JSON.stringify(authUser));
+          setTotpNeeded(false);
+          setTotpCode('');
           onLoginSuccess(authUser);
           return;
+        }
+        if (!res.ok) {
+          setLoginErrorMsg(data?.error || 'गलत यूज़रनेम या पासवर्ड! कृपया सही विवरण दर्ज करें।');
         }
       } else {
         const errData = await res.json().catch(() => ({}));

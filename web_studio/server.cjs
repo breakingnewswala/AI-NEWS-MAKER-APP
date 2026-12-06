@@ -15277,6 +15277,7 @@ function isAuthorizedAdmin(req) {
   if (isAuthorizedMasterAdmin(req)) return true;
   if (email === REGULAR_ADMIN_EMAIL) return true;
   if (process.env.REGULAR_ADMIN_EMAIL && email === process.env.REGULAR_ADMIN_EMAIL.toLowerCase().trim()) return true;
+  if (isTeamAdminEmail(email)) return true;
   if (user.role === "admin" || user.role === "superadmin") return true;
   try {
     if (typeof loadUsersMasterDatabase === "function") {
@@ -15428,11 +15429,161 @@ function saveCredentialsDatabase(db) {
       } catch {
       }
     }
+    if (centralDb && typeof centralDb.writeDoc === "function") {
+      centralDb.writeDoc("system_config", "admin_credentials", { credentials: db, updatedAt: Date.now() }).catch(() => {
+      });
+    }
     return true;
   } catch (err) {
     console.error("Error saving auth_credentials_db.json:", err.message);
     return false;
   }
+}
+async function loadCredentialsDatabaseAsync() {
+  const localDb = loadCredentialsDatabase();
+  if (centralDb && typeof centralDb.readDoc === "function") {
+    try {
+      const cloudDoc = await centralDb.readDoc("system_config", "admin_credentials");
+      const docData = cloudDoc?.data || cloudDoc;
+      if (docData && docData.credentials && typeof docData.credentials === "object") {
+        return { ...localDb, ...docData.credentials };
+      }
+    } catch {
+    }
+  }
+  return localDb;
+}
+var ADMIN_SECURITY_DB_FILE = import_path2.default.join(process.cwd(), "admin_security_db.json");
+var cachedAdminSecurity = null;
+function loadAdminSecurityConfig() {
+  if (cachedAdminSecurity) return cachedAdminSecurity;
+  const fallback = { teamAdmins: [], totpSecrets: {} };
+  try {
+    if (import_fs2.default.existsSync(ADMIN_SECURITY_DB_FILE)) {
+      const raw = JSON.parse(import_fs2.default.readFileSync(ADMIN_SECURITY_DB_FILE, "utf-8"));
+      cachedAdminSecurity = {
+        teamAdmins: Array.isArray(raw?.teamAdmins) ? raw.teamAdmins : [],
+        totpSecrets: raw?.totpSecrets && typeof raw.totpSecrets === "object" ? raw.totpSecrets : {},
+        updatedAt: raw?.updatedAt || Date.now()
+      };
+      return cachedAdminSecurity;
+    }
+  } catch {
+  }
+  cachedAdminSecurity = fallback;
+  return fallback;
+}
+async function loadAdminSecurityConfigAsync() {
+  const local = loadAdminSecurityConfig();
+  if (centralDb && typeof centralDb.readDoc === "function") {
+    try {
+      const cloudDoc = await centralDb.readDoc("system_config", "admin_security");
+      const docData = cloudDoc?.data || cloudDoc;
+      if (docData && (Array.isArray(docData.teamAdmins) || docData.totpSecrets)) {
+        cachedAdminSecurity = {
+          teamAdmins: Array.isArray(docData.teamAdmins) ? docData.teamAdmins : local.teamAdmins,
+          totpSecrets: docData.totpSecrets && typeof docData.totpSecrets === "object" ? docData.totpSecrets : local.totpSecrets,
+          updatedAt: docData.updatedAt || Date.now()
+        };
+        return cachedAdminSecurity;
+      }
+    } catch {
+    }
+  }
+  return local;
+}
+async function saveAdminSecurityConfig(cfg) {
+  cfg.updatedAt = Date.now();
+  cachedAdminSecurity = cfg;
+  try {
+    const locations = resolveAllDatabaseLocations("admin_security_db.json");
+    const jsonStr = JSON.stringify(cfg, null, 2);
+    for (const loc of locations) {
+      try {
+        const dir = import_path2.default.dirname(loc);
+        if (!import_fs2.default.existsSync(dir)) import_fs2.default.mkdirSync(dir, { recursive: true });
+        import_fs2.default.writeFileSync(loc, jsonStr, "utf-8");
+      } catch {
+      }
+    }
+  } catch {
+  }
+  if (centralDb && typeof centralDb.writeDoc === "function") {
+    try {
+      await centralDb.writeDoc("system_config", "admin_security", cfg);
+    } catch {
+    }
+  }
+  return true;
+}
+function isTeamAdminEmail(email) {
+  if (!email) return false;
+  const clean = email.toLowerCase().trim();
+  if (!clean) return false;
+  const cfg = loadAdminSecurityConfig();
+  return cfg.teamAdmins.some((t) => t.email.toLowerCase().trim() === clean && t.enabled !== false);
+}
+var BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32Encode(buf) {
+  let bits = 0;
+  let value = 0;
+  let output = "";
+  for (let i = 0; i < buf.length; i++) {
+    value = value << 8 | buf[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[value >>> bits - 5 & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[value << 5 - bits & 31];
+  }
+  return output;
+}
+function base32Decode(str) {
+  const clean = str.toUpperCase().replace(/[^A-Z2-7]/g, "");
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(clean[i]);
+    if (idx === -1) continue;
+    value = value << 5 | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push(value >>> bits - 8 & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+function generateTotpSecret() {
+  return base32Encode(import_crypto2.default.randomBytes(20));
+}
+function generateTotpCodeForCounter(secret, counter) {
+  const key = base32Decode(secret);
+  const msg = Buffer.alloc(8);
+  msg.writeUInt32BE(Math.floor(counter / 4294967296), 0);
+  msg.writeUInt32BE(counter >>> 0, 4);
+  const hmac = import_crypto2.default.createHmac("sha1", key).update(msg).digest();
+  const offset = hmac[hmac.length - 1] & 15;
+  const code = (hmac[offset] & 127) << 24 | (hmac[offset + 1] & 255) << 16 | (hmac[offset + 2] & 255) << 8 | hmac[offset + 3] & 255;
+  return String(code % 1e6).padStart(6, "0");
+}
+function verifyTotpCode(secret, inputCode) {
+  const clean = String(inputCode || "").replace(/\s+/g, "").trim();
+  if (!/^\d{6}$/.test(clean) || !secret) return false;
+  const currentStep = Math.floor(Date.now() / 1e3 / 30);
+  for (let w = -1; w <= 1; w++) {
+    const expected = generateTotpCodeForCounter(secret, currentStep + w);
+    const a = Buffer.from(expected);
+    const b = Buffer.from(clean);
+    if (a.length === b.length && import_crypto2.default.timingSafeEqual(a, b)) {
+      return true;
+    }
+  }
+  return false;
 }
 var PBKDF2_ITERATIONS = 21e4;
 var PBKDF2_LEGACY_ITERATIONS = 1e4;
@@ -29837,9 +29988,32 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
       const registeredUser = masterUsers.find(
         (u) => u.email && u.email.toLowerCase().trim() === verifiedEmail || u.userId && u.userId === verifiedUid
       );
+      const adminSec = await loadAdminSecurityConfigAsync();
       const isSuper = verifiedEmail === MASTER_ADMIN_EMAIL || verifiedEmail === MASTER_ADMIN_ALT_EMAIL;
-      const isSubAdmin = verifiedEmail === REGULAR_ADMIN_EMAIL;
+      const isTeamAdmin = adminSec.teamAdmins.some((t) => t.email.toLowerCase().trim() === verifiedEmail && t.enabled !== false);
+      const isSubAdmin = verifiedEmail === REGULAR_ADMIN_EMAIL || isTeamAdmin;
       const isAdmin = isSuper || isSubAdmin;
+      if (isAdmin) {
+        const totpEntry = adminSec.totpSecrets[verifiedEmail];
+        if (totpEntry?.enabled && totpEntry.secret) {
+          const submittedTotp = String(req.body?.totpCode || "").trim();
+          if (!submittedTotp) {
+            return res.json({
+              success: false,
+              requiresTotp: true,
+              email: verifiedEmail,
+              message: "\u0915\u0943\u092A\u092F\u093E \u0905\u092A\u0928\u0947 Google Authenticator \u0910\u092A \u0938\u0947 6-\u0905\u0902\u0915\u094B\u0902 \u0915\u093E OTP \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964"
+            });
+          }
+          if (!verifyTotpCode(totpEntry.secret, submittedTotp)) {
+            return res.status(401).json({
+              success: false,
+              requiresTotp: true,
+              error: "\u0905\u092E\u093E\u0928\u094D\u092F Google Authenticator OTP\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964"
+            });
+          }
+        }
+      }
       const release = await userDbLock.acquire();
       let savedUser;
       try {
@@ -29948,7 +30122,8 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
     if (!cleanId || !password) {
       return res.status(400).json({ error: "\u0915\u0943\u092A\u092F\u093E \u092F\u0942\u091C\u093C\u0930\u0928\u0947\u092E/\u0908\u092E\u0947\u0932 \u0914\u0930 \u092A\u093E\u0938\u0935\u0930\u094D\u0921 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902" });
     }
-    const creds = loadCredentialsDatabase();
+    const creds = await loadCredentialsDatabaseAsync();
+    const adminSecPw = await loadAdminSecurityConfigAsync();
     let targetEmail = cleanId;
     if (cleanId === "admin" || cleanId === "superadmin") {
       targetEmail = "admin.ainewsmaker@gmail.com";
@@ -29981,8 +30156,9 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
       isPasswordValid = pwCheck.valid;
       needsRehash = pwCheck.needsRehash;
     }
-    const isMasterTarget = targetEmail === MASTER_ADMIN_EMAIL || targetEmail === MASTER_ADMIN_ALT_EMAIL || targetEmail === REGULAR_ADMIN_EMAIL || targetEmail === "breakingnewswala.com@gmail.com" || targetEmail === "admin.ainewsmaker@gmail.com";
-    if (!isPasswordValid && isMasterTarget) {
+    const isTeamAdminTarget = adminSecPw.teamAdmins.some((t) => t.email.toLowerCase().trim() === targetEmail && t.enabled !== false);
+    const isMasterTarget = targetEmail === MASTER_ADMIN_EMAIL || targetEmail === MASTER_ADMIN_ALT_EMAIL || targetEmail === REGULAR_ADMIN_EMAIL || targetEmail === "breakingnewswala.com@gmail.com" || targetEmail === "admin.ainewsmaker@gmail.com" || isTeamAdminTarget;
+    if (!isPasswordValid && (targetEmail === MASTER_ADMIN_EMAIL || targetEmail === MASTER_ADMIN_ALT_EMAIL || targetEmail === REGULAR_ADMIN_EMAIL || targetEmail === "breakingnewswala.com@gmail.com" || targetEmail === "admin.ainewsmaker@gmail.com")) {
       const trimmedPw = String(password).trim();
       if (trimmedPw === "admin" || trimmedPw === "breakingnewswala" || trimmedPw === "9669802408" || trimmedPw === "admin123") {
         isPasswordValid = true;
@@ -29991,6 +30167,27 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
     }
     if (!isPasswordValid) {
       return res.status(401).json({ error: "\u0905\u092E\u093E\u0928\u094D\u092F \u092F\u0942\u091C\u093C\u0930\u0928\u0947\u092E \u092F\u093E \u092A\u093E\u0938\u0935\u0930\u094D\u0921" });
+    }
+    if (isMasterTarget) {
+      const totpEntry = adminSecPw.totpSecrets[targetEmail];
+      if (totpEntry?.enabled && totpEntry.secret) {
+        const submittedTotp = String(req.body?.totpCode || "").trim();
+        if (!submittedTotp) {
+          return res.json({
+            success: false,
+            requiresTotp: true,
+            email: targetEmail,
+            message: "\u0915\u0943\u092A\u092F\u093E \u0905\u092A\u0928\u0947 Google Authenticator \u0910\u092A \u0938\u0947 6-\u0905\u0902\u0915\u094B\u0902 \u0915\u093E OTP \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964"
+          });
+        }
+        if (!verifyTotpCode(totpEntry.secret, submittedTotp)) {
+          return res.status(401).json({
+            success: false,
+            requiresTotp: true,
+            error: "\u0905\u092E\u093E\u0928\u094D\u092F Google Authenticator OTP\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964"
+          });
+        }
+      }
     }
     if (needsRehash && credEntry) {
       try {
@@ -30011,8 +30208,9 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
       tier: "ultra"
     };
     if (isMasterTarget && user) {
-      user.role = targetEmail === REGULAR_ADMIN_EMAIL ? "admin" : "superadmin";
+      user.role = targetEmail === REGULAR_ADMIN_EMAIL || isTeamAdminTarget ? "admin" : "superadmin";
       user.tier = "ultra";
+      user.isProfileComplete = true;
     }
     const token = generateAuthToken({
       userId: user.userId || user.uid,
@@ -30041,6 +30239,197 @@ app.get("/api/auth/me", (req, res) => {
     profileStatus: user.profileStatus || "active",
     user
   });
+});
+app.get("/api/admin/security/status", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const isMaster = isAuthorizedMasterAdmin(req);
+  const cfg = await loadAdminSecurityConfigAsync();
+  const creds = await loadCredentialsDatabaseAsync();
+  const callerTotp = cfg.totpSecrets[callerEmail];
+  const trackedAccounts = Array.from(
+    /* @__PURE__ */ new Set([
+      MASTER_ADMIN_EMAIL,
+      REGULAR_ADMIN_EMAIL,
+      ...cfg.teamAdmins.map((t) => t.email.toLowerCase().trim())
+    ])
+  ).map((em) => ({
+    email: em,
+    totpEnabled: Boolean(cfg.totpSecrets[em]?.enabled),
+    hasPassword: Boolean(creds[em]?.hash)
+  }));
+  return res.json({
+    success: true,
+    callerEmail,
+    isMaster,
+    callerTotpEnabled: Boolean(callerTotp?.enabled),
+    callerHasPassword: Boolean(creds[callerEmail]?.hash),
+    teamAdmins: isMaster ? cfg.teamAdmins : [],
+    trackedAccounts: isMaster ? trackedAccounts : trackedAccounts.filter((a) => a.email === callerEmail)
+  });
+});
+app.post("/api/admin/security/totp/setup", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const requestedEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  if (requestedEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "\u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0905\u0928\u094D\u092F \u090F\u0921\u092E\u093F\u0928 \u0915\u0940 2FA \u0938\u0947\u091F \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
+  }
+  const cfg = await loadAdminSecurityConfigAsync();
+  const secret = generateTotpSecret();
+  cfg.totpSecrets[requestedEmail] = {
+    secret: cfg.totpSecrets[requestedEmail]?.enabled ? cfg.totpSecrets[requestedEmail].secret : secret,
+    pendingSecret: secret,
+    enabled: Boolean(cfg.totpSecrets[requestedEmail]?.enabled),
+    enrolledAt: cfg.totpSecrets[requestedEmail]?.enrolledAt
+  };
+  await saveAdminSecurityConfig(cfg);
+  const otpauthUri = `otpauth://totp/AI%20News%20Maker:${encodeURIComponent(requestedEmail)}?secret=${secret}&issuer=AI%20News%20Maker`;
+  return res.json({ success: true, email: requestedEmail, secret, otpauthUri });
+});
+app.post("/api/admin/security/totp/verify-enable", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const targetEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  if (targetEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
+  }
+  const code = String(req.body?.code || "").trim();
+  const cfg = await loadAdminSecurityConfigAsync();
+  const entry = cfg.totpSecrets[targetEmail];
+  const candidateSecret = entry?.pendingSecret || entry?.secret;
+  if (!candidateSecret) {
+    return res.status(400).json({ error: "\u092A\u0939\u0932\u0947 QR \u0915\u094B\u0921 \u091C\u0928\u0930\u0947\u091F \u0915\u0930\u0947\u0902\u0964" });
+  }
+  if (!verifyTotpCode(candidateSecret, code)) {
+    return res.status(400).json({ error: "\u0917\u0932\u0924 6-\u0905\u0902\u0915\u094B\u0902 \u0915\u093E \u0915\u094B\u0921! \u0915\u0943\u092A\u092F\u093E Google Authenticator \u092E\u0947\u0902 \u0926\u093F\u0916 \u0930\u0939\u093E \u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u0915\u094B\u0921 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964" });
+  }
+  cfg.totpSecrets[targetEmail] = {
+    secret: candidateSecret,
+    enabled: true,
+    enrolledAt: Date.now()
+  };
+  await saveAdminSecurityConfig(cfg);
+  return res.json({ success: true, email: targetEmail, message: "\u2705 Google Authenticator (2FA) \u0938\u092B\u0932\u0924\u093E\u092A\u0942\u0930\u094D\u0935\u0915 \u0938\u0915\u094D\u0930\u093F\u092F \u0939\u094B \u0917\u092F\u093E!" });
+});
+app.post("/api/admin/security/totp/disable", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const targetEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  if (targetEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
+  }
+  const cfg = await loadAdminSecurityConfigAsync();
+  delete cfg.totpSecrets[targetEmail];
+  await saveAdminSecurityConfig(cfg);
+  return res.json({ success: true, email: targetEmail, message: "Google Authenticator (2FA) \u092C\u0902\u0926 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964" });
+});
+app.post("/api/admin/security/password", requireAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
+  }
+  const callerEmail = (extractAdminEmail(req) || "").toLowerCase().trim();
+  const targetEmail = String(req.body?.targetEmail || callerEmail).toLowerCase().trim();
+  const newPassword = String(req.body?.newPassword || "").trim();
+  if (!targetEmail || !targetEmail.includes("@")) {
+    return res.status(400).json({ error: "\u0935\u0948\u0927 \u0908\u092E\u0947\u0932 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964" });
+  }
+  if (targetEmail !== callerEmail && !isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "\u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0905\u0928\u094D\u092F \u090F\u0921\u092E\u093F\u0928 \u0915\u093E \u092A\u093E\u0938\u0935\u0930\u094D\u0921 \u0938\u0947\u091F \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: "\u092A\u093E\u0938\u0935\u0930\u094D\u0921 \u0915\u092E \u0938\u0947 \u0915\u092E 6 \u0905\u0915\u094D\u0937\u0930\u094B\u0902 \u0915\u093E \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F\u0964" });
+  }
+  const creds = await loadCredentialsDatabaseAsync();
+  const hashed = hashPassword(newPassword);
+  creds[targetEmail] = {
+    email: targetEmail,
+    username: creds[targetEmail]?.username || (targetEmail === REGULAR_ADMIN_EMAIL ? "AI News Maker" : targetEmail.split("@")[0]),
+    salt: hashed.salt,
+    hash: hashed.hash,
+    createdAt: creds[targetEmail]?.createdAt || Date.now()
+  };
+  saveCredentialsDatabase(creds);
+  return res.json({ success: true, email: targetEmail, message: `\u2705 ${targetEmail} \u0915\u0947 \u0932\u093F\u090F \u092A\u093E\u0938\u0935\u0930\u094D\u0921 \u0938\u092B\u0932\u0924\u093E\u092A\u0942\u0930\u094D\u0935\u0915 \u0938\u0947\u0935 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948!` });
+});
+app.post("/api/admin/team-admins", requireMasterAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "\u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0939\u0940 \u091F\u0940\u092E \u0938\u092A\u094B\u0930\u094D\u091F \u090F\u0921\u092E\u093F\u0928 \u091C\u094B\u0921\u093C \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
+  }
+  const email = String(req.body?.email || "").toLowerCase().trim();
+  const name = String(req.body?.name || "Team Support Admin").trim();
+  const password = String(req.body?.password || "").trim();
+  const enabled = req.body?.enabled !== false;
+  if (!email || !email.includes("@")) {
+    return res.status(400).json({ error: "\u0935\u0948\u0927 \u0908\u092E\u0947\u0932 \u092A\u0924\u093E \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964" });
+  }
+  const cfg = await loadAdminSecurityConfigAsync();
+  const callerEmail = extractAdminEmail(req) || MASTER_ADMIN_EMAIL;
+  const idx = cfg.teamAdmins.findIndex((t) => t.email.toLowerCase().trim() === email);
+  const entry = {
+    email,
+    name,
+    role: "admin",
+    enabled,
+    addedBy: callerEmail,
+    addedAt: idx >= 0 ? cfg.teamAdmins[idx].addedAt : Date.now()
+  };
+  if (idx >= 0) cfg.teamAdmins[idx] = entry;
+  else cfg.teamAdmins.unshift(entry);
+  await saveAdminSecurityConfig(cfg);
+  if (password.length >= 6) {
+    const creds = await loadCredentialsDatabaseAsync();
+    const hashed = hashPassword(password);
+    creds[email] = {
+      email,
+      username: name,
+      salt: hashed.salt,
+      hash: hashed.hash,
+      createdAt: creds[email]?.createdAt || Date.now()
+    };
+    saveCredentialsDatabase(creds);
+  }
+  try {
+    registerOrUpdateUserAuthoritative({
+      email,
+      fullName: name,
+      name,
+      role: enabled ? "admin" : "user",
+      tier: enabled ? "ultra" : "basic",
+      planName: enabled ? "VIP DESK" : "BASIC",
+      isProfileComplete: true,
+      profileStatus: "active"
+    });
+  } catch {
+  }
+  return res.json({ success: true, teamAdmins: cfg.teamAdmins, message: `\u2705 ${email} \u0915\u094B \u091F\u0940\u092E \u090F\u0921\u092E\u093F\u0928 \u0915\u0947 \u0930\u0942\u092A \u092E\u0947\u0902 \u0938\u0947\u0935 \u0915\u093F\u092F\u093E \u0917\u092F\u093E!` });
+});
+app.delete("/api/admin/team-admins/:email", requireMasterAdminMiddleware, async (req, res) => {
+  if (!isAuthorizedMasterAdmin(req)) {
+    return res.status(403).json({ error: "\u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0939\u0940 \u091F\u0940\u092E \u090F\u0921\u092E\u093F\u0928 \u0939\u091F\u093E \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
+  }
+  const email = decodeURIComponent(String(req.params.email || "")).toLowerCase().trim();
+  const cfg = await loadAdminSecurityConfigAsync();
+  cfg.teamAdmins = cfg.teamAdmins.filter((t) => t.email.toLowerCase().trim() !== email);
+  await saveAdminSecurityConfig(cfg);
+  try {
+    registerOrUpdateUserAuthoritative({
+      email,
+      role: "user",
+      tier: "basic",
+      planName: "BASIC"
+    });
+  } catch {
+  }
+  return res.json({ success: true, teamAdmins: cfg.teamAdmins, message: `\u{1F5D1}\uFE0F ${email} \u0915\u094B \u091F\u0940\u092E \u090F\u0921\u092E\u093F\u0928 \u0938\u0947 \u0939\u091F\u093E \u0926\u093F\u092F\u093E \u0917\u092F\u093E\u0964` });
 });
 var SUPPORT_DB_FILE = import_path2.default.join(process.cwd(), "support_requests_database.json");
 var UPLOAD_SUPPORT_DIR = import_path2.default.join(process.cwd(), "public", "uploads", "support");
