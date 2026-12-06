@@ -63,6 +63,7 @@ interface CardPreviewProps {
   className?: string;
   containerClassName?: string;
   showSafeZone?: boolean;
+  showPreviewWatermark?: boolean;
   onChange?: (updates: Partial<NewsCardData>) => void;
   onFrameLoadStatusChange?: (status: 'ready' | 'loading' | 'error') => void;
 }
@@ -303,7 +304,7 @@ const DynamicLocationBadgePreview: React.FC<{
   );
 };
 
-export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale = 1, className, showSafeZone = false, onChange, onFrameLoadStatusChange }) => {
+export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale = 1, className, showSafeZone = false, showPreviewWatermark = false, onChange, onFrameLoadStatusChange }) => {
   // If Admin Test Mode is active, override preview identity cleanly without modifying real admin profile
   const card = React.useMemo(() => {
     if (!rawCard.isTestMode) return rawCard;
@@ -984,9 +985,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isBayanbazi || isTextBreaking || isPackage))
           ? '/assets/default_crimson_pattern_bg.jpg'
           : undefined;
-        const effectiveBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl;
+        const defaultSuvicharBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && isSuvicharFrame)
+          ? (getDefaultAssetLibrariesFallback('suvichar_background')[0]?.url || undefined)
+          : undefined;
+        const effectiveBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl || defaultSuvicharBgUrl;
         const bgHex = isStatement
-          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || (isSuvicharFrame ? '#FFF8EB' : '#7F1D1D'))
+          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || (isSuvicharFrame ? '#1E1B4B' : (df.primaryBackgroundHex || '#7F1D1D')))
           : (df.primaryBackgroundHex || '#0B1329');
         return (
           <div
@@ -2545,6 +2549,15 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   df.designCategory === 'Text Breaking' ||
                   card.newsType === 'text_breaking'
                 );
+                const isSuvicharHeader = Boolean(
+                  df.newsFrameCategory === 'suvichar' ||
+                  df.designCategory === 'Suvichar' ||
+                  card.newsType === 'suvichar'
+                );
+                const frameHasSubheadline = Boolean(
+                  df.statementOptions?.subheadlineRect ||
+                  df.layers?.some((l) => l.id === 'layer_subheadline' && l.visible !== false)
+                );
                 const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
                 const rawSlotY = slot0?.rect?.y ?? 63;
                 const ribbonEnabledTB = Boolean(isTextBreakingSub && df.ribbonConfig?.enabled && card.showBreakingRibbon !== false);
@@ -2613,7 +2626,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 const defaultTbSubPlaceholder = (isTextBreakingSub && card.textBreakingMode !== 'headline_only' && !(card.subHeadline || df.statementOptions?.subheadlineText || '').trim())
                   ? 'कृपया स्टेप 3 (सब-हेडलाइन) में जाकर अपनी मुख्य खबर का उपशीर्षक दर्ज करें'
                   : '';
-                const effectiveSubText = (card.subHeadline || df.statementOptions?.subheadlineText || defaultTbSubPlaceholder).trim();
+                const effectiveSubText = (card.subHeadline || (isSuvicharHeader ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText || defaultTbSubPlaceholder).trim();
 
                 const effectiveHeadlineAlign = (card as any).headlineAlignment || (isPackageFrameHeader ? 'center' : (slot0?.alignment as any)) || 'center';
                 return (
@@ -2642,7 +2655,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     >
                       {renderFormattedHeadline(resolvedHlColor, resolvedHlHighlight)}
                     </h1>
-                    {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && effectiveSubText && (card.textBreakingMode !== 'headline_only' || !isTextBreakingSub) && (
+                    {((isPackageFrameHeader && frameHasSubheadline) || isTextBreakingSub || isSuvicharHeader) && !df.statementOptions?.subheadlineRect && effectiveSubText && (card.textBreakingMode !== 'headline_only' || !isTextBreakingSub) && (
                       <p
                         className={`font-bold leading-snug w-full mt-2 px-2 overflow-visible ${isTextBreakingSub ? '' : 'line-clamp-2'}`}
                         style={{
@@ -2737,7 +2750,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
               })()}
 
-              {/* Bayanbazi / Package Frame / Text Breaking Subheadline & Unified Speaker Box */}
+              {/* Bayanbazi / Package Frame / Text Breaking / Suvichar Subheadline & Unified Speaker Box */}
               {(df.isStatementFrame ||
                 df.newsFrameCategory === 'bayanbazi' ||
                 card.newsType === 'bayanbazi' ||
@@ -2746,9 +2759,14 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 df.designCategory === 'Package Frame' ||
                 card.newsType === 'package_frame' ||
                 df.newsFrameCategory === 'text_breaking' ||
-                card.newsType === 'text_breaking') && (
+                card.newsType === 'text_breaking' ||
+                df.newsFrameCategory === 'suvichar' ||
+                df.designCategory === 'Suvichar' ||
+                card.newsType === 'suvichar') && (
                 <>
-                  {df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (
+                  {df.statementOptions?.subheadlineRect &&
+                    (!(df.newsFrameCategory === 'package_frame' || df.designCategory === 'Package Frames' || df.designCategory === 'Package Frame' || card.newsType === 'package_frame') || df.layers?.every((l) => l.id !== 'layer_subheadline' || l.visible !== false)) &&
+                    (card.subHeadline || ((df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar') ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText) && (
                     <div
                       className={`absolute flex items-center px-2 pointer-events-none select-none overflow-visible ${
                         (card.subHeadlineAlignment || card.headlineAlignment) === 'left'
@@ -2776,7 +2794,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                           })(),
                         }}
                       >
-                        {card.subHeadline || df.statementOptions?.subheadlineText}
+                        {card.subHeadline || ((df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar') ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText}
                       </span>
                     </div>
                   )}
@@ -5445,7 +5463,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         </div>
       )}
 
-      {/* Preview Screen Subtle Watermark Overlay (Web & Mobile Preview Only — never exported to downloaded HD file) */}
+      {/* Preview Screen Subtle Watermark Overlay (Mobile "ग्राफिक प्रीव्यू देखें" Modal Only — never on desktop live editor or HD export) */}
+      {showPreviewWatermark && (
       <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden flex flex-col justify-around select-none opacity-40">
         <div className="w-[200%] -ml-[50%] flex flex-col gap-10 -rotate-24">
           {[0, 1, 2, 3, 4].map((rIdx) => (
@@ -5466,6 +5485,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 };

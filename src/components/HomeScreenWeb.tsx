@@ -974,13 +974,17 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     setEditorialError(null);
     setEditorialSuccess(null);
     try {
+      const isPkgFrameMode = editingPost.newsType === 'package_frame';
+      const pkgAnglePrompt = isPkgFrameMode
+        ? 'पैकेज न्यूज़ के लिए इस खबर/लिंक से ठीक 3 अलग-अलग तीखी हिंदी हेडलाइन विकल्प बनाएं: (1) पहली हेडलाइन अधूरी/सस्पेंस भरी जानकारी वाली हो, (2) दूसरी हेडलाइन तंज व व्यंग्य से भरी हो, (3) तीसरी हेडलाइन सवाल उठाते हुए तीखी जानकारी वाली हो। साथ ही 2 छोटी, स्पष्ट सब-हेडलाइन भी दें।'
+        : undefined;
       const res = await fetch(getApiUrl('/api/process-news-command'), {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
           input: editingPost.sourceUrl || editingPost.summary || editingPost.title,
           linkUrl: editingPost.sourceUrl || undefined,
-          customPrompt: undefined,
+          customPrompt: pkgAnglePrompt,
           aiProvider: 'gemini',
           userTier: 'ultra',
           email: currentUser?.email,
@@ -991,10 +995,11 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         throw new Error(data?.error || 'AI से हेडलाइन व कैप्शन तैयार करने में त्रुटि');
       }
       const aiData = data.data || {};
-      const rawHeadlines: string[] = Array.isArray(aiData.headlineOptions) && aiData.headlineOptions.length >= 5
-        ? aiData.headlineOptions.slice(0, 5)
+      const rawHeadlines: string[] = Array.isArray(aiData.headlineOptions) && aiData.headlineOptions.length >= (isPkgFrameMode ? 3 : 5)
+        ? aiData.headlineOptions.slice(0, isPkgFrameMode ? 3 : 5)
         : (aiData.headline ? [aiData.headline] : [editingPost.title]);
-      while (rawHeadlines.length < 5) {
+      const targetHeadlineCount = isPkgFrameMode ? 3 : 5;
+      while (rawHeadlines.length < targetHeadlineCount) {
         rawHeadlines.push(`अपडेट ${rawHeadlines.length + 1}: ${aiData.headline || editingPost.title}`);
       }
       const generatedHeadlines = rawHeadlines.map((h) => decodeHtmlEntities(h));
@@ -1032,13 +1037,15 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
             }
           }
         } catch {}
-        if (tbSubheadlines.length < 3) {
+        if (tbSubheadlines.length < 2) {
           const fallbackPool = [
             aiData.subheadline,
             ...(detailedCap ? detailedCap.split(/[।.\n]/).map((s: string) => s.trim()).filter((s: string) => s.length > 15) : []),
             ...(bulletsCap ? bulletsCap.split(/\n/).map((s: string) => s.replace(/^[•\-\*]\s*/, '').trim()).filter((s: string) => s.length > 15) : []),
           ].filter(Boolean);
-          tbSubheadlines = Array.from(new Set([...tbSubheadlines, ...fallbackPool])).slice(0, 3);
+          tbSubheadlines = Array.from(new Set([...tbSubheadlines, ...fallbackPool])).slice(0, isPkgFrameMode ? 2 : 3);
+        } else if (isPkgFrameMode) {
+          tbSubheadlines = tbSubheadlines.slice(0, 2);
         }
       }
       setEditingPost({
@@ -1061,7 +1068,9 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         }),
       } as any);
       setEditorialSuccess(
-        isTbWithDesc
+        isPkgFrameMode
+          ? 'AI से 3 एंगल हेडलाइन (अधूरी/तंज/सवाल) व 2 सब-हेडलाइन तैयार हो गए!'
+          : isTbWithDesc
           ? 'AI से 5 हेडलाइन व 3 सब-हेडलाइन तैयार हो गए! ऊपर अपडेट हो चुके हैं।'
           : editingPost.newsType === 'text_breaking'
           ? 'AI से 5 टेक्स्ट ब्रेकिंग हेडलाइन तैयार हो गए!'
@@ -4712,33 +4721,28 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           : undefined;
                         const hasPkgPng = Boolean(pkgPng);
                         const upwardBlendMask = 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 22%, rgba(0,0,0,1) 46%, rgba(0,0,0,1) 100%)';
-                        const pkgLogoUrl = (currentUser as any)?.channelLogo || (currentUser as any)?.profileLogo || '/assets/breaking_news_wala_logo.png';
+                        const pkgHeadlineClean = cleanViewerHeadline(post.title);
+                        const pkgSubClean = (post.subheadline || (post as any).subHeadline || '').trim();
+                        const pkgHlSizeClass =
+                          pkgHeadlineClean.length > 75
+                            ? 'text-sm sm:text-base'
+                            : pkgHeadlineClean.length > 48
+                            ? 'text-base sm:text-lg'
+                            : 'text-lg sm:text-xl';
                         return (
                           <div
                             onClick={() => setDetailModalPost(post)}
-                            className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-b from-rose-100 via-pink-50 to-slate-100 cursor-pointer flex flex-col justify-between"
+                            className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-b from-rose-100 via-pink-50 to-slate-100 cursor-pointer flex flex-col justify-start"
                             title="क्लिक करके पूरा विवरण देखें"
                           >
-                            {/* Top-Center Customizable Logo */}
-                            <div className="relative z-20 pt-3 px-4 flex justify-center">
-                              <img
-                                src={pkgLogoUrl}
-                                alt="Logo"
-                                className="h-7 w-auto object-contain drop-shadow-sm"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).src = '/assets/breaking_news_wala_logo.png';
-                                }}
-                              />
-                            </div>
-
-                            {/* Centered Header: Headline + Subheadline + Speaker Name */}
-                            <div className="relative z-20 px-4 pt-1.5 text-center space-y-1">
-                              <h4 className="text-sm sm:text-base font-black text-slate-900 leading-snug line-clamp-3">
-                                {cleanViewerHeadline(post.title)}
+                            {/* Centered Safe-Zone Header (No Logo): Balanced Headline + Subheadline */}
+                            <div className="relative z-20 px-4 pt-5 pb-2 text-center space-y-2">
+                              <h4 className={`${pkgHlSizeClass} font-black text-slate-900 leading-snug line-clamp-3 [text-wrap:balance]`}>
+                                {pkgHeadlineClean}
                               </h4>
-                              {(post.subheadline || (post as any).subHeadline) && (
-                                <p className="text-[11px] font-bold italic text-slate-700 leading-snug line-clamp-2">
-                                  {post.subheadline || (post as any).subHeadline}
+                              {pkgSubClean && (
+                                <p className="text-[11px] sm:text-xs font-bold text-slate-700 leading-snug line-clamp-2 [text-wrap:balance]">
+                                  {pkgSubClean}
                                 </p>
                               )}
                               {post.speakerName && (
@@ -6298,7 +6302,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 )}
               </div>
 
-              {/* 2. Additional Photos Section (Parts 14, 15 - Maximum 3) */}
+              {/* 2. Additional Photos Section (Hidden for Package Frame) */}
+              {editingPost.newsType !== 'package_frame' && (
               <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-cyan-300">📸 अतिरिक्त फ़ोटो (अतिरिक्त 3 फ़ोटो तक)</span>
@@ -6398,8 +6403,10 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   )}
                 </div>
               </div>
+              )}
 
-              {/* Photo Tag / Disclaimer Selector in Edit News Modal */}
+              {/* Photo Tag / Disclaimer Selector in Edit News Modal (Hidden for Package Frame) */}
+              {editingPost.newsType !== 'package_frame' && (
               <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-amber-300">🏷️ प्रतीकात्मक फोटो टैग (Photo Tag)</span>
@@ -6473,6 +6480,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </button>
                 </div>
               </div>
+              )}
               </>
               )}
 
@@ -7238,6 +7246,23 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       </button>
                       <button
                         type="button"
+                        onClick={() => {
+                          setRawTitle('');
+                          setRawDescription('');
+                          setRawSuvicharThoughtQuote('');
+                          setRawSuvicharCustomTopic('');
+                          setRawSuvicharChatGptPrompt('');
+                          setRawImageUrl('');
+                          setRawSuvicharIsUploadedGraphic(false);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        title="सुविचार साफ़ करें / रिफ्रेश करें"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
+                        <span>रिफ्रेश</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={handleGenerateSuvicharPrompt}
                         className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-black text-xs cursor-pointer"
                       >
@@ -7306,20 +7331,6 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     placeholder="सारगर्भित जीवन-सूत्र / सब-कोट (Thought Quote)..."
                     className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
                   />
-                  <div className="pt-1.5 border-t border-amber-500/20 flex items-center gap-3 flex-wrap">
-                    <label className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
-                      <Upload className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{rawImageUrl ? '4:5 सुविचार ग्राफिक बदलें' : 'सिंगल 4:5 सुविचार ग्राफिक अपलोड करें'}</span>
-                      <input type="file" accept="image/*" className="hidden" onChange={handleRawImageUpload} />
-                    </label>
-                    {rawImageUrl && (
-                      <div className="flex items-center gap-2">
-                        <img src={rawImageUrl} alt="Suvichar Preview" className="w-12 h-14 object-cover rounded-lg border border-amber-500/50 shadow" />
-                        <span className="text-[11px] text-emerald-300 font-bold">✓ इमेज तैयार</span>
-                        <button type="button" onClick={() => { setRawImageUrl(''); setRawSuvicharIsUploadedGraphic(false); }} className="text-xs text-red-400 font-bold cursor-pointer">✕</button>
-                      </div>
-                    )}
-                  </div>
                   {rawSuvicharChatGptPrompt && (
                     <div className="p-2.5 rounded-lg bg-slate-950 border border-amber-500/30 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">

@@ -66,8 +66,8 @@ assert(
 );
 assert(
   home.includes('getAdminAuthHeadersAsync().catch(() => ({}))') &&
-    home.includes("alt=\"Suvichar Preview\""),
-  'HomeScreenWeb Suvichar generator must send auth headers and show image preview in popup'
+    home.includes('सुविचार साफ़ करें / रिफ्रेश करें'),
+  'HomeScreenWeb Suvichar generator must send auth headers and provide Suvichar refresh/clear button'
 );
 assert(
   home.includes("post.newsType === 'health'") &&
@@ -134,8 +134,8 @@ assert(
 );
 assert(
   home.includes('handleGenerateSuvicharPrompt') &&
-    home.includes('सिंगल 4:5 सुविचार ग्राफिक अपलोड करें'),
-  'Suvichar must provide ChatGPT prompt copy and single 4:5 graphic upload matching Health'
+    !home.includes('सिंगल 4:5 सुविचार ग्राफिक अपलोड करें'),
+  'Suvichar must provide ChatGPT prompt copy and use Suvichar Background Library instead of single graphic upload'
 );
 
 // 8. Latest Batch: DevMode 404 route order, App.tsx post crash, Frame visibility, Banned footer colors, Video BGM/fit, Asset Libraries

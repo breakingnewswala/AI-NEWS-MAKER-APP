@@ -2942,18 +2942,22 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.restore();
   }
 
-  // 6.5 STATEMENT / BAYANBAZI / PACKAGE / TEXT BREAKING SUBHEADLINE & SPEAKER BOX
-  if (isStatementFrame || isPackageFrame || isTextBreakingFrame) {
+  // 6.5 STATEMENT / BAYANBAZI / PACKAGE / TEXT BREAKING / SUVICHAR SUBHEADLINE & SPEAKER BOX
+  if (isStatementFrame || isPackageFrame || isTextBreakingFrame || isSuvicharFrame) {
     const stmtBgLower = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '').toLowerCase();
     const isLightStmtBg = stmtBgLower === '#f1f5f9' || stmtBgLower === '#f4ece1' || stmtBgLower === '#ffffff' || stmtBgLower === '#fff8eb';
+    const frameHasSubheadlineExp = Boolean(
+      df.statementOptions?.subheadlineRect ||
+      df.layers?.some((l) => l.id === 'layer_subheadline' && l.visible !== false)
+    );
 
-    const subText = (card.subHeadline || df.statementOptions?.subheadlineText || '').trim();
-    if (df.statementOptions?.subheadlineRect && subText) {
-      const sr = df.statementOptions.subheadlineRect;
-      const sx = (sr.x / 100) * width;
-      const sy = (sr.y / 100) * height;
-      const sw = (sr.width / 100) * width;
-      const sh = (sr.height / 100) * height;
+    const subText = (card.subHeadline || (isSuvicharFrame ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText || '').trim();
+    if (subText && (isStatementFrame || isTextBreakingFrame || isSuvicharFrame || (isPackageFrame && frameHasSubheadlineExp))) {
+      const sr = df.statementOptions?.subheadlineRect;
+      const sx = sr ? (sr.x / 100) * width : hx;
+      const sy = sr ? (sr.y / 100) * height : Math.min(height * 0.78, renderedHeadlineBottomY + 14);
+      const sw = sr ? (sr.width / 100) * width : hw;
+      const sh = sr ? (sr.height / 100) * height : Math.round(height * 0.12);
       ctx.save();
       ctx.beginPath();
       ctx.rect(sx, sy, sw, sh);

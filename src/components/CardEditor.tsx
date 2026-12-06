@@ -9157,7 +9157,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           {/* Center Proportional Graphic Card Preview */}
           <div className="relative z-[110] flex-1 flex items-center justify-center py-2 overflow-hidden">
             <div className="relative w-full max-w-[350px] sm:max-w-[400px] md:max-w-[440px] rounded-xl overflow-hidden shadow-2xl border border-neutral-700 bg-black flex items-center justify-center">
-              <CardPreview card={card} />
+              <CardPreview card={card} showPreviewWatermark={true} />
             </div>
           </div>
 
