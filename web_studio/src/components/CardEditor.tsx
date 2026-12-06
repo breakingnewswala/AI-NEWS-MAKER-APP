@@ -757,6 +757,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   const mobileViewMode = propMobileViewMode !== undefined ? propMobileViewMode : internalMobileViewMode;
   const setMobileViewMode = onToggleMobileViewMode || setInternalMobileViewMode;
   const [selectedFrameCategory, setSelectedFrameCategory] = React.useState<string>('Custom Frame');
+  const [expandedTemplateCat, setExpandedTemplateCat] = React.useState<string>('');
 
   // Core Rule: When a dedicated news mode item or dedicated dynamic frame is opened, auto-select its dedicated frame category tab (and lock Step 1 for Bayanbazi)
   React.useEffect(() => {
@@ -2210,8 +2211,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               const eligibleFrames = filteredCategoryFrames.filter((f) => checkEligible(f.id));
               const lockedFrames = filteredCategoryFrames.filter((f) => !checkEligible(f.id));
               const orderedFrames = [...eligibleFrames, ...lockedFrames];
+              const isAllShown = expandedTemplateCat === selectedFrameCategory || orderedFrames.length <= 8;
+              const visibleFrames = isAllShown ? orderedFrames : orderedFrames.slice(0, 8);
 
-              return orderedFrames.map((f, idx) => {
+              return (
+                <>
+                {visibleFrames.map((f, idx) => {
                   const isSelected = (card.frameDesign || 'graphic_001') === f.id;
                   const rawDfForLock = (f as any).rawDynamicFrame || dynamicFramesRaw.find((d) => d.id === f.id);
                   const cfgForLock = getTemplateConfig(f.id);
@@ -2492,7 +2497,20 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     </div>
                     </React.Fragment>
                   );
-                });
+                })}
+                {!isAllShown && orderedFrames.length > 8 && (
+                  <div className="col-span-full flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTemplateCat(selectedFrameCategory)}
+                      className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-amber-500/40 text-amber-300 text-xs font-black cursor-pointer transition"
+                    >
+                      ✨ सभी {orderedFrames.length} फ्रेम्स दिखाएं ({orderedFrames.length - 8} और)
+                    </button>
+                  </div>
+                )}
+                </>
+                );
               })()}
 
             {/* Custom Frame Action Button — visible on Custom Frame category (Redirects eligible Pro/VIP users to Template Manager) */}
@@ -2582,7 +2600,20 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       </div>
                     </div>
                   );
-                });
+                })}
+                {!isAllShown && orderedFrames.length > 8 && (
+                  <div className="col-span-full flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTemplateCat(selectedFrameCategory)}
+                      className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-amber-500/40 text-amber-300 text-xs font-black cursor-pointer transition"
+                    >
+                      ✨ सभी {orderedFrames.length} फ्रेम्स दिखाएं ({orderedFrames.length - 8} और)
+                    </button>
+                  </div>
+                )}
+                </>
+                );
               })()}
 
             {/* List of Favorited Templates from any category (Eligible first, Locked last) */}

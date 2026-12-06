@@ -369,6 +369,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   }, [currentUser, userDistrict]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [visibleFeedLimit, setVisibleFeedLimit] = useState<number>(30);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState<boolean>(false);
   const [categorySearchQuery, setCategorySearchQuery] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -4436,8 +4437,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               </p>
             </div>
           ) : (
+            <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredPosts.map((post, postIndex) => {
+              {filteredPosts.slice(0, visibleFeedLimit).map((post, postIndex) => {
               const promoConfig = (() => {
                 if (postIndex === 5) return { layoutRatio: '16:9' as PromoLayoutRatio, startFeatureIndex: 0 };
                 if (postIndex === 12) return { layoutRatio: 'carousel' as PromoLayoutRatio, startFeatureIndex: 5 };
@@ -5392,6 +5394,18 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             );
           })}
             </div>
+            {filteredPosts.length > visibleFeedLimit && (
+              <div className="pt-5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleFeedLimit((prev) => prev + 30)}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center gap-2 cursor-pointer transition active:scale-95"
+                >
+                  <span>📰 और खबरें लोड करें ({filteredPosts.length - visibleFeedLimit} शेष)</span>
+                </button>
+              </div>
+            )}
+            </>
           )}
         </div>
 

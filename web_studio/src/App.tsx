@@ -34,7 +34,7 @@ import { showAppSuccess, showAppConfirm } from './lib/notificationService';
 import { getApiUrl, getApiBaseUrl, ensureAuthToken, setAuthToken, getAuthHeaders, getAdminAuthHeadersAsync, getAuthToken, isTokenExpired, clearAuthTokens, reauthenticateAdmin } from './lib/apiConfig';
 import { UpdateNotificationBanner } from './components/UpdateNotificationBanner';
 import { StepNavigator, scrollToStepById, DEFAULT_STEPS } from './components/StepNavigator';
-import { renderCardToCanvas, generateCardCanvas, downloadCanvas } from './lib/CanvasExporter';
+// CanvasExporter is dynamically imported on download/share to keep initial Home load fast
 import { validateCardBeforeDownload } from './lib/canonicalLayoutEngine';
 import { validateGeneralHeadline } from './lib/headlineValidator';
 import {
@@ -3664,6 +3664,7 @@ export default function App() {
       setDownloading(true);
       setDownloadProgressText('कैनवास तैयार हो रहा है...');
       let canvas: HTMLCanvasElement | null = null;
+      const { renderCardToCanvas, generateCardCanvas, downloadCanvas } = await import('./lib/CanvasExporter');
       // Primary: High-fidelity canonical 1080x1350 canvas renderer
       try {
         canvas = await renderCardToCanvas(card);
@@ -3835,6 +3836,7 @@ export default function App() {
     }
     try {
       setDownloading(true);
+      const { renderCardToCanvas, generateCardCanvas } = await import('./lib/CanvasExporter');
       let canvas: HTMLCanvasElement | null = null;
       try {
         canvas = await renderCardToCanvas(card);
