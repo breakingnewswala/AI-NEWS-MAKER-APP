@@ -1011,6 +1011,35 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
           if (!photos.includes(p) && photos.length < 3) photos.push(p);
         });
       }
+      const isTbWithDesc = editingPost.newsType === 'text_breaking' && (editingPost as any).textBreakingMode === 'headline_with_desc';
+      let tbSubheadlines: string[] = [];
+      if (isTbWithDesc) {
+        try {
+          const authHeaders = await getAdminAuthHeadersAsync().catch(() => ({}));
+          const tbResp = await fetch(getApiUrl('/api/admin/raw-news-ai-parse'), {
+            method: 'POST',
+            headers: { ...authHeaders, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              rawText: (editingPost.summary || editingPost.title || '').trim(),
+              newsType: 'text_breaking',
+            }),
+          });
+          if (tbResp.ok) {
+            const tbData = await tbResp.json();
+            if (Array.isArray(tbData?.subheadlines)) {
+              tbSubheadlines = tbData.subheadlines.map((s: any) => String(s || '').trim()).filter(Boolean).slice(0, 3);
+            }
+          }
+        } catch {}
+        if (tbSubheadlines.length < 3) {
+          const fallbackPool = [
+            aiData.subheadline,
+            ...(detailedCap ? detailedCap.split(/[।.\n]/).map((s: string) => s.trim()).filter((s: string) => s.length > 15) : []),
+            ...(bulletsCap ? bulletsCap.split(/\n/).map((s: string) => s.replace(/^[•\-\*]\s*/, '').trim()).filter((s: string) => s.length > 15) : []),
+          ].filter(Boolean);
+          tbSubheadlines = Array.from(new Set([...tbSubheadlines, ...fallbackPool])).slice(0, 3);
+        }
+      }
       setEditingPost({
         ...editingPost,
         title: primaryH,
@@ -1020,10 +1049,23 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         approvedCaptionDetailed: detailedCap,
         approvedCaptionBullets: bulletsCap,
         approvedCaptionShort: shortCap,
-        approvedPhotos: photos,
-        approvedPhotoLayout: photos.length >= 2 ? 'two_vertical' : 'single',
-      });
-      setEditorialSuccess('AI हेडलाइन (5 विकल्प), 3 कैप्शन और फ़ोटो तैयार हो गए! ऊपर शीर्षक/विवरण अपडेट हो चुके हैं।');
+        ...(isTbWithDesc && tbSubheadlines.length > 0 ? {
+          subheadline: tbSubheadlines[0],
+          subHeadline: tbSubheadlines[0],
+          subheadlines: tbSubheadlines,
+        } : {}),
+        ...(editingPost.newsType === 'text_breaking' ? {} : {
+          approvedPhotos: photos,
+          approvedPhotoLayout: photos.length >= 2 ? 'two_vertical' : 'single',
+        }),
+      } as any);
+      setEditorialSuccess(
+        isTbWithDesc
+          ? 'AI से 5 हेडलाइन व 3 सब-हेडलाइन तैयार हो गए! ऊपर अपडेट हो चुके हैं।'
+          : editingPost.newsType === 'text_breaking'
+          ? 'AI से 5 टेक्स्ट ब्रेकिंग हेडलाइन तैयार हो गए!'
+          : 'AI हेडलाइन (5 विकल्प), 3 कैप्शन और फ़ोटो तैयार हो गए! ऊपर शीर्षक/विवरण अपडेट हो चुके हैं।'
+      );
     } catch (err: any) {
       setEditorialError(err?.message || 'हेडलाइन व कैप्शन जनरेट करने में त्रुटि');
     } finally {
@@ -3721,8 +3763,15 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           (post as any).textBreakingRibbonUrl ||
                           BUILTIN_RIBBONS.find((r) => r.id === (post as any).textBreakingRibbonId)?.url ||
                           '/assets/breaking_news_ribbon.svg';
-                        const tbLogoUrl = (currentUser as any)?.channelLogo || (currentUser as any)?.profileLogo || '/assets/breaking_news_wala_logo.png';
+                        const tbLogoUrl =
+                          (currentUser as any)?.channelLogoPngUrl ||
+                          (currentUser as any)?.channelLogoUrl ||
+                          (currentUser as any)?.channelLogo ||
+                          (currentUser as any)?.profileLogo ||
+                          getSavedChannelProfile()?.channelLogoUrl ||
+                          '';
                         const tbHeadline = cleanViewerHeadline(post.title);
+                        const tbSub = post.subheadline || (post as any).subHeadline || '';
                         return (
                           <div
                             onClick={() => setDetailModalPost(post)}
@@ -3752,15 +3801,21 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                                 </button>
                               )}
                             </div>
-                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-3 text-center gap-1.5">
-                              <img src={tbLogoUrl} alt="Logo" className="h-6 w-auto object-contain" />
-                              <img src={tbRibbonUrl} alt="Ribbon" className="h-7 w-auto object-contain" />
-                              <h4 className={`text-sm font-black leading-snug line-clamp-3 ${isDarkTbBg ? 'text-white' : 'text-slate-950'}`}>
+                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-3 text-center gap-2">
+                              {tbLogoUrl && (
+                                <img src={tbLogoUrl} alt="Logo" className="h-7 w-auto object-contain" />
+                              )}
+                              <img
+                                src={tbRibbonUrl}
+                                alt="Ribbon"
+                                className={`${tbLogoUrl ? 'h-8' : 'h-10'} w-auto object-contain`}
+                              />
+                              <h4 className={`${tbLogoUrl ? 'text-sm' : 'text-base'} font-black leading-snug line-clamp-3 ${isDarkTbBg ? 'text-white' : 'text-slate-950'}`}>
                                 {tbHeadline}
                               </h4>
-                              {(post.subheadline || (post as any).subHeadline) && (
-                                <p className={`text-[10px] font-bold line-clamp-2 ${isDarkTbBg ? 'text-amber-200' : 'text-slate-700'}`}>
-                                  {post.subheadline || (post as any).subHeadline}
+                              {tbSub && (
+                                <p className={`text-[11px] font-bold line-clamp-2 ${isDarkTbBg ? 'text-amber-200' : 'text-slate-700'}`}>
+                                  {tbSub}
                                 </p>
                               )}
                             </div>

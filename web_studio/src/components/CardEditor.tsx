@@ -748,6 +748,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     if (targetCategory) {
       setSelectedFrameCategory(targetCategory);
     }
+    if (dfCat === 'text_breaking' && card.newsType !== 'text_breaking') {
+      onChange({ newsType: 'text_breaking' });
+    }
     if (card.newsType === 'bayanbazi' && activeStep === 1) {
       setActiveStep(2);
     }
@@ -4974,7 +4977,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     बयानबाजी सिंगल फोटो स्विचर (केवल 1 फोटो मोड सक्रिय):
                   </span>
                   <div className="flex items-center gap-1.5">
-                    {(card.images?.main || card.photoUrl) && (
+                    {false && (card.images?.main || card.photoUrl) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -5168,6 +5171,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           onClick={() => onChange({
                             photoUrl: it.url,
                             images: { ...card.images, main: it.url },
+                            imagePositions: { ...(card.imagePositions || {}), main: { x: 50, y: 50, zoom: 1 } },
                             ...(it.category && it.category !== 'general' && !card.speakerName ? { speakerName: it.category } : {}),
                           })}
                           className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition flex flex-col items-center bg-slate-900 ${
@@ -5976,6 +5980,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     </div>
                   )}
 
+                  {!(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
                   <label className="flex items-center justify-center gap-2 p-2.5 border-2 border-dashed border-yellow-400/80 hover:border-yellow-300 rounded-xl cursor-pointer text-xs sm:text-sm font-black text-yellow-300 hover:text-white bg-yellow-500/15 hover:bg-yellow-500/25 transition-all shadow-sm">
                     <Upload className="w-4 h-4 text-yellow-400" />
                     <span>{card.images?.main ? 'नई फोटो अपलोड / बदलें' : 'मुख्य फोटो अपलोड करें'}</span>
@@ -5989,6 +5994,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       }}
                     />
                   </label>
+                  )}
                 </div>
               )}
 

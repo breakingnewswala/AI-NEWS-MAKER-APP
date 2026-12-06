@@ -754,13 +754,14 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       userFontSize: card.headlineFontSize || activeDf?.typographyConfig?.primaryFontSize,
       customBounds,
       customMaxLines: activeDf?.textSlots?.[0]?.maxLines || 4,
-      alignment: (activeDf?.textSlots?.[0]?.alignment as any) || 'center',
+      alignment: (card.headlineAlignment as any) || (activeDf?.textSlots?.[0]?.alignment as any) || 'center',
     });
   }, [
     card.formattedHeadline,
     card.headline,
     card.highlightWords,
     card.headlineFontFamily,
+    card.headlineAlignment,
     card.frameDesign,
     card.aspectRatio,
     card.headlineFontSize,
@@ -1189,6 +1190,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     onError={(e) => {
                       const target = e.currentTarget;
                       if (target.src.includes('/api/proxy-image') && src && !src.includes('/api/proxy-image')) {
+                        target.removeAttribute('crossorigin');
+                        target.src = src;
+                        return;
+                      }
+                      if (target.hasAttribute('crossorigin') && src) {
+                        target.removeAttribute('crossorigin');
                         target.src = src;
                         return;
                       }
@@ -2444,13 +2451,6 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
                     card.showCallout !== false)
                 );
-                const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
-                const slotY = slot0?.rect?.y ?? 63;
-                const rawSlotH = slot0?.rect?.height ?? 27;
-                const effectiveSlotH = (isCalloutActive && calloutRawY > slotY)
-                  ? Math.min(rawSlotH, calloutRawY - slotY - 1.2)
-                  : rawSlotH;
-
                 const isPackageFrameHeader = Boolean(
                   df.newsFrameCategory === 'package_frame' ||
                   df.designCategory === 'Package Frames' ||
@@ -2459,8 +2459,19 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
                 const isTextBreakingSub = Boolean(
                   df.newsFrameCategory === 'text_breaking' ||
+                  df.designCategory === 'Text Breaking' ||
                   card.newsType === 'text_breaking'
                 );
+                const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
+                const rawSlotY = slot0?.rect?.y ?? 63;
+                const ribbonBottomPct = (isTextBreakingSub && df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)
+                  ? ((df.ribbonConfig.rect?.y ?? 17) + (df.ribbonConfig.rect?.height ?? 6.5) + 2.5)
+                  : 0;
+                const slotY = Math.max(rawSlotY, ribbonBottomPct);
+                const rawSlotH = slot0?.rect?.height ?? 27;
+                const effectiveSlotH = (isCalloutActive && calloutRawY > slotY)
+                  ? Math.min(rawSlotH, calloutRawY - slotY - 1.2)
+                  : rawSlotH;
                 const pkgBgHex = (card.statementBackgroundColor || df.primaryBackgroundHex || '').toLowerCase();
                 const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb';
 
@@ -2634,12 +2645,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     if (!(card.speakerName || df.statementOptions?.speakerName || card.speakerDesignation || df.statementOptions?.speakerDesignation)) {
                       return null;
                     }
-                    const speakerAlign = card.headlineAlignment || 'center';
                     return (
                     <div
-                      className={`absolute flex flex-col justify-center px-2 py-1 pointer-events-none select-none overflow-visible leading-normal ${
-                        speakerAlign === 'left' ? 'items-start text-left' : speakerAlign === 'right' ? 'items-end text-right' : 'items-center text-center'
-                      }`}
+                      className="absolute flex flex-col items-center justify-center text-center px-2 py-1 pointer-events-none select-none overflow-visible leading-normal"
                       style={{
                         zIndex: 26,
                         left: `${speakerRect.x}%`,

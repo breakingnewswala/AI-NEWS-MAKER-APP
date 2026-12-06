@@ -2014,7 +2014,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
           }
         } else if ((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval) {
           const isBayanCutout = Boolean(isStatementFrame && !(hasPackagePngOverlay && sIdx === 0));
-          const effectiveZoom = (isBayanCutout && (!crop.zoom || crop.zoom === 1)) ? 1.12 : zoom;
+          const effectiveZoom = (isBayanCutout && (!crop.zoom || crop.zoom === 1)) ? 1.24 : zoom;
           const imgRatio = pImg.naturalWidth / Math.max(1, pImg.naturalHeight);
           const slotRatio = slotW / Math.max(1, slotH);
           let dw = slotW;
@@ -2027,9 +2027,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
           const zoomedW = dw * effectiveZoom;
           const zoomedH = dh * effectiveZoom;
           const dx = slotX + (slotW - zoomedW) * cropX;
-          const dy = isBayanCutout
-            ? slotY + Math.max(0, (slotH - zoomedH)) * Math.max(0, Math.min(1, cropY - 0.5))
-            : slotY + (slotH - zoomedH);
+          const dy = slotY + (slotH - zoomedH);
           ctx.save();
           if (canvasFilterStr && canvasFilterStr !== 'none') ctx.filter = canvasFilterStr;
           ctx.drawImage(pImg, dx, dy, zoomedW, zoomedH);
@@ -2751,8 +2749,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
 
   // 6. PRIMARY HEADLINE TEXT (Respecting #000000 Black Text & Max 4 Lines with Font Autoscaling)
   const textSlot = df.textSlots[0] || { rect: { x: 7, y: 63, width: 86, height: 27 }, textColor: '#FFFFFF', fontFamily: 'Baloo 2', backgroundColor: 'transparent' };
+  const ribbonBottomPctExp = (isTextBreakingFrame && df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)
+    ? ((df.ribbonConfig.rect?.y ?? 17) + (df.ribbonConfig.rect?.height ?? 6.5) + 2.5)
+    : 0;
+  const effectiveSlotYPct = Math.max(textSlot.rect.y, ribbonBottomPctExp);
   const hx = (textSlot.rect.x / 100) * width;
-  const hy = (textSlot.rect.y / 100) * height;
+  const hy = (effectiveSlotYPct / 100) * height;
   const hw = (textSlot.rect.width / 100) * width;
   const hh = (textSlot.rect.height / 100) * height;
 
@@ -2939,14 +2941,13 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.beginPath();
       ctx.rect(bx, by, bw, bh);
       ctx.clip();
-      const spkAlign = (card.headlineAlignment || 'center') as CanvasTextAlign;
-      ctx.textAlign = spkAlign;
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const hasBoth = Boolean(spkName && spkDesig);
       const nameY = hasBoth ? by + bh * 0.36 : by + bh * 0.5;
       const desigY = hasBoth ? by + bh * 0.72 : by + bh * 0.5;
       const spkFont = card.speakerFontFamily || 'Noto Sans Devanagari';
-      const spkDrawX = spkAlign === 'left' ? bx + 12 : spkAlign === 'right' ? bx + bw - 12 : bx + bw / 2;
+      const spkDrawX = bx + bw / 2;
       if (spkName) {
         ctx.fillStyle = isLightStmtBg ? '#0F172A' : '#FFFFFF';
         ctx.font = `900 ${Math.round(36 * (width / 1080))}px "${spkFont}", "Noto Sans Devanagari", sans-serif`;

@@ -380,7 +380,7 @@ export function calculateEditorProgress(card: any, activeStep?: number): StepCom
   // Step 3: Valid headline present (> 20 chars)
   const step3 = Boolean(card.headline && card.headline.trim().length >= 20);
 
-  // Step 4: Photo or photo mode configured
+  // Step 4: Photo or photo mode configured (auto-satisfied for Text Breaking which has no photo)
   const step4 = Boolean(
     card.images?.main ||
     card.images?.bg ||
@@ -389,7 +389,8 @@ export function calculateEditorProgress(card: any, activeStep?: number): StepCom
     card.photoMode === 'ai' ||
     card.photoMode === 'website' ||
     card.photoMode === 'manual' ||
-    card.frameDesign === 'jacket-text-breaking'
+    card.frameDesign === 'jacket-text-breaking' ||
+    card.newsType === 'text_breaking'
   );
 
   // Step 5: Location set (at least 2 chars)
