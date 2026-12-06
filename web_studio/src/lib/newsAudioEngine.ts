@@ -289,6 +289,134 @@ class NewsAudioEngine {
     playAmbient();
     this.timerId = setInterval(playAmbient, 3000);
   }
+
+  /**
+   * Renders built-in synthesized BGM directly into an export AudioContext destination
+   * so exported MP4 videos include the exact BGM heard during studio preview.
+   */
+  public startExportBgm(
+    audioCtx: AudioContext,
+    dest: AudioNode,
+    trackId: string,
+    volume: number
+  ): () => void {
+    let active = true;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(Math.max(0, Math.min(1, volume || 0.27)), audioCtx.currentTime);
+    gain.connect(dest);
+
+    const playExportTone = (
+      freq: number,
+      type: OscillatorType,
+      duration: number,
+      vol: number,
+      delayMs: number = 0
+    ) => {
+      if (!active) return;
+      const startTime = audioCtx.currentTime + delayMs / 1000;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, startTime);
+      g.gain.setValueAtTime(0.001, startTime);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.002, vol), startTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+      osc.connect(g);
+      g.connect(gain);
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.05);
+    };
+
+    const playExportDrum = (freq: number, isKick: boolean, delayMs: number = 0) => {
+      if (!active) return;
+      const startTime = audioCtx.currentTime + delayMs / 1000;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = isKick ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(isKick ? 140 : 400, startTime);
+      osc.frequency.exponentialRampToValueAtTime(freq, startTime + 0.1);
+      g.gain.setValueAtTime(isKick ? 0.8 : 0.25, startTime);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.15);
+      osc.connect(g);
+      g.connect(gain);
+      osc.start(startTime);
+      osc.stop(startTime + 0.2);
+    };
+
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let step = 0;
+
+    if (trackId === 'news_pulse') {
+      const tick = () => {
+        if (!active) return;
+        const notes = [330, 392, 440, 392, 330, 392, 493.88, 440];
+        playExportTone(notes[step % notes.length], 'triangle', 0.2, 0.35);
+        if (step % 4 === 0) playExportDrum(50, true);
+        if (step % 2 === 1) playExportDrum(200, false);
+        step++;
+      };
+      tick();
+      timer = setInterval(tick, 220);
+    } else if (trackId === 'investigation') {
+      const tick = () => {
+        if (!active) return;
+        const basses = [73.42, 73.42, 82.41, 65.41];
+        const b = basses[step % basses.length];
+        playExportTone(b, 'sawtooth', 1.8, 0.45, 0);
+        playExportTone(b * 1.5, 'sine', 1.5, 0.3, 300);
+        playExportTone(b * 3.01, 'triangle', 0.5, 0.2, 800);
+        step++;
+      };
+      tick();
+      timer = setInterval(tick, 2400);
+    } else if (trackId === 'fanfare') {
+      const tick = () => {
+        if (!active) return;
+        playExportTone(293.66, 'sawtooth', 0.2, 0.45, 0);
+        playExportTone(293.66, 'sawtooth', 0.2, 0.45, 200);
+        playExportTone(293.66, 'sawtooth', 0.2, 0.45, 400);
+        playExportTone(392.00, 'sawtooth', 0.6, 0.55, 600);
+        playExportTone(440.00, 'sawtooth', 0.3, 0.5, 1100);
+        playExportTone(587.33, 'sawtooth', 0.8, 0.6, 1400);
+        playExportDrum(45, true, 0);
+        playExportDrum(45, true, 600);
+        playExportDrum(45, true, 1400);
+      };
+      tick();
+      timer = setInterval(tick, 3200);
+    } else if (trackId === 'ambient') {
+      const tick = () => {
+        if (!active) return;
+        const roots = [220, 246.94, 261.63, 196];
+        const r = roots[step % roots.length];
+        playExportTone(r, 'sine', 3.0, 0.35, 0);
+        playExportTone(r * 1.25, 'triangle', 2.8, 0.25, 200);
+        playExportTone(r * 1.5, 'sine', 3.0, 0.3, 400);
+        step++;
+      };
+      tick();
+      timer = setInterval(tick, 3000);
+    } else {
+      const tick = () => {
+        if (!active) return;
+        playExportDrum(40, true, 0);
+        playExportDrum(120, false, 150);
+        playExportDrum(40, true, 300);
+        playExportTone(110, 'sawtooth', 0.15, 0.35, 0);
+        playExportTone(110, 'sawtooth', 0.15, 0.25, 150);
+        playExportTone(130.81, 'sawtooth', 0.15, 0.35, 300);
+        playExportTone(146.83, 'sawtooth', 0.2, 0.3, 450);
+      };
+      tick();
+      timer = setInterval(tick, 600);
+    }
+
+    return () => {
+      active = false;
+      if (timer) clearInterval(timer);
+      try { gain.disconnect(); } catch {}
+    };
+  }
 }
 
 export const newsAudio = new NewsAudioEngine();

@@ -119,6 +119,55 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
   const [sampleLocationText, setSampleLocationText] = useState<string>('भोपाल');
   const [isSavingMarking, setIsSavingMarking] = useState(false);
 
+  // Auto-Crop state for Background uploads (4:5, 1:1, 4:3)
+  const [cropModalSrc, setCropModalSrc] = useState<string>('');
+  const [cropAspect, setCropAspect] = useState<'4:5' | '1:1' | '4:3' | 'original'>('4:5');
+  const [cropPanX, setCropPanX] = useState<number>(50);
+  const [cropPanY, setCropPanY] = useState<number>(50);
+
+  const applyBackgroundCrop = () => {
+    if (!cropModalSrc) return;
+    if (cropAspect === 'original') {
+      setNewFileData(cropModalSrc);
+      setCropModalSrc('');
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const targetRatio = cropAspect === '4:5' ? 4 / 5 : cropAspect === '1:1' ? 1 : 4 / 3;
+      const srcRatio = img.width / img.height;
+      let sw = img.width;
+      let sh = img.height;
+      let sx = 0;
+      let sy = 0;
+      if (srcRatio > targetRatio) {
+        sw = Math.round(img.height * targetRatio);
+        sx = Math.round(((img.width - sw) * cropPanX) / 100);
+      } else {
+        sh = Math.round(img.width / targetRatio);
+        sy = Math.round(((img.height - sh) * cropPanY) / 100);
+      }
+      const outW = cropAspect === '4:3' ? 1440 : 1080;
+      const outH = cropAspect === '4:5' ? 1350 : 1080;
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+        setNewFileData(canvas.toDataURL('image/jpeg', 0.92));
+      } else {
+        setNewFileData(cropModalSrc);
+      }
+      setCropModalSrc('');
+    };
+    img.onerror = () => {
+      setNewFileData(cropModalSrc);
+      setCropModalSrc('');
+    };
+    img.src = cropModalSrc;
+  };
+
   const openTextMarkingEditor = (item: AssetLibraryItem) => {
     setTextMarkingItem(item);
     if (item.sliceConfig) {
@@ -246,7 +295,15 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
 
     const reader = new FileReader();
     reader.onload = () => {
-      setNewFileData(reader.result as string);
+      const result = reader.result as string;
+      if (activeTab === 'suvichar_background' && result) {
+        setCropAspect('4:5');
+        setCropPanX(50);
+        setCropPanY(50);
+        setCropModalSrc(result);
+      } else {
+        setNewFileData(result);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -494,20 +551,22 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
         </button>
       </div>
 
-      {/* 4 Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+      {/* 4 Tabs (Balanced 2x2 on mobile, 4-col on desktop so 4th tab is never clipped) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('location_badge')}
-          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-2 whitespace-nowrap ${
+          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
             activeTab === 'location_badge'
               ? 'bg-rose-600 text-white shadow-md'
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <MapPin className="w-4 h-4 text-amber-300" />
-          <span>1. लोकेशन बैज PNG लाइब्रेरी</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40">
+          <span className="flex items-center gap-1.5 truncate">
+            <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">1. लोकेशन लाइब्रेरी</span>
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'location_badge').length || (activeTab === 'location_badge' ? items.length : 4)}
           </span>
         </button>
@@ -515,15 +574,17 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
         <button
           type="button"
           onClick={() => setActiveTab('callout_png')}
-          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-2 whitespace-nowrap ${
+          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
             activeTab === 'callout_png'
               ? 'bg-indigo-600 text-white shadow-md'
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <MessageSquare className="w-4 h-4 text-indigo-300" />
-          <span>2. स्टोरी कॉलआउट PNG लाइब्रेरी</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40">
+          <span className="flex items-center gap-1.5 truncate">
+            <MessageSquare className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+            <span className="truncate">2. कॉलआउट लाइब्रेरी</span>
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'callout_png').length || (activeTab === 'callout_png' ? items.length : 3)}
           </span>
         </button>
@@ -531,15 +592,17 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
         <button
           type="button"
           onClick={() => setActiveTab('suvichar_background')}
-          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-2 whitespace-nowrap ${
+          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
             activeTab === 'suvichar_background'
               ? 'bg-emerald-600 text-white shadow-md'
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <Palette className="w-4 h-4 text-emerald-300" />
-          <span>3. बैकग्राउंड लाइब्रेरी (बयानबाजी / सुविचार)</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40">
+          <span className="flex items-center gap-1.5 truncate">
+            <Palette className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+            <span className="truncate">3. बैकग्राउंड लाइब्रेरी</span>
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'suvichar_background').length}
           </span>
         </button>
@@ -547,15 +610,17 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
         <button
           type="button"
           onClick={() => setActiveTab('custom_footer')}
-          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-2 whitespace-nowrap ${
+          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
             activeTab === 'custom_footer'
               ? 'bg-amber-600 text-white shadow-md'
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <Palette className="w-4 h-4 text-amber-300" />
-          <span>4. कस्टम फ़ुटर</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40">
+          <span className="flex items-center gap-1.5 truncate">
+            <Palette className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">4. फुटर लाइब्रेरी</span>
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'custom_footer').length}
           </span>
         </button>
@@ -1063,17 +1128,21 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                       <option value="morning">प्रातः वंदना (Morning)</option>
                       <option value="spiritual">आध्यात्मिक (Spiritual)</option>
                       <option value="motivation">प्रेरणादायक (Motivation)</option>
+                      <option value="music">म्यूज़िक (Music)</option>
+                      <option value="bayanbazi">बयानबाज़ी (Statement)</option>
                       <option value="general">सामान्य / एडिटोरियल (General)</option>
                     </select>
                   </div>
                   <div className="p-2.5 bg-slate-900/80 border border-emerald-500/30 rounded-xl space-y-1.5">
                     <span className="text-[11px] font-bold text-emerald-300 block">
-                      यह बैकग्राउंड किन फ्रेम्स / मोड्स पर काम करेगा (Tick-Mark):
+                      यह बैकग्राउंड किन फ्रेम्स / मोड्स पर काम करेगा (Multi Tick-Mark):
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {[
                         { id: 'bayanbazi', label: 'बयानबाजी (Bayanbazi)' },
                         { id: 'suvichar', label: 'सुविचार (Suvichar)' },
+                        { id: 'music', label: 'म्यूज़िक (Music)' },
+                        { id: 'news', label: 'न्यूज़ (News)' },
                         { id: 'health', label: 'हेल्थ (Health)' },
                         { id: 'bollywood', label: 'बॉलीवुड + एंटरटेनमेंट (Bollywood)' },
                         { id: 'package_frame', label: 'पैकेज फ्रेम (Package)' },
@@ -1172,8 +1241,8 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
         <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           <span className="text-xs font-bold text-slate-400 whitespace-nowrap">कुल एसेट्स ({filteredItems.length})</span>
           {activeTab === 'suvichar_background' && (
-            <div className="flex items-center gap-1">
-              {['all', 'morning', 'spiritual', 'motivation', 'general'].map((c) => (
+            <div className="flex items-center gap-1 flex-wrap">
+              {['all', 'morning', 'spiritual', 'motivation', 'music', 'bayanbazi', 'general'].map((c) => (
                 <button
                   key={c}
                   type="button"
@@ -1184,7 +1253,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                       : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
                   }`}
                 >
-                  {c === 'all' ? 'सभी' : c === 'morning' ? 'प्रातः' : c === 'spiritual' ? 'आध्यात्मिक' : c === 'motivation' ? 'प्रेरणा' : 'सामान्य'}
+                  {c === 'all' ? 'सभी' : c === 'morning' ? 'प्रातः' : c === 'spiritual' ? 'आध्यात्मिक' : c === 'motivation' ? 'प्रेरणा' : c === 'music' ? 'म्यूज़िक' : c === 'bayanbazi' ? 'बयानबाजी' : 'सामान्य'}
                 </button>
               ))}
             </div>
@@ -1846,6 +1915,68 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl"
               >
                 बंद करें
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Auto-Crop Modal for Background Upload (4:5, 1:1, 4:3) */}
+      {cropModalSrc && (
+        <div className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-emerald-500/50 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <h5 className="text-sm font-black text-white">✂️ बैकग्राउंड क्रॉप करें (Auto-Crop)</h5>
+              <button type="button" onClick={() => setCropModalSrc('')} className="text-slate-400 hover:text-white text-sm font-bold cursor-pointer">✕</button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(['4:5', '1:1', '4:3', 'original'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setCropAspect(r)}
+                  className={`py-1.5 rounded-lg text-xs font-black border cursor-pointer transition ${
+                    cropAspect === r
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                      : 'bg-slate-950 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {r === 'original' ? 'मूल' : r}
+                </button>
+              ))}
+            </div>
+            <div className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-center overflow-hidden">
+              <div
+                className={`overflow-hidden rounded-lg border-2 border-emerald-400/70 bg-black ${
+                  cropAspect === '4:5' ? 'w-44 aspect-[4/5]' : cropAspect === '1:1' ? 'w-48 aspect-square' : cropAspect === '4:3' ? 'w-56 aspect-[4/3]' : 'max-h-56'
+                }`}
+              >
+                <img
+                  src={cropModalSrc}
+                  alt="Crop Preview"
+                  className="w-full h-full object-cover"
+                  style={{ objectPosition: `${cropPanX}% ${cropPanY}%` }}
+                />
+              </div>
+            </div>
+            {cropAspect !== 'original' && (
+              <div className="grid grid-cols-2 gap-3 text-[11px] text-slate-300">
+                <div>
+                  <span className="block mb-1 font-bold">बाएँ-दाएँ पोज़िशन ({cropPanX}%)</span>
+                  <input type="range" min="0" max="100" value={cropPanX} onChange={(e) => setCropPanX(Number(e.target.value))} className="w-full accent-emerald-500" />
+                </div>
+                <div>
+                  <span className="block mb-1 font-bold">ऊपर-नीचे पोज़िशन ({cropPanY}%)</span>
+                  <input type="range" min="0" max="100" value={cropPanY} onChange={(e) => setCropPanY(Number(e.target.value))} className="w-full accent-emerald-500" />
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button type="button" onClick={() => setCropModalSrc('')} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer">
+                रद्द करें
+              </button>
+              <button type="button" onClick={applyBackgroundCrop} className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer shadow">
+                ✓ क्रॉप लागू करें
               </button>
             </div>
           </div>

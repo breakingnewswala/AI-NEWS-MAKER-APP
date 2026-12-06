@@ -2321,8 +2321,8 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             )}
           </div>
 
-            {/* 15.5 SECTION E: Central Asset Libraries (Master Admin Only) */}
-            {isMasterAdmin && (
+            {/* 15.5 SECTION E: Central Asset Libraries (Visible to Admins & Master Admin) */}
+            {(isMasterAdmin || isAdmin) && (
             <>
             <div id="admin-asset-libraries-section" className="border border-emerald-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">
               <button

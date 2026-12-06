@@ -138,4 +138,47 @@ assert(
   'Suvichar must provide ChatGPT prompt copy and single 4:5 graphic upload matching Health'
 );
 
+// 8. Latest Batch: DevMode 404 route order, App.tsx post crash, Frame visibility, Banned footer colors, Video BGM/fit, Asset Libraries
+const cardEditor = read('src/components/CardEditor.tsx');
+const videoStudio = read('src/components/VideoStudioWeb.tsx');
+const audioEng = read('src/lib/newsAudioEngine.ts');
+const assetMgr = read('src/components/AdminAssetLibrariesManager.tsx');
+
+assert(
+  server.indexOf('app.post("/api/admin/development-mode"') < server.indexOf('app.all("/api/*"'),
+  'server.ts must register /api/admin/development-mode BEFORE the /api/* 404 catch-all'
+);
+assert(
+  /const handleUpdateCard = \(updates: Partial<NewsCardData>\) => \{\s+isGraphicDownloadedRef\.current = false;/.test(app),
+  'App.tsx handleUpdateCard must not reference undefined post variable'
+);
+assert(
+  dfgm.includes('visible: old.visible !== undefined ? old.visible : nl.visible') &&
+    dfgm.includes('testFrameTargetCategory'),
+  'DynamicFrameGeneratorModal must preserve layer visibility across canvas edits and support test frame targetCategory'
+);
+assert(
+  cardEditor.includes('bannedArr.includes(p.color.toUpperCase())'),
+  'CardEditor must enforce bannedFooterColors array while allowing remaining colors'
+);
+assert(
+  home.includes('border-2 border-amber-400 ring-1 ring-amber-400/60') &&
+    home.includes('title="सुविचार एडिट करें / कस्टम इमेज अपलोड करें"'),
+  'HomeScreenWeb Suvichar card must have yellow border and Edit button next to Bonus'
+);
+assert(
+  audioEng.includes('public startExportBgm(') &&
+    videoStudio.includes('newsAudio.startExportBgm(') &&
+    videoStudio.includes('doesHeadlineOverflow') &&
+    videoStudio.includes('/api/music-library?tier='),
+  'VideoStudioWeb must export synthesized/library BGM, prevent headline overflow, and load Admin Music Library'
+);
+assert(
+  assetMgr.includes('1. लोकेशन लाइब्रेरी') &&
+    assetMgr.includes('4. फुटर लाइब्रेरी') &&
+    assetMgr.includes('applyBackgroundCrop') &&
+    tm.includes('{(isMasterAdmin || isAdmin) && ('),
+  'AdminAssetLibrariesManager must show 4 renamed tabs, Auto-Cropper, and be visible to Admins'
+);
+
 console.log('✅ All Mobile UI Audit, GIF/DevMode, Dedicated Frames & Graphic Frame Generator checks PASSED!');

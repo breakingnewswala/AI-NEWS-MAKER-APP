@@ -1328,6 +1328,11 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         ? 'Story Frames'
         : 'TEST_FRAMES')
   );
+  const [testFrameTargetCategory, setTestFrameTargetCategory] = useState<string>(
+    (initialFrame as any)?.targetCategory && (initialFrame as any).targetCategory !== 'TEST_FRAMES'
+      ? (initialFrame as any).targetCategory
+      : ''
+  );
   const [isTestFrame, setIsTestFrame] = useState<boolean>(
     initialFrame?.isTestFrame !== undefined ? initialFrame.isTestFrame : true
   );
@@ -1634,7 +1639,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       });
     }
 
-    setLayers(newLayers);
+    setLayers((prev) => {
+      const prevMap = new Map(prev.map((p) => [p.id, p]));
+      return newLayers.map((nl) => {
+        const old = prevMap.get(nl.id);
+        if (!old) return nl;
+        return {
+          ...nl,
+          visible: old.visible !== undefined ? old.visible : nl.visible,
+          locked: old.locked !== undefined ? old.locked : nl.locked,
+        };
+      });
+    });
   };
 
   useEffect(() => {
@@ -3362,11 +3378,23 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     const finalVersion = initialFrame?.id ? (initialFrame.version || 1) + 1 : 1;
     const isEditingApproved = Boolean(initialFrame?.id && initialFrame.approvalStatus === 'APPROVED' && !initialFrame.isTestFrame);
     const keepAsTestFrame = designCategory === 'TEST_FRAMES';
+    const categoryFromMode =
+      newsFrameCategory === 'suvichar'
+        ? 'Suvichar'
+        : newsFrameCategory === 'health'
+        ? 'Health'
+        : newsFrameCategory === 'bollywood'
+        ? 'Bollywood'
+        : newsFrameCategory === 'text_breaking'
+        ? 'Text Breaking'
+        : newsFrameCategory === 'package_frame'
+        ? 'Package Frames'
+        : newsFrameCategory === 'bayanbazi'
+        ? 'बयानबाज़ी फ्रेम'
+        : 'Regular Frames';
     const resolvedTargetCat = designCategory !== 'TEST_FRAMES'
       ? designCategory
-      : ((initialFrame as any)?.targetCategory && (initialFrame as any).targetCategory !== 'TEST_FRAMES'
-          ? (initialFrame as any).targetCategory
-          : (isVideo ? 'Regular Frame' : 'Regular Frames'));
+      : (testFrameTargetCategory || ((initialFrame as any)?.targetCategory && (initialFrame as any).targetCategory !== 'TEST_FRAMES' ? (initialFrame as any).targetCategory : categoryFromMode));
     const templateData: Partial<DynamicFrameTemplate> = {
       ...(initialFrame?.id ? { id: initialFrame.id } : {}),
       name: frameName.trim(),
@@ -3425,7 +3453,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         bannedFooterColor: footerMode === 'branding' ? bannedFooterColor : '',
         footerBgColor: (footerMode === 'png_footer' || footerConfig.isTransparentBg) ? 'transparent' : (primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF'),
       },
-      photoSlots: isVideo ? [] : photoSlots,
+      photoSlots: isVideo ? [] : photoSlots.filter((slot) => {
+        const lyr = layers.find((l) => l.id === `layer_photo_${slot.id}`);
+        return lyr ? lyr.visible !== false : true;
+      }),
       photoLayoutVariants: isVideo ? [] : layoutVariants,
       activePhotoLayoutMode: activeLayoutMode,
       textSlots: textSlots.map((ts, idx) =>
@@ -3474,6 +3505,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         footerTextColor: footerConfig.footerTextColor || '#000000',
         primaryFooterColor,
         bannedFooterColor,
+        bannedFooterColors: footerMode === 'branding' ? bannedFooterColors : [],
       },
       calloutAssetId: isVideo ? undefined : fullStoryCalloutConfig.calloutAssetId,
       sliceConfig: headerConfig.sliceConfig || (headerConfig.locationBadgeAssetId ? locationBadgeLibrary.find(b => b.id === headerConfig.locationBadgeAssetId)?.sliceConfig : undefined) || { leftWidthPct: 0.28, rightWidthPct: 0.15, centerMinPct: 0.57 },
@@ -9272,6 +9304,27 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   ))}
                 </select>
               </div>
+
+              {designCategory === 'TEST_FRAMES' && (
+                <div>
+                  <label className="text-xs font-bold text-amber-300 block mb-1">
+                    यह टेस्ट फ्रेम किस कैटेगरी के लिए है (Target Category for Test Frame):
+                  </label>
+                  <select
+                    value={testFrameTargetCategory || (newsFrameCategory === 'suvichar' ? 'Suvichar' : newsFrameCategory === 'health' ? 'Health' : newsFrameCategory === 'bollywood' ? 'Bollywood' : newsFrameCategory === 'text_breaking' ? 'Text Breaking' : newsFrameCategory === 'package_frame' ? 'Package Frames' : newsFrameCategory === 'bayanbazi' ? 'बयानबाज़ी फ्रेम' : 'Regular Frames')}
+                    onChange={(e) => setTestFrameTargetCategory(e.target.value)}
+                    className="w-full bg-slate-950 border border-amber-500/50 rounded-xl px-3.5 py-2.5 text-xs text-white font-bold"
+                  >
+                    {(generatorMode === 'video' ? VIDEO_FRAME_CATEGORIES : DYNAMIC_FRAME_CATEGORIES)
+                      .filter((c) => c !== 'TEST_FRAMES')
+                      .map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
 
               {/* Plan Tier Assignment (Master Admin decides BASIC, ADVANCED, PRO, VIP DESK) */}
               <div>

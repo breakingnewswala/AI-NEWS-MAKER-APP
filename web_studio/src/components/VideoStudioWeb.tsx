@@ -848,12 +848,25 @@ function drawAuthoritativeDynamicVideoFrame(
     const fontVisualScale = isRegularDevanagariFont ? 1.11 : 1.0;
     const userPxBase = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
     const dynLineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * scale));
+    const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.96 : 1.04) * fontVisualScale) * scale);
     const cleanText = (headline || '').replace(/\r\n/g, '\n').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
-    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 10) / (fSize * 0.43))), maxLines);
-    while (fSize > Math.round(14 * scale) && lines.length * (fSize * 1.18 + dynLineGapPx) > headH - 4) {
+    const maxBoxW = Math.max(40, headW - 24);
+    const maxBoxH = Math.max(24, headH - 12);
+    let lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor(maxBoxW / (fSize * 0.48))), maxLines);
+    const doesHeadlineOverflow = (sz: number, lns: string[]) => {
+      if (lns.length * (sz * 1.2 + dynLineGapPx) > maxBoxH) return true;
+      ctx.font = `900 ${sz}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
+      return lns.some((ln) => {
+        const t = ln.trim();
+        const words = t.split(/\s+/).filter(Boolean);
+        const w = ctx.measureText(t).width + Math.max(0, words.length - 1) * dynWordGapPx;
+        return w > maxBoxW;
+      });
+    };
+    while (fSize > Math.round(14 * scale) && doesHeadlineOverflow(fSize, lines)) {
       fSize -= 1;
-      lines = wrapBalancedHeadlineLines(cleanText, Math.max(10, Math.floor((headW - 10) / (fSize * 0.43))), maxLines);
+      lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor(maxBoxW / (fSize * 0.48))), maxLines);
     }
 
     ctx.font = `900 ${fSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
@@ -869,7 +882,6 @@ function drawAuthoritativeDynamicVideoFrame(
 
     const lineH = Math.round(fSize * 1.18 + dynLineGapPx);
     const startY = headY + headH / 2 - ((lines.length - 1) * lineH) / 2;
-    const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     lines.forEach((line, idx) => {
       drawHighlightedHeadlineLine(
         ctx,
@@ -879,7 +891,7 @@ function drawAuthoritativeDynamicVideoFrame(
         baseTxtColor,
         hlColor,
         hlWords,
-        Math.max(40, headW - 10),
+        maxBoxW,
         dynWordGapPx
       );
     });
@@ -5025,7 +5037,25 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [videoVolume, setVideoVolume] = useState<number>(() => initialVideo?.audioMix?.originalVolume ?? 100);
   const [customAudioUrl, setCustomAudioUrl] = useState<string>('');
   const [customAudioTitle, setCustomAudioTitle] = useState<string>('');
+  const [serverMusicTracks, setServerMusicTracks] = useState<any[]>([]);
   const audioFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const uTier = String(currentUser?.tier || currentUser?.planName || 'basic').toLowerCase();
+    const uEmail = String(currentUser?.email || '').toLowerCase().trim();
+    fetch(getApiUrl(`/api/music-library?tier=${encodeURIComponent(uTier)}`), {
+      headers: uEmail ? { 'x-user-email': uEmail } : {},
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && Array.isArray(d.tracks)) {
+          setServerMusicTracks(d.tracks);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.email, currentUser?.tier, currentUser?.planName]);
 
   // Video Transitions State
   const [transitionType, setTransitionType] = useState<VideoTransitionType>('flash');
@@ -5805,6 +5835,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     let activeWorker: Worker | null = null;
     let activeWorkerUrl: string | null = null;
     const extraAudioEls: Array<{ el: HTMLAudioElement; baseTimeOffset: number }> = [];
+    let exportBgmCleanup: (() => void) | null = null;
     const tempAudioNodes: AudioNode[] = [];
     let videoGainNode: GainNode | null = null;
     let keepAliveOsc: OscillatorNode | null = null;
@@ -6246,20 +6277,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             } catch {}
           }
 
-          // 2. Background music source (if active) — synced to start when video plays
+          // 2. Background music source (if active) — supports custom MP3, Music Library URL, AND built-in synthesized BGM
           if (customAudioUrl || bgmTrack !== 'none') {
             try {
-              if (customAudioUrl) {
-                const bgmAudio = new Audio(customAudioUrl);
+              const matchedLibTrack = serverMusicTracks.find((t) => t.id === bgmTrack);
+              const resolvedBgmUrl = customAudioUrl || matchedLibTrack?.url || '';
+              if (resolvedBgmUrl) {
+                const bgmAudio = new Audio(resolvedBgmUrl);
                 bgmAudio.crossOrigin = 'anonymous';
                 bgmAudio.loop = true;
                 const bgmSource = audioCtx.createMediaElementSource(bgmAudio);
                 const bgmGain = audioCtx.createGain();
-                bgmGain.gain.setValueAtTime(bgmVolume / 100, audioCtx.currentTime);
+                bgmGain.gain.setValueAtTime(Math.max(0.05, bgmVolume / 100), audioCtx.currentTime);
                 bgmSource.connect(bgmGain);
                 bgmGain.connect(dest);
                 extraAudioEls.push({ el: bgmAudio, baseTimeOffset: 0 });
                 tempAudioNodes.push(bgmSource, bgmGain);
+              } else if (bgmTrack !== 'none') {
+                exportBgmCleanup = newsAudio.startExportBgm(
+                  audioCtx,
+                  dest,
+                  bgmTrack,
+                  Math.max(0.08, (bgmVolume || 30) / 100)
+                );
               }
             } catch {}
           }
@@ -7009,6 +7049,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           keepAliveOsc.stop();
           keepAliveOsc.disconnect();
         }
+      } catch {}
+      try {
+        if (exportBgmCleanup) exportBgmCleanup();
       } catch {}
       tempAudioNodes.forEach((n) => {
         try { n.disconnect(); } catch {}
@@ -9227,9 +9270,36 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           />
                         </div>
 
-                        {/* Track List */}
-                        <div className="space-y-1.5">
-                          <span className="text-[11px] font-bold text-slate-400">सत्यापित रॉयल्टी-फ्री ट्रैक्स:</span>
+                        {/* Track List: Admin Approved Music Library + Built-in Royalty-Free Tracks */}
+                        <div className="space-y-2">
+                          {serverMusicTracks.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-bold text-emerald-300">🎵 एडमिन म्यूज़िक लाइब्रेरी ({serverMusicTracks.length} स्वीकृत ट्रैक्स):</span>
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                {serverMusicTracks.map((track) => (
+                                  <button
+                                    key={track.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setBgmTrack(track.id);
+                                      setCustomAudioUrl(track.url);
+                                      setCustomAudioTitle(track.name);
+                                      if (bgmVolume === 0) setBgmVolume(30);
+                                      newsAudio.playCustomUrl(track.url);
+                                    }}
+                                    className={`p-2 rounded-lg text-xs font-bold text-left border transition truncate ${
+                                      bgmTrack === track.id
+                                        ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black'
+                                        : 'bg-slate-900 border-slate-800 text-slate-200 hover:border-emerald-500/50'
+                                    }`}
+                                  >
+                                    🎵 {track.name}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          <span className="text-[11px] font-bold text-slate-400 block">सत्यापित रॉयल्टी-फ्री ट्रैक्स:</span>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             {BUILTIN_NEWS_TRACKS.map((track) => (
                               <button
@@ -9237,6 +9307,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setBgmTrack(track.id);
+                                  setCustomAudioUrl('');
+                                  setCustomAudioTitle('');
+                                  if (bgmVolume === 0) setBgmVolume(30);
                                   newsAudio.playTrack(track.id);
                                 }}
                                 className={`p-2 rounded-lg text-xs font-bold text-left border transition truncate ${
@@ -10606,6 +10679,37 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         ट्रैक 1: बैकग्राउंड म्यूज़िक (Royalty-Free BGM):
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {serverMusicTracks.map((track) => {
+                          const isSel = bgmTrack === track.id;
+                          return (
+                            <button
+                              key={track.id}
+                              type="button"
+                              onClick={() => {
+                                setBgmTrack(track.id);
+                                setCustomAudioUrl(track.url);
+                                setCustomAudioTitle(track.name);
+                                if (bgmVolume === 0) setBgmVolume(30);
+                                if (isPlaying || isStandaloneBgmPlaying) {
+                                  newsAudio.playCustomUrl(track.url);
+                                }
+                                showToast(`🎵 ${track.name} चुना गया`);
+                              }}
+                              className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                                isSel
+                                  ? 'bg-emerald-500/20 border-emerald-400 text-white ring-1 ring-emerald-400/50 shadow-md'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/50'
+                              }`}
+                            >
+                              <span className="text-xl shrink-0 p-1 bg-slate-900 rounded-lg">🎵</span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-black text-emerald-300 truncate">{track.name}</div>
+                                <div className="text-[10px] text-slate-400 leading-tight mt-0.5">{track.category || 'Music Library'}</div>
+                              </div>
+                              {isSel && <Check className="w-4 h-4 text-emerald-400 shrink-0 self-center" />}
+                            </button>
+                          );
+                        })}
                         {BUILTIN_NEWS_TRACKS.map((t) => {
                           const isSel = bgmTrack === t.id;
                           return (
@@ -10614,6 +10718,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               type="button"
                               onClick={() => {
                                 setBgmTrack(t.id);
+                                setCustomAudioUrl('');
+                                setCustomAudioTitle('');
+                                if (bgmVolume === 0) setBgmVolume(30);
                                 if (isPlaying || isStandaloneBgmPlaying) {
                                   newsAudio.playTrack(t.id);
                                 }

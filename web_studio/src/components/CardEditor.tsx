@@ -559,16 +559,30 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     // Section 4: Footer Background and Text Color inheritance from Master Admin frame branding
     const dfFooterBg = (activeDf as any).footerBrandingConfig?.footerBgColor || activeDf.footerConfig?.footerBgColor || (activeDf.footerConfig as any)?.primaryFooterBg || (activeDf.footerConfig as any)?.primaryFooterColor;
     const dfFooterText = (activeDf as any).footerBrandingConfig?.footerTextColor || activeDf.footerConfig?.footerTextColor;
-    const bannedFooterColor = activeDf.footerConfig?.bannedFooterColor || (activeDf as any)?.bannedFooterColor;
+    const bannedList: string[] = Array.from(
+      new Set(
+        [
+          activeDf.footerConfig?.bannedFooterColor,
+          (activeDf as any)?.bannedFooterColor,
+          ...(Array.isArray(activeDf.footerConfig?.bannedFooterColors) ? activeDf.footerConfig.bannedFooterColors : []),
+          ...(Array.isArray((activeDf as any)?.bannedFooterColors) ? (activeDf as any).bannedFooterColors : []),
+        ]
+          .filter(Boolean)
+          .map((c: any) => String(c).trim().toUpperCase())
+      )
+    );
+    const isColorInBanned = (c?: string) => Boolean(c && bannedList.includes(c.trim().toUpperCase()));
 
     if (dfFooterBg) {
-      if (bannedFooterColor && dfFooterBg.toUpperCase() === bannedFooterColor.toUpperCase()) {
-        updates.footerBgColor = activeDf.footerConfig?.primaryFooterColor || '#FACC15';
+      if (isColorInBanned(dfFooterBg)) {
+        const firstAllowed = ALL_FOOTER_BG_PALETTE.find((p) => !isColorInBanned(p.color))?.color || '#FACC15';
+        updates.footerBgColor = !isColorInBanned(activeDf.footerConfig?.primaryFooterColor) ? (activeDf.footerConfig?.primaryFooterColor || firstAllowed) : firstAllowed;
       } else {
         updates.footerBgColor = dfFooterBg;
       }
-    } else if (bannedFooterColor && (card.footerBgColor || '#FFFFFF').toUpperCase() === bannedFooterColor.toUpperCase()) {
-      updates.footerBgColor = activeDf.footerConfig?.primaryFooterColor || '#FACC15';
+    } else if (isColorInBanned(card.footerBgColor || '#FFFFFF')) {
+      const firstAllowed = ALL_FOOTER_BG_PALETTE.find((p) => !isColorInBanned(p.color))?.color || '#FACC15';
+      updates.footerBgColor = !isColorInBanned(activeDf.footerConfig?.primaryFooterColor) ? (activeDf.footerConfig?.primaryFooterColor || firstAllowed) : firstAllowed;
     }
 
     if (dfFooterText) {
@@ -7725,11 +7739,18 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         <div className="flex items-center gap-2 overflow-x-auto pb-2 pt-1 scrollbar-thin px-0.5">
                           {ALL_FOOTER_BG_PALETTE.map((p, idx) => {
                             const isSel = (card.footerBgColor || '#FFFFFF').toUpperCase() === p.color.toUpperCase();
+                            const bannedArr = [
+                              activeDf?.footerConfig?.bannedFooterColor,
+                              (activeDf as any)?.bannedFooterColor,
+                              ...(Array.isArray(activeDf?.footerConfig?.bannedFooterColors) ? activeDf.footerConfig.bannedFooterColors : []),
+                              ...(Array.isArray((activeDf as any)?.bannedFooterColors) ? (activeDf as any).bannedFooterColors : []),
+                            ]
+                              .filter(Boolean)
+                              .map((c: any) => String(c).trim().toUpperCase());
                             const isColorBanned = Boolean(
                               activeDf && (
-                                (activeDf.footerConfig?.bannedFooterColor && activeDf.footerConfig.bannedFooterColor.toUpperCase() === p.color.toUpperCase()) ||
-                                (activeDf.footerConfig?.reserveWhiteBand && p.color.toUpperCase() === '#FFFFFF') ||
-                                (activeDf.bannedFooterColor && activeDf.bannedFooterColor.toUpperCase() === p.color.toUpperCase())
+                                bannedArr.includes(p.color.toUpperCase()) ||
+                                (activeDf.footerConfig?.reserveWhiteBand && p.color.toUpperCase() === '#FFFFFF')
                               )
                             );
                             // Advance tier has 5 primary presets (indices 0..4); Pro/VIP/Admin has all 14

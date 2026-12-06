@@ -3321,17 +3321,6 @@ export default function App() {
   };
 
   const handleUpdateCard = (updates: Partial<NewsCardData>) => {
-    const rawCatStr = `${post.category || ''} ${post.categoryName || ''}`.toLowerCase();
-    const isEntertainmentOrBollywoodFeed = Boolean(
-      post.newsType === 'bollywood' ||
-      rawCatStr.includes('bollywood') ||
-      rawCatStr.includes('बॉलीवुड') ||
-      rawCatStr.includes('entertainment') ||
-      rawCatStr.includes('मनोरंजन') ||
-      rawCatStr.includes('एंटरटेनमेंट')
-    );
-    const effectiveNewsType = isEntertainmentOrBollywoodFeed ? 'bollywood' : post.newsType;
-
     isGraphicDownloadedRef.current = false;
     hasUnsavedGraphicRef.current = true;
     setCard((prev) => {

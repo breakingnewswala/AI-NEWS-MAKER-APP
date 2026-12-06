@@ -42750,22 +42750,6 @@ app.post("/api/admin/update-version-info", requireMasterAdminMiddleware, (req, r
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.all("/api/*", (req, res) => {
-  res.status(404).json({
-    success: false,
-    error: `API route not found: ${req.method} ${req.path}`
-  });
-});
-app.use((err, req, res, next) => {
-  if (req.path.startsWith("/api") || req.originalUrl.startsWith("/api")) {
-    console.error("Unhandled API error caught by middleware:", err);
-    return res.status(err.status || 500).json({
-      success: false,
-      error: cleanErrorMessage(err) || "Internal server error"
-    });
-  }
-  next(err);
-});
 app.get("/api/logo-requests", (_req, res) => {
   return res.json({ success: true, requests: loadLogoRequestsDatabase() });
 });
@@ -43150,6 +43134,22 @@ app.post("/api/development-mode/notify", (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
+});
+app.all("/api/*", (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: `API route not found: ${req.method} ${req.path}`
+  });
+});
+app.use((err, req, res, next) => {
+  if (req.path.startsWith("/api") || req.originalUrl.startsWith("/api")) {
+    console.error("Unhandled API error caught by middleware:", err);
+    return res.status(err.status || 500).json({
+      success: false,
+      error: cleanErrorMessage(err) || "Internal server error"
+    });
+  }
+  next(err);
 });
 async function startServer() {
   if (centralDb && (process.env.USE_FIRESTORE === "true" || centralDb.useFirestore)) {

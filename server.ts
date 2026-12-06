@@ -34803,26 +34803,6 @@ app.post("/api/admin/update-version-info", requireMasterAdminMiddleware, (req, r
   }
 });
 
-// Catch-all for undefined /api/* endpoints - ALWAYS return clean JSON, never HTML
-app.all("/api/*", (req, res) => {
-  res.status(404).json({
-    success: false,
-    error: `API route not found: ${req.method} ${req.path}`,
-  });
-});
-
-// Central error handler for /api/* requests so unhandled errors never return HTML
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  if (req.path.startsWith("/api") || req.originalUrl.startsWith("/api")) {
-    console.error("Unhandled API error caught by middleware:", err);
-    return res.status(err.status || 500).json({
-      success: false,
-      error: cleanErrorMessage(err) || "Internal server error",
-    });
-  }
-  next(err);
-});
-
 // ==========================================
 // LOGO CHANGE REQUESTS API
 // ==========================================
@@ -35251,8 +35231,25 @@ app.post("/api/development-mode/notify", (req, res) => {
   }
 });
 
+// Catch-all for undefined /api/* endpoints (placed AFTER all /api/* routes)
+app.all("/api/*", (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: `API route not found: ${req.method} ${req.path}`,
+  });
+});
 
-
+// Central error handler for /api/* requests so unhandled errors never return HTML
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (req.path.startsWith("/api") || req.originalUrl.startsWith("/api")) {
+    console.error("Unhandled API error caught by middleware:", err);
+    return res.status(err.status || 500).json({
+      success: false,
+      error: cleanErrorMessage(err) || "Internal server error",
+    });
+  }
+  next(err);
+});
 
 async function startServer() {
   if (centralDb && (process.env.USE_FIRESTORE === "true" || centralDb.useFirestore)) {

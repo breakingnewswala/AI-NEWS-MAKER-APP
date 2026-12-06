@@ -4250,7 +4250,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               const isRestricted = isPostRestricted(post);
               const isBonusClaimed = claimedBonusNewsIds.has(post.id);
 
-              const cardBorderClass = (isPaid && isBonus)
+              const cardBorderClass = post.newsType === 'suvichar'
+                ? 'border-2 border-amber-400 ring-1 ring-amber-400/60 shadow-lg shadow-amber-500/15'
+                : (isPaid && isBonus)
                 ? 'border-2 border-amber-500/90 ring-2 ring-emerald-500/60 shadow-lg shadow-amber-500/10'
                 : isPaid
                 ? 'border-2 border-amber-500/90 ring-1 ring-amber-400/50 shadow-lg shadow-amber-500/10'
@@ -4872,8 +4874,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     {/* Administrator-only controls */}
                     {canModerate && (
                       <div className="w-full mt-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
-                        {/* First Row: 3 controls (Source, Highlight hidden for Suvichar; Bonus always visible) */}
-                        <div className={`grid ${post.newsType === 'suvichar' ? 'grid-cols-1' : 'grid-cols-3'} gap-1.5`}>
+                        {/* First Row: Source, Highlight, Bonus + Edit (Suvichar shows Bonus & Edit side-by-side) */}
+                        <div className={`grid ${post.newsType === 'suvichar' ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5`}>
                           {/* 1. Thumbnail Source Toggle */}
                           {post.newsType !== 'suvichar' && (
                           <button
@@ -4956,9 +4958,20 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             <Coins className={`w-3 h-3 shrink-0 ${post.isBonus ? 'fill-slate-950' : 'text-yellow-400'}`} />
                             <span className="truncate">{post.isBonus ? 'बोनस सक्रिय' : 'बोनस'}</span>
                           </button>
+                          {post.newsType === 'suvichar' && (
+                          <button
+                            type="button"
+                            onClick={() => openNewsEditModal(post)}
+                            className="py-1.5 px-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/60 dark:hover:bg-blue-800 border border-blue-200 dark:border-blue-600 text-blue-700 dark:text-blue-200 text-[10px] font-bold rounded-lg flex items-center justify-center gap-1 transition cursor-pointer truncate"
+                            title="सुविचार एडिट करें / कस्टम इमेज अपलोड करें"
+                          >
+                            <Edit className="w-3 h-3 shrink-0" />
+                            <span className="truncate">एडिट</span>
+                          </button>
+                          )}
                         </div>
 
-                        {/* Second Row: Coin settings, Edit (hidden for Suvichar), Delete */}
+                        {/* Second Row: Coin settings, Edit (for non-Suvichar), Delete */}
                         <div className={`grid ${post.newsType === 'suvichar' ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5`}>
                           {/* 4. Coin Value Config Button */}
                           <button

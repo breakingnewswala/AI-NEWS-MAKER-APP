@@ -848,7 +848,44 @@
     "name": "Warm Sunset Crimson (उषाकाल सिंदूरी)",
     "type": "suvichar_background",
     "category": "vibrant",
+    "targetModes": ["suvichar", "bayanbazi"],
     "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'><defs><linearGradient id='ws1' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%23450A0A'/><stop offset='50%' stop-color='%237F1D1D'/><stop offset='100%' stop-color='%231C0404'/></linearGradient><radialGradient id='wsGlow' cx='50%' cy='35%' r='50%'><stop offset='0%' stop-color='%23F87171' stop-opacity='0.25'/><stop offset='100%' stop-color='%231C0404' stop-opacity='0'/></radialGradient></defs><rect width='1080' height='1350' fill='url(%23ws1)'/><rect width='1080' height='1350' fill='url(%23wsGlow)'/><rect x='40' y='40' width='1000' height='1270' rx='28' fill='none' stroke='%23F87171' stroke-width='3' stroke-opacity='0.4'/><rect x='58' y='58' width='964' height='1234' rx='20' fill='none' stroke='%23FCA5A5' stroke-width='1.2' stroke-dasharray='12,6' stroke-opacity='0.3'/></svg>",
+    "enabled": true
+  },
+  {
+    "id": "music_bg_neon_equalizer",
+    "name": "Music Neon Equalizer (संगीत नियोन बीट्स)",
+    "type": "suvichar_background",
+    "category": "music",
+    "targetModes": ["music", "suvichar", "bollywood"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'><defs><linearGradient id='mn1' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23090D16'/><stop offset='50%' stop-color='%231E1B4B'/><stop offset='100%' stop-color='%230F172A'/></linearGradient></defs><rect width='1080' height='1350' fill='url(%23mn1)'/><circle cx='540' cy='620' r='260' fill='none' stroke='%2338BDF8' stroke-width='3' stroke-opacity='0.25'/><circle cx='540' cy='620' r='190' fill='none' stroke='%23F472B6' stroke-width='2' stroke-opacity='0.3'/><rect x='40' y='40' width='1000' height='1270' rx='28' fill='none' stroke='%2338BDF8' stroke-width='3' stroke-opacity='0.4'/></svg>",
+    "enabled": true
+  },
+  {
+    "id": "music_bg_acoustic_gold",
+    "name": "Acoustic Studio Gold (स्टूडियो क्लासिक गोल्ड)",
+    "type": "suvichar_background",
+    "category": "music",
+    "targetModes": ["music", "suvichar"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'><defs><linearGradient id='mg1' x1='0%' y1='0%' x2='0%' y2='100%'><stop offset='0%' stop-color='%231C1917'/><stop offset='50%' stop-color='%23292524'/><stop offset='100%' stop-color='%230C0A09'/></linearGradient></defs><rect width='1080' height='1350' fill='url(%23mg1)'/><circle cx='540' cy='580' r='240' fill='none' stroke='%23F59E0B' stroke-width='4' stroke-opacity='0.22'/><rect x='44' y='44' width='992' height='1262' rx='26' fill='none' stroke='%23FBBF24' stroke-width='2.5' stroke-opacity='0.35'/></svg>",
+    "enabled": true
+  },
+  {
+    "id": "bayan_bg_editorial_slate",
+    "name": "Bayanbazi Editorial Slate (बयानबाजी स्लेट)",
+    "type": "suvichar_background",
+    "category": "bayanbazi",
+    "targetModes": ["bayanbazi", "news"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'><defs><linearGradient id='be1' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%230F172A'/><stop offset='60%' stop-color='%231E293B'/><stop offset='100%' stop-color='%23020617'/></linearGradient></defs><rect width='1080' height='1350' fill='url(%23be1)'/><rect x='36' y='36' width='1008' height='1278' rx='24' fill='none' stroke='%23F59E0B' stroke-width='3' stroke-opacity='0.35'/></svg>",
+    "enabled": true
+  },
+  {
+    "id": "suvichar_bg_pearl_ivory",
+    "name": "Pearl Ivory Classic (मोती आइवरी क्लासिक)",
+    "type": "suvichar_background",
+    "category": "motivation",
+    "targetModes": ["suvichar", "bayanbazi", "health"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'><defs><linearGradient id='pi1' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23FAF8F5'/><stop offset='50%' stop-color='%23F3EFEA'/><stop offset='100%' stop-color='%23E7E0D8'/></linearGradient></defs><rect width='1080' height='1350' fill='url(%23pi1)'/><rect x='42' y='42' width='996' height='1266' rx='24' fill='none' stroke='%2392400E' stroke-width='3' stroke-opacity='0.3'/></svg>",
     "enabled": true
   }
 ]
