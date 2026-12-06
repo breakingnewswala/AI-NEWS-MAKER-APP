@@ -1440,7 +1440,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         });
       }
     } else {
-      const isSecondLayerPhoto = Boolean(
+      const pngLayer = layers.find((l) => l.id === 'layer_png_overlay');
+      const isPngUpperActive = Boolean(primaryBackgroundAsset && (!pngLayer || pngLayer.visible !== false));
+      const isSecondLayerPhoto = !isPngUpperActive && Boolean(
         isStatementFrame ||
         newsFrameCategory === 'bayanbazi' ||
         designCategory === 'Package Frames' ||
@@ -1449,7 +1451,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       photoSlots.forEach((slot) => {
         newLayers.push({
           id: `layer_photo_${slot.id}`,
-          name: slot.name,
+          name: slot.name || 'फोटो बॉक्स (Photo Box)',
           type: 'photo',
           rect: slot.rect,
           visible: true,
@@ -1457,6 +1459,17 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           zIndex: isSecondLayerPhoto ? 14 : 1,
         });
       });
+      if (primaryBackgroundAsset) {
+        newLayers.push({
+          id: 'layer_png_overlay',
+          name: 'पीएनजी इमेज (PNG Image)',
+          type: 'overlay' as any,
+          rect: { x: 0, y: 0, width: 100, height: 100 },
+          visible: pngLayer ? pngLayer.visible !== false : true,
+          locked: true,
+          zIndex: 12,
+        });
+      }
     }
 
     // Headline / Text layers
@@ -1496,27 +1509,33 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           zIndex: 15 + idx,
         });
       });
-      if (isStatementFrame || newsFrameCategory === 'bayanbazi' || newsFrameCategory === 'package_frame' || designCategory === 'Package Frames') {
+      const subheadlineDefaultVisible = Boolean(
+        isStatementFrame ||
+        newsFrameCategory === 'bayanbazi' ||
+        newsFrameCategory === 'package_frame' ||
+        newsFrameCategory === 'text_breaking' ||
+        designCategory === 'Package Frames' ||
+        designCategory === 'Text Breaking'
+      );
+      newLayers.push({
+        id: 'layer_subheadline',
+        name: 'सब-हेडलाइन (Subheadline)',
+        type: 'text',
+        rect: subheadlineRect,
+        visible: subheadlineDefaultVisible,
+        locked: false,
+        zIndex: 17,
+      });
+      if (isStatementFrame || newsFrameCategory === 'bayanbazi') {
         newLayers.push({
-          id: 'layer_subheadline',
-          name: 'सब-हेडलाइन (Subheadline)',
+          id: 'layer_speaker_box',
+          name: 'नाम व उपनाम (Speaker Box)',
           type: 'text',
-          rect: subheadlineRect,
+          rect: speakerBoxRect,
           visible: true,
           locked: false,
-          zIndex: 17,
+          zIndex: 18,
         });
-        if (isStatementFrame || newsFrameCategory === 'bayanbazi') {
-          newLayers.push({
-            id: 'layer_speaker_box',
-            name: 'नाम व उपनाम (Speaker Box)',
-            type: 'text',
-            rect: speakerBoxRect,
-            visible: true,
-            locked: false,
-            zIndex: 18,
-          });
-        }
       }
     }
 
@@ -1641,9 +1660,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
     setLayers((prev) => {
       const prevMap = new Map(prev.map((p) => [p.id, p]));
+      const prevPhotoDisabled = prev.some((p) => p.type === 'photo' && p.visible === false);
       return newLayers.map((nl) => {
         const old = prevMap.get(nl.id);
-        if (!old) return nl;
+        if (!old) {
+          if (nl.type === 'photo' && prevPhotoDisabled) {
+            return { ...nl, visible: false };
+          }
+          return nl;
+        }
         return {
           ...nl,
           visible: old.visible !== undefined ? old.visible : nl.visible,
@@ -1685,6 +1710,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     fullStoryCalloutConfig.enabled,
     poweredByConfig.enabled,
     isStatementFrame,
+    newsFrameCategory,
+    designCategory,
+    primaryBackgroundAsset,
+    subheadlineRect,
     footerConfig.footerHeightRatio,
     footerConfig.footerWidthPct,
     footerConfig.footerAlignment,
@@ -3513,7 +3542,19 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       safeZoneConfig,
       layers,
       isLayoutLocked,
-      newsFrameCategory: isVideo ? undefined : newsFrameCategory,
+      newsFrameCategory: isVideo
+        ? undefined
+        : resolvedTargetCat === 'Text Breaking'
+        ? 'text_breaking'
+        : resolvedTargetCat === 'Package Frames' || resolvedTargetCat === 'Package Frame'
+        ? 'package_frame'
+        : resolvedTargetCat === 'Suvichar' || resolvedTargetCat === 'सुविचार'
+        ? 'suvichar'
+        : resolvedTargetCat === 'Health' || resolvedTargetCat === 'हेल्थ'
+        ? 'health'
+        : resolvedTargetCat === 'Bollywood' || resolvedTargetCat === 'बॉलीवुड'
+        ? 'bollywood'
+        : newsFrameCategory,
       isDoubleVideo: isVideo ? isDoubleVideo : false,
       isStatementFrame: isVideo ? false : (isStatementFrame || newsFrameCategory === 'bayanbazi'),
       statementOptions: {
@@ -5997,7 +6038,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                   )}
 
                   {/* Panel B Artwork on top of photo/video slot (Always zIndex: 12 above back media layer zIndex: 1) */}
-                  {primaryBackgroundAsset ? (
+                  {primaryBackgroundAsset && layers.find((l) => l.id === 'layer_png_overlay')?.visible !== false ? (
                     <img
                       src={primaryBackgroundAsset}
                       alt="Canvas Artwork"
@@ -6048,7 +6089,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         onPointerDown={(e) => handleLayerPointerDown(layer.id, 'move', e)}
                         className={`absolute border-2 transition-all flex flex-col justify-between p-1 select-none ${
                           isHidden
-                            ? 'border-slate-700/60 bg-slate-900/30 opacity-40 hover:opacity-80'
+                            ? 'hidden pointer-events-none'
                             : isFooter
                             ? 'border-emerald-500 bg-emerald-500/25 cursor-pointer'
                             : isSelected
@@ -8487,7 +8528,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         {photoSlots.map((slot, idx) => {
                           const testSrc = testPhotos[idx] || samplePhotoPreview;
                           const isPkgMode = newsFrameCategory === 'package_frame' || designCategory === 'Package Frames' || designCategory === 'Package Frame';
-                          const isSecondLayerPhoto = Boolean(
+                          const isPngUpperActive = Boolean(primaryBackgroundAsset && layers.find((l) => l.id === 'layer_png_overlay')?.visible !== false);
+                          const isSecondLayerPhoto = !isPngUpperActive && Boolean(
                             isStatementFrame ||
                             newsFrameCategory === 'bayanbazi' ||
                             isPkgMode
@@ -8532,7 +8574,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     )}
 
                     {/* LAYER 2: Panel B Original PNG Artwork (zIndex: 12 - Cutout over videoRect in Video Mode so video is never obscured) */}
-                    {primaryBackgroundAsset && (
+                    {primaryBackgroundAsset && layers.find((l) => l.id === 'layer_png_overlay')?.visible !== false && (
                       <img
                         src={primaryBackgroundAsset}
                         alt="Frame Overlay"

@@ -129,6 +129,12 @@ export interface NewsCardData {
   headlineValidation?: any;
   originalHeadline?: string;
   subHeadline?: string;
+  subheadlineOptions?: string[];
+  textBreakingBgUrl?: string;
+  textBreakingBgHex?: string;
+  textBreakingRibbonId?: string;
+  textBreakingRibbonLabel?: string;
+  textBreakingRibbonUrl?: string;
   newsType?: 'text_breaking' | 'image_breaking' | 'bayanbazi' | 'package_frame' | 'suvichar' | 'health' | 'bollywood';
   speakerName?: string;
   speakerDesignation?: string;

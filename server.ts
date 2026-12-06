@@ -19125,7 +19125,12 @@ app.post("/api/admin/raw-news-ai-parse", async (req, res) => {
     "ब्रेकिंग न्यूज़ स्टाइल हेडलाइन 4 (तत्काल प्रभावशाली ब्रेकिंग शैली)",
     "ब्रेकिंग न्यूज़ स्टाइल हेडलाइन 5 (संक्षेप और सटीक)"
   ],
-  "subheadline": "यदि ब्रेकिंग कार्ड में हेडलाइन के नीचे विवरण दिखाना हो तो 2-3 वाक्यों का सटीक और पठनीय ब्रेकिंग विवरण",
+  "subheadline": "यदि ब्रेकिंग कार्ड में हेडलाइन के नीचे विवरण दिखाना हो तो 1-2 वाक्यों का सटीक और पठनीय ब्रेकिंग विवरण",
+  "subheadlines": [
+    "वैकल्पिक सब-हेडलाइन 1 (संक्षिप्त और स्पष्ट संदर्भ)",
+    "वैकल्पिक सब-हेडलाइन 2 (मुख्य तथ्य/प्रभाव पर केंद्रित)",
+    "वैकल्पिक सब-हेडलाइन 3 (अन्य महत्वपूर्ण बिंदु)"
+  ],
   "description": "सुस्पष्ट, पठनीय हिंदी समाचार विवरण (2-3 छोटे पैराग्राफ) और अंत में एक नई लाइन में 4 से 6 प्रासंगिक हिंदी/अंग्रेजी #Hashtags (जैसे #BreakingNews #MadhyaPradesh #AINewsMaker)",
   "location": "शहर/जिला, राज्य (यदि स्पष्ट न हो तो 'सेंट्रल डेस्क')",
   "speakerName": "यदि कोई प्रमुख वक्ता/नेता का बयान है तो उनका नाम, अन्यथा खाली स्ट्रिंग",
@@ -19150,6 +19155,13 @@ ${cleanRaw.slice(0, 6000)}
     const breakingHeadlines = Array.isArray(parsed?.breakingHeadlines)
       ? parsed.breakingHeadlines.map((h: any) => String(h || "").trim()).filter(Boolean).slice(0, 5)
       : [];
+    const subheadlines = Array.isArray(parsed?.subheadlines)
+      ? parsed.subheadlines.map((s: any) => String(s || "").trim()).filter(Boolean).slice(0, 3)
+      : [];
+    const primarySubheadline = String(parsed?.subheadline || subheadlines[0] || "").trim();
+    if (primarySubheadline && subheadlines.length === 0) {
+      subheadlines.push(primarySubheadline);
+    }
     return res.json({
       success: true,
       headline: String(parsed?.headline || breakingHeadlines[0] || "").trim(),
@@ -19158,7 +19170,8 @@ ${cleanRaw.slice(0, 6000)}
       thoughtQuote: String(parsed?.thoughtQuote || "").trim(),
       imagePrompt: String(parsed?.imagePrompt || "").trim(),
       breakingHeadlines,
-      subheadline: String(parsed?.subheadline || "").trim(),
+      subheadline: primarySubheadline,
+      subheadlines,
       description: String(parsed?.description || "").trim(),
       location: String(parsed?.location || "").trim(),
       speakerName: String(parsed?.speakerName || "").trim(),

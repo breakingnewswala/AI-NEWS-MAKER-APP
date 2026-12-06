@@ -62,6 +62,8 @@ import { fetchUserFavorites, toggleUserFavorite, getUserFavoritesLocal } from '.
 import { scheduleNewsReminder, cancelNewsReminder, getUserRemindersLocal, UserReminderItem } from '../lib/reminderManager';
 import { NewsFeedPost, filterActiveNews, isRealHindiNews, isPostMatchingAssignedCategory, isManualRawNewsPost, THREE_DAYS_MS } from '../data/newsFeedData';
 import type { CardLayout } from '../types';
+import { BUILTIN_RIBBONS } from '../lib/ribbonPresets';
+import { fetchAssetLibraries, AssetLibraryItem } from '../lib/dynamicFramesManager';
 import { inferStateFromDistrict } from '../data/indianStatesDistricts';
 const WhatsAppNotificationCenterModal = React.lazy(() => import('./WhatsAppNotificationCenterModal').then((m) => ({ default: m.WhatsAppNotificationCenterModal })));
 const WebNotificationModal = React.lazy(() => import('./WebNotificationModal').then((m) => ({ default: m.WebNotificationModal })));
@@ -1655,6 +1657,20 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [rawBreakingHeadlines, setRawBreakingHeadlines] = useState<string[]>(['', '', '', '', '']);
   const [rawBreakingSubheadlines, setRawBreakingSubheadlines] = useState<string[]>(['', '', '']);
   const [rawTextBreakingMode, setRawTextBreakingMode] = useState<'headline_only' | 'headline_with_desc'>('headline_only');
+  const [rawTextBreakingBgUrl, setRawTextBreakingBgUrl] = useState<string>('');
+  const [rawTextBreakingBgHex, setRawTextBreakingBgHex] = useState<string>('#F8FAFC');
+  const [rawTextBreakingRibbonId, setRawTextBreakingRibbonId] = useState<string>(BUILTIN_RIBBONS[0]?.id || 'speed-blue-red');
+  const [tbLibraryBackgrounds, setTbLibraryBackgrounds] = useState<AssetLibraryItem[]>([]);
+
+  React.useEffect(() => {
+    if ((showAddRawNewsModal && rawNewsType === 'text_breaking') || (editingPost?.newsType === 'text_breaking')) {
+      fetchAssetLibraries('suvichar_bg')
+        .then((items) => {
+          if (Array.isArray(items) && items.length > 0) setTbLibraryBackgrounds(items);
+        })
+        .catch(() => {});
+    }
+  }, [showAddRawNewsModal, rawNewsType, editingPost?.newsType]);
   const [rawSuvicharCategories, setRawSuvicharCategories] = useState<string[]>([]);
   const [rawSuvicharCustomTopic, setRawSuvicharCustomTopic] = useState('');
   const [rawSuvicharBadge, setRawSuvicharBadge] = useState('🌅 आज का विचार');
@@ -1707,13 +1723,17 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         } else if (data?.headline) {
           setRawHeadline(data.headline);
         }
-        if (rawNewsType === 'text_breaking' && data?.subheadline) {
-          if (!rawSubheadline) setRawSubheadline(data.subheadline);
-          setRawBreakingSubheadlines((prev) => [
-            prev[0] || data.subheadline || '',
-            prev[1] || (Array.isArray(data?.subheadlines) ? data.subheadlines[1] : '') || '',
-            prev[2] || (Array.isArray(data?.subheadlines) ? data.subheadlines[2] : '') || '',
-          ]);
+        if (rawNewsType === 'text_breaking' && (Array.isArray(data?.subheadlines) || data?.subheadline)) {
+          const subs = Array.isArray(data?.subheadlines)
+            ? data.subheadlines.map((s: any) => String(s || '').trim()).filter(Boolean)
+            : [];
+          const paddedSubs = [
+            subs[0] || String(data?.subheadline || '').trim(),
+            subs[1] || '',
+            subs[2] || '',
+          ];
+          setRawSubheadline(paddedSubs[0] || '');
+          setRawBreakingSubheadlines(paddedSubs);
         }
         if (data?.description) setRawDescription(data.description);
         if (data?.location) setRawLocation(data.location);
@@ -2045,7 +2065,16 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
         location: (isSuvichar || isHealth) ? '' : (rawLocation || 'सेंट्रल डेस्क'),
         fullContent: finalSummary,
         newsType: rawNewsType,
-        ...(isTextBreaking ? { textBreakingMode: rawTextBreakingMode, approvedHeadlines: tbHeadlines, subheadlines: tbSubheadlines } as any : {}),
+        ...(isTextBreaking ? {
+          textBreakingMode: rawTextBreakingMode,
+          approvedHeadlines: tbHeadlines,
+          subheadlines: tbSubheadlines,
+          textBreakingBgUrl: rawTextBreakingBgUrl || undefined,
+          textBreakingBgHex: rawTextBreakingBgHex || '#F8FAFC',
+          textBreakingRibbonId: rawTextBreakingRibbonId || BUILTIN_RIBBONS[0]?.id || 'speed-blue-red',
+          textBreakingRibbonUrl: BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.url || BUILTIN_RIBBONS[0]?.url,
+          textBreakingRibbonLabel: BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.name || 'BREAKING NEWS',
+        } as any : {}),
         ...(isSuvichar ? {
           badgeText: rawSuvicharBadge.trim() || '🌅 आज का विचार',
           thoughtQuote: rawSuvicharThoughtQuote.trim() || undefined,
@@ -3857,14 +3886,22 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             handleOpenStudioSafe(post);
                           }}
                           className={`flex-1 py-1.5 px-3 ${
-                            isNewsGraphicCreated(currentUser?.email, post.id)
+                            post.newsType === 'text_breaking'
+                              ? 'bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 border-2 border-red-400 ring-2 ring-red-500/40'
+                              : isNewsGraphicCreated(currentUser?.email, post.id)
                               ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500'
                               : 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500'
                           } text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer whitespace-nowrap`}
                         >
                           <Sparkles className="w-3.5 h-3.5 text-amber-200 shrink-0" />
                           <span>
-                            {post.newsType === 'suvichar'
+                            {post.newsType === 'text_breaking'
+                              ? (isNewsGraphicCreated(currentUser?.email, post.id)
+                                  ? '⚡ इस खबर को फिर से ब्रेक करें'
+                                  : canModerate
+                                    ? '⚡ इस खबर को तुरंत ब्रेक करें'
+                                    : `⚡ इस खबर को तुरंत ब्रेक करें · शेष ${effectiveRemainingQuota}`)
+                              : post.newsType === 'suvichar'
                               ? (isNewsGraphicCreated(currentUser?.email, post.id)
                                   ? '✨ सुविचार फिर से बनाएँ'
                                   : '✨ इस सुविचार को बनाएं')
@@ -4378,37 +4415,103 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         </div>
                       </div>
                     ) : post.newsType === 'text_breaking' ? (
-                      <div
-                        onClick={() => setDetailModalPost(post)}
-                        className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden bg-gradient-to-br from-red-950 via-slate-950 to-amber-950 cursor-pointer flex flex-col justify-between p-4 text-center border-b border-red-500/30"
-                        title="क्लिक करके पूरा ब्रेकिंग समाचार देखें"
-                      >
-                        <div className="flex items-center justify-between gap-2 z-10">
-                          <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black tracking-wider uppercase shadow">
-                            ⚡ टेक्स्ट ब्रेकिंग
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            {renderCardActions(post)}
+                      (() => {
+                        const tbBgUrl = (post as any).textBreakingBgUrl || '';
+                        const tbBgHex = (post as any).textBreakingBgHex || '#F1F5F9';
+                        const isDarkTbBg = Boolean(tbBgUrl) || ['#0F172A', '#7F1D1D', '#1E3A8A', '#000000'].includes(tbBgHex.toUpperCase());
+                        const tbRibbonUrl =
+                          (post as any).textBreakingRibbonUrl ||
+                          BUILTIN_RIBBONS.find((r) => r.id === (post as any).textBreakingRibbonId)?.url ||
+                          '/assets/breaking_news_ribbon.svg';
+                        const tbLogoUrl = (currentUser as any)?.channelLogo || (currentUser as any)?.profileLogo || '/assets/breaking_news_wala_logo.png';
+                        const tbHeadline = cleanViewerHeadline(post.title);
+                        const tbWords = tbHeadline.split(/\s+/).filter(Boolean);
+                        const hlStart = tbWords.length >= 4 ? Math.floor(tbWords.length * 0.25) : 0;
+                        const hlEnd = tbWords.length >= 4 ? Math.ceil(tbWords.length * 0.72) : tbWords.length;
+                        return (
+                          <div
+                            onClick={() => setDetailModalPost(post)}
+                            className="relative w-full aspect-[4/5] rounded-t-xl overflow-hidden cursor-pointer flex flex-col justify-between border-b-2 border-red-600/60"
+                            style={{
+                              backgroundColor: tbBgHex,
+                              backgroundImage: tbBgUrl
+                                ? `url(${tbBgUrl})`
+                                : isDarkTbBg
+                                ? 'radial-gradient(circle at 50% 25%, rgba(220,38,38,0.28), transparent 65%)'
+                                : 'radial-gradient(circle at 50% 25%, rgba(220,38,38,0.08), transparent 65%)',
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                              fontFamily: "'Baloo 2', 'Noto Sans Devanagari', sans-serif",
+                            }}
+                            title="क्लिक करके पूरा ब्रेकिंग समाचार देखें"
+                          >
+                            {tbBgUrl && <div className="absolute inset-0 bg-black/45 pointer-events-none" />}
+                            {/* Top Badge + Quick Actions */}
+                            <div className="relative z-10 flex items-center justify-between gap-2 px-3 pt-2.5">
+                              <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black tracking-wider uppercase shadow-md ring-1 ring-white/30">
+                                ⚡ टेक्स्ट ब्रेकिंग
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {renderCardActions(post)}
+                              </div>
+                            </div>
+
+                            {/* Center Editorial Structure: Logo -> Ribbon -> Highlighted Headline -> Subheadline */}
+                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-2 text-center gap-2">
+                              <img
+                                src={tbLogoUrl}
+                                alt="Channel Logo"
+                                className="h-8 w-auto max-w-[120px] object-contain drop-shadow-sm"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src = '/assets/breaking_news_wala_logo.png';
+                                }}
+                              />
+                              <img
+                                src={tbRibbonUrl}
+                                alt="Breaking Ribbon"
+                                className="h-9 sm:h-11 w-auto max-w-[210px] object-contain drop-shadow-md"
+                              />
+                              <h4
+                                className={`text-lg sm:text-xl font-black leading-snug tracking-tight ${
+                                  isDarkTbBg ? 'text-white drop-shadow' : 'text-slate-950'
+                                }`}
+                              >
+                                {tbWords.map((w, wIdx) => (
+                                  <span
+                                    key={wIdx}
+                                    className={
+                                      wIdx >= hlStart && wIdx < hlEnd
+                                        ? isDarkTbBg
+                                          ? 'text-amber-300'
+                                          : 'text-red-600'
+                                        : ''
+                                    }
+                                  >
+                                    {w}{wIdx < tbWords.length - 1 ? ' ' : ''}
+                                  </span>
+                                ))}
+                              </h4>
+                              {(post.subheadline || (post as any).subHeadline) && (
+                                <p
+                                  className={`text-xs font-bold leading-snug px-2 py-1 rounded-lg ${
+                                    isDarkTbBg
+                                      ? 'text-amber-100 bg-black/45 border border-red-500/30'
+                                      : 'text-slate-800 bg-white/80 border border-red-200'
+                                  }`}
+                                >
+                                  {post.subheadline || (post as any).subHeadline}
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Bottom Footer Bar */}
+                            <div className="relative z-10 bg-slate-950/90 text-white px-3 py-1.5 flex items-center justify-between text-[10px] font-bold border-t-2 border-red-600">
+                              <span className="truncate">{currentUser?.channelName || (post.location ? `📍 ${post.location}` : 'BREAKING NEWS')}</span>
+                              <span className="text-amber-300 shrink-0">{formatDynamicTime(post.timestamp, post.publishedTime)}</span>
+                            </div>
                           </div>
-                        </div>
-                        <div className="relative z-10 my-auto rounded-2xl bg-black/60 backdrop-blur-md border-2 border-red-500/60 px-4 py-5 shadow-2xl space-y-2.5">
-                          <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                            BREAKING NEWS
-                          </span>
-                          <h4 className="text-base sm:text-lg font-black text-white leading-snug drop-shadow">
-                            {cleanViewerHeadline(post.title)}
-                          </h4>
-                          {(post.subheadline || (post as any).subHeadline) && (
-                            <p className="text-xs font-bold text-amber-200 leading-snug pt-1.5 border-t border-red-500/30">
-                              {post.subheadline || (post as any).subHeadline}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-300 z-10">
-                          <span>{post.location ? `📍 ${post.location}` : 'सेंट्रल डेस्क'}</span>
-                          <span>{formatDynamicTime(post.timestamp, post.publishedTime)}</span>
-                        </div>
-                      </div>
+                        );
+                      })()
                     ) : post.newsType === 'package_frame' ? (
                       (() => {
                         const pkgPrimary = post.imageUrl && !isFallbackThumbnail(post.imageUrl) ? post.imageUrl : '';
@@ -4758,14 +4861,22 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             handleOpenStudioSafe(post);
                           }}
                           className={`flex-1 py-2 px-3 ${
-                            isNewsGraphicCreated(currentUser?.email, post.id)
+                            post.newsType === 'text_breaking'
+                              ? 'bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 text-white border-2 border-red-400 ring-2 ring-red-500/40 shadow-red-600/30'
+                              : isNewsGraphicCreated(currentUser?.email, post.id)
                               ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white'
                               : 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white'
                           } font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap`}
                         >
                           <Sparkles className="w-3.5 h-3.5 text-amber-200 shrink-0" />
                           <span>
-                            {post.newsType === 'suvichar'
+                            {post.newsType === 'text_breaking'
+                              ? (isNewsGraphicCreated(currentUser?.email, post.id)
+                                  ? '⚡ इस खबर को फिर से ब्रेक करें'
+                                  : canModerate
+                                    ? '⚡ इस खबर को तुरंत ब्रेक करें'
+                                    : `⚡ इस खबर को तुरंत ब्रेक करें · शेष ${effectiveRemainingQuota}`)
+                              : post.newsType === 'suvichar'
                               ? (isNewsGraphicCreated(currentUser?.email, post.id)
                                   ? '✨ सुविचार फिर से बनाएँ'
                                   : '✨ इस सुविचार को बनाएं')
@@ -5174,7 +5285,131 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </div>
               )}
 
-              {/* News Article URL with website navigation button per Part E */}
+              {editingPost.newsType === 'text_breaking' && (
+                <div className="space-y-3 p-3.5 rounded-xl bg-red-950/25 border border-red-500/40">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-red-300">⚡ टेक्स्ट ब्रेकिंग संपादन (बिना फोटो मोड)</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-red-600/30 text-red-200 border border-red-500/40 font-bold">
+                      केवल टेक्स्ट + बैकग्राउंड + रिबन
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingPost({ ...editingPost, textBreakingMode: 'headline_only', subheadline: undefined, ...({ subHeadline: undefined } as any) } as any)}
+                      className={`py-1.5 px-2 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                        ((editingPost as any).textBreakingMode || 'headline_only') === 'headline_only'
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                          : 'bg-slate-900 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      सिंगल हेडलाइन (Headline Only)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPost({ ...editingPost, textBreakingMode: 'headline_with_desc' } as any)}
+                      className={`py-1.5 px-2 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                        (editingPost as any).textBreakingMode === 'headline_with_desc'
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                          : 'bg-slate-900 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      हेडलाइन + विवरण (Subheadline)
+                    </button>
+                  </div>
+                  {(editingPost as any).textBreakingMode === 'headline_with_desc' && (
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-bold text-amber-300">
+                        सब-हेडलाइन विकल्प (3 वैकल्पिक सब-हेडलाइन):
+                      </label>
+                      {[0, 1, 2].map((sIdx) => {
+                        const existingSubs: string[] = Array.isArray((editingPost as any).subheadlines)
+                          ? [...(editingPost as any).subheadlines]
+                          : [editingPost.subheadline || (editingPost as any).subHeadline || ''];
+                        while (existingSubs.length < 3) existingSubs.push('');
+                        return (
+                          <input
+                            key={sIdx}
+                            type="text"
+                            value={existingSubs[sIdx] || ''}
+                            onChange={(e) => {
+                              const nextSubs = [...existingSubs];
+                              nextSubs[sIdx] = e.target.value;
+                              setEditingPost({
+                                ...editingPost,
+                                ...(sIdx === 0 ? { subheadline: e.target.value, subHeadline: e.target.value } : {}),
+                                subheadlines: nextSubs.map((s) => s.trim()).filter(Boolean),
+                              } as any);
+                            }}
+                            placeholder={`सब-हेडलाइन #${sIdx + 1}...`}
+                            className="w-full px-3 py-1.5 bg-slate-950 border border-amber-500/30 rounded-lg text-xs text-white"
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="space-y-1.5 pt-1 border-t border-red-500/20">
+                    <span className="text-[11px] font-bold text-amber-200 block">🎨 डिफ़ॉल्ट बैकग्राउंड:</span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                      {[
+                        { label: 'ABP सिल्वर लाइट', hex: '#F1F5F9' },
+                        { label: 'क्रीम न्यूज़', hex: '#FEF3C7' },
+                        { label: 'डार्क ब्रेकिंग', hex: '#0F172A' },
+                        { label: 'डीप रेड', hex: '#7F1D1D' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.hex}
+                          type="button"
+                          onClick={() => setEditingPost({ ...editingPost, textBreakingBgUrl: undefined, textBreakingBgHex: preset.hex } as any)}
+                          className={`px-2 py-1 rounded-lg border text-[10px] font-bold shrink-0 flex items-center gap-1 cursor-pointer ${
+                            !(editingPost as any).textBreakingBgUrl && ((editingPost as any).textBreakingBgHex || '#F1F5F9') === preset.hex
+                              ? 'border-amber-400 bg-amber-500/20 text-white'
+                              : 'border-slate-700 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          <span className="w-3 h-3 rounded border border-white/30" style={{ backgroundColor: preset.hex }} />
+                          <span>{preset.label}</span>
+                        </button>
+                      ))}
+                      {tbLibraryBackgrounds.map((bg) => (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          onClick={() => setEditingPost({ ...editingPost, textBreakingBgUrl: bg.url } as any)}
+                          className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
+                            (editingPost as any).textBreakingBgUrl === bg.url ? 'border-amber-400' : 'border-slate-700'
+                          }`}
+                        >
+                          <img src={bg.url} alt={bg.name} className="w-full h-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 pt-1 border-t border-red-500/20">
+                    <span className="text-[11px] font-bold text-amber-200 block">🎀 प्राइमरी रिबन:</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {BUILTIN_RIBBONS.slice(0, 6).map((rib) => (
+                        <button
+                          key={rib.id}
+                          type="button"
+                          onClick={() => setEditingPost({ ...editingPost, textBreakingRibbonId: rib.id, textBreakingRibbonUrl: rib.url, textBreakingRibbonLabel: rib.name } as any)}
+                          className={`p-1 rounded-lg border flex flex-col items-center gap-0.5 cursor-pointer ${
+                            ((editingPost as any).textBreakingRibbonId || BUILTIN_RIBBONS[0]?.id) === rib.id
+                              ? 'border-red-500 bg-red-950/50'
+                              : 'border-slate-700 bg-slate-900'
+                          }`}
+                        >
+                          <img src={rib.url} alt={rib.name} className="h-4 w-full object-contain" />
+                          <span className="text-[9px] text-slate-200 truncate w-full text-center">{rib.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* News Article URL with website navigation button per Part E (Hidden for Text Breaking) */}
+              {editingPost.newsType !== 'text_breaking' && (
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold text-slate-300">
@@ -5204,6 +5439,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   RSS से आए URL में यदि अतिरिक्त ट्रैकिंग पैरामीटर हों तो उन्हें यहां सही किया जा सकता है।
                 </p>
               </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1">
@@ -5281,7 +5517,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </div>
               </div>
 
-              {/* 1. Image Source & Manual Thumbnail Management (Parts 11, 12, 13) */}
+              {/* 1. Image Source & Manual Thumbnail Management (Parts 11, 12, 13 - Hidden for Text Breaking) */}
+              {editingPost.newsType !== 'text_breaking' && (
+              <>
               <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-amber-300">📷 थंबनेल इमेज स्रोत</span>
@@ -5544,6 +5782,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </button>
                 </div>
               </div>
+              </>
+              )}
 
               <div className="flex items-center gap-4 pt-1 flex-wrap">
                 <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
@@ -5790,7 +6030,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </div>
                 </div>
 
-                {/* Photos & Layout Selection (Synchronized with Additional Photos) */}
+                {/* Photos & Layout Selection (Synchronized with Additional Photos - Hidden for Text Breaking) */}
+                {editingPost.newsType !== 'text_breaking' && (
                 <div className="space-y-2.5 pt-2 border-t border-slate-800">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] font-bold text-slate-300">
@@ -5873,6 +6114,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     )}
                   </div>
                 </div>
+                )}
               </div>
               )}
 
@@ -6423,6 +6665,77 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       </div>
                     </div>
                   )}
+
+                  {/* Default Background Picker (Background Library + Breaking Presets) */}
+                  <div className="space-y-1.5 pt-2 border-t border-amber-500/20">
+                    <span className="text-[11px] font-bold text-amber-200 block">
+                      🎨 डिफ़ॉल्ट बैकग्राउंड चुनें (Background Library):
+                    </span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                      {[
+                        { label: 'ABP सिल्वर लाइट', hex: '#F1F5F9' },
+                        { label: 'क्रीम न्यूज़', hex: '#FEF3C7' },
+                        { label: 'डार्क ब्रेकिंग', hex: '#0F172A' },
+                        { label: 'डीप रेड', hex: '#7F1D1D' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.hex}
+                          type="button"
+                          onClick={() => {
+                            setRawTextBreakingBgUrl('');
+                            setRawTextBreakingBgHex(preset.hex);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-bold shrink-0 flex items-center gap-1.5 cursor-pointer transition ${
+                            !rawTextBreakingBgUrl && rawTextBreakingBgHex === preset.hex
+                              ? 'border-amber-400 bg-amber-500/20 text-white ring-1 ring-amber-400'
+                              : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          <span className="w-3.5 h-3.5 rounded border border-white/30" style={{ backgroundColor: preset.hex }} />
+                          <span>{preset.label}</span>
+                        </button>
+                      ))}
+                      {tbLibraryBackgrounds.map((bg) => (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          onClick={() => setRawTextBreakingBgUrl(bg.url)}
+                          className={`relative w-12 h-14 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
+                            rawTextBreakingBgUrl === bg.url
+                              ? 'border-amber-400 ring-2 ring-amber-400/50'
+                              : 'border-slate-700 hover:border-slate-500'
+                          }`}
+                          title={bg.name}
+                        >
+                          <img src={bg.url} alt={bg.name} className="w-full h-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Primary Ribbon Picker */}
+                  <div className="space-y-1.5 pt-2 border-t border-amber-500/20">
+                    <span className="text-[11px] font-bold text-amber-200 block">
+                      🎀 प्राइमरी रिबन चुनें (Primary Ribbon):
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {BUILTIN_RIBBONS.slice(0, 6).map((rib) => (
+                        <button
+                          key={rib.id}
+                          type="button"
+                          onClick={() => setRawTextBreakingRibbonId(rib.id)}
+                          className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition ${
+                            rawTextBreakingRibbonId === rib.id
+                              ? 'border-red-500 bg-red-950/50 ring-1 ring-red-400'
+                              : 'border-slate-700 bg-slate-900 hover:border-slate-500'
+                          }`}
+                        >
+                          <img src={rib.url} alt={rib.name} className="h-5 w-full object-contain" />
+                          <span className="text-[9px] font-bold text-slate-200 truncate w-full text-center">{rib.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 

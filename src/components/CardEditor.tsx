@@ -2912,6 +2912,27 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </div>
               </div>
             )}
+            {Array.isArray(card.subheadlineOptions) && card.subheadlineOptions.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-amber-300 block">सब-हेडलाइन विकल्प (चुनें):</span>
+                <div className="flex flex-col gap-1">
+                  {card.subheadlineOptions.map((subOpt, sIdx) => (
+                    <button
+                      key={sIdx}
+                      type="button"
+                      onClick={() => onChange({ subHeadline: subOpt })}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border text-left transition cursor-pointer ${
+                        card.subHeadline === subOpt
+                          ? 'bg-red-600 text-white border-red-400'
+                          : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-red-400/60'
+                      }`}
+                    >
+                      {sIdx + 1}. {subOpt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div>
               <label className="text-[10px] font-bold text-slate-300 block mb-0.5">ब्रेकिंग विवरण / सब-हेडलाइन (वैकल्पिक — हेडलाइन के नीचे):</label>
               <textarea
@@ -4487,6 +4508,27 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       }`}
                     >
                       {oIdx + 1}. {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {Array.isArray(card.subheadlineOptions) && card.subheadlineOptions.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-amber-300 block">सब-हेडलाइन विकल्प (चुनें):</span>
+                <div className="flex flex-col gap-1">
+                  {card.subheadlineOptions.map((subOpt, sIdx) => (
+                    <button
+                      key={sIdx}
+                      type="button"
+                      onClick={() => onChange({ subHeadline: subOpt })}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border text-left transition cursor-pointer ${
+                        card.subHeadline === subOpt
+                          ? 'bg-red-600 text-white border-red-400'
+                          : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-red-400/60'
+                      }`}
+                    >
+                      {sIdx + 1}. {subOpt}
                     </button>
                   ))}
                 </div>

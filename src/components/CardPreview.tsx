@@ -1255,6 +1255,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         const overlayAsset = (df as any).transparentOverlayAsset || (df as any).overlayAssetUrl;
         const bgUrl = (hasCustomBgOverride && overlayAsset) ? overlayAsset : df.primaryBackgroundAsset;
         if (!bgUrl) return null;
+        if (df.layers?.find((l) => l.id === 'layer_png_overlay')?.visible === false) return null;
         const shouldHideOpaqueBg = hasCustomBgOverride && !overlayAsset && isPrimaryArtworkOpaque;
         return (
           <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" style={{ zIndex: 12, display: shouldHideOpaqueBg ? 'none' : undefined }}>

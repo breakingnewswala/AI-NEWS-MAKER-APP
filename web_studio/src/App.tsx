@@ -4421,7 +4421,16 @@ export default function App() {
           return frames.find((f) => f.newsFrameCategory === 'bayanbazi' || f.isStatementFrame || f.designCategory === 'बयानबाजी');
         }
         if (nt === 'text_breaking') {
-          return frames.find((f) => f.newsFrameCategory === 'text_breaking' || f.designCategory === 'Text Breaking');
+          const matchedPublished = frames.find(
+            (f) => f.newsFrameCategory === 'text_breaking' || f.designCategory === 'Text Breaking' || (f as any).targetCategory === 'Text Breaking'
+          );
+          if (matchedPublished) return matchedPublished;
+          if (isAdminUser) {
+            return getLocalDynamicFrames().find(
+              (f) => f.newsFrameCategory === 'text_breaking' || f.designCategory === 'Text Breaking' || (f as any).targetCategory === 'Text Breaking'
+            );
+          }
+          return undefined;
         }
         if (nt === 'package_frame') {
           return frames.find((f) => f.newsFrameCategory === 'package_frame' || f.designCategory === 'Package Frame' || f.designCategory === 'Package Frames');
@@ -4588,7 +4597,20 @@ export default function App() {
               ? post.statementQuotes
               : post.newsType === 'text_breaking' && Array.isArray((post as any).approvedHeadlines) && (post as any).approvedHeadlines.length > 0
               ? (post as any).approvedHeadlines
+              : post.newsType === 'text_breaking' && Array.isArray((post as any).breakingHeadlines) && (post as any).breakingHeadlines.length > 0
+              ? (post as any).breakingHeadlines
               : [],
+          subheadlineOptions:
+            post.newsType === 'text_breaking' && Array.isArray((post as any).subheadlines) && (post as any).subheadlines.length > 0
+              ? (post as any).subheadlines
+              : undefined,
+          textBreakingBgUrl: post.newsType === 'text_breaking' ? ((post as any).textBreakingBgUrl || undefined) : undefined,
+          textBreakingBgHex: post.newsType === 'text_breaking' ? ((post as any).textBreakingBgHex || undefined) : undefined,
+          textBreakingRibbonId: post.newsType === 'text_breaking' ? ((post as any).textBreakingRibbonId || undefined) : undefined,
+          textBreakingRibbonUrl: post.newsType === 'text_breaking' ? ((post as any).textBreakingRibbonUrl || undefined) : undefined,
+          textBreakingRibbonLabel: post.newsType === 'text_breaking' ? ((post as any).textBreakingRibbonLabel || undefined) : undefined,
+          selectedRibbonId: post.newsType === 'text_breaking' && (post as any).textBreakingRibbonId ? (post as any).textBreakingRibbonId : prev.selectedRibbonId,
+          customRibbonUrl: post.newsType === 'text_breaking' && (post as any).textBreakingRibbonUrl ? (post as any).textBreakingRibbonUrl : prev.customRibbonUrl,
           showBreakingRibbon: post.newsType === 'text_breaking' ? true : prev.showBreakingRibbon,
           regenerationUsed: false,
           regeneratedHeadlines: undefined,
@@ -4600,8 +4622,10 @@ export default function App() {
           speakerName: post.speakerName || '',
           speakerDesignation: post.speakerDesignation || '',
           statementQuotes: post.statementQuotes || undefined,
-          statementBackgroundColor: undefined,
-          statementBackgroundImageUrl: isSuvicharPost && post.imageUrl ? (safeProxy(post.imageUrl) || post.imageUrl) : undefined,
+          statementBackgroundColor: post.newsType === 'text_breaking' && !(post as any).textBreakingBgUrl ? ((post as any).textBreakingBgHex || undefined) : undefined,
+          statementBackgroundImageUrl: isSuvicharPost && post.imageUrl
+            ? (safeProxy(post.imageUrl) || post.imageUrl)
+            : (post.newsType === 'text_breaking' && (post as any).textBreakingBgUrl ? (safeProxy((post as any).textBreakingBgUrl) || (post as any).textBreakingBgUrl) : undefined),
           morningCustomBgUrl: isSuvicharPost && post.imageUrl ? (safeProxy(post.imageUrl) || post.imageUrl) : undefined,
           morningBadgeText: isSuvicharPost ? ((post as any).badgeText || '🌅 आज का विचार') : prev.morningBadgeText,
           morningThoughtQuote: isSuvicharPost ? ((post as any).thoughtQuote || '') : prev.morningThoughtQuote,
