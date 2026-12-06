@@ -145,6 +145,11 @@ export interface NewsCardData {
   speakerName?: string;
   speakerDesignation?: string;
   statementQuotes?: string[];
+  doubleLeaderMode?: boolean;
+  secondSpeakerName?: string;
+  secondSpeakerDesignation?: string;
+  secondSpeakerQuote?: string;
+  secondSpeakerPhoto?: string;
   statementBackgroundColor?: string;
   statementBackgroundId?: string;
   statementBackgroundImageUrl?: string;

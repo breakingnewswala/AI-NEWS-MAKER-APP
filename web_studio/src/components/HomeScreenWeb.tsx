@@ -1653,6 +1653,21 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [rawSpeakerName, setRawSpeakerName] = useState('');
   const [rawSpeakerDesignation, setRawSpeakerDesignation] = useState('');
   const [rawStatements, setRawStatements] = useState<string[]>(['', '', '']);
+  const [rawDoubleLeaderMode, setRawDoubleLeaderMode] = useState(false);
+  const [rawSecondSpeakerName, setRawSecondSpeakerName] = useState('');
+  const [rawSecondSpeakerDesignation, setRawSecondSpeakerDesignation] = useState('');
+  const [rawSecondSpeakerQuote, setRawSecondSpeakerQuote] = useState('');
+  const [rawSecondSpeakerPhoto, setRawSecondSpeakerPhoto] = useState('');
+  const [rawBreaking, setRawBreaking] = useState(false);
+  const [rawExclusive, setRawExclusive] = useState(false);
+  const [rawPhotoTag, setRawPhotoTag] = useState<'none' | 'ai' | 'representative'>('none');
+  const [rawApprovedHeadlines, setRawApprovedHeadlines] = useState<string[]>(['', '', '', '', '']);
+  const [rawSelectedHeadlineIdx, setRawSelectedHeadlineIdx] = useState(0);
+  const [rawSocialCaptions, setRawSocialCaptions] = useState<{ detailed: string; bullets: string; short: string }>({
+    detailed: '',
+    bullets: '',
+    short: '',
+  });
   const [rawStatus, setRawStatus] = useState<'Draft' | 'Pending' | 'Published'>('Published');
   const [rawSaving, setRawSaving] = useState(false);
   const [rawPreviewMode, setRawPreviewMode] = useState(false);
@@ -1735,6 +1750,23 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         } else if (data?.headline) {
           setRawHeadline(data.headline);
         }
+        if (rawNewsType === 'image_breaking') {
+          const hlList = Array.isArray(data?.approvedHeadlines) && data.approvedHeadlines.length > 0
+            ? data.approvedHeadlines
+            : (Array.isArray(data?.breakingHeadlines) && data.breakingHeadlines.length > 0
+                ? data.breakingHeadlines
+                : [data?.headline || '']);
+          const paddedHl = [0, 1, 2, 3, 4].map((i) => String(hlList[i] || '').trim());
+          setRawApprovedHeadlines(paddedHl);
+          setRawSelectedHeadlineIdx(0);
+          if (paddedHl[0]) setRawHeadline(paddedHl[0]);
+          const descStr = String(data?.description || rawText).trim();
+          setRawSocialCaptions({
+            detailed: String(data?.socialCaptions?.detailed || descStr),
+            bullets: String(data?.socialCaptions?.bullets || `• ${paddedHl[0] || descStr.slice(0, 90)}\n#BreakingNews #HindiNews #AINewsMaker`),
+            short: String(data?.socialCaptions?.short || `${paddedHl[0] || descStr.slice(0, 90)} #BreakingNews`),
+          });
+        }
         if (rawNewsType === 'text_breaking' && (Array.isArray(data?.subheadlines) || data?.subheadline)) {
           const subs = Array.isArray(data?.subheadlines)
             ? data.subheadlines.map((s: any) => String(s || '').trim()).filter(Boolean)
@@ -1772,12 +1804,22 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       setIsParsingRawAi(false);
     }
     // Fallback local parse with hashtags if AI fails
-    const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (lines.length > 0) {
-      setRawHeadline(lines[0].slice(0, 120));
+      const h0 = lines[0].slice(0, 120);
+      setRawHeadline(h0);
       const bodyText = lines.slice(1).join('\n') || lines[0];
       const hasTags = /#\S+/.test(bodyText);
-      setRawDescription(hasTags ? bodyText : `${bodyText}\n\n#BreakingNews #HindiNews #AINewsMaker`);
+      const descWithTags = hasTags ? bodyText : `${bodyText}\n\n#BreakingNews #HindiNews #AINewsMaker`;
+      setRawDescription(descWithTags);
+      if (rawNewsType === 'image_breaking') {
+        setRawApprovedHeadlines([h0, '', '', '', '']);
+        setRawSocialCaptions({
+          detailed: bodyText,
+          bullets: `• ${h0}\n#BreakingNews #HindiNews #AINewsMaker`,
+          short: `${h0} #BreakingNews #AINewsMaker`,
+        });
+      }
     }
   };
 
@@ -2121,7 +2163,25 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
           additionalPhotos: finalAdditionalPhotos,
           newsType: rawNewsType,
           textBreakingMode: isTextBreaking ? rawTextBreakingMode : undefined,
-          approvedHeadlines: tbHeadlines,
+          breaking: rawNewsType === 'image_breaking' ? rawBreaking : (rawNewsType !== 'bayanbazi' && !isSuvichar && !isHealth),
+          isExclusive: rawNewsType === 'image_breaking' ? rawExclusive : false,
+          photoWatermarkTag: rawNewsType === 'image_breaking'
+            ? (rawPhotoTag === 'ai' ? 'AI GENERATED' : rawPhotoTag === 'representative' ? 'प्रतीकात्मक फोटो' : undefined)
+            : undefined,
+          photoDisclaimerType: rawNewsType === 'image_breaking' ? rawPhotoTag : undefined,
+          approvedHeadlines: rawNewsType === 'image_breaking'
+            ? rawApprovedHeadlines.map((h) => h.trim()).filter(Boolean)
+            : tbHeadlines,
+          approvedHeadline: rawNewsType === 'image_breaking'
+            ? (rawApprovedHeadlines[rawSelectedHeadlineIdx]?.trim() || finalTitle)
+            : undefined,
+          socialCaptions: rawNewsType === 'image_breaking' ? rawSocialCaptions : undefined,
+          approvedCaption: rawNewsType === 'image_breaking' ? (rawSocialCaptions.detailed || finalSummary) : undefined,
+          doubleLeaderMode: rawNewsType === 'bayanbazi' ? rawDoubleLeaderMode : false,
+          secondSpeakerName: rawNewsType === 'bayanbazi' && rawDoubleLeaderMode ? rawSecondSpeakerName.trim() : undefined,
+          secondSpeakerDesignation: rawNewsType === 'bayanbazi' && rawDoubleLeaderMode ? rawSecondSpeakerDesignation.trim() : undefined,
+          secondSpeakerQuote: rawNewsType === 'bayanbazi' && rawDoubleLeaderMode ? rawSecondSpeakerQuote.trim() : undefined,
+          secondSpeakerPhoto: rawNewsType === 'bayanbazi' && rawDoubleLeaderMode ? rawSecondSpeakerPhoto : undefined,
           subheadlines: tbSubheadlines,
           textBreakingBgUrl: isTextBreaking ? (rawTextBreakingBgUrl || undefined) : undefined,
           textBreakingBgHex: isTextBreaking ? (rawTextBreakingBgHex || '#F8FAFC') : undefined,
@@ -5303,7 +5363,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 e.preventDefault();
                 if (editingPost) {
                   const hasManualThumb = editingPost.imageSource === 'manual' && Boolean(editingPost.manualThumbnailUrl && editingPost.manualThumbnailUrl.trim());
-                  const postToSave: NewsFeedPost = hasManualThumb
+                  const basePost: NewsFeedPost = hasManualThumb
                     ? {
                         ...editingPost,
                         imageSource: 'manual',
@@ -5312,6 +5372,16 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         image: editingPost.manualThumbnailUrl!.trim(),
                       }
                     : editingPost;
+                  const postToSave: NewsFeedPost = basePost.newsType === 'text_breaking'
+                    ? {
+                        ...basePost,
+                        imageUrl: '',
+                        thumbnail: '',
+                        image: '',
+                        additionalPhotos: [],
+                        approvedPhotos: [],
+                      }
+                    : basePost;
                   try {
                     await fetch(getApiUrl(`/api/admin/approve-news/${encodeURIComponent(postToSave.id)}`), {
                       method: 'POST',
@@ -5333,6 +5403,72 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               className="flex-1 flex flex-col min-h-0 overflow-hidden"
             >
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                {/* Top-Level Target Frame Category Switcher with Smart Conversion */}
+                <div className="p-3 bg-slate-950/90 border border-indigo-500/40 rounded-xl space-y-2">
+                  <label className="block text-xs font-black text-indigo-300">
+                    🎯 विशेष फ्रेम श्रेणी (Target Frame Category):
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                    {[
+                      { id: 'image_breaking', label: 'रेगुलर फ्रेम' },
+                      { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                      { id: 'bayanbazi', label: 'बयानबाजी' },
+                      { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
+                      { id: 'bollywood', label: 'एंटरटेनमेंट' },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          const nextType = m.id as NewsFeedPost['newsType'];
+                          setEditingPost((prev) => {
+                            if (!prev) return prev;
+                            if (nextType === 'package_frame') {
+                              const autoSub = prev.subheadline || (prev as any).subHeadline || (prev.summary ? prev.summary.split(/[।.\n]/)[0].slice(0, 120) : '');
+                              return {
+                                ...prev,
+                                newsType: 'package_frame',
+                                subheadline: autoSub,
+                                ...({ subHeadline: autoSub } as any),
+                                packageBgPhoto: (prev as any).packageBgPhoto || prev.imageUrl || prev.additionalPhotos?.[0] || '',
+                              };
+                            }
+                            if (nextType === 'text_breaking') {
+                              const autoSub = prev.subheadline || (prev as any).subHeadline || (prev.summary ? prev.summary.split(/[।.\n]/)[0].slice(0, 140) : '');
+                              return {
+                                ...prev,
+                                newsType: 'text_breaking',
+                                textBreakingMode: autoSub ? 'headline_with_desc' : ((prev as any).textBreakingMode || 'headline_only'),
+                                subheadline: autoSub,
+                                ...({ subHeadline: autoSub } as any),
+                                ...({ subheadlines: autoSub ? [autoSub] : [] } as any),
+                              };
+                            }
+                            if (nextType === 'bayanbazi') {
+                              const existingQuotes = Array.isArray(prev.statementQuotes) && prev.statementQuotes.length > 0
+                                ? prev.statementQuotes
+                                : [prev.title];
+                              return {
+                                ...prev,
+                                newsType: 'bayanbazi',
+                                statementQuotes: existingQuotes,
+                              };
+                            }
+                            return { ...prev, newsType: nextType };
+                          });
+                        }}
+                        className={`py-2 px-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+                          (editingPost.newsType || 'image_breaking') === m.id
+                            ? 'bg-indigo-600 text-white border-indigo-400 font-black shadow'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
                     खबर का मुख्य शीर्षक *
@@ -5590,9 +5726,72 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     })}
                   </div>
 
+                  {/* Double Leader Bayanbazi Toggle & 2nd Leader Inputs */}
+                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-amber-500/30 space-y-2">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-black text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={Boolean((editingPost as any).doubleLeaderMode)}
+                        onChange={(e) => setEditingPost({ ...editingPost, doubleLeaderMode: e.target.checked } as any)}
+                        className="w-4 h-4 accent-amber-400 rounded"
+                      />
+                      <span>👥 डबल लीडर बयानबाजी (एक विषय पर दो नेताओं के बयान)</span>
+                    </label>
+                    {Boolean((editingPost as any).doubleLeaderMode) && (
+                      <div className="space-y-2 pt-1 border-t border-amber-500/20">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={(editingPost as any).secondSpeakerName || ''}
+                            onChange={(e) => setEditingPost({ ...editingPost, secondSpeakerName: e.target.value } as any)}
+                            placeholder="दूसरे नेता का नाम (Leader 2 Name)..."
+                            className="w-full px-3 py-1.5 bg-slate-900 border border-amber-500/30 rounded-lg text-xs text-white"
+                          />
+                          <input
+                            type="text"
+                            value={(editingPost as any).secondSpeakerDesignation || ''}
+                            onChange={(e) => setEditingPost({ ...editingPost, secondSpeakerDesignation: e.target.value } as any)}
+                            placeholder="दूसरे नेता का पद / पहचान..."
+                            className="w-full px-3 py-1.5 bg-slate-900 border border-amber-500/30 rounded-lg text-xs text-white"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={(editingPost as any).secondSpeakerQuote || ''}
+                          onChange={(e) => setEditingPost({ ...editingPost, secondSpeakerQuote: e.target.value } as any)}
+                          placeholder="दूसरे नेता का बयान (Leader 2 Statement)..."
+                          className="w-full px-3 py-1.5 bg-slate-900 border border-amber-500/30 rounded-lg text-xs text-white"
+                        />
+                        <div className="flex items-center gap-2">
+                          <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer flex items-center gap-1.5">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{(editingPost as any).secondSpeakerPhoto ? 'नेता-2 फोटो बदलें' : 'नेता-2 फोटो / PNG अपलोड'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  const url = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+                                  if (url) {
+                                    setEditingPost({ ...editingPost, secondSpeakerPhoto: url } as any);
+                                  }
+                                }
+                              }}
+                            />
+                          </label>
+                          {(editingPost as any).secondSpeakerPhoto && (
+                            <img src={(editingPost as any).secondSpeakerPhoto} alt="Leader 2" className="w-10 h-10 rounded-lg object-cover border border-amber-500/50" />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-emerald-500/20">
                     <div>
-                      <span className="block text-[11px] font-bold text-amber-300 mb-1.5">प्राइमरी फोटो (Thumbnail):</span>
+                      <span className="block text-[11px] font-bold text-amber-300 mb-1.5">प्राइमरी फोटो / JPG (सीधे बॉक्स में दिखेगी):</span>
                       <div className="flex items-center gap-2">
                         <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer flex items-center gap-1.5">
                           <Upload className="w-3.5 h-3.5" />
@@ -6068,37 +6267,6 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </label>
               </div>
 
-              {/* Target Frame Mode Categorization for Home / RSS News */}
-              <div className="p-3 bg-slate-950/80 border border-indigo-500/30 rounded-xl space-y-2">
-                <label className="block text-xs font-black text-indigo-300">
-                  🎯 विशेष फ्रेम श्रेणी (Target Frame Category — RSS/होम फ़ीड):
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {[
-                    { id: 'image_breaking', label: 'इमेज ब्रेकिंग / सामान्य' },
-                    { id: 'package_frame', label: 'पैकेज फ्रेम' },
-                    { id: 'bayanbazi', label: 'बयानबाजी' },
-                    { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग (60m)' },
-                    { id: 'suvichar', label: 'सुविचार' },
-                    { id: 'health', label: 'हेल्थ' },
-                    { id: 'bollywood', label: 'बॉलीवुड + एंटरटेनमेंट' },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setEditingPost({ ...editingPost, newsType: m.id as any })}
-                      className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
-                        (editingPost.newsType || 'image_breaking') === m.id
-                          ? 'bg-indigo-600 text-white border-indigo-400 font-black'
-                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Bonus News Configuration per Part O */}
               <div className="p-3 bg-amber-950/30 border border-amber-500/30 rounded-xl space-y-2">
                 <div className="flex items-center justify-between">
@@ -6501,13 +6669,13 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {[
-                    { id: 'image_breaking', label: 'रेगुलर न्यूज़ (Regular)' },
                     { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
                     { id: 'bayanbazi', label: 'बयानबाजी (Statement)' },
                     { id: 'package_frame', label: 'पैकेज फ्रेम' },
                     { id: 'suvichar', label: 'सुविचार' },
                     { id: 'health', label: 'हेल्थ' },
-                    { id: 'bollywood', label: 'बॉलीवुड + एंटरटेनमेंट' },
+                    { id: 'bollywood', label: 'एंटरटेनमेंट' },
+                    { id: 'image_breaking', label: 'रेगुलर न्यूज़ (Regular)' },
                   ].map((opt) => (
                     <button
                       key={opt.id}
@@ -6581,6 +6749,65 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
                       />
                     ))}
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-amber-500/30 space-y-2">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-black text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={rawDoubleLeaderMode}
+                        onChange={(e) => setRawDoubleLeaderMode(e.target.checked)}
+                        className="w-4 h-4 accent-amber-400 rounded"
+                      />
+                      <span>👥 डबल लीडर बयानबाजी (एक विषय पर दो नेताओं के बयान)</span>
+                    </label>
+                    {rawDoubleLeaderMode && (
+                      <div className="space-y-2 pt-1 border-t border-amber-500/20">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={rawSecondSpeakerName}
+                            onChange={(e) => setRawSecondSpeakerName(e.target.value)}
+                            placeholder="दूसरे नेता का नाम..."
+                            className="w-full px-3 py-1.5 bg-slate-900 border border-amber-500/30 rounded-lg text-xs text-white"
+                          />
+                          <input
+                            type="text"
+                            value={rawSecondSpeakerDesignation}
+                            onChange={(e) => setRawSecondSpeakerDesignation(e.target.value)}
+                            placeholder="दूसरे नेता का पद..."
+                            className="w-full px-3 py-1.5 bg-slate-900 border border-amber-500/30 rounded-lg text-xs text-white"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={rawSecondSpeakerQuote}
+                          onChange={(e) => setRawSecondSpeakerQuote(e.target.value)}
+                          placeholder="दूसरे नेता का बयान..."
+                          className="w-full px-3 py-1.5 bg-slate-900 border border-amber-500/30 rounded-lg text-xs text-white"
+                        />
+                        <div className="flex items-center gap-2">
+                          <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer flex items-center gap-1.5">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{rawSecondSpeakerPhoto ? 'नेता-2 फोटो बदलें' : 'नेता-2 फोटो / PNG अपलोड'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  const url = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+                                  if (url) setRawSecondSpeakerPhoto(url);
+                                }
+                              }}
+                            />
+                          </label>
+                          {rawSecondSpeakerPhoto && (
+                            <img src={rawSecondSpeakerPhoto} alt="Leader 2" className="w-10 h-10 rounded-lg object-cover border border-amber-500/50" />
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -7204,6 +7431,126 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </div>
                 </div>
               </div>
+              )}
+
+              {/* Full Rich Regular News Boxes (Matching Edit News Modal) */}
+              {rawNewsType === 'image_breaking' && (
+                <div className="space-y-3 p-3.5 bg-slate-950/90 border border-amber-500/30 rounded-xl">
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={rawBreaking}
+                        onChange={(e) => setRawBreaking(e.target.checked)}
+                        className="w-4 h-4 accent-red-600 rounded"
+                      />
+                      <span>ब्रेकिंग न्यूज़</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={rawExclusive}
+                        onChange={(e) => setRawExclusive(e.target.checked)}
+                        className="w-4 h-4 accent-amber-400 rounded"
+                      />
+                      <span>हाइलाइटेड / एक्सक्लूसिव</span>
+                    </label>
+                  </div>
+
+                  {/* Photo Tag */}
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-bold text-amber-300 block">🏷️ प्रतीकात्मक फोटो टैग (Photo Tag):</span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'none' as const, label: '🚫 कोई नहीं (OFF)' },
+                        { id: 'ai' as const, label: '✨ AI GENERATED' },
+                        { id: 'representative' as const, label: '📷 प्रतीकात्मक फोटो' },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setRawPhotoTag(t.id)}
+                          className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                            rawPhotoTag === t.id
+                              ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                              : 'bg-slate-900 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 5 Headline Options */}
+                  <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                    <span className="text-xs font-black text-yellow-300 block">
+                      5 संतुलित हेडलाइन विकल्प (प्राथमिक चुनें):
+                    </span>
+                    {[0, 1, 2, 3, 4].map((hIdx) => (
+                      <div key={hIdx} className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="rawHeadlineOpt"
+                          checked={rawSelectedHeadlineIdx === hIdx}
+                          onChange={() => {
+                            setRawSelectedHeadlineIdx(hIdx);
+                            if (rawApprovedHeadlines[hIdx]?.trim()) {
+                              setRawHeadline(rawApprovedHeadlines[hIdx].trim());
+                            }
+                          }}
+                          className="accent-amber-400 cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={rawApprovedHeadlines[hIdx] || ''}
+                          onChange={(e) => {
+                            const next = [...rawApprovedHeadlines];
+                            next[hIdx] = e.target.value;
+                            setRawApprovedHeadlines(next);
+                            if (rawSelectedHeadlineIdx === hIdx) setRawHeadline(e.target.value);
+                          }}
+                          placeholder={`हेडलाइन विकल्प ${hIdx + 1}...`}
+                          className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 3 Captions */}
+                  <div className="space-y-2 pt-1 border-t border-slate-800">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">1. विस्तृत सोशल मीडिया कैप्शन:</label>
+                      <textarea
+                        rows={2}
+                        value={rawSocialCaptions.detailed}
+                        onChange={(e) => setRawSocialCaptions((p) => ({ ...p, detailed: e.target.value }))}
+                        placeholder="विस्तृत कैप्शन..."
+                        className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">2. मुख्य बुलेट पॉइंट्स कैप्शन:</label>
+                      <textarea
+                        rows={2}
+                        value={rawSocialCaptions.bullets}
+                        onChange={(e) => setRawSocialCaptions((p) => ({ ...p, bullets: e.target.value }))}
+                        placeholder="बुलेट पॉइंट्स कैप्शन..."
+                        className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">3. संक्षिप्त कैप्शन:</label>
+                      <textarea
+                        rows={2}
+                        value={rawSocialCaptions.short}
+                        onChange={(e) => setRawSocialCaptions((p) => ({ ...p, short: e.target.value }))}
+                        placeholder="संक्षिप्त कैप्शन..."
+                        className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
               )}
 
               {/* Status Selector */}

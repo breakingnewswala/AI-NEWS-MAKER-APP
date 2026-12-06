@@ -2957,6 +2957,50 @@ async function drawAuthoritativeDynamicFrameCanvas(
       }
       ctx.restore();
     }
+
+    // Double Leader Bayanbazi (2nd Leader Photo + Quote + Name/Designation)
+    if (card.doubleLeaderMode && (card.secondSpeakerName || card.secondSpeakerQuote || card.secondSpeakerPhoto)) {
+      if (card.secondSpeakerPhoto) {
+        try {
+          const l2Img = await loadImage(getSafeImageUrl(card.secondSpeakerPhoto));
+          if (l2Img && l2Img.naturalWidth > 1) {
+            const l2x = width * 0.56;
+            const l2y = height * 0.52;
+            const l2w = width * 0.40;
+            const l2h = height * 0.38;
+            const scale = Math.min(l2w / l2Img.naturalWidth, l2h / l2Img.naturalHeight);
+            const dw = l2Img.naturalWidth * scale;
+            const dh = l2Img.naturalHeight * scale;
+            ctx.drawImage(l2Img, l2x + (l2w - dw) / 2, l2y + (l2h - dh), dw, dh);
+          }
+        } catch {}
+      }
+      if (card.secondSpeakerQuote || card.secondSpeakerName) {
+        const qx = width * 0.51;
+        const qy = height * 0.40;
+        const qw = width * 0.44;
+        const qh = height * 0.11;
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.beginPath();
+        ctx.roundRect(qx, qy, qw, qh, 14);
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (card.secondSpeakerQuote) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `700 ${Math.round(22 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
+          ctx.fillText(`"${card.secondSpeakerQuote}"`, qx + qw / 2, qy + qh * 0.36, qw - 24);
+        }
+        if (card.secondSpeakerName) {
+          ctx.fillStyle = '#FDE68A';
+          ctx.font = `900 ${Math.round(20 * (width / 1080))}px "Noto Sans Devanagari", sans-serif`;
+          const label = `- ${card.secondSpeakerName}${card.secondSpeakerDesignation ? ` (${card.secondSpeakerDesignation})` : ''}`;
+          ctx.fillText(label, qx + qw / 2, qy + qh * 0.74, qw - 24);
+        }
+        ctx.restore();
+      }
+    }
   }
 
   // 6.6 PACKAGE FRAME & TEXT BREAKING CENTERED SUBHEADLINE / DETAILED DESCRIPTION (when no explicit subheadlineRect)

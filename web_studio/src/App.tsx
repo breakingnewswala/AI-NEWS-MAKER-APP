@@ -645,7 +645,7 @@ export default function App() {
   const isTaskOverlayOpenRef = useRef<boolean>(false);
 
   const canShowBreakingPopupOnHome = (): boolean => {
-    if (currentTabRef.current !== 'home') return false;
+    if (currentTabRef.current !== 'home' && currentTabRef.current !== 'videos') return false;
     if (isAdminUserRef.current) return false;
     if (isTaskOverlayOpenRef.current) return false;
     if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) {
@@ -1187,13 +1187,13 @@ export default function App() {
             } else {
               const newItems = cleanApi.filter((p: any) => !seenNewsIdsRef.current.has(String(p.id)));
               if (newItems.length > 0) {
-                const suppressPopupInStudioOrModal =
-                  currentTabRef.current !== 'home' ||
+                const suppressPopupOutsideHomeOrVideos =
+                  (currentTabRef.current !== 'home' && currentTabRef.current !== 'videos') ||
                   isTaskOverlayOpenRef.current ||
                   (typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]')));
                 newItems.forEach((p: any) => {
                   seenNewsIdsRef.current.add(String(p.id));
-                  if (!suppressPopupInStudioOrModal) {
+                  if (!suppressPopupOutsideHomeOrVideos) {
                     addNotification({
                       id: `approved_news_${p.id}`,
                       title: p.breaking ? `🚨 ब्रेकिंग न्यूज़: ${p.title}` : `📰 ताज़ा खबर: ${p.title}`,
@@ -1230,6 +1230,13 @@ export default function App() {
                   }
                   if (typeof navigator !== 'undefined' && navigator.vibrate) {
                     try { navigator.vibrate([120, 60, 120]); } catch {}
+                  }
+                } else {
+                  // On Studio, Profile, Newsroom, or inside dialogs: play sound only, no visual popup
+                  if (freshBreakingItems.length > 0) {
+                    playBreakingNewsAlertSound();
+                  } else {
+                    playNormalNotificationSound();
                   }
                 }
               }
@@ -4649,6 +4656,11 @@ export default function App() {
           speakerName: post.speakerName || '',
           speakerDesignation: post.speakerDesignation || '',
           statementQuotes: post.statementQuotes || undefined,
+          doubleLeaderMode: Boolean((post as any).doubleLeaderMode),
+          secondSpeakerName: (post as any).secondSpeakerName || '',
+          secondSpeakerDesignation: (post as any).secondSpeakerDesignation || '',
+          secondSpeakerQuote: (post as any).secondSpeakerQuote || '',
+          secondSpeakerPhoto: (post as any).secondSpeakerPhoto || '',
           statementBackgroundColor: post.newsType === 'text_breaking' && !(post as any).textBreakingBgUrl ? ((post as any).textBreakingBgHex || undefined) : undefined,
           statementBackgroundImageUrl: isSuvicharPost && post.imageUrl
             ? (safeProxy(post.imageUrl) || post.imageUrl)

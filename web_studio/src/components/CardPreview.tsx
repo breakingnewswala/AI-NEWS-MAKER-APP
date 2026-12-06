@@ -2653,6 +2653,45 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     </div>
                     );
                   })()}
+                  {card.doubleLeaderMode && (card.secondSpeakerName || card.secondSpeakerQuote || card.secondSpeakerPhoto) && (
+                    <>
+                      {card.secondSpeakerPhoto && (
+                        <div
+                          className="absolute pointer-events-none select-none overflow-hidden"
+                          style={{ zIndex: 16, right: '4%', top: '52%', width: '40%', height: '38%' }}
+                        >
+                          <img
+                            src={getProxiedImageUrl(card.secondSpeakerPhoto)}
+                            alt={card.secondSpeakerName || 'Leader 2'}
+                            className="w-full h-full object-contain object-bottom"
+                          />
+                        </div>
+                      )}
+                      {(card.secondSpeakerQuote || card.secondSpeakerName) && (
+                        <div
+                          className="absolute flex flex-col items-center justify-center text-center px-2 py-1 rounded-xl bg-black/55 border border-amber-400/35 pointer-events-none select-none"
+                          style={{ zIndex: 26, right: '5%', top: '40%', width: '44%' }}
+                        >
+                          {card.secondSpeakerQuote && (
+                            <span
+                              className="font-bold text-white leading-snug line-clamp-2"
+                              style={{ fontSize: `${Math.max(10, Math.round(15 * previewScale))}px` }}
+                            >
+                              "{card.secondSpeakerQuote}"
+                            </span>
+                          )}
+                          {card.secondSpeakerName && (
+                            <span
+                              className="font-black text-amber-300 mt-0.5 truncate max-w-full"
+                              style={{ fontSize: `${Math.max(9, Math.round(13 * previewScale))}px` }}
+                            >
+                              - {card.secondSpeakerName}{card.secondSpeakerDesignation ? ` (${card.secondSpeakerDesignation})` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
                 </>
               )}
             </div>
