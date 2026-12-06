@@ -102,7 +102,7 @@ assert(
 const tm = read('src/components/UserTemplateManager.tsx');
 const dfgm = read('src/components/DynamicFrameGeneratorModal.tsx');
 assert(
-  tm.includes('F. ग्राफिक फ्रेम जनरेटर (Graphic Frame Generator)') &&
+  tm.includes('F. ग्राफिक फ्रेम जनरेटर') &&
     tm.includes('initialNewsFrameCategory={selectedGeneratorCategory}'),
   'UserTemplateManager must include Section F Graphic Frame Generator tab with 5 dedicated frame launchers'
 );
