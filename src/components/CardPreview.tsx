@@ -954,26 +954,31 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       {/* 0. BASE BACKGROUND FOR DYNAMIC FRAMES (Supports changeable Bayanbazi / Statement backgrounds at zIndex: 0) */}
       {(() => {
         if (!df) return null;
+        const isBayanbazi = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
+        const isTextBreaking = Boolean(df.newsFrameCategory === 'text_breaking' || df.designCategory === 'Text Breaking' || card.newsType === 'text_breaking');
+        const isPackage = Boolean(df.newsFrameCategory === 'package_frame' || df.designCategory === 'Package Frames' || df.designCategory === 'Package Frame' || card.newsType === 'package_frame');
         const isStatement = Boolean(
-          df.isStatementFrame ||
-          df.newsFrameCategory === 'bayanbazi' ||
-          card.newsType === 'bayanbazi' ||
-          df.newsFrameCategory === 'text_breaking' ||
-          card.newsType === 'text_breaking' ||
+          isBayanbazi ||
+          isTextBreaking ||
+          isPackage ||
           df.newsFrameCategory === 'suvichar' ||
           card.newsType === 'suvichar'
         );
+        const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isBayanbazi || isTextBreaking || isPackage))
+          ? getAssetLibraryItemById('suvichar_bg_warm_sunset')?.url
+          : undefined;
+        const effectiveBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl;
         const bgHex = isStatement
-          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || (df.newsFrameCategory === 'text_breaking' ? '#F1F5F9' : '#C81E1E'))
+          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '#7F1D1D')
           : (df.primaryBackgroundHex || '#0B1329');
         return (
           <div
             className="absolute inset-0 overflow-hidden pointer-events-none select-none"
             style={{ zIndex: 0, backgroundColor: bgHex }}
           >
-            {card.statementBackgroundImageUrl && (
+            {effectiveBgUrl && (
               <img
-                src={getProxiedImageUrl(card.statementBackgroundImageUrl)}
+                src={getProxiedImageUrl(effectiveBgUrl)}
                 alt="Background Library"
                 className="w-full h-full object-cover"
               />
@@ -1022,6 +1027,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       {/* 0B. DYNAMIC FRAME PHOTO SLOTS (Regular/Breaking: zIndex 1 behind PNG; Bayanbazi/Package: zIndex 15 above BG artwork & 35% Package BG) */}
       {(() => {
         if (!df) return null;
+        const isTextBreakingFrame = Boolean(
+          df.newsFrameCategory === 'text_breaking' ||
+          df.designCategory === 'Text Breaking' ||
+          card.newsType === 'text_breaking'
+        );
+        if (isTextBreakingFrame) return null;
         const isPackageFrame = Boolean(
           df.newsFrameCategory === 'package_frame' ||
           df.designCategory === 'Package Frames' ||
@@ -1031,7 +1042,10 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         const hasPackagePngOverlay = Boolean(isPackageFrame && card.packageBgPhoto && mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
         if (isPackageFrame && !hasPackagePngOverlay && card.layout === 'single') return null;
         const pngOverlaySlotRect = df.layers?.find((l) => l.id === 'layer_png_overlay')?.rect;
-        const rawSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
+        const rawSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout).filter((slot, idx) => {
+          const photoLayer = df.layers?.find((l) => l.id === `layer_photo_${slot.id}`) || (idx === 0 ? df.layers?.find((l) => l.type === 'photo') : undefined);
+          return photoLayer ? photoLayer.visible !== false : true;
+        });
         const effectiveSlots = (isPackageFrame && hasPackagePngOverlay)
           ? [{
               id: 'slot_pkg_png',
@@ -2042,12 +2056,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
             <div className="absolute inset-0 z-20 pointer-events-none select-none">
               {/* Dynamic Logo */}
               {df.headerConfig?.showLogo && card.showMasterBranding !== false && (() => {
-                const lRectX = effectiveLogoRect?.x ?? df.headerConfig.logoRect?.x ?? 5;
-                const lRectY = effectiveLogoRect?.y ?? df.headerConfig.logoRect?.y ?? 3.5;
-                const lRectW = effectiveLogoRect?.width ?? df.headerConfig.logoRect?.width ?? 22;
-                const lRectH = effectiveLogoRect?.height ?? df.headerConfig.logoRect?.height ?? 9;
-                const justifyClass = lRectX > 50 ? 'justify-end' : lRectX > 25 ? 'justify-center' : 'justify-start';
-                const originStyle = lRectX > 50 ? 'top right' : lRectX > 25 ? 'top center' : 'top left';
+                const isTextBreakingLogo = Boolean(df.newsFrameCategory === 'text_breaking' || df.designCategory === 'Text Breaking' || card.newsType === 'text_breaking');
+                const lRectX = isTextBreakingLogo ? (df.headerConfig.logoPosition === 'center' ? (df.headerConfig.logoRect?.x ?? 37) : 37) : (effectiveLogoRect?.x ?? df.headerConfig.logoRect?.x ?? 5);
+                const lRectY = isTextBreakingLogo ? Math.min(effectiveLogoRect?.y ?? df.headerConfig.logoRect?.y ?? 4, 8) : (effectiveLogoRect?.y ?? df.headerConfig.logoRect?.y ?? 3.5);
+                const lRectW = effectiveLogoRect?.width ?? df.headerConfig.logoRect?.width ?? (isTextBreakingLogo ? 26 : 22);
+                const lRectH = effectiveLogoRect?.height ?? df.headerConfig.logoRect?.height ?? (isTextBreakingLogo ? 10 : 9);
+                const justifyClass = isTextBreakingLogo ? 'justify-center' : (lRectX > 50 ? 'justify-end' : lRectX > 25 ? 'justify-center' : 'justify-start');
+                const originStyle = isTextBreakingLogo ? 'top center' : (lRectX > 50 ? 'top right' : lRectX > 25 ? 'top center' : 'top left');
                 return (
                 <div
                   className={`absolute pointer-events-auto flex items-center ${justifyClass}`}
@@ -2116,9 +2131,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
                 const locBorderRadius = df.headerConfig.locationStyle === 'box' ? '6px' : '9999px';
 
+                const baseLocRect = effectiveLocationRect || df.headerConfig.locationRect;
+                const widenedLocRect = baseLocRect
+                  ? { ...baseLocRect, width: Math.max(baseLocRect.width || 24, 34) }
+                  : { x: 6, y: 78, width: 38, height: 5 };
                 const dynamicLoc = calculateDynamicLocationMetrics({
                   locationText: cleanLoc,
-                  locationRect: effectiveLocationRect || df.headerConfig.locationRect,
+                  locationRect: widenedLocRect,
                   sliceConfig: effectiveSliceConfig,
                   typographyConfig: df.headerConfig.typographyConfig,
                   locationFontSize: card.locationFontSize ?? df.headerConfig.locationFontSize ?? 19,
@@ -2329,7 +2348,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       style={{
                         left: `${df.fullStoryCalloutConfig?.rect?.x ?? 10}%`,
                         top: `${calloutY}%`,
-                        width: `${df.fullStoryCalloutConfig?.rect?.width ?? 80}%`,
+                        minWidth: `${df.fullStoryCalloutConfig?.rect?.width ?? 48}%`,
+                        maxWidth: '92%',
+                        width: isImageMode ? `${df.fullStoryCalloutConfig?.rect?.width ?? 80}%` : 'auto',
                         height: `${calloutRawH}%`,
                         transform: `rotate(${df.fullStoryCalloutConfig?.rotation || 0}deg) scale(${card.calloutScale ?? 0.90})`,
                         transformOrigin: 'center center',
@@ -2344,7 +2365,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         />
                       ) : (
                         <div
-                          className="font-bold px-4 py-1 sm:px-5 sm:py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.5)] flex items-center justify-center text-center gap-2 whitespace-nowrap max-w-full overflow-hidden select-none"
+                          className="font-bold px-4 py-1 sm:px-5 sm:py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.5)] flex items-center justify-center text-center gap-2 whitespace-nowrap select-none"
                           style={{
                             color: df.fullStoryCalloutConfig?.textColor || '#FFFFFF',
                             backgroundColor: df.fullStoryCalloutConfig?.bgColor || '#DC2626',
@@ -2354,7 +2375,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                           }}
                         >
                           {df.fullStoryCalloutConfig?.showIcon !== false && <span className="text-sm sm:text-base leading-none">📢</span>}
-                          <span className="truncate drop-shadow-xs">{effectiveCalloutText || 'पूरी खबर डिस्क्रिप्शन में पढ़ें'}</span>
+                          <span className="drop-shadow-xs">{effectiveCalloutText || 'पूरी खबर डिस्क्रिप्शन में पढ़ें'}</span>
                         </div>
                       )}
                     </div>
@@ -2451,10 +2472,10 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     </h1>
                     {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim() && (
                       <p
-                        className={`font-bold leading-snug w-full mt-1.5 px-2 ${isTextBreakingSub ? 'line-clamp-5' : 'line-clamp-2'}`}
+                        className="font-bold leading-snug w-full mt-2 px-2 line-clamp-2"
                         style={{
                           textAlign: card.subHeadlineAlignment || 'center',
-                          fontSize: `${Math.max(11, Math.round(effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)))}px`,
+                          fontSize: `${Math.max(11, Math.round(card.subHeadlineFontSize ? card.subHeadlineFontSize * previewScale : effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)))}px`,
                           color: isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A'),
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                         }}
@@ -2465,6 +2486,28 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   </div>
                 );
               })()}
+
+              {/* Partition / Divider Lines (Up to 3) */}
+              {Array.isArray(df.dividerLines) && df.dividerLines.filter((dl) => dl.enabled !== false).slice(0, 3).map((dl) => (
+                <div
+                  key={dl.id}
+                  className="absolute pointer-events-none"
+                  style={{
+                    left: `${dl.rect.x}%`,
+                    top: `${dl.rect.y}%`,
+                    width: `${dl.rect.width}%`,
+                    height: `${Math.max(0.25, dl.rect.height)}%`,
+                    opacity: dl.opacity ?? 0.9,
+                    zIndex: 18,
+                    background: dl.style === 'gradient'
+                      ? `linear-gradient(90deg, transparent 0%, ${dl.color || '#FACC15'} 20%, ${dl.color || '#FACC15'} 80%, transparent 100%)`
+                      : dl.style === 'dashed'
+                      ? 'transparent'
+                      : (dl.color || '#FACC15'),
+                    borderTop: dl.style === 'dashed' ? `${Math.max(2, Math.round(dl.rect.height * 6))}px dashed ${dl.color || '#FACC15'}` : undefined,
+                  }}
+                />
+              ))}
 
               {/* Permanent Theme Footer (PNG Footer Transparent Mode & Custom Footer Exclusivity) */}
               {(() => {
@@ -2549,7 +2592,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       <span
                         className="font-bold leading-snug line-clamp-2 drop-shadow-sm"
                         style={{
-                          fontSize: `${Math.max(11, Math.round(18 * previewScale))}px`,
+                          fontSize: `${Math.max(11, Math.round((card.subHeadlineFontSize || 26) * previewScale))}px`,
+                          fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                           color: (() => {
                             const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '').toLowerCase();
                             return bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' || bg === '#fff8eb' ? '#1E293B' : '#FFFFFF';

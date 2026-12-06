@@ -133,6 +133,7 @@ export interface NewsCardData {
   subHeadline?: string;
   headlineAlignment?: 'left' | 'center' | 'right';
   subHeadlineAlignment?: 'left' | 'center' | 'right';
+  subHeadlineFontSize?: number;
   speakerFontFamily?: string;
   subheadlineOptions?: string[];
   textBreakingBgUrl?: string;

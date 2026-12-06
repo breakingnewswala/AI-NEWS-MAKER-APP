@@ -3854,6 +3854,56 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span>बड़ा (120px)</span>
             </div>
 
+            {/* Subheadline Font Size Control */}
+            <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <Type className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>सब-हेडलाइन फ़ॉन्ट साइज:</span>
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        subHeadlineFontSize: Math.max(14, (card.subHeadlineFontSize || 28) - 1),
+                      })
+                    }
+                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    title="1px छोटा करें"
+                  >
+                    -
+                  </button>
+                  <span className="text-cyan-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                    {card.subHeadlineFontSize || 28}px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        subHeadlineFontSize: Math.min(64, (card.subHeadlineFontSize || 28) + 1),
+                      })
+                    }
+                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    title="1px बड़ा करें"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min="14"
+                  max="64"
+                  step="1"
+                  value={card.subHeadlineFontSize || 28}
+                  onChange={(e) => onChange({ subHeadlineFontSize: Number(e.target.value) })}
+                  className="flex-1 accent-cyan-400 cursor-pointer"
+                />
+              </div>
+            </div>
+
             {/* Headline Line Gap Control (Photo News Studio) */}
             <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">

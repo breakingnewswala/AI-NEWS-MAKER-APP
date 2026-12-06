@@ -1859,30 +1859,34 @@ async function drawAuthoritativeDynamicFrameCanvas(
     : getCanvasFilterString(card.imageFilters);
 
   const isStatementFrame = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
-  const isTextBreakingFrame = Boolean(df.newsFrameCategory === 'text_breaking' || card.newsType === 'text_breaking');
-  const isChangeableBgMode = isStatementFrame || isTextBreakingFrame || df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar';
+  const isTextBreakingFrame = Boolean(df.newsFrameCategory === 'text_breaking' || df.designCategory === 'Text Breaking' || card.newsType === 'text_breaking');
   const isPackageFrame = Boolean(
     df.newsFrameCategory === 'package_frame' ||
     df.designCategory === 'Package Frames' ||
     df.designCategory === 'Package Frame' ||
     card.newsType === 'package_frame'
   );
+  const isChangeableBgMode = isStatementFrame || isTextBreakingFrame || isPackageFrame || df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar';
   const pkgMainPhotoCheck = (card.images?.main || (card as any).photoUrl || (card.extractedArticlePhotos || [])[0] || '').trim();
   const hasPackagePngOverlay = Boolean(isPackageFrame && card.packageBgPhoto && pkgMainPhotoCheck && pkgMainPhotoCheck !== card.packageBgPhoto);
+  const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isStatementFrame || isTextBreakingFrame || isPackageFrame))
+    ? getAssetLibraryItemById('suvichar_bg_warm_sunset')?.url
+    : undefined;
+  const effectiveStmtBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl;
   const hasCustomBgOverride = isChangeableBgMode && Boolean(
-    card.statementBackgroundImageUrl ||
+    effectiveStmtBgUrl ||
     (card.statementBackgroundColor && card.statementBackgroundColor !== df.statementOptions?.solidBackgroundHex)
   );
 
-  // 0. BASE CANVAS FILL (Supports changeable Bayanbazi / Text Breaking / Suvichar backgrounds)
+  // 0. BASE CANVAS FILL (Supports changeable Bayanbazi / Text Breaking / Suvichar / Package backgrounds)
   ctx.fillStyle = isChangeableBgMode
-    ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || (isTextBreakingFrame ? '#F1F5F9' : '#C81E1E'))
+    ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '#7F1D1D')
     : (df.primaryBackgroundHex || '#0B1329');
   ctx.fillRect(0, 0, width, height);
 
-  if (isChangeableBgMode && card.statementBackgroundImageUrl) {
+  if (isChangeableBgMode && effectiveStmtBgUrl) {
     try {
-      const stmtBgImg = await loadImage(getSafeImageUrl(card.statementBackgroundImageUrl));
+      const stmtBgImg = await loadImage(getSafeImageUrl(effectiveStmtBgUrl));
       if (stmtBgImg && stmtBgImg.naturalWidth > 1) {
         drawImageCover(ctx, stmtBgImg, 0, 0, width, height, 0.5, 0.5, 1, canvasFilterStr);
       }
@@ -1892,7 +1896,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
   }
 
   // LAYER 1: PHOTO SLOTS (Regular/Breaking: underneath PNG artwork; Bayanbazi/Package/SecondLayer: above BG artwork)
-  const effectivePhotoSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout);
+  const effectivePhotoSlots = isTextBreakingFrame
+    ? []
+    : resolveEffectivePhotoSlots(df.photoSlots, card.layout).filter((slot, idx) => {
+        const photoLayer = df.layers?.find((l) => l.id === `layer_photo_${slot.id}`) || (idx === 0 ? df.layers?.find((l) => l.type === 'photo') : undefined);
+        return photoLayer ? photoLayer.visible !== false : true;
+      });
   const explicitPhotoLayerZ = df.layers?.find((l) => l.type === 'photo')?.zIndex;
   const isPhotoSecondLayer = explicitPhotoLayerZ !== undefined
     ? explicitPhotoLayerZ >= 10
@@ -2781,6 +2790,10 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.restore();
   }
 
+  // Track headline bottom Y for fallback subheadline placement
+  let renderedHeadlineBottomY = hy + hh * 0.65;
+  let renderedHeadlineFontSize = Math.round(48 * (width / 1080));
+
   if (rawHeadline && rawHeadline.trim().length > 0) {
     ctx.save();
     const fontFam = card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || textSlot.fontFamily || 'Baloo 2';
@@ -2804,6 +2817,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
     const totalLines = lines.length;
     const lineHeight = layout.lineHeight || 60;
     const startY = layout.startY + lineHeight / 2;
+    renderedHeadlineFontSize = layout.fontSize;
+    renderedHeadlineBottomY = layout.startY + totalLines * lineHeight;
 
     ctx.save();
     // Clip to headline bounding box with safety margin to prevent any text clipping
@@ -2858,8 +2873,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
 
   // 6.5 STATEMENT / BAYANBAZI / PACKAGE / TEXT BREAKING SUBHEADLINE & SPEAKER BOX
   if (isStatementFrame || isPackageFrame || isTextBreakingFrame) {
-    const stmtBgLower = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || '').toLowerCase();
-    const isLightStmtBg = stmtBgLower === '#f1f5f9' || stmtBgLower === '#f4ece1' || stmtBgLower === '#ffffff';
+    const stmtBgLower = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '').toLowerCase();
+    const isLightStmtBg = stmtBgLower === '#f1f5f9' || stmtBgLower === '#f4ece1' || stmtBgLower === '#ffffff' || stmtBgLower === '#fff8eb';
 
     const subText = (card.subHeadline || df.statementOptions?.subheadlineText || '').trim();
     if (df.statementOptions?.subheadlineRect && subText) {
@@ -2873,14 +2888,38 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.rect(sx, sy, sw, sh);
       ctx.clip();
       const subAlign = (card.subHeadlineAlignment || 'center') as CanvasTextAlign;
-      ctx.fillStyle = isLightStmtBg ? '#1E293B' : '#FFFFFF';
-      ctx.font = `700 ${Math.round(32 * (width / 1080))}px "${card.headlineFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
+      const subFontSizePx = Math.round((card.subHeadlineFontSize || 28) * (width / 1080));
+      ctx.fillStyle = isLightStmtBg
+        ? (isTextBreakingFrame ? '#0F172A' : '#B91C1C')
+        : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A');
+      ctx.font = `700 ${subFontSizePx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
       ctx.textAlign = subAlign;
       ctx.textBaseline = 'middle';
       ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = 4;
+
+      // Wrap into up to 2 balanced lines
+      const words = subText.split(/\s+/);
+      const subLines: string[] = [];
+      let curLine = '';
+      for (const word of words) {
+        const testLine = curLine ? `${curLine} ${word}` : word;
+        if (ctx.measureText(testLine).width <= sw - 24 || !curLine) {
+          curLine = testLine;
+        } else {
+          subLines.push(curLine);
+          curLine = word;
+          if (subLines.length >= 2) break;
+        }
+      }
+      if (curLine && subLines.length < 2) subLines.push(curLine);
+      const subLineH = Math.round(subFontSizePx * 1.32);
+      const blockH = subLines.length * subLineH;
+      const firstLineY = sr ? sy + sh / 2 - blockH / 2 + subLineH / 2 : sy + subLineH / 2;
       const subDrawX = subAlign === 'left' ? sx + 12 : subAlign === 'right' ? sx + sw - 12 : sx + sw / 2;
-      ctx.fillText(subText, subDrawX, sy + sh / 2, sw - 24);
+      subLines.forEach((lineStr, lIdx) => {
+        ctx.fillText(lineStr, subDrawX, firstLineY + lIdx * subLineH, sw - 24);
+      });
       ctx.restore();
     }
 
@@ -2925,12 +2964,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
     const pkgSubText = (card.subHeadline || df.statementOptions?.subheadlineText || '').trim();
     const pkgBgHex = (card.statementBackgroundColor || df.primaryBackgroundHex || '').toLowerCase();
     const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb';
-    const subY = hy + hh + Math.round(14 * (width / 1080));
+    const subY = Math.min(renderedHeadlineBottomY + Math.round(14 * (width / 1080)), hy + hh - Math.round(50 * (width / 1080)));
     ctx.save();
     ctx.fillStyle = isLightPkgBg
       ? (isTextBreakingFrame ? '#0F172A' : '#B91C1C')
       : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A');
-    const subFontPx = Math.round((isTextBreakingFrame ? 29 : 32) * (width / 1080));
+    const subFontPx = Math.round((card.subHeadlineFontSize || (isTextBreakingFrame ? 29 : 32)) * (width / 1080));
     const subAlign = (card.subHeadlineAlignment || 'center') as CanvasTextAlign;
     ctx.font = `700 ${subFontPx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
     ctx.textAlign = subAlign;
@@ -2951,13 +2990,46 @@ async function drawAuthoritativeDynamicFrameCanvas(
         }
       }
       if (cur) lines.push(cur);
-      lines.slice(0, 5).forEach((ln, idx) => {
-        ctx.fillText(ln, hx + hw / 2, subY + idx * Math.round(subFontPx * 1.35), maxW);
+      lines.slice(0, 2).forEach((ln, idx) => {
+        ctx.fillText(ln, subX, subY + idx * Math.round(subFontPx * 1.35), maxW);
       });
     } else {
-      ctx.fillText(pkgSubText, hx + hw / 2, subY, maxW);
+      ctx.fillText(pkgSubText, subX, subY, maxW);
     }
     ctx.restore();
+  }
+
+  // 6.7 PARTITION / DIVIDER LINES (Up to 3)
+  if (Array.isArray(df.dividerLines) && df.dividerLines.length > 0) {
+    df.dividerLines.filter((dl) => dl.enabled !== false).slice(0, 3).forEach((dl) => {
+      const dx = (dl.rect.x / 100) * width;
+      const dy = (dl.rect.y / 100) * height;
+      const dw = (dl.rect.width / 100) * width;
+      const dh = Math.max(2, (dl.rect.height / 100) * height);
+      ctx.save();
+      ctx.globalAlpha = dl.opacity ?? 0.9;
+      if (dl.style === 'gradient') {
+        const grad = ctx.createLinearGradient(dx, dy, dx + dw, dy);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.2, dl.color || '#FACC15');
+        grad.addColorStop(0.8, dl.color || '#FACC15');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(dx, dy, dw, dh);
+      } else if (dl.style === 'dashed') {
+        ctx.strokeStyle = dl.color || '#FACC15';
+        ctx.lineWidth = dh;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(dx, dy + dh / 2);
+        ctx.lineTo(dx + dw, dy + dh / 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = dl.color || '#FACC15';
+        ctx.fillRect(dx, dy, dw, dh);
+      }
+      ctx.restore();
+    });
   }
 
   // 7. PERMANENT THEME FOOTER (Respecting PNG Footer Transparent Mode & Custom Footer Exclusivity)

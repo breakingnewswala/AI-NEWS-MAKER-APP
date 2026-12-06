@@ -65,6 +65,7 @@ import {
   WatermarkConfig,
   FullStoryCalloutConfig,
   PoweredByConfig,
+  DividerLineConfig,
   SafeZoneConfig,
   StatementOptions,
   StatementBackgroundMode,
@@ -1238,6 +1239,11 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     }
   );
 
+  // Partition / Divider Lines (Up to 3)
+  const [dividerLines, setDividerLines] = useState<DividerLineConfig[]>(
+    () => initialFrame?.dividerLines || []
+  );
+
   // Safe Zone System
   const [safeZoneConfig, setSafeZoneConfig] = useState<SafeZoneConfig>(
     initialFrame?.safeZoneConfig || {
@@ -1311,7 +1317,13 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     const w = initialFrame?.watermarkConfig;
     const c = initialFrame?.fullStoryCalloutConfig;
 
-    ensure('layer_photo_1', 'मुख्य फोटो', 'photo', { x: 0, y: 0, width: 100, height: 61.33 }, true, 1);
+    const isInitialTextBreaking = Boolean(
+      initialFrame?.newsFrameCategory === 'text_breaking' ||
+      initialFrame?.designCategory === 'Text Breaking'
+    );
+    if (!isInitialTextBreaking) {
+      ensure('layer_photo_1', 'मुख्य फोटो', 'photo', { x: 0, y: 0, width: 100, height: 61.33 }, true, 1);
+    }
     ensure('layer_headline', 'हेडलाइन लेयर', 'text', { x: 7, y: 63, width: 86, height: 27 }, true, 5);
     ensure('layer_logo', 'चैनल लोगो', 'logo', h?.logoRect || { x: 5, y: 3.5, width: 22, height: 9 }, h?.showLogo !== false, 10, h?.logoRotation || 0);
     ensure('layer_location', 'लोकेशन बैज', 'location', h?.locationRect || { x: 5, y: 13.5, width: 28, height: 4.5 }, h?.showLocation !== false, 11, h?.locationRotation || 0);
@@ -1454,17 +1466,24 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         designCategory === 'Package Frames' ||
         designCategory === 'Package Frame'
       );
-      photoSlots.forEach((slot) => {
-        newLayers.push({
-          id: `layer_photo_${slot.id}`,
-          name: slot.name || 'फोटो बॉक्स (Photo Box)',
-          type: 'photo',
-          rect: slot.rect,
-          visible: true,
-          locked: false,
-          zIndex: isSecondLayerPhoto ? 14 : 1,
+      const isTextBreakingMode = Boolean(
+        newsFrameCategory === 'text_breaking' ||
+        designCategory === 'Text Breaking'
+      );
+      if (!isTextBreakingMode) {
+        photoSlots.forEach((slot) => {
+          const prevPhotoLayer = layers.find((l) => l.id === `layer_photo_${slot.id}`);
+          newLayers.push({
+            id: `layer_photo_${slot.id}`,
+            name: slot.name || 'फोटो बॉक्स (Photo Box)',
+            type: 'photo',
+            rect: slot.rect,
+            visible: prevPhotoLayer ? prevPhotoLayer.visible !== false : true,
+            locked: false,
+            zIndex: isSecondLayerPhoto ? 14 : 1,
+          });
         });
-      });
+      }
       if (primaryBackgroundAsset) {
         newLayers.push({
           id: 'layer_png_overlay',
@@ -2495,8 +2514,17 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       ctx.fillStyle = '#0B1329';
       ctx.fillRect(0, 0, w, h);
 
-      // LAYER 1: Photo Slots (Drawn at the bottom)
-      const activeSlots = photoSlots;
+      // LAYER 1: Photo Slots (Drawn at the bottom; skipped for Text Breaking or hidden photo layers)
+      const isStage7TextBreaking = Boolean(
+        newsFrameCategory === 'text_breaking' ||
+        designCategory === 'Text Breaking'
+      );
+      const activeSlots = isStage7TextBreaking
+        ? []
+        : photoSlots.filter((slot) => {
+            const pLayer = layers.find((l) => l.id === `layer_photo_${slot.id}`);
+            return pLayer ? pLayer.visible !== false : true;
+          });
       for (let i = 0; i < activeSlots.length; i++) {
         const slot = activeSlots[i];
         const testImgSrc = testPhotos[i] || samplePhotoPreview;
@@ -2932,6 +2960,39 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           );
         }
         ctx.restore();
+      }
+
+      // LAYER 8.5: Partition / Divider Lines (Up to 3)
+      if (dividerLines.length > 0) {
+        dividerLines.filter((dl) => dl.enabled !== false).slice(0, 3).forEach((dl) => {
+          const dx = (dl.rect.x / 100) * w;
+          const dy = (dl.rect.y / 100) * h;
+          const dw = (dl.rect.width / 100) * w;
+          const dh = Math.max(2, (dl.rect.height / 100) * h);
+          ctx.save();
+          ctx.globalAlpha = dl.opacity ?? 0.9;
+          if (dl.style === 'gradient') {
+            const grad = ctx.createLinearGradient(dx, dy, dx + dw, dy);
+            grad.addColorStop(0, 'rgba(255,255,255,0)');
+            grad.addColorStop(0.2, dl.color || '#FACC15');
+            grad.addColorStop(0.8, dl.color || '#FACC15');
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(dx, dy, dw, dh);
+          } else if (dl.style === 'dashed') {
+            ctx.strokeStyle = dl.color || '#FACC15';
+            ctx.lineWidth = dh;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            ctx.moveTo(dx, dy + dh / 2);
+            ctx.lineTo(dx + dw, dy + dh / 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = dl.color || '#FACC15';
+            ctx.fillRect(dx, dy, dw, dh);
+          }
+          ctx.restore();
+        });
       }
 
       // LAYER 9: Permanent Protected Master Admin Brand Footer
@@ -3492,10 +3553,12 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         bannedFooterColor: footerMode === 'branding' ? bannedFooterColor : '',
         footerBgColor: (footerMode === 'png_footer' || footerConfig.isTransparentBg) ? 'transparent' : (primaryFooterColor || footerConfig.footerBgColor || '#FFFFFF'),
       },
-      photoSlots: isVideo ? [] : photoSlots.filter((slot) => {
-        const lyr = layers.find((l) => l.id === `layer_photo_${slot.id}`);
-        return lyr ? lyr.visible !== false : true;
-      }),
+      photoSlots: (isVideo || newsFrameCategory === 'text_breaking' || designCategory === 'Text Breaking')
+        ? []
+        : photoSlots.filter((slot) => {
+            const lyr = layers.find((l) => l.id === `layer_photo_${slot.id}`);
+            return lyr ? lyr.visible !== false : true;
+          }),
       photoLayoutVariants: isVideo ? [] : layoutVariants,
       activePhotoLayoutMode: activeLayoutMode,
       textSlots: textSlots.map((ts, idx) =>
@@ -3549,6 +3612,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       calloutAssetId: isVideo ? undefined : fullStoryCalloutConfig.calloutAssetId,
       sliceConfig: headerConfig.sliceConfig || (headerConfig.locationBadgeAssetId ? locationBadgeLibrary.find(b => b.id === headerConfig.locationBadgeAssetId)?.sliceConfig : undefined) || { leftWidthPct: 0.28, rightWidthPct: 0.15, centerMinPct: 0.57 },
       poweredByConfig,
+      dividerLines,
       safeZoneConfig,
       layers,
       isLayoutLocked,
@@ -3941,7 +4005,41 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                       cropMode: 'contain',
                                     },
                                   ]);
-                                } else if (nextCat === 'suvichar' || nextCat === 'health' || nextCat === 'bollywood' || nextCat === 'text_breaking') {
+                                } else if (nextCat === 'text_breaking') {
+                                  setIsStatementFrame(false);
+                                  setSelectedRatio('4:5');
+                                  setDesignCategory('Text Breaking');
+                                  setPhotoSlots([]);
+                                  setPrimaryBackgroundHex('#7F1D1D');
+                                  setHeaderConfig((prev) => ({
+                                    ...prev,
+                                    showLogo: true,
+                                    logoPosition: 'center',
+                                    logoRect: { x: 37, y: 4, width: 26, height: 10 },
+                                    showLocation: true,
+                                    locationRect: { x: 6, y: 78, width: 38, height: 5 },
+                                  }));
+                                  setRibbonConfig((prev) => ({
+                                    ...prev,
+                                    enabled: true,
+                                    rect: { x: 20, y: 17, width: 60, height: 6.5 },
+                                  }));
+                                  setTextSlots((prev) =>
+                                    prev.length > 0
+                                      ? prev.map((ts, idx) =>
+                                          idx === 0
+                                            ? { ...ts, rect: { x: 6, y: 27, width: 88, height: 34 }, maxLines: 3, alignment: 'center' }
+                                            : ts
+                                        )
+                                      : [{ id: 'text_main', name: 'मुख्य हेडलाइन', rect: { x: 6, y: 27, width: 88, height: 34 }, fontFamily: 'Baloo 2', fontSize: 64, fontWeight: 800, maxLines: 3, textColor: '#FFFFFF', highlightColor: '#FACC15', alignment: 'center', backgroundColor: 'transparent', lineHeight: 1.25 }]
+                                  );
+                                  setSubheadlineRect({ x: 8, y: 63, width: 84, height: 12 });
+                                  setFullStoryCalloutConfig((prev) => ({
+                                    ...prev,
+                                    enabled: true,
+                                    rect: { x: 46, y: 78, width: 48, height: 5 },
+                                  }));
+                                } else if (nextCat === 'suvichar' || nextCat === 'health' || nextCat === 'bollywood') {
                                   setIsStatementFrame(false);
                                   setSelectedRatio('4:5');
                                   setDesignCategory(
@@ -3949,9 +4047,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                       ? 'Suvichar'
                                       : nextCat === 'health'
                                       ? 'Health'
-                                      : nextCat === 'bollywood'
-                                      ? 'Bollywood'
-                                      : 'Text Breaking'
+                                      : 'Bollywood'
                                   );
                                 } else {
                                   setIsStatementFrame(false);
@@ -5999,7 +6095,13 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 >
                   {/* Underneath: Photo Slots (Photo Mode) OR Main Video Window (Video Mode) */}
                   {generatorMode === 'photo' ? (
-                    photoSlots.map((slot) => (
+                    (newsFrameCategory === 'text_breaking' || designCategory === 'Text Breaking'
+                      ? []
+                      : photoSlots.filter((slot) => {
+                          const pLayer = layers.find((l) => l.id === `layer_photo_${slot.id}`);
+                          return pLayer ? pLayer.visible !== false : true;
+                        })
+                    ).map((slot) => (
                       <div
                         key={slot.id}
                         className="absolute border border-dashed border-slate-600/60 bg-slate-800/40 pointer-events-none z-0 flex items-center justify-center"
@@ -6221,6 +6323,25 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </div>
                     );
                   })}
+                  {dividerLines.filter((dl) => dl.enabled !== false).slice(0, 3).map((dl) => (
+                    <div
+                      key={dl.id}
+                      className="absolute pointer-events-none z-25"
+                      style={{
+                        left: `${dl.rect.x}%`,
+                        top: `${dl.rect.y}%`,
+                        width: `${dl.rect.width}%`,
+                        height: `${Math.max(0.3, dl.rect.height)}%`,
+                        opacity: dl.opacity ?? 0.9,
+                        background: dl.style === 'gradient'
+                          ? `linear-gradient(90deg, transparent 0%, ${dl.color} 20%, ${dl.color} 80%, transparent 100%)`
+                          : dl.style === 'dashed'
+                          ? 'transparent'
+                          : dl.color,
+                        borderTop: dl.style === 'dashed' ? `2px dashed ${dl.color}` : undefined,
+                      }}
+                    />
+                  ))}
                 </div>
               </div>
 
@@ -6259,6 +6380,109 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {/* Partition / Divider Lines (Up to 3) */}
+                <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-xs text-cyan-400 uppercase tracking-wider">
+                      पार्टीशन लाइन्स (Partition Lines — Max 3)
+                    </h4>
+                    <button
+                      type="button"
+                      disabled={dividerLines.length >= 3}
+                      onClick={() => {
+                        if (dividerLines.length >= 3) return;
+                        const idx = dividerLines.length + 1;
+                        setDividerLines((prev) => [
+                          ...prev,
+                          {
+                            id: `div_${Date.now()}`,
+                            name: `पार्टीशन लाइन ${idx}`,
+                            enabled: true,
+                            rect: { x: 10, y: idx === 1 ? 25 : idx === 2 ? 61 : 76, width: 80, height: 0.45 },
+                            color: '#FACC15',
+                            style: 'gradient',
+                            opacity: 0.9,
+                          },
+                        ]);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                        dividerLines.length >= 3
+                          ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30'
+                      }`}
+                    >
+                      + लाइन जोड़ें ({dividerLines.length}/3)
+                    </button>
+                  </div>
+                  {dividerLines.length === 0 ? (
+                    <p className="text-[10px] text-slate-500">
+                      रिबन, हेडलाइन या सब-हेडलाइन के बीच सेपरेटर लाइन जोड़ने के लिए "+ लाइन जोड़ें" पर क्लिक करें।
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {dividerLines.map((dl, idx) => (
+                        <div key={dl.id} className="p-2 bg-slate-900 rounded-lg border border-slate-800 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-white">{dl.name || `लाइन ${idx + 1}`}</span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setDividerLines((prev) => prev.map((item) => item.id === dl.id ? { ...item, enabled: !item.enabled } : item))}
+                                className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer ${dl.enabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'}`}
+                              >
+                                {dl.enabled ? 'ON' : 'OFF'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDividerLines((prev) => prev.filter((item) => item.id !== dl.id))}
+                                className="px-2 py-0.5 rounded text-[9px] font-bold bg-red-900/50 text-red-300 hover:bg-red-800/60 cursor-pointer"
+                              >
+                                हटाएं
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 text-[10px]">
+                            <label className="text-slate-400">
+                              X (%)
+                              <input type="number" min={0} max={95} step={1} value={dl.rect.x} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, rect: { ...it.rect, x: Number(e.target.value) || 0 } } : it))} className="w-full mt-0.5 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white" />
+                            </label>
+                            <label className="text-slate-400">
+                              Y (%)
+                              <input type="number" min={5} max={92} step={1} value={dl.rect.y} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, rect: { ...it.rect, y: Number(e.target.value) || 5 } } : it))} className="w-full mt-0.5 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white" />
+                            </label>
+                            <label className="text-slate-400">
+                              चौड़ाई (%)
+                              <input type="number" min={10} max={100} step={1} value={dl.rect.width} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, rect: { ...it.rect, width: Number(e.target.value) || 10 } } : it))} className="w-full mt-0.5 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white" />
+                            </label>
+                            <label className="text-slate-400">
+                              मोटाई (%)
+                              <input type="number" min={0.2} max={3} step={0.1} value={dl.rect.height} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, rect: { ...it.rect, height: Number(e.target.value) || 0.4 } } : it))} className="w-full mt-0.5 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white" />
+                            </label>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                            <label className="text-slate-400">
+                              रंग
+                              <input type="color" value={dl.color} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, color: e.target.value } : it))} className="w-full h-6 mt-0.5 bg-slate-950 border border-slate-700 rounded cursor-pointer" />
+                            </label>
+                            <label className="text-slate-400">
+                              स्टाइल
+                              <select value={dl.style || 'gradient'} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, style: e.target.value as any } : it))} className="w-full mt-0.5 bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-white">
+                                <option value="gradient">ग्रेडिएंट (Fade)</option>
+                                <option value="solid">सॉलिड (Solid)</option>
+                                <option value="dashed">डैश्ड (Dashed)</option>
+                              </select>
+                            </label>
+                            <label className="text-slate-400">
+                              अपारदर्शिता
+                              <input type="range" min={0.2} max={1} step={0.1} value={dl.opacity ?? 0.9} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, opacity: Number(e.target.value) } : it))} className="w-full mt-1.5 accent-cyan-400" />
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Active Layer Properties with Manual X, Y, W, H, Center Alignment & Nudge */}

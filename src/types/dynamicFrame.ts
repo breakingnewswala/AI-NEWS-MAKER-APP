@@ -555,6 +555,16 @@ export interface FullStoryCalloutConfig {
   isLocked?: boolean;
 }
 
+export interface DividerLineConfig {
+  id: string;
+  name: string;
+  enabled: boolean;
+  rect: NormalizedRect;
+  color: string;
+  style?: 'solid' | 'dashed' | 'gradient';
+  opacity?: number;
+}
+
 export interface PoweredByConfig {
   enabled: boolean;
   text: string; // default "POWERED BY AINEWSMAKER.ONLINE"
@@ -698,6 +708,7 @@ export interface DynamicFrameTemplate {
   calloutAssetUrl?: string; // Pre-designed callout PNG URL
   poweredByConfig?: PoweredByConfig;
   safeZoneConfig?: SafeZoneConfig;
+  dividerLines?: DividerLineConfig[];
   layers: FrameLayer[];
 
   // Video-first frame configurations
