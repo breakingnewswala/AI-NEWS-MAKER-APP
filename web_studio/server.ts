@@ -5147,20 +5147,29 @@ app.get("/api/social-feed", (_req, res) => {
 });
 
 // POST /api/social-feed - Add or update a card in social feed (Zero Storage Bloat: strips Base64, TTL 72h)
-app.post("/api/social-feed", (req, res) => {
+app.post("/api/social-feed", async (req, res) => {
   try {
     const cardItem = req.body;
     if (!cardItem || !cardItem.id) {
       return res.status(400).json({ error: "कार्ड ऑब्जेक्ट और ID आवश्यक है" });
     }
 
-    // Zero-bloat sanitizer: Strip heavy base64 strings so disk footprint is tiny (< 300 bytes per record)
+    // Zero-bloat sanitizer: Persist data URLs via saveFrameBase64AssetAsync or keep clean URLs
     let cleanThumb = cardItem.thumbnailUrl || '';
-    if (typeof cleanThumb === 'string' && (cleanThumb.startsWith('data:') || cleanThumb.length > 500)) {
-      cleanThumb = ''; // Omit heavy base64
+    if (typeof cleanThumb === 'string' && cleanThumb.startsWith('data:')) {
+      cleanThumb = await saveFrameBase64AssetAsync(cleanThumb, 'social_card_main');
+    } else if (typeof cleanThumb === 'string' && cleanThumb.length > 500) {
+      cleanThumb = '';
     }
 
-    const channel = String(cardItem.channelName || 'AI News Maker');
+    let cleanSecondaryThumb = cardItem.secondaryThumbnailUrl || '';
+    if (typeof cleanSecondaryThumb === 'string' && cleanSecondaryThumb.startsWith('data:')) {
+      cleanSecondaryThumb = await saveFrameBase64AssetAsync(cleanSecondaryThumb, 'social_card_sec');
+    } else if (typeof cleanSecondaryThumb === 'string' && cleanSecondaryThumb.length > 500) {
+      cleanSecondaryThumb = '';
+    }
+
+    const channel = String(cardItem.channelName || 'AI News Maker Official');
     const isBrand = Boolean(
       cardItem.cardType === 'brand' ||
       cardItem.isOfficialBrand ||
@@ -5172,12 +5181,15 @@ app.post("/api/social-feed", (req, res) => {
       id: String(cardItem.id),
       headline: String(cardItem.headline || 'ताज़ा समाचार').slice(0, 300),
       caption: String(cardItem.caption || '').slice(0, 500),
-      category: String(cardItem.category || 'General').slice(0, 50),
+      category: String(cardItem.category || 'प्रमुख खबर').slice(0, 50),
+      location: String(cardItem.location || 'भोपाल').slice(0, 60),
       channelName: channel.slice(0, 80),
-      reporterName: String(cardItem.reporterName || 'संवाददाता').slice(0, 80),
+      reporterName: String(cardItem.reporterName || 'AI News Desk').slice(0, 80),
       cardType: isBrand ? 'brand' : 'user',
       isOfficialBrand: isBrand,
+      templateVariant: cardItem.templateVariant === 'two_photo' ? 'two_photo' : (cardItem.templateVariant === 'circle_photo' ? 'circle_photo' : 'single'),
       thumbnailUrl: cleanThumb,
+      ...(cleanSecondaryThumb ? { secondaryThumbnailUrl: cleanSecondaryThumb } : {}),
       aspectRatio: cardItem.aspectRatio || '4:5',
       seoHashtags: Array.isArray(cardItem.seoHashtags) && cardItem.seoHashtags.length > 0
         ? cardItem.seoHashtags

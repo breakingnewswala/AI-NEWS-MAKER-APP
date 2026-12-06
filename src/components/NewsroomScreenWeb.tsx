@@ -145,9 +145,60 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
   const [socialFeedCards, setSocialFeedCards] = useState<any[]>([]);
   const [isSocialFeedLoading, setIsSocialFeedLoading] = useState(false);
   const [socialFeedSearch, setSocialFeedSearch] = useState('');
-  const [socialFeedFilter, setSocialFeedFilter] = useState<'all' | 'brand' | 'user'>('all');
   const [copiedFeedId, setCopiedFeedId] = useState<string | null>(null);
   const [selectedSocialPreviewCard, setSelectedSocialPreviewCard] = useState<any | null>(null);
+  const [editingSocialCard, setEditingSocialCard] = useState<any | null>(null);
+  const [savingSocialEdit, setSavingSocialEdit] = useState(false);
+
+  const renderCleanSocialHeadline = (rawText?: string) => {
+    const clean = String(rawText || 'ताज़ा समाचार').trim();
+    const parts = clean.split(/(\[(?:yellow|red|gold)\][\s\S]*?\[\/(?:yellow|red|gold)\])/gi);
+    return parts.map((part, idx) => {
+      const m = part.match(/^\[(yellow|red|gold)\]([\s\S]*?)\[\/\1\]$/i);
+      if (m) {
+        return (
+          <span key={idx} className="text-amber-300">
+            {m[2]}
+          </span>
+        );
+      }
+      return <React.Fragment key={idx}>{part.replace(/\[\/?(?:yellow|red|gold)\]/gi, '')}</React.Fragment>;
+    });
+  };
+
+  const handleSaveSocialCardEdit = async () => {
+    if (!editingSocialCard) return;
+    setSavingSocialEdit(true);
+    try {
+      const payload = {
+        ...editingSocialCard,
+        cardType: 'brand',
+        isOfficialBrand: true,
+        channelName: editingSocialCard.channelName || 'AI News Maker Official',
+        seoHashtags: typeof editingSocialCard.seoHashtagsText === 'string'
+          ? editingSocialCard.seoHashtagsText.split(/\s+/).map((s: string) => s.trim()).filter(Boolean)
+          : editingSocialCard.seoHashtags,
+      };
+      const res = await fetch('/api/social-feed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const saved = data.item || payload;
+        setSocialFeedCards((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+        if (selectedSocialPreviewCard?.id === saved.id) {
+          setSelectedSocialPreviewCard(saved);
+        }
+        setEditingSocialCard(null);
+      }
+    } catch (e) {
+      console.error('Save social feed card error:', e);
+    } finally {
+      setSavingSocialEdit(false);
+    }
+  };
 
   const fetchSocialFeed = async () => {
     setIsSocialFeedLoading(true);
@@ -1490,14 +1541,14 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-400 border border-purple-500/30 font-bold hidden sm:inline-block">
                       मास्टर एडमिन
                     </span>
-                    {socialFeedCards.length > 0 && (
+                    {socialFeedCards.filter((c) => c.cardType === 'brand' || c.isOfficialBrand).length > 0 && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold">
-                        {socialFeedCards.length} कार्ड्स
+                        {socialFeedCards.filter((c) => c.cardType === 'brand' || c.isOfficialBrand).length} ब्रांड कार्ड्स
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                    यूज़र्स व एडमिन द्वारा बनाए गए सोशल मीडिया कार्ड्स, रीयल-टाइम एसईओ हैशटैग्स व डायरेक्ट शेयर
+                    AI News Maker आधिकारिक ब्रांड कार्ड्स, Google SEO इंडेक्सिंग व डायरेक्ट शेयर
                   </p>
                 </div>
               </div>
@@ -1529,41 +1580,14 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                   </button>
                 </div>
 
-                {/* Filter Tabs: All Cards | Brand Cards | User SEO Cards */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setSocialFeedFilter('all')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition cursor-pointer flex-shrink-0 ${
-                      socialFeedFilter === 'all'
-                        ? 'bg-purple-600 text-white shadow'
-                        : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                    }`}
-                  >
-                    <span>सभी कार्ड्स ({socialFeedCards.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSocialFeedFilter('brand')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1 cursor-pointer flex-shrink-0 ${
-                      socialFeedFilter === 'brand'
-                        ? 'bg-amber-400 text-slate-950 font-black shadow'
-                        : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                    }`}
-                  >
+                {/* Official Brand Hub Badge */}
+                <div className="flex items-center justify-between gap-2 pb-1 text-xs">
+                  <span className="px-3 py-1.5 rounded-xl font-black bg-amber-400 text-slate-950 shadow inline-flex items-center gap-1.5">
                     <span>⭐ AI News Maker ब्रांड ({socialFeedCards.filter((c) => c.cardType === 'brand' || c.isOfficialBrand).length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSocialFeedFilter('user')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1 cursor-pointer flex-shrink-0 ${
-                      socialFeedFilter === 'user'
-                        ? 'bg-cyan-500 text-slate-950 font-black shadow'
-                        : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                    }`}
-                  >
-                    <span>🌐 यूज़र कार्ड्स - SEO ({socialFeedCards.filter((c) => c.cardType !== 'brand' && !c.isOfficialBrand && !(c.channelName || '').toLowerCase().includes('dunia') && !(c.channelName || '').includes('दुनिया')).length})</span>
-                  </button>
+                  </span>
+                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/30">
+                    ✓ Google Image SEO Active
+                  </span>
                 </div>
 
                 {/* Cards Grid */}
@@ -1572,148 +1596,58 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto text-purple-400" />
                     <p className="text-xs">सोशल फ़ीड लोड हो रही है...</p>
                   </div>
-                ) : socialFeedCards.length === 0 ? (
+                ) : socialFeedCards.filter((c) => c.cardType === 'brand' || c.isOfficialBrand).length === 0 ? (
                   <div className="py-10 text-center text-slate-400 space-y-2 bg-slate-900/50 rounded-2xl border border-slate-800/80 p-6">
                     <div className="text-3xl">📰</div>
-                    <h4 className="text-sm font-bold text-slate-300">फ़िलहाल कोई सोशल फ़ीड कार्ड उपलब्ध नहीं है</h4>
+                    <h4 className="text-sm font-bold text-slate-300">फ़िलहाल कोई AI News Maker ब्रांड कार्ड उपलब्ध नहीं है</h4>
                     <p className="text-xs text-slate-400 max-w-md mx-auto">
-                      जैसे ही यूज़र्स या एडमिन स्टूडियो से न्यूज़ कार्ड या वीडियो जनरेट करेंगे, वे ऑटोमैटिकली SEO टैग्स के साथ यहाँ दिखेंगे।
+                      जैसे ही एडमिन स्टूडियो से ब्रांड न्यूज़ कार्ड जनरेट होंगे, वे SEO टैग्स के साथ यहाँ दिखेंगे।
                     </p>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 px-0.5">
-                      <span className="text-purple-300">सोशल न्यूज़ कार्ड्स (बाएँ से दाएँ स्क्रॉल करें)</span>
+                      <span className="text-purple-300">AI News Maker ब्रांड कार्ड्स (बाएँ से दाएँ स्क्रॉल करें)</span>
                       <span className="text-amber-300 whitespace-nowrap">👉 स्वाइप करें</span>
                     </div>
                     <div className="flex flex-nowrap overflow-x-auto gap-3.5 pb-3 snap-x snap-mandatory scroll-smooth no-scrollbar -mx-1 px-1">
                       {socialFeedCards
+                        .filter((c) => Boolean(c.cardType === 'brand' || c.isOfficialBrand))
                         .filter((c) => {
-                          // Filter by type (All vs Brand vs User)
-                          const isBrand = Boolean(c.cardType === 'brand' || c.isOfficialBrand);
-                          const isNaiDunia = (c.channelName || '').toLowerCase().includes('dunia') || (c.channelName || '').includes('दुनिया');
-                          if (socialFeedFilter === 'brand' && !isBrand) return false;
-                          if (socialFeedFilter === 'user' && (isBrand || isNaiDunia)) return false;
-
-                          // Search query
                           if (!socialFeedSearch) return true;
                           const q = socialFeedSearch.toLowerCase();
                           return (
                             (c.headline || '').toLowerCase().includes(q) ||
                             (c.channelName || '').toLowerCase().includes(q) ||
-                            (c.reporterName || '').toLowerCase().includes(q) ||
+                            (c.location || '').toLowerCase().includes(q) ||
                             (c.category || '').toLowerCase().includes(q)
                           );
                         })
                         .map((card) => {
-                          const isBrandCard = Boolean(card.cardType === 'brand' || card.isOfficialBrand);
                           const hashtags = (card.seoHashtags || [
                             '#AINewsMaker',
                             '#BreakingNews',
                             '#ताज़ा_समाचार',
                             '#DigitalPatrakar',
                           ]).join(' ');
-                          const postShareText = `${card.headline || 'ताज़ा समाचार'}\n\n${card.caption ? card.caption.slice(0, 140) + '...' : ''}\n\n📲 ऐसी ही खबरों व आकर्षक ग्राफ़िक्स के लिए आज ही AI News Maker विज़िट करें: https://www.ainewsmaker.online\n\n${hashtags}`;
+                          const cleanPlainHeadline = String(card.headline || 'ताज़ा समाचार').replace(/\[\/?(?:yellow|red|gold)\]/gi, '');
+                          const postShareText = `${cleanPlainHeadline}\n\n${card.caption ? card.caption.slice(0, 140) + '...' : ''}\n\n📲 ऐसी ही खबरों व आकर्षक ग्राफ़िक्स के लिए आज ही AI News Maker विज़िट करें: https://www.ainewsmaker.online\n\n${hashtags}`;
+                          const isTwoPhoto = card.templateVariant === 'two_photo';
 
                           return (
                             <div
                               key={card.id}
-                              className={`w-[270px] sm:w-[305px] shrink-0 snap-start rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3 shadow-xl transition-all ${
-                                isBrandCard
-                                  ? 'bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/30 border-2 border-amber-500/50 hover:border-amber-400'
-                                  : 'bg-slate-900/90 border border-slate-800 hover:border-cyan-500/50'
-                              }`}
+                              className="w-[280px] sm:w-[315px] shrink-0 snap-start rounded-2xl p-3 flex flex-col justify-between gap-2.5 shadow-xl transition-all bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/25 border-2 border-amber-500/50 hover:border-amber-400"
                             >
                             {/* 4:5 Aspect Ratio Visual Graphic Container */}
                             <div
                               onClick={() => setSelectedSocialPreviewCard(card)}
-                              className="relative w-full aspect-[4/5] rounded-xl overflow-hidden shadow-2xl cursor-pointer group border border-slate-800 hover:border-amber-400/60 transition-all duration-300 flex flex-col justify-between p-3 select-none"
+                              className="relative w-full aspect-[4/5] rounded-xl overflow-hidden shadow-2xl cursor-pointer group border border-slate-700/80 hover:border-amber-400/70 transition-all duration-300 flex flex-col justify-between select-none bg-slate-950"
                             >
-                              {/* Background: Image or Editorial Gradient Pattern */}
-                              {card.thumbnailUrl ? (
-                                <img
-                                  src={card.thumbnailUrl}
-                                  alt={card.headline || 'News Graphic'}
-                                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
-                              ) : (
-                                <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-neutral-900 to-black">
-                                  <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#f59e0b_1px,transparent_1px)] [background-size:16px_16px]" />
-                                  <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-800 text-6xl font-black select-none pointer-events-none opacity-20">
-                                    NEWS
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Dark Vignette & Gradient Overlays */}
-                              <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/70 pointer-events-none" />
-
-                              {/* Graphic Top Bar: Logo, Channel, Location & Category */}
-                              <div className="relative z-10 flex items-center justify-between gap-2">
+                              {/* Top Header Bar Inside Frame: Logo + Location + Category */}
+                              <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 py-2 bg-gradient-to-b from-black/90 via-black/75 to-transparent">
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  {isBrandCard ? (
-                                    <div className="w-6 h-6 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0 border border-amber-400 shadow">
-                                      <img
-                                        src="/assets/ai_news_maker_logo.png"
-                                        alt="AI News Maker"
-                                        className="w-full h-full object-contain"
-                                        onError={(e) => {
-                                          (e.currentTarget as any).style.display = 'none';
-                                        }}
-                                      />
-                                    </div>
-                                  ) : (
-                                    <div className="w-6 h-6 rounded-lg bg-cyan-600 text-white font-black text-[10px] flex items-center justify-center shrink-0 border border-cyan-400 shadow">
-                                      {(card.channelName || 'AS').slice(0, 2).toUpperCase()}
-                                    </div>
-                                  )}
-                                  <div className="min-w-0 flex flex-col">
-                                    <span className="text-[11px] font-black text-white truncate max-w-[130px] drop-shadow">
-                                      {isBrandCard ? 'AI News Maker Official' : card.channelName || 'Anmol Sandesh'}
-                                    </span>
-                                    {card.location && !isBrandCard && (
-                                      <span className="text-[9px] text-amber-300 font-bold truncate max-w-[120px]">
-                                        📍 {card.location}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-red-600 text-white shadow uppercase tracking-wide">
-                                    {card.category || 'प्रमुख खबर'}
-                                  </span>
-                                  {isBrandCard && card.templateVariant && (
-                                    <span className="text-[8.5px] font-bold text-amber-300 bg-amber-950/80 px-1 py-0.5 rounded border border-amber-700/60">
-                                      {card.templateVariant === 'two_photo' ? '2-फोटो' : card.templateVariant === 'circle_photo' ? 'सर्कल' : 'ऑफिशियल'}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Graphic Center: Click to zoom hint overlay on hover */}
-                              <div className="relative z-10 self-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/70 text-amber-300 px-3 py-1 rounded-full text-[10px] font-bold border border-amber-400/40 backdrop-blur-sm shadow flex items-center gap-1">
-                                <Maximize2 className="w-3 h-3" />
-                                <span>फुल प्रीव्यू देखें</span>
-                              </div>
-
-                              {/* Graphic Bottom Plate: Headline & Permanent Promo Strip */}
-                              <div className="relative z-10 space-y-2 pt-3">
-                                {/* Reporter Badge if present */}
-                                {card.reporterName && (
-                                  <div className="inline-block text-[9px] font-bold px-1.5 py-0.2 bg-amber-400 text-slate-950 rounded shadow-sm">
-                                    🎤 {card.reporterName}
-                                  </div>
-                                )}
-
-                                {/* High-Impact Headline on Gradient Plate */}
-                                <h4 className="text-sm sm:text-base font-black text-white leading-tight font-['Baloo_2',sans-serif] drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] line-clamp-3">
-                                  {card.headline || 'अनाम समाचार'}
-                                </h4>
-
-                                {/* Permanent Official AI News Maker Promo Strip (Complete 2-Line Info with Logo) */}
-                                <div className="py-1.5 px-2 bg-gradient-to-r from-red-700 via-red-600 to-amber-600 rounded-xl text-white shadow-md border border-amber-400/40 flex items-center gap-2">
-                                  <div className="w-7 h-7 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0 shadow-sm border border-amber-300">
+                                  <div className="w-6 h-6 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0 border border-amber-400 shadow">
                                     <img
                                       src="/assets/ai_news_maker_logo.png"
                                       alt="AI News Maker"
@@ -1723,23 +1657,92 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                                       }}
                                     />
                                   </div>
-                                  <div className="min-w-0 flex-1 leading-tight text-[10px] sm:text-[10.5px] font-black">
-                                    <div className="text-amber-200 drop-shadow-xs truncate">
-                                      ऐसी ही खबरों व आकर्षक ग्राफ़िक्स हेतु AI News Maker डाउनलोड करें
+                                  <span className="text-[10.5px] font-black text-white truncate drop-shadow">
+                                    AI News Maker
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-red-600 text-white shadow truncate max-w-[95px]">
+                                    📍 {card.location || 'भोपाल'}
+                                  </span>
+                                  <span className="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 shadow">
+                                    {isTwoPhoto ? '2-फोटो' : (card.category || 'ताज़ा')}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Center Photo Frame: 2-Photo Split or Single Smart Crop */}
+                              <div className="absolute inset-0">
+                                {card.thumbnailUrl ? (
+                                  isTwoPhoto ? (
+                                    <div className="w-full h-full grid grid-cols-2 gap-0.5 bg-slate-900">
+                                      <div className="w-full h-full overflow-hidden">
+                                        <img
+                                          src={card.thumbnailUrl}
+                                          alt={cleanPlainHeadline}
+                                          className={`w-full h-full object-cover ${card.secondaryThumbnailUrl ? 'object-top' : 'object-[22%_20%]'} transition-transform duration-500 group-hover:scale-105`}
+                                        />
+                                      </div>
+                                      <div className="w-full h-full overflow-hidden">
+                                        <img
+                                          src={card.secondaryThumbnailUrl || card.thumbnailUrl}
+                                          alt={cleanPlainHeadline}
+                                          className={`w-full h-full object-cover ${card.secondaryThumbnailUrl ? 'object-top' : 'object-[78%_20%]'} transition-transform duration-500 group-hover:scale-105`}
+                                        />
+                                      </div>
                                     </div>
-                                    <div className="text-[9px] sm:text-[9.5px] text-white/95 font-bold flex items-center gap-1.5 pt-0.5">
-                                      <span>विजिट करें: www.ainewsmaker.online</span>
-                                      <span className="text-amber-300">•</span>
-                                      <span className="text-amber-300 font-extrabold">स्मार्ट स्टूडियो</span>
+                                  ) : (
+                                    <img
+                                      src={card.thumbnailUrl}
+                                      alt={cleanPlainHeadline}
+                                      className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                                    />
+                                  )
+                                ) : (
+                                  <div className="w-full h-full bg-gradient-to-br from-slate-900 via-neutral-900 to-black" />
+                                )}
+                                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-transparent pointer-events-none" />
+                              </div>
+
+                              {/* Hover Zoom Pill */}
+                              <div className="relative z-10 self-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/75 text-amber-300 px-3 py-1 rounded-full text-[10px] font-bold border border-amber-400/40 backdrop-blur-sm shadow flex items-center gap-1">
+                                <Maximize2 className="w-3 h-3" />
+                                <span>फुल प्रीव्यू देखें</span>
+                              </div>
+
+                              {/* Bottom Headline & Clean Marketing Footer */}
+                              <div className="relative z-20 p-2.5 space-y-2 bg-gradient-to-t from-black via-black/90 to-transparent">
+                                <h4 className="text-sm sm:text-[15px] font-black text-white leading-snug font-['Baloo_2',sans-serif] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] line-clamp-3">
+                                  {renderCleanSocialHeadline(card.headline)}
+                                </h4>
+
+                                <div className="py-1.5 px-2 bg-gradient-to-r from-red-700 via-red-600 to-amber-600 rounded-lg text-white shadow-md border border-amber-400/40 flex items-center gap-2">
+                                  <div className="w-6 h-6 rounded bg-white p-0.5 flex items-center justify-center shrink-0">
+                                    <img
+                                      src="/assets/ai_news_maker_logo.png"
+                                      alt="AI News Maker"
+                                      className="w-full h-full object-contain"
+                                      onError={(e) => {
+                                        (e.currentTarget as any).style.display = 'none';
+                                      }}
+                                    />
+                                  </div>
+                                  <div className="min-w-0 flex-1 leading-tight">
+                                    <div className="text-[9.5px] font-black text-amber-200 truncate">
+                                      स्मार्ट न्यूज़ ग्राफ़िक्स हेतु AI News Maker
+                                    </div>
+                                    <div className="text-[8.5px] text-white/95 font-bold truncate">
+                                      www.ainewsmaker.online • स्मार्ट स्टूडियो
                                     </div>
                                   </div>
-                                  <span className="shrink-0 text-xs">📲</span>
+                                  <span className="shrink-0 text-[11px]">📲</span>
                                 </div>
                               </div>
                             </div>
 
-                            {/* Metadata & Actions Area (Below Graphic) */}
-                            <div className="space-y-2 pt-1">
+                            {/* Metadata & Admin Edit / Delete / Share Controls */}
+                            <div className="space-y-2 pt-0.5">
                               <div className="flex items-center justify-between text-[11px] text-slate-400">
                                 <div className="flex items-center gap-1 text-slate-400">
                                   <Clock className="w-3 h-3" />
@@ -1754,51 +1757,45 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                                 </div>
 
                                 {isAdmin && (
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteSocialFeedCard(card.id)}
-                                    className="p-1 text-slate-500 hover:text-red-400 rounded transition cursor-pointer"
-                                    title="कार्ड हटाएँ"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingSocialCard({
+                                          ...card,
+                                          seoHashtagsText: Array.isArray(card.seoHashtags)
+                                            ? card.seoHashtags.join(' ')
+                                            : '#AINewsMaker #BreakingNews',
+                                        })
+                                      }
+                                      className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
+                                      title="एडिट व Google SEO पब्लिश करें"
+                                    >
+                                      <FileEdit className="w-3 h-3" />
+                                      <span>एडिट</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteSocialFeedCard(card.id)}
+                                      className="p-1 text-slate-500 hover:text-red-400 rounded transition cursor-pointer"
+                                      title="कार्ड हटाएँ"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 )}
                               </div>
 
-                              {/* Distinct Actions: WhatsApp Share for Brand vs Pure SEO for User */}
-                              {isBrandCard ? (
-                                <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                                  <a
-                                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent(postShareText)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
-                                    title="WhatsApp पर शेयर करें"
-                                  >
-                                    <Share2 className="w-3.5 h-3.5" />
-                                    <span>📱 WhatsApp पर शेयर करें</span>
-                                  </a>
-                                </div>
-                              ) : (
-                                <div className="p-2.5 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-[10px] text-cyan-200 space-y-1.5 border-t border-slate-800">
-                                  <div className="flex items-center justify-between">
-                                    <span className="font-bold text-cyan-300 flex items-center gap-1.5">
-                                      <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                                      <span>Google Image SEO Index</span>
-                                    </span>
-                                    <span className="text-emerald-400 font-bold bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-700/60 text-[9.5px]">
-                                      ✓ Ready for Indexing
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center justify-between text-[10px] text-slate-300 pt-0.5">
-                                    <span>चैनल: <strong className="text-amber-300 font-bold">{card.channelName || 'Anmol Sandesh'}</strong></span>
-                                    <span>स्थान: <strong className="text-white font-bold">{card.location || 'उमरिया / अनूपपुर'}</strong></span>
-                                  </div>
-                                  <div className="text-[9.5px] text-cyan-300/80 font-mono truncate">
-                                    SEO Meta: {(card.seoHashtags || ['#AnmolSandesh', '#DigitalPatrakar', '#AINewsMaker']).join(' ')}
-                                  </div>
-                                </div>
-                              )}
+                              <a
+                                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(postShareText)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                                title="WhatsApp पर शेयर करें"
+                              >
+                                <Share2 className="w-3.5 h-3.5" />
+                                <span>📱 WhatsApp पर शेयर करें</span>
+                              </a>
                             </div>
                           </div>
                         );
@@ -2959,54 +2956,81 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
             </button>
 
             {/* 4:5 Preview Canvas Container */}
-            <div className="relative w-full aspect-[4/5] bg-slate-950 overflow-hidden flex flex-col justify-between p-4 sm:p-5 select-none">
-              {selectedSocialPreviewCard.thumbnailUrl ? (
-                <img
-                  src={selectedSocialPreviewCard.thumbnailUrl}
-                  alt={selectedSocialPreviewCard.headline}
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-              ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-neutral-900 to-black">
-                  <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#f59e0b_1px,transparent_1px)] [background-size:16px_16px]" />
-                  <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-800 text-7xl font-black select-none pointer-events-none opacity-20">
-                    NEWS
-                  </div>
-                </div>
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/75 pointer-events-none" />
-
-              {/* Top Bar */}
-              <div className="relative z-10 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shadow">
-                    AI
-                  </div>
-                  <span className="text-xs sm:text-sm font-black text-white drop-shadow">
-                    {selectedSocialPreviewCard.cardType === 'brand' || selectedSocialPreviewCard.isOfficialBrand
-                      ? 'AI News Maker Official'
-                      : selectedSocialPreviewCard.channelName || 'यूज़र चैनल'}
-                  </span>
-                </div>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded bg-red-600 text-white shadow uppercase">
-                  {selectedSocialPreviewCard.category || 'ताज़ा समाचार'}
-                </span>
+            <div className="relative w-full aspect-[4/5] bg-slate-950 overflow-hidden flex flex-col justify-between select-none">
+              <div className="absolute inset-0">
+                {selectedSocialPreviewCard.thumbnailUrl ? (
+                  selectedSocialPreviewCard.templateVariant === 'two_photo' ? (
+                    <div className="w-full h-full grid grid-cols-2 gap-0.5 bg-slate-900">
+                      <div className="w-full h-full overflow-hidden">
+                        <img
+                          src={selectedSocialPreviewCard.thumbnailUrl}
+                          alt={selectedSocialPreviewCard.headline}
+                          className={`w-full h-full object-cover ${selectedSocialPreviewCard.secondaryThumbnailUrl ? 'object-top' : 'object-[22%_20%]'}`}
+                        />
+                      </div>
+                      <div className="w-full h-full overflow-hidden">
+                        <img
+                          src={selectedSocialPreviewCard.secondaryThumbnailUrl || selectedSocialPreviewCard.thumbnailUrl}
+                          alt={selectedSocialPreviewCard.headline}
+                          className={`w-full h-full object-cover ${selectedSocialPreviewCard.secondaryThumbnailUrl ? 'object-top' : 'object-[78%_20%]'}`}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <img
+                      src={selectedSocialPreviewCard.thumbnailUrl}
+                      alt={selectedSocialPreviewCard.headline}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  )
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-slate-900 via-neutral-900 to-black" />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-transparent pointer-events-none" />
               </div>
 
-              {/* Bottom Headline & Promo */}
-              <div className="relative z-10 space-y-2.5">
-                {selectedSocialPreviewCard.reporterName && (
-                  <div className="inline-block text-[10px] font-bold px-2 py-0.5 bg-amber-400 text-slate-950 rounded shadow">
-                    🎤 {selectedSocialPreviewCard.reporterName}
+              {/* Top Bar Inside Frame: Logo + Location + Category */}
+              <div className="relative z-10 flex items-center justify-between gap-2 px-4 py-3 bg-gradient-to-b from-black/90 via-black/75 to-transparent pr-14">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0 border border-amber-400 shadow">
+                    <img
+                      src="/assets/ai_news_maker_logo.png"
+                      alt="AI News Maker"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
-                )}
-                <h3 className="text-base sm:text-lg font-black text-white leading-tight font-['Baloo_2',sans-serif] drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
-                  {selectedSocialPreviewCard.headline}
+                  <span className="text-xs sm:text-sm font-black text-white truncate drop-shadow">
+                    AI News Maker Official
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-600 text-white shadow">
+                    📍 {selectedSocialPreviewCard.location || 'भोपाल'}
+                  </span>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-400 text-slate-950 shadow">
+                    {selectedSocialPreviewCard.category || 'ताज़ा समाचार'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Bottom Headline & Clean Marketing Footer */}
+              <div className="relative z-10 p-4 space-y-2.5 bg-gradient-to-t from-black via-black/90 to-transparent">
+                <h3 className="text-base sm:text-lg font-black text-white leading-snug font-['Baloo_2',sans-serif] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                  {renderCleanSocialHeadline(selectedSocialPreviewCard.headline)}
                 </h3>
-                <div className="py-2 px-3 bg-gradient-to-r from-red-600 via-amber-600 to-red-600 rounded-xl text-white font-black text-xs flex items-center justify-between shadow-lg border border-white/20">
-                  <div className="flex items-center gap-2 truncate">
-                    <span className="w-4 h-4 rounded bg-white text-slate-950 flex items-center justify-center font-black text-[9px] shrink-0">AI</span>
-                    <span className="truncate">ऐसी ही खबरों व आकर्षक ग्राफ़िक्स के लिए आज ही AI News Maker डाउनलोड करें!</span>
+                <div className="py-2 px-3 bg-gradient-to-r from-red-700 via-red-600 to-amber-600 rounded-xl text-white font-black text-xs flex items-center justify-between gap-2 shadow-lg border border-amber-400/40">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded bg-white p-0.5 shrink-0">
+                      <img src="/assets/ai_news_maker_logo.png" alt="AI" className="w-full h-full object-contain" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-black text-amber-200 truncate">
+                        स्मार्ट न्यूज़ ग्राफ़िक्स हेतु AI News Maker
+                      </div>
+                      <div className="text-[9.5px] text-white/95 truncate">
+                        www.ainewsmaker.online • स्मार्ट स्टूडियो
+                      </div>
+                    </div>
                   </div>
                   <span className="shrink-0 text-sm">📲</span>
                 </div>
@@ -3015,26 +3039,183 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
 
             {/* Modal Footer Controls */}
             <div className="p-3.5 bg-slate-900 border-t border-slate-800 space-y-2">
-              {selectedSocialPreviewCard.cardType === 'brand' || selectedSocialPreviewCard.isOfficialBrand ? (
+              <div className="flex items-center gap-2">
                 <a
                   href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                    `${selectedSocialPreviewCard.headline}\n\n📲 पूरी खबर और लाइव डिजिटल न्यूज़ कार्ड्स देखें: https://www.ainewsmaker.online\n\n#AINewsMaker #BreakingNews #ताज़ा_समाचार`
+                    `${String(selectedSocialPreviewCard.headline || '').replace(/\[\/?(?:yellow|red|gold)\]/gi, '')}\n\n📲 पूरी खबर और लाइव डिजिटल न्यूज़ कार्ड्स देखें: https://www.ainewsmaker.online\n\n#AINewsMaker #BreakingNews #ताज़ा_समाचार`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 text-white font-black text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 text-white font-black text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
                 >
                   <Share2 className="w-4 h-4" />
                   <span>📱 WhatsApp पर शेयर करें</span>
                 </a>
-              ) : (
-                <div className="p-2.5 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-xs text-cyan-200 space-y-1 text-center">
-                  <div className="font-bold text-cyan-300">🔍 Google Image SEO Indexing Active</div>
-                  <div className="text-[11px] text-slate-400">
-                    यह कार्ड Google Images सर्च पर AI News Maker बैकलिंक और कीवर्ड्स के साथ इंडेक्स किया जाता है।
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingSocialCard({
+                        ...selectedSocialPreviewCard,
+                        seoHashtagsText: Array.isArray(selectedSocialPreviewCard.seoHashtags)
+                          ? selectedSocialPreviewCard.seoHashtags.join(' ')
+                          : '#AINewsMaker #BreakingNews',
+                      });
+                    }}
+                    className="py-2.5 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileEdit className="w-4 h-4" />
+                    <span>एडिट</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Master Admin Social Feed Brand Card Edit & Google SEO Publish Modal */}
+      {editingSocialCard && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="max-w-lg w-full bg-slate-900 border-2 border-amber-500/60 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-sm font-black text-amber-300">✏️ ब्रांड कार्ड एडिट व Google SEO पब्लिश</h3>
+                <p className="text-[11px] text-slate-400">हेडलाइन, लोकेशन, 1/2 फोटो फ्रेम व SEO टैग्स अपडेट करें</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingSocialCard(null)}
+                className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-300 mb-1">हेडलाइन:</label>
+                <textarea
+                  rows={2}
+                  value={editingSocialCard.headline || ''}
+                  onChange={(e) => setEditingSocialCard({ ...editingSocialCard, headline: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">लोकेशन:</label>
+                  <input
+                    type="text"
+                    value={editingSocialCard.location || ''}
+                    onChange={(e) => setEditingSocialCard({ ...editingSocialCard, location: e.target.value })}
+                    placeholder="उदा. भोपाल"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">फोटो लेआउट:</label>
+                  <select
+                    value={editingSocialCard.templateVariant || 'single'}
+                    onChange={(e) => setEditingSocialCard({ ...editingSocialCard, templateVariant: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white cursor-pointer"
+                  >
+                    <option value="single">1 फोटो (Single Frame)</option>
+                    <option value="two_photo">2 फोटो फ्रेम (Two-Frame Split)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">फोटो 1 (URL या अपलोड):</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={editingSocialCard.thumbnailUrl || ''}
+                      onChange={(e) => setEditingSocialCard({ ...editingSocialCard, thumbnailUrl: e.target.value })}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-[11px]"
+                    />
+                    <label className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold cursor-pointer shrink-0">
+                      अपलोड
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          const r = new FileReader();
+                          r.onload = (ev) => {
+                            if (ev.target?.result) setEditingSocialCard({ ...editingSocialCard, thumbnailUrl: String(ev.target.result) });
+                          };
+                          r.readAsDataURL(f);
+                        }}
+                      />
+                    </label>
                   </div>
                 </div>
-              )}
+                {editingSocialCard.templateVariant === 'two_photo' && (
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">फोटो 2 (URL या अपलोड):</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={editingSocialCard.secondaryThumbnailUrl || ''}
+                        onChange={(e) => setEditingSocialCard({ ...editingSocialCard, secondaryThumbnailUrl: e.target.value })}
+                        placeholder="वैकल्पिक (खाली होने पर फोटो 1 स्प्लिट)"
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-[11px]"
+                      />
+                      <label className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold cursor-pointer shrink-0">
+                        अपलोड
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const r = new FileReader();
+                            r.onload = (ev) => {
+                              if (ev.target?.result) setEditingSocialCard({ ...editingSocialCard, secondaryThumbnailUrl: String(ev.target.result) });
+                            };
+                            r.readAsDataURL(f);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-300 mb-1">Google SEO हैशटैग्स:</label>
+                <input
+                  type="text"
+                  value={editingSocialCard.seoHashtagsText || ''}
+                  onChange={(e) => setEditingSocialCard({ ...editingSocialCard, seoHashtagsText: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-cyan-300 font-mono text-[11px]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setEditingSocialCard(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+              >
+                रद्द करें
+              </button>
+              <button
+                type="button"
+                disabled={savingSocialEdit}
+                onClick={handleSaveSocialCardEdit}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-50"
+              >
+                {savingSocialEdit ? 'पब्लिश हो रहा है...' : '💾 सेव करें व Google SEO पब्लिश करें'}
+              </button>
             </div>
           </div>
         </div>

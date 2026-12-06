@@ -3756,22 +3756,15 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     {/* Media Image Banner: 4:5 Text Breaking Box when newsType==='text_breaking', otherwise 16:9 Thumbnail */}
                     {post.newsType === 'text_breaking' ? (
                       (() => {
-                        const tbBgUrl = (post as any).textBreakingBgUrl || '';
-                        const tbBgHex = (post as any).textBreakingBgHex || '#F1F5F9';
-                        const isDarkTbBg = Boolean(tbBgUrl) || ['#0F172A', '#7F1D1D', '#1E3A8A', '#000000'].includes(tbBgHex.toUpperCase());
+                        const tbBgUrl = (post as any).textBreakingBgUrl || ((post as any).textBreakingBgHex ? '' : '/assets/default_crimson_pattern_bg.jpg');
+                        const tbBgHex = (post as any).textBreakingBgHex || '#7F1D1D';
+                        const isDarkTbBg = Boolean(tbBgUrl) || !['#FFFFFF', '#F1F5F9', '#F4ECE1', '#FEF3C7', '#FFF8EB'].includes(tbBgHex.toUpperCase());
                         const tbRibbonUrl =
                           (post as any).textBreakingRibbonUrl ||
                           BUILTIN_RIBBONS.find((r) => r.id === (post as any).textBreakingRibbonId)?.url ||
                           '/assets/breaking_news_ribbon.svg';
-                        const tbLogoUrl =
-                          (currentUser as any)?.channelLogoPngUrl ||
-                          (currentUser as any)?.channelLogoUrl ||
-                          (currentUser as any)?.channelLogo ||
-                          (currentUser as any)?.profileLogo ||
-                          getSavedChannelProfile()?.channelLogoUrl ||
-                          '';
                         const tbHeadline = cleanViewerHeadline(post.title);
-                        const tbSub = post.subheadline || (post as any).subHeadline || '';
+                        const tbSub = (post.subheadline || (post as any).subHeadline || post.summary || '').trim();
                         return (
                           <div
                             onClick={() => setDetailModalPost(post)}
@@ -3784,9 +3777,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                               fontFamily: "'Baloo 2', 'Noto Sans Devanagari', sans-serif",
                             }}
                           >
-                            {tbBgUrl && <div className="absolute inset-0 bg-black/45 pointer-events-none" />}
+                            {tbBgUrl && <div className="absolute inset-0 bg-black/25 pointer-events-none" />}
                             <div className="relative z-10 flex items-center justify-between px-2.5 pt-2">
-                              <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-black">⚡ टेक्स्ट ब्रेकिंग</span>
+                              <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-black shadow">⚡ ताज़ा ख़बर</span>
                               {canModerate && (
                                 <button
                                   type="button"
@@ -3801,20 +3794,17 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                                 </button>
                               )}
                             </div>
-                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-3 text-center gap-2">
-                              {tbLogoUrl && (
-                                <img src={tbLogoUrl} alt="Logo" className="h-7 w-auto object-contain" />
-                              )}
+                            <div className="relative z-10 flex-1 flex flex-col items-center justify-start pt-3 px-3 text-center gap-2.5">
                               <img
                                 src={tbRibbonUrl}
-                                alt="Ribbon"
-                                className={`${tbLogoUrl ? 'h-8' : 'h-10'} w-auto object-contain`}
+                                alt="ताज़ा ख़बर"
+                                className="h-9 w-auto object-contain drop-shadow-md"
                               />
-                              <h4 className={`${tbLogoUrl ? 'text-sm' : 'text-base'} font-black leading-snug line-clamp-3 ${isDarkTbBg ? 'text-white' : 'text-slate-950'}`}>
+                              <h4 className={`text-lg font-black leading-snug line-clamp-3 ${isDarkTbBg ? 'text-white drop-shadow' : 'text-slate-950'}`}>
                                 {tbHeadline}
                               </h4>
                               {tbSub && (
-                                <p className={`text-[11px] font-bold line-clamp-2 ${isDarkTbBg ? 'text-amber-200' : 'text-slate-700'}`}>
+                                <p className={`text-xs font-bold line-clamp-2 leading-snug ${isDarkTbBg ? 'text-amber-200' : 'text-slate-800'}`}>
                                   {tbSub}
                                 </p>
                               )}
@@ -4600,18 +4590,18 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       </div>
                     ) : post.newsType === 'text_breaking' ? (
                       (() => {
-                        const tbBgUrl = (post as any).textBreakingBgUrl || '';
-                        const tbBgHex = (post as any).textBreakingBgHex || '#F1F5F9';
-                        const isDarkTbBg = Boolean(tbBgUrl) || ['#0F172A', '#7F1D1D', '#1E3A8A', '#000000'].includes(tbBgHex.toUpperCase());
+                        const tbBgUrl = (post as any).textBreakingBgUrl || ((post as any).textBreakingBgHex ? '' : '/assets/default_crimson_pattern_bg.jpg');
+                        const tbBgHex = (post as any).textBreakingBgHex || '#7F1D1D';
+                        const isDarkTbBg = Boolean(tbBgUrl) || !['#FFFFFF', '#F1F5F9', '#F4ECE1', '#FEF3C7', '#FFF8EB'].includes(tbBgHex.toUpperCase());
                         const tbRibbonUrl =
                           (post as any).textBreakingRibbonUrl ||
                           BUILTIN_RIBBONS.find((r) => r.id === (post as any).textBreakingRibbonId)?.url ||
                           '/assets/breaking_news_ribbon.svg';
-                        const tbLogoUrl = (currentUser as any)?.channelLogo || (currentUser as any)?.profileLogo || '/assets/breaking_news_wala_logo.png';
                         const tbHeadline = cleanViewerHeadline(post.title);
                         const tbWords = tbHeadline.split(/\s+/).filter(Boolean);
                         const hlStart = tbWords.length >= 4 ? Math.floor(tbWords.length * 0.25) : 0;
                         const hlEnd = tbWords.length >= 4 ? Math.ceil(tbWords.length * 0.72) : tbWords.length;
+                        const tbSubText = (post.subheadline || (post as any).subHeadline || post.summary || '').trim();
                         return (
                           <div
                             onClick={() => setDetailModalPost(post)}
@@ -4629,34 +4619,26 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             }}
                             title="क्लिक करके पूरा ब्रेकिंग समाचार देखें"
                           >
-                            {tbBgUrl && <div className="absolute inset-0 bg-black/45 pointer-events-none" />}
+                            {tbBgUrl && <div className="absolute inset-0 bg-black/25 pointer-events-none" />}
                             {/* Top Badge + Quick Actions */}
                             <div className="relative z-10 flex items-center justify-between gap-2 px-3 pt-2.5">
                               <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black tracking-wider uppercase shadow-md ring-1 ring-white/30">
-                                ⚡ टेक्स्ट ब्रेकिंग
+                                ⚡ ताज़ा ख़बर
                               </span>
                               <div className="flex items-center gap-1.5">
                                 {renderCardActions(post)}
                               </div>
                             </div>
 
-                            {/* Center Editorial Structure: Logo -> Ribbon -> Highlighted Headline -> Subheadline */}
-                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-2 text-center gap-2">
-                              <img
-                                src={tbLogoUrl}
-                                alt="Channel Logo"
-                                className="h-8 w-auto max-w-[120px] object-contain drop-shadow-sm"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).src = '/assets/breaking_news_wala_logo.png';
-                                }}
-                              />
+                            {/* Top-Aligned Editorial Structure (No Logo): Ribbon -> Larger Highlighted Headline -> Subheadline */}
+                            <div className="relative z-10 flex-1 flex flex-col items-center justify-start pt-4 px-4 pb-2 text-center gap-3">
                               <img
                                 src={tbRibbonUrl}
                                 alt="Breaking Ribbon"
-                                className="h-9 sm:h-11 w-auto max-w-[210px] object-contain drop-shadow-md"
+                                className="h-10 sm:h-12 w-auto max-w-[220px] object-contain drop-shadow-md"
                               />
                               <h4
-                                className={`text-lg sm:text-xl font-black leading-snug tracking-tight ${
+                                className={`text-xl sm:text-2xl font-black leading-snug tracking-tight ${
                                   isDarkTbBg ? 'text-white drop-shadow' : 'text-slate-950'
                                 }`}
                               >
@@ -4675,15 +4657,15 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                                   </span>
                                 ))}
                               </h4>
-                              {(post.subheadline || (post as any).subHeadline) && (
+                              {tbSubText && (
                                 <p
-                                  className={`text-xs font-bold leading-snug px-2 py-1 rounded-lg ${
+                                  className={`text-xs sm:text-sm font-bold leading-snug line-clamp-2 px-2.5 py-1.5 rounded-lg ${
                                     isDarkTbBg
-                                      ? 'text-amber-100 bg-black/45 border border-red-500/30'
-                                      : 'text-slate-800 bg-white/80 border border-red-200'
+                                      ? 'text-amber-100 bg-black/40 border border-red-500/30'
+                                      : 'text-slate-800 bg-white/85 border border-red-200'
                                   }`}
                                 >
-                                  {post.subheadline || (post as any).subHeadline}
+                                  {tbSubText}
                                 </p>
                               )}
                             </div>

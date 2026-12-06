@@ -18418,17 +18418,25 @@ app.get("/api/social-feed", (_req, res) => {
   const sorted = [...items].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return res.json({ success: true, count: sorted.length, feed: sorted });
 });
-app.post("/api/social-feed", (req, res) => {
+app.post("/api/social-feed", async (req, res) => {
   try {
     const cardItem = req.body;
     if (!cardItem || !cardItem.id) {
       return res.status(400).json({ error: "\u0915\u093E\u0930\u094D\u0921 \u0911\u092C\u094D\u091C\u0947\u0915\u094D\u091F \u0914\u0930 ID \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948" });
     }
     let cleanThumb = cardItem.thumbnailUrl || "";
-    if (typeof cleanThumb === "string" && (cleanThumb.startsWith("data:") || cleanThumb.length > 500)) {
+    if (typeof cleanThumb === "string" && cleanThumb.startsWith("data:")) {
+      cleanThumb = await saveFrameBase64AssetAsync(cleanThumb, "social_card_main");
+    } else if (typeof cleanThumb === "string" && cleanThumb.length > 500) {
       cleanThumb = "";
     }
-    const channel = String(cardItem.channelName || "AI News Maker");
+    let cleanSecondaryThumb = cardItem.secondaryThumbnailUrl || "";
+    if (typeof cleanSecondaryThumb === "string" && cleanSecondaryThumb.startsWith("data:")) {
+      cleanSecondaryThumb = await saveFrameBase64AssetAsync(cleanSecondaryThumb, "social_card_sec");
+    } else if (typeof cleanSecondaryThumb === "string" && cleanSecondaryThumb.length > 500) {
+      cleanSecondaryThumb = "";
+    }
+    const channel = String(cardItem.channelName || "AI News Maker Official");
     const isBrand = Boolean(
       cardItem.cardType === "brand" || cardItem.isOfficialBrand || channel.toLowerCase().includes("ai news maker") || channel.toLowerCase().includes("breaking news wala")
     );
@@ -18436,12 +18444,15 @@ app.post("/api/social-feed", (req, res) => {
       id: String(cardItem.id),
       headline: String(cardItem.headline || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930").slice(0, 300),
       caption: String(cardItem.caption || "").slice(0, 500),
-      category: String(cardItem.category || "General").slice(0, 50),
+      category: String(cardItem.category || "\u092A\u094D\u0930\u092E\u0941\u0916 \u0916\u092C\u0930").slice(0, 50),
+      location: String(cardItem.location || "\u092D\u094B\u092A\u093E\u0932").slice(0, 60),
       channelName: channel.slice(0, 80),
-      reporterName: String(cardItem.reporterName || "\u0938\u0902\u0935\u093E\u0926\u0926\u093E\u0924\u093E").slice(0, 80),
+      reporterName: String(cardItem.reporterName || "AI News Desk").slice(0, 80),
       cardType: isBrand ? "brand" : "user",
       isOfficialBrand: isBrand,
+      templateVariant: cardItem.templateVariant === "two_photo" ? "two_photo" : cardItem.templateVariant === "circle_photo" ? "circle_photo" : "single",
       thumbnailUrl: cleanThumb,
+      ...cleanSecondaryThumb ? { secondaryThumbnailUrl: cleanSecondaryThumb } : {},
       aspectRatio: cardItem.aspectRatio || "4:5",
       seoHashtags: Array.isArray(cardItem.seoHashtags) && cardItem.seoHashtags.length > 0 ? cardItem.seoHashtags : [
         "#AINewsMaker",
