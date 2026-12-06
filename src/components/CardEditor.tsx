@@ -5138,18 +5138,23 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               const targetType = isBollywoodCtx ? 'celebrity_cutout' : 'leader_cutout';
               const matchingCutouts = personCutoutItems.filter((it) => it.type === targetType);
               if (matchingCutouts.length === 0) return null;
-              const personNames = Array.from(new Set(matchingCutouts.map((it) => it.category || 'general').filter((c) => c !== 'general')));
+              const personNames = Array.from(new Set(matchingCutouts.map((it) => (it.category || 'general').trim()).filter((c) => c && c !== 'general')));
               const speakerLower = (card.speakerName || '').trim().toLowerCase();
               const autoSpeakerCat = speakerLower
                 ? personNames.find((p) => p.toLowerCase().includes(speakerLower) || speakerLower.includes(p.toLowerCase()))
                 : undefined;
               const activePersonFilter = selectedStudioPersonCat !== 'all' ? selectedStudioPersonCat : (autoSpeakerCat || 'all');
-              const displayedCutouts = matchingCutouts.filter((it) => activePersonFilter === 'all' || it.category === activePersonFilter);
+              const activeFilterLower = activePersonFilter.trim().toLowerCase();
+              const displayedCutouts = matchingCutouts.filter((it) =>
+                activePersonFilter === 'all' ||
+                (it.category || '').trim().toLowerCase() === activeFilterLower ||
+                (it.name || '').trim().toLowerCase().includes(activeFilterLower)
+              );
               return (
                 <div className="p-3 rounded-xl bg-sky-950/25 border border-sky-500/40 space-y-2 mb-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-black text-sky-300">
-                      {isBollywoodCtx ? '🌟 सेलिब्रिटी लाइब्रेरी (PNG कटआउट चुनें):' : '🎙️ एसेट / लीडर लाइब्रेरी (PNG फोटो चुनें):'}
+                      {isBollywoodCtx ? '🌟 सेलिब्रिटी लाइब्रेरी (PNG कटआउट चुनें):' : `🎙️ एसेट / लीडर लाइब्रेरी (${displayedCutouts.length} फोटो):`}
                     </span>
                     <select
                       value={activePersonFilter}
@@ -5168,12 +5173,16 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         <button
                           key={it.id}
                           type="button"
-                          onClick={() => onChange({
-                            photoUrl: it.url,
-                            images: { ...card.images, main: it.url },
-                            imagePositions: { ...(card.imagePositions || {}), main: { x: 50, y: 50, zoom: 1 } },
-                            ...(it.category && it.category !== 'general' && !card.speakerName ? { speakerName: it.category } : {}),
-                          })}
+                          onClick={() => {
+                            const leaderDesig = (it as any).designation || (it as any).description || '';
+                            onChange({
+                              photoUrl: it.url,
+                              images: { ...card.images, main: it.url },
+                              imagePositions: { ...(card.imagePositions || {}), main: { x: 50, y: 50, zoom: 1 } },
+                              ...(it.category && it.category !== 'general' ? { speakerName: it.category.trim() } : {}),
+                              ...(leaderDesig ? { speakerDesignation: String(leaderDesig).trim() } : {}),
+                            });
+                          }}
                           className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition flex flex-col items-center bg-slate-900 ${
                             card.images?.main === it.url ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-sky-500/40 hover:border-amber-400'
                           }`}

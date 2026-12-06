@@ -2014,7 +2014,9 @@ async function drawAuthoritativeDynamicFrameCanvas(
           }
         } else if ((hasPackagePngOverlay && sIdx === 0) || slot.cropMode === 'contain' || slot.slotType === 'cutout' || slot.bgRemoval) {
           const isBayanCutout = Boolean(isStatementFrame && !(hasPackagePngOverlay && sIdx === 0));
-          const effectiveZoom = (isBayanCutout && (!crop.zoom || crop.zoom === 1)) ? 1.24 : zoom;
+          const effectiveZoom = isBayanCutout
+            ? ((!crop.zoom || crop.zoom === 1) ? 1.24 : zoom * 1.24)
+            : zoom;
           const imgRatio = pImg.naturalWidth / Math.max(1, pImg.naturalHeight);
           const slotRatio = slotW / Math.max(1, slotH);
           let dw = slotW;
@@ -2026,8 +2028,10 @@ async function drawAuthoritativeDynamicFrameCanvas(
           }
           const zoomedW = dw * effectiveZoom;
           const zoomedH = dh * effectiveZoom;
-          const dx = slotX + (slotW - zoomedW) * cropX;
-          const dy = slotY + (slotH - zoomedH);
+          const panShiftX = isBayanCutout ? (((crop.x ?? 50) - 50) / 100) * slotW * 0.65 : 0;
+          const panShiftY = isBayanCutout ? (((crop.y ?? 50) - 50) / 100) * slotH * 0.65 : 0;
+          const dx = (slotX + (slotW - zoomedW) * 0.5) + panShiftX;
+          const dy = (slotY + (slotH - zoomedH)) + panShiftY;
           ctx.save();
           if (canvasFilterStr && canvasFilterStr !== 'none') ctx.filter = canvasFilterStr;
           ctx.drawImage(pImg, dx, dy, zoomedW, zoomedH);

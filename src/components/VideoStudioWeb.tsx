@@ -855,6 +855,7 @@ function drawAuthoritativeDynamicVideoFrame(
     const maxBoxH = Math.max(24, headH - 12);
     let lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor(maxBoxW / (fSize * 0.48))), maxLines);
     const doesHeadlineOverflow = (sz: number, lns: string[]) => {
+      if (lns.length > maxLines) return true;
       if (lns.length * (sz * 1.2 + dynLineGapPx) > maxBoxH) return true;
       ctx.font = `900 ${sz}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
       return lns.some((ln) => {
@@ -864,7 +865,7 @@ function drawAuthoritativeDynamicVideoFrame(
         return w > maxBoxW;
       });
     };
-    while (fSize > Math.round(14 * scale) && doesHeadlineOverflow(fSize, lines)) {
+    while (fSize > Math.round(12 * scale) && doesHeadlineOverflow(fSize, lines)) {
       fSize -= 1;
       lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor(maxBoxW / (fSize * 0.48))), maxLines);
     }
@@ -3390,12 +3391,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         isTestFrame: false,
       }));
 
-    const isCurrentDoubleVideo = Boolean(initialVideo?.isDoubleVideo);
+    const isCurrentDoubleVideo = Boolean(
+      initialVideo?.isDoubleVideo ||
+      initialVideo?.secondaryVideoUrl ||
+      (Array.isArray(initialVideo?.secondaryVideoUrls) && initialVideo.secondaryVideoUrls.length > 0)
+    );
     const dynamicMatching = dynamicConvertedVideoFrames.filter((df) => {
       const isPendingTest = Boolean((df as any).isTestFrame);
       if (isPendingTest && !isAdminViewer) return false;
       const isFrameDoubleVideo = Boolean(df.rawDynamicFrame?.isDoubleVideo || df.rawDynamicFrame?.videoConfig?.isDoubleVideo);
-      // When user explicitly uploaded 2 videos, show only Double Video frames; in normal Studio view, show ALL frames including Two Window Frame
+      // Strict Rule: When a video is saved as Two-Window, ONLY Two-Window frames are allowed/clickable
       if (isCurrentDoubleVideo && !isFrameDoubleVideo) return false;
       const mode = (df as any).videoTargetMode || 'quick_video';
       // In Admin Test Frames or Double Video frames, allow matching across modes so every Two Window / Test frame appears
@@ -3418,10 +3423,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       }
     }
     return combined;
-  }, [aspect, isOnly4_5, cropRegion, dynamicConvertedVideoFrames, isReadyToUseMode, isAdminViewer]);
+  }, [aspect, isOnly4_5, cropRegion, dynamicConvertedVideoFrames, isReadyToUseMode, isAdminViewer, initialVideo?.isDoubleVideo, initialVideo?.secondaryVideoUrl]);
 
   // Auto-select first compatible published dynamic frame (or Admin test frame) when selection is empty or removed; clear if none compatible
   useEffect(() => {
+    const isDoubleVid = Boolean(initialVideo?.isDoubleVideo || initialVideo?.secondaryVideoUrl || (Array.isArray(initialVideo?.secondaryVideoUrls) && initialVideo.secondaryVideoUrls.length > 0));
+    if (isDoubleVid) {
+      setSelectedVideoCategoryTab('Two Window Frame');
+    }
     if (compatibleFrames.length === 0) {
       if (selectedFrameId !== '') {
         setSelectedFrameId('');
@@ -3528,7 +3537,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           {categorizedFramesList.map((group) => {
             const isTabActive = activeGroup?.category === group.category;
             const isTabDisabled =
-              Boolean(initialVideo?.isDoubleVideo) &&
+              Boolean(
+                initialVideo?.isDoubleVideo ||
+                initialVideo?.secondaryVideoUrl ||
+                (Array.isArray(initialVideo?.secondaryVideoUrls) && initialVideo.secondaryVideoUrls.length > 0)
+              ) &&
               group.category !== 'Two Window Frame' &&
               !(group.isTestGroup && group.frames.some((f) => Boolean(f.rawDynamicFrame?.isDoubleVideo || f.rawDynamicFrame?.videoConfig?.isDoubleVideo)));
             return (
@@ -8820,8 +8833,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     </div>
                   )}
 
-                  {/* Standard upload and trim controls (Hidden when isFromVideoReels per Part 8.A, 8.D) */}
-                  {!isFromVideoReels && (
+                  {/* Standard upload and trim controls (Hidden for regular users when isFromVideoReels; Admin can always replace/edit Window 1 & Window 2 videos) */}
+                  {(!isFromVideoReels || isAdminViewer) && (
                     <>
                       {/* Upload Main Video / Add Clips Buttons (In Double Video mode, Window 1 is strictly Single Main Video with Audio) */}
                   {(() => {
@@ -9299,29 +9312,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               </div>
                             </div>
                           )}
-                          <span className="text-[11px] font-bold text-slate-400 block">सत्यापित रॉयल्टी-फ्री ट्रैक्स:</span>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            {BUILTIN_NEWS_TRACKS.map((track) => (
-                              <button
-                                key={track.id}
-                                type="button"
-                                onClick={() => {
-                                  setBgmTrack(track.id);
-                                  setCustomAudioUrl('');
-                                  setCustomAudioTitle('');
-                                  if (bgmVolume === 0) setBgmVolume(30);
-                                  newsAudio.playTrack(track.id);
-                                }}
-                                className={`p-2 rounded-lg text-xs font-bold text-left border transition truncate ${
-                                  bgmTrack === track.id
-                                    ? 'bg-amber-400 text-slate-950 border-amber-400 font-black'
-                                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
-                                }`}
-                              >
-                                {track.name}
-                              </button>
-                            ))}
-                          </div>
+                          {adminMusicTracks.length === 0 && (
+                            <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400">
+                              एडमिन म्यूजिक लाइब्रेरी में अभी कोई ट्रैक नहीं है। कृपया एडमिन पैनल से अपना म्यूजिक जोड़ें या नीचे अपना MP3 अपलोड करें।
+                            </div>
+                          )}
                         </div>
 
                         {/* Custom MP3 Upload */}

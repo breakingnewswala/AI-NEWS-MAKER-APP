@@ -3471,6 +3471,37 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     setIsSaving(true);
     setFeedbackMsg(null);
 
+    const shrinkDataUrl = async (url?: string, maxDim = 640, quality = 0.72): Promise<string> => {
+      if (!url || !url.startsWith('data:image/') || url.length < 90000) return url || '';
+      try {
+        const img = new Image();
+        await new Promise<void>((res, rej) => {
+          img.onload = () => res();
+          img.onerror = () => rej();
+          img.src = url;
+        });
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const cw = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+        const ch = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+        const c = document.createElement('canvas');
+        c.width = cw;
+        c.height = ch;
+        const ctx = c.getContext('2d');
+        if (!ctx) return url;
+        ctx.drawImage(img, 0, 0, cw, ch);
+        const isPng = url.startsWith('data:image/png');
+        const out = c.toDataURL(isPng ? 'image/png' : 'image/jpeg', quality);
+        return out.length < url.length ? out : url;
+      } catch {
+        return url;
+      }
+    };
+
+    const safeSampleImg = await shrinkDataUrl(sampleImage, 540, 0.65);
+    const safeSamplePhoto = await shrinkDataUrl(samplePhotoPreview, 540, 0.68);
+    const safePackageBg = await shrinkDataUrl(samplePackageBgUrl, 540, 0.68);
+    const safePrimaryBg = await shrinkDataUrl(primaryBackgroundAsset, 720, 0.72);
+
     const isVideo = generatorMode === 'video';
     const effectiveSaveLogoUrl = videoLogoUrl || currentUser?.channelLogo || currentUser?.profileLogo || '';
     const derivedLogoType: 'png' | 'gif' =
@@ -3505,14 +3536,14 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
       aspectRatio: selectedRatio,
       canvasWidth: selectedRatio === '4:3' ? 1440 : 1080,
       canvasHeight: selectedRatio === '4:5' ? 1350 : selectedRatio === '9:16' ? 1920 : 1080,
-      sampleReferenceUrl: sampleImage,
-      samplePhotoUrl: samplePhotoPreview,
-      packageBgPhoto: samplePackageBgUrl || undefined,
+      sampleReferenceUrl: safeSampleImg.length > 180000 ? '' : safeSampleImg,
+      samplePhotoUrl: safeSamplePhoto.length > 220000 ? '' : safeSamplePhoto,
+      packageBgPhoto: safePackageBg || undefined,
       sampleVideoUrl: sampleVideoPreview,
-      primaryBackgroundAsset: primaryBackgroundAsset || undefined,
+      primaryBackgroundAsset: safePrimaryBg || undefined,
       primaryBackgroundMode: 'image',
       primaryBackgroundHex,
-      previewImageUrl: primaryBackgroundAsset || sampleImage,
+      previewImageUrl: safePrimaryBg || (safeSampleImg.length > 180000 ? '' : safeSampleImg),
       primaryFooterColor: (footerMode === 'png_footer' || footerConfig.isTransparentBg) ? 'transparent' : primaryFooterColor,
       bannedFooterColor: footerMode === 'branding' ? (bannedFooterColors[0] || '') : '',
       bannedFooterColors: footerMode === 'branding' ? bannedFooterColors : [],

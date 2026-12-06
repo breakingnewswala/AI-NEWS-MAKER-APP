@@ -78,6 +78,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
   // New Upload State
   const [isUploading, setIsUploading] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newDesignation, setNewDesignation] = useState('');
   const [newCategory, setNewCategory] = useState('general');
   const [newTargetModes, setNewTargetModes] = useState<string[]>(['bayanbazi', 'suvichar']);
   const [newFileData, setNewFileData] = useState<string>('');
@@ -413,6 +414,8 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
             name: newName.trim(),
             type: activeTab,
             category: newCategory,
+            description: newDesignation.trim() || undefined,
+            ...((activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout') && newDesignation.trim() ? { designation: newDesignation.trim() } : {}),
             targetModes: activeTab === 'suvichar_background' ? newTargetModes : undefined,
             url: newFileData,
             enabled: true,
@@ -1163,6 +1166,16 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                     value={newCategory === 'general' ? '' : newCategory}
                     onChange={(e) => setNewCategory(e.target.value || 'general')}
                     placeholder={activeTab === 'leader_cutout' ? 'उदा. शिवराज सिंह चौहान' : 'उदा. सलमान खान'}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                  />
+                  <label className="text-[11px] font-bold text-amber-300 block pt-1">
+                    {activeTab === 'leader_cutout' ? 'नेता का पद / उपनाम (Designation — वैकल्पिक)' : 'पहचान / उपनाम (Designation — वैकल्पिक)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={newDesignation}
+                    onChange={(e) => setNewDesignation(e.target.value)}
+                    placeholder={activeTab === 'leader_cutout' ? 'उदा. केंद्रीय कृषि मंत्री' : 'उदा. बॉलीवुड अभिनेता'}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
                   />
                   {Array.from(new Set(items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!))).length > 0 && (

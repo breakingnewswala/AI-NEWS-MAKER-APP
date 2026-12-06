@@ -2645,6 +2645,61 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </div>
               </div>
 
+              {/* ChatGPT Single-Paste Auto-Fill Box (Single & Double Video) */}
+              <div className="p-3.5 bg-emerald-950/25 rounded-xl border border-emerald-500/40 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-black text-emerald-300">
+                    📋 ChatGPT मैटर पेस्ट करें (1-Click में Title, Caption व 4 Headlines भरें):
+                  </span>
+                  <span className="text-[10px] text-emerald-200/80">Single / Double दोनों वीडियो के लिए</span>
+                </div>
+                <textarea
+                  rows={3}
+                  placeholder="ChatGPT से कॉपी किया गया पूरा टेक्स्ट यहाँ पेस्ट करें (मुख्य हेडलाइन, वीडियो कैप्शन, Headline 1..4)..."
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (!raw.trim()) return;
+                    const lines = raw.split(/\r?\n/).map((l) => l.trim());
+                    const getSection = (headerRegex: RegExp, stopRegex: RegExp) => {
+                      const startIdx = lines.findIndex((l) => headerRegex.test(l));
+                      if (startIdx === -1) return '';
+                      const collected: string[] = [];
+                      for (let i = startIdx + 1; i < lines.length; i++) {
+                        if (stopRegex.test(lines[i])) break;
+                        if (lines[i]) collected.push(lines[i]);
+                      }
+                      return collected.join('\n').trim();
+                    };
+                    const titleVal = getSection(/मुख्य\s*हेडलाइन/i, /वीडियो\s*कैप्शन|डिस्क्रिप्शन|चार\s*हेडलाइन्स|Headline\s*1/i);
+                    const capVal = getSection(/वीडियो\s*कैप्शन|डिस्क्रिप्शन/i, /चार\s*हेडलाइन्स|Headline\s*1/i);
+                    const extractH = (n: number) => {
+                      const idx = lines.findIndex((l) => new RegExp(`^Headline\\s*${n}\\b`, 'i').test(l));
+                      if (idx === -1) return '';
+                      for (let i = idx + 1; i < lines.length; i++) {
+                        if (/^Headline\s*\d/i.test(lines[i])) break;
+                        if (lines[i]) return lines[i].slice(0, 100);
+                      }
+                      return '';
+                    };
+                    const h1 = extractH(1);
+                    const h2 = extractH(2);
+                    const h3 = extractH(3);
+                    const h4 = extractH(4);
+                    if (titleVal) setAdminTitle(titleVal.slice(0, 120));
+                    if (capVal) setAdminDescription(capVal);
+                    if (h1 || h2 || h3 || h4) {
+                      setAdminHeadlines((prev) => [
+                        h1 || prev[0] || '',
+                        h2 || prev[1] || '',
+                        h3 || prev[2] || '',
+                        h4 || prev[3] || '',
+                      ]);
+                    }
+                  }}
+                  className="w-full p-2.5 bg-slate-950 border border-emerald-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-hidden"
+                />
+              </div>
+
               {/* Step 3: Video Title */}
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
                 <label className="text-xs font-black text-amber-400 flex items-center justify-between">

@@ -1109,15 +1109,29 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 if (df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi' || (isPackageFrame && card.packageBgPhoto)) {
                   return null;
                 }
+                const isSuperBreakingSlotBg = Boolean(
+                  df.newsFrameCategory === 'super_breaking' ||
+                  df.designCategory === 'Super Breaking' ||
+                  df.designCategory === 'Super Breaking Frame'
+                );
+                const sbRibbonTop = (isSuperBreakingSlotBg && df.ribbonConfig?.enabled && df.ribbonConfig?.rect?.y)
+                  ? df.ribbonConfig.rect.y
+                  : 100;
+                const sbSlotTop = isSuperBreakingSlotBg ? Math.max(4, slot.rect.y - 3) : slot.rect.y;
+                const sbSlotH = isSuperBreakingSlotBg ? Math.min(slot.rect.height, sbRibbonTop - sbSlotTop - 2) : slot.rect.height;
                 return (
                   <div
                     key={slot.id || sIdx}
-                    className="absolute overflow-hidden bg-slate-950/60 border border-slate-800/80 flex flex-col items-center justify-center p-4 text-center pointer-events-none select-none backdrop-blur-xs"
+                    className={`absolute overflow-hidden flex flex-col items-center justify-center p-4 text-center pointer-events-none select-none backdrop-blur-xs ${
+                      isSuperBreakingSlotBg
+                        ? 'bg-red-950/85 border border-red-500/50'
+                        : 'bg-slate-950/60 border border-slate-800/80'
+                    }`}
                     style={{
                       left: `${slot.rect.x}%`,
-                      top: `${slot.rect.y}%`,
+                      top: `${sbSlotTop}%`,
                       width: `${slot.rect.width}%`,
-                      height: `${slot.rect.height}%`,
+                      height: `${Math.max(18, sbSlotH)}%`,
                       borderRadius: slot.borderRadius ? `${slot.borderRadius}px` : undefined,
                     }}
                   >
@@ -1154,8 +1168,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               const expandedTop = isBayanbaziSlot ? Math.max(36, slot.rect.y - 16) : slot.rect.y;
               const expandedBottom = isBayanbaziSlot ? Math.min(footerTopLimit, slot.rect.y + slot.rect.height) : (slot.rect.y + slot.rect.height);
               const expandedHeight = Math.max(slot.rect.height, expandedBottom - expandedTop);
-              const bayanDefaultZoomTransform = (!slotCrop?.zoom || slotCrop.zoom === 1) && isBayanbaziSlot && isCutoutSlot
-                ? 'scale(1.24)'
+              const panOffsetX = ((slotCrop?.x ?? 50) - 50) * 0.65;
+              const panOffsetY = ((slotCrop?.y ?? 50) - 50) * 0.65;
+              const effectiveBayanScale = isBayanbaziSlot && isCutoutSlot
+                ? ((!slotCrop?.zoom || slotCrop.zoom === 1) ? 1.24 : slotCrop.zoom * 1.24)
+                : (slotCrop?.zoom ?? 1);
+              const bayanDefaultZoomTransform = isBayanbaziSlot && isCutoutSlot
+                ? `translate(${panOffsetX}%, ${panOffsetY}%) scale(${effectiveBayanScale})`
                 : slotCropStyle.transform;
 
               return (
@@ -1181,7 +1200,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     style={{
                       ...slotCropStyle,
                       objectFit: isCutoutSlot ? 'contain' : ((slot.cropMode as any) || 'cover'),
-                      objectPosition: (hasPackagePngOverlay && sIdx === 0) || (isBayanbaziSlot && isCutoutSlot)
+                      objectPosition: (hasPackagePngOverlay && sIdx === 0)
+                        ? 'center bottom'
+                        : (isBayanbaziSlot && isCutoutSlot)
                         ? 'center bottom'
                         : undefined,
                       transformOrigin: isBayanbaziSlot ? 'center bottom' : slotCropStyle.transformOrigin,
