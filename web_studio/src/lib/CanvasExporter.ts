@@ -1868,7 +1868,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
   );
   const isChangeableBgMode = isStatementFrame || isTextBreakingFrame || isPackageFrame || df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar';
   const pkgMainPhotoCheck = (card.images?.main || (card as any).photoUrl || (card.extractedArticlePhotos || [])[0] || '').trim();
-  const hasPackagePngOverlay = Boolean(isPackageFrame && card.packageBgPhoto && pkgMainPhotoCheck && pkgMainPhotoCheck !== card.packageBgPhoto);
+  const isPkgPngLayoutExp = card.layout === 'package-png' || card.layout === 'package-png-circle';
+  const hasPackagePngOverlay = Boolean(isPackageFrame && isPkgPngLayoutExp && pkgMainPhotoCheck && pkgMainPhotoCheck !== card.packageBgPhoto);
   const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isStatementFrame || isTextBreakingFrame || isPackageFrame))
     ? '/assets/default_crimson_pattern_bg.jpg'
     : undefined;
@@ -2222,7 +2223,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
   }
 
   // LAYER 2.7: PACKAGE FRAME FIXED FOOTER/BACKGROUND PHOTO (Upward header blend; bottom footer area)
-  const effectivePkgBgPhoto = card.packageBgPhoto || (card.layout === 'single' ? card.images?.main : undefined);
+  const effectivePkgBgPhoto = isPkgPngLayoutExp ? card.packageBgPhoto : (card.packageBgPhoto || card.images?.main);
   if (isPackageFrame && effectivePkgBgPhoto) {
     try {
       const pkgBgImg = await loadImage(getSafeImageUrl(effectivePkgBgPhoto));
@@ -2230,7 +2231,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
         const bgY = Math.round(height * (hasPackagePngOverlay ? 0.45 : 0.47));
         const bgH = Math.round(height * (hasPackagePngOverlay ? 0.47 : 0.45));
         ctx.save();
-        ctx.globalAlpha = hasPackagePngOverlay ? 0.85 : 1.0;
+        ctx.globalAlpha = hasPackagePngOverlay ? 0.35 : 1.0;
         if (typeof document !== 'undefined') {
           const tempBg = document.createElement('canvas');
           tempBg.width = width;

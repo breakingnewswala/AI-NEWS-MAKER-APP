@@ -431,6 +431,34 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     return raw ? normalizeDynamicFrame(raw) : null;
   }, [card.customDynamicFrame, card.frameDesign, dynamicFramesRaw]);
 
+  const frameHasSubheadline = React.useMemo(() => {
+    if (!currentDynamicFrame) return true;
+    return Boolean(
+      currentDynamicFrame.statementOptions?.subheadlineRect ||
+      currentDynamicFrame.layers?.some((l) => l.id === 'layer_subheadline' && l.visible !== false)
+    );
+  }, [currentDynamicFrame]);
+
+  const getBgAutoContrastPatch = (bg?: { name?: string; url?: string; color?: string }) => {
+    if (!bg) {
+      return {
+        statementBackgroundColor: undefined,
+        statementBackgroundImageUrl: undefined,
+        headlineTextColor: '#FFFFFF',
+        textColor: '#FFFFFF',
+        highlightColor: '#FFE600',
+      };
+    }
+    const hint = `${bg.name || ''} ${bg.url || ''} ${bg.color || ''}`.toLowerCase();
+    const isLight =
+      /light|white|cream|mint|silver|ivory|beige|pastel|yellow|#fff|#f1f5f9|#fef3c7|#f4ece1|#fff8eb|#f8fafc|#faf5ff|#ecfdf5|सफेद|क्रीम|हल्का/.test(
+        hint
+      );
+    return isLight
+      ? { headlineTextColor: '#0F172A', textColor: '#0F172A', highlightColor: '#DC2626' }
+      : { headlineTextColor: '#FFFFFF', textColor: '#FFFFFF', highlightColor: '#FFE600' };
+  };
+
   const isFrameLogoSwapEnabled = Boolean(
     currentDynamicFrame?.headerConfig?.allowLogoPositionSwitch ||
     currentDynamicFrame?.videoConfig?.allowLogoPositionSwitch
@@ -2904,7 +2932,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => onChange({ statementBackgroundImageUrl: item.url, statementBackgroundColor: undefined })}
+                        onClick={() =>
+                          onChange({
+                            statementBackgroundImageUrl: item.url,
+                            statementBackgroundColor: undefined,
+                            ...getBgAutoContrastPatch({ name: item.name, url: item.url }),
+                          })
+                        }
                         className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
                           isSel ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700'
                         }`}
@@ -3048,13 +3082,23 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </span>
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-0.5">सब-हेडलाइन (Subheadline — हेडर में हेडलाइन के नीचे):</label>
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                <label className="text-[10px] font-bold text-slate-300 block">सब-हेडलाइन (Subheadline — हेडर में हेडलाइन के नीचे):</label>
+                {!frameHasSubheadline && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-bold">
+                    इस फ्रेम में सब-हेडलाइन नहीं है
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
-                value={card.subHeadline || ''}
+                disabled={!frameHasSubheadline}
+                value={frameHasSubheadline ? (card.subHeadline || '') : ''}
                 onChange={(e) => onChange({ subHeadline: e.target.value })}
-                placeholder="संदर्भ / सब-हेडलाइन लिखें..."
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                placeholder={frameHasSubheadline ? 'संदर्भ / सब-हेडलाइन लिखें...' : 'इस फ्रेम में सब-हेडलाइन नहीं है'}
+                className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white ${
+                  !frameHasSubheadline ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -3103,14 +3147,22 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 <button
                   type="button"
-                  onClick={() => onChange({ statementBackgroundColor: undefined, statementBackgroundImageUrl: undefined })}
-                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border shrink-0 cursor-pointer ${
+                  onClick={() => onChange(getBgAutoContrastPatch())}
+                  className={`relative w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
                     !card.statementBackgroundImageUrl && !card.statementBackgroundColor
-                      ? 'border-amber-400 bg-amber-500/20 text-white ring-1 ring-amber-400'
-                      : 'border-slate-700 bg-slate-900 text-slate-300'
+                      ? 'border-amber-400 ring-2 ring-amber-400/50'
+                      : 'border-slate-700 hover:border-slate-500'
                   }`}
+                  title="डिफ़ॉल्ट (फ्रेम मूल)"
                 >
-                  डिफ़ॉल्ट (फ्रेम मूल)
+                  <img
+                    src="/assets/default_crimson_pattern_bg.jpg"
+                    alt="डिफ़ॉल्ट"
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute inset-x-0 bottom-0 bg-black/75 text-[8px] font-black text-white text-center py-0.5 leading-none">
+                    डिफ़ॉल्ट
+                  </span>
                 </button>
                 {bgLibraryItems
                   .filter((bg) => !Array.isArray(bg.targetModes) || bg.targetModes.length === 0 || bg.targetModes.includes('package_frame'))
@@ -3118,7 +3170,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <button
                     key={bg.id}
                     type="button"
-                    onClick={() => onChange({ statementBackgroundImageUrl: bg.url, statementBackgroundColor: undefined })}
+                    onClick={() =>
+                      onChange({
+                        statementBackgroundImageUrl: bg.url,
+                        statementBackgroundColor: undefined,
+                        ...getBgAutoContrastPatch({ name: bg.name, url: bg.url }),
+                      })
+                    }
                     className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
                       card.statementBackgroundImageUrl === bg.url
                         ? 'border-amber-400 ring-2 ring-amber-400/50'
@@ -3867,21 +3925,29 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
 
             {/* Subheadline Font Size Control */}
-            <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
+            <div className={`pt-2 border-t border-neutral-800/80 space-y-1.5 ${!frameHasSubheadline ? 'opacity-50' : ''}`}>
               <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
-                <span className="flex items-center gap-1.5">
+                <span className="flex items-center gap-1.5 flex-wrap">
                   <Type className="w-3.5 h-3.5 text-cyan-400" />
                   <span>सब-हेडलाइन फ़ॉन्ट साइज:</span>
+                  {!frameHasSubheadline && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-neutral-800 text-amber-300 border border-neutral-700 font-bold">
+                      इस फ्रेम में सब-हेडलाइन नहीं है
+                    </span>
+                  )}
                 </span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
+                    disabled={!frameHasSubheadline}
                     onClick={() =>
                       onChange({
                         subHeadlineFontSize: Math.max(14, (card.subHeadlineFontSize || 28) - 1),
                       })
                     }
-                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    className={`w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center ${
+                      !frameHasSubheadline ? 'cursor-not-allowed' : 'cursor-pointer'
+                    }`}
                     title="1px छोटा करें"
                   >
                     -
@@ -3891,12 +3957,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   </span>
                   <button
                     type="button"
+                    disabled={!frameHasSubheadline}
                     onClick={() =>
                       onChange({
                         subHeadlineFontSize: Math.min(64, (card.subHeadlineFontSize || 28) + 1),
                       })
                     }
-                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    className={`w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center ${
+                      !frameHasSubheadline ? 'cursor-not-allowed' : 'cursor-pointer'
+                    }`}
                     title="1px बड़ा करें"
                   >
                     +
@@ -3909,9 +3978,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   min="14"
                   max="64"
                   step="1"
+                  disabled={!frameHasSubheadline}
                   value={card.subHeadlineFontSize || 28}
                   onChange={(e) => onChange({ subHeadlineFontSize: Number(e.target.value) })}
-                  className="flex-1 accent-cyan-400 cursor-pointer"
+                  className={`flex-1 accent-cyan-400 ${!frameHasSubheadline ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                 />
               </div>
             </div>
@@ -4741,7 +4811,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => onChange({ statementBackgroundImageUrl: item.url, statementBackgroundColor: undefined })}
+                        onClick={() =>
+                          onChange({
+                            statementBackgroundImageUrl: item.url,
+                            statementBackgroundColor: undefined,
+                            ...getBgAutoContrastPatch({ name: item.name, url: item.url }),
+                          })
+                        }
                         className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
                           isSel ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700'
                         }`}
@@ -4885,13 +4961,23 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </span>
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-0.5">सब-हेडलाइन (Subheadline — हेडर में हेडलाइन के नीचे):</label>
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                <label className="text-[10px] font-bold text-slate-300 block">सब-हेडलाइन (Subheadline — हेडर में हेडलाइन के नीचे):</label>
+                {!frameHasSubheadline && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-bold">
+                    इस फ्रेम में सब-हेडलाइन नहीं है
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
-                value={card.subHeadline || ''}
+                disabled={!frameHasSubheadline}
+                value={frameHasSubheadline ? (card.subHeadline || '') : ''}
                 onChange={(e) => onChange({ subHeadline: e.target.value })}
-                placeholder="संदर्भ / सब-हेडलाइन लिखें..."
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                placeholder={frameHasSubheadline ? 'संदर्भ / सब-हेडलाइन लिखें...' : 'इस फ्रेम में सब-हेडलाइन नहीं है'}
+                className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white ${
+                  !frameHasSubheadline ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -4940,14 +5026,22 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 <button
                   type="button"
-                  onClick={() => onChange({ statementBackgroundColor: undefined, statementBackgroundImageUrl: undefined })}
-                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border shrink-0 cursor-pointer ${
+                  onClick={() => onChange(getBgAutoContrastPatch())}
+                  className={`relative w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
                     !card.statementBackgroundImageUrl && !card.statementBackgroundColor
-                      ? 'border-amber-400 bg-amber-500/20 text-white ring-1 ring-amber-400'
-                      : 'border-slate-700 bg-slate-900 text-slate-300'
+                      ? 'border-amber-400 ring-2 ring-amber-400/50'
+                      : 'border-slate-700 hover:border-slate-500'
                   }`}
+                  title="डिफ़ॉल्ट (फ्रेम मूल)"
                 >
-                  डिफ़ॉल्ट (फ्रेम मूल)
+                  <img
+                    src="/assets/default_crimson_pattern_bg.jpg"
+                    alt="डिफ़ॉल्ट"
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute inset-x-0 bottom-0 bg-black/75 text-[8px] font-black text-white text-center py-0.5 leading-none">
+                    डिफ़ॉल्ट
+                  </span>
                 </button>
                 {bgLibraryItems
                   .filter((bg) => !Array.isArray(bg.targetModes) || bg.targetModes.length === 0 || bg.targetModes.includes('package_frame'))
@@ -4955,7 +5049,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <button
                     key={bg.id}
                     type="button"
-                    onClick={() => onChange({ statementBackgroundImageUrl: bg.url, statementBackgroundColor: undefined })}
+                    onClick={() =>
+                      onChange({
+                        statementBackgroundImageUrl: bg.url,
+                        statementBackgroundColor: undefined,
+                        ...getBgAutoContrastPatch({ name: bg.name, url: bg.url }),
+                      })
+                    }
                     className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
                       card.statementBackgroundImageUrl === bg.url
                         ? 'border-amber-400 ring-2 ring-amber-400/50'
@@ -5216,7 +5316,22 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onChange({ layout: 'package-png', photoLayoutMode: 'single', showCirclePhoto: false })}
+                      onClick={() => {
+                        const existingMain = card.images?.main || card.photoUrl;
+                        const promoteToFooter = !card.packageBgPhoto && Boolean(existingMain);
+                        onChange({
+                          layout: 'package-png',
+                          photoLayoutMode: 'single',
+                          showCirclePhoto: false,
+                          ...(promoteToFooter
+                            ? {
+                                packageBgPhoto: existingMain,
+                                images: { ...card.images, main: undefined },
+                                photoUrl: '',
+                              }
+                            : {}),
+                        });
+                      }}
                       className={`py-2.5 px-2.5 rounded-xl text-xs font-black transition-all flex flex-col items-center justify-center gap-1 cursor-pointer border ${
                         card.layout === 'package-png' && !card.showCirclePhoto
                           ? 'border-amber-400 bg-amber-500/20 text-amber-300 shadow-sm ring-1 ring-amber-400/40'
@@ -5240,7 +5355,22 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onChange({ layout: 'package-png-circle', photoLayoutMode: 'circle', showCirclePhoto: true })}
+                      onClick={() => {
+                        const existingMain = card.images?.main || card.photoUrl;
+                        const promoteToFooter = !card.packageBgPhoto && Boolean(existingMain);
+                        onChange({
+                          layout: 'package-png-circle',
+                          photoLayoutMode: 'circle',
+                          showCirclePhoto: true,
+                          ...(promoteToFooter
+                            ? {
+                                packageBgPhoto: existingMain,
+                                images: { ...card.images, main: undefined },
+                                photoUrl: '',
+                              }
+                            : {}),
+                        });
+                      }}
                       className={`py-2.5 px-2.5 rounded-xl text-xs font-black transition-all flex flex-col items-center justify-center gap-1 cursor-pointer border ${
                         card.layout === 'package-png-circle'
                           ? 'border-amber-400 bg-amber-500/20 text-amber-300 shadow-sm ring-1 ring-amber-400/40'
@@ -5253,28 +5383,56 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   </div>
 
                   {(card.layout === 'package-png' || card.layout === 'package-png-circle') && (
-                    <div className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="text-xs font-bold text-amber-300 block">फुटर बैकग्राउंड फोटो (Faded BG Photo):</span>
-                        <span className="text-[10px] text-slate-400">यह फोटो नीचे फुटर के ऊपर फेड होकर दिखेगी और मुख्य फोटो ऊपर PNG लेयर में दिखेगी।</span>
+                    <div className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/40 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-xs font-bold text-amber-300 block">फुटर बैकग्राउंड फोटो (Faded BG Photo):</span>
+                          <span className="text-[10px] text-slate-400">यह फोटो नीचे फुटर के ऊपर हल्की (35% ऑपसिटी) फेड होकर दिखेगी।</span>
+                        </div>
+                        <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                          <span>{card.packageBgPhoto ? 'फुटर फोटो बदलें' : 'फुटर फोटो चुनें'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              const r = new FileReader();
+                              r.onload = (ev) => {
+                                if (ev.target?.result) onChange({ packageBgPhoto: String(ev.target.result) });
+                              };
+                              r.readAsDataURL(f);
+                            }}
+                          />
+                        </label>
                       </div>
-                      <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
-                        <span>{card.packageBgPhoto ? 'फुटर फोटो बदलें' : 'फुटर फोटो चुनें'}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (!f) return;
-                            const r = new FileReader();
-                            r.onload = (ev) => {
-                              if (ev.target?.result) onChange({ packageBgPhoto: String(ev.target.result) });
-                            };
-                            r.readAsDataURL(f);
-                          }}
-                        />
-                      </label>
+                      <div className="pt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-xs font-bold text-cyan-300 block">✨ PNG कटआउट फोटो (सेंटर फ्रेम):</span>
+                          <span className="text-[10px] text-slate-400">ट्रांसपेरेंट PNG कटआउट अपलोड करें जो फुटर फोटो के ऊपर मुख्य रूप से दिखेगा।</span>
+                        </div>
+                        <label className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs cursor-pointer">
+                          <span>{(card.images?.main || card.photoUrl) ? 'PNG कटआउट बदलें' : '✨ PNG कटआउट अपलोड करें'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              const r = new FileReader();
+                              r.onload = (ev) => {
+                                if (ev.target?.result) {
+                                  const dataUrl = String(ev.target.result);
+                                  onChange({ images: { ...card.images, main: dataUrl }, photoUrl: dataUrl });
+                                }
+                              };
+                              r.readAsDataURL(f);
+                            }}
+                          />
+                        </label>
+                      </div>
                     </div>
                   )}
                 </div>

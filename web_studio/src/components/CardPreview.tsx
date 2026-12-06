@@ -1013,9 +1013,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           card.newsType === 'package_frame'
         );
         if (!isPackageFrame) return null;
-        const effectivePackageBg = card.packageBgPhoto || (card.layout === 'single' ? mainPhotoSrc : undefined);
+        const isPkgPngMode = card.layout === 'package-png' || card.layout === 'package-png-circle';
+        const effectivePackageBg = isPkgPngMode
+          ? card.packageBgPhoto
+          : (card.packageBgPhoto || mainPhotoSrc);
         if (!effectivePackageBg) return null;
-        const hasPackagePngOverlay = Boolean(card.packageBgPhoto && mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
+        const hasPackagePngOverlay = Boolean(isPkgPngMode && card.packageBgPhoto && mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
         const upwardBlendMask = 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 28%, rgba(0,0,0,1) 58%, rgba(0,0,0,1) 100%)';
         return (
           <div
@@ -1024,7 +1027,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               top: hasPackagePngOverlay ? '45%' : '47%',
               height: hasPackagePngOverlay ? '47%' : '45%',
               zIndex: 13,
-              opacity: hasPackagePngOverlay ? 0.85 : 1,
+              opacity: hasPackagePngOverlay ? 0.35 : 1,
               WebkitMaskImage: upwardBlendMask,
               maskImage: upwardBlendMask,
             }}
@@ -1055,14 +1058,15 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           df.designCategory === 'Package Frame' ||
           card.newsType === 'package_frame'
         );
-        const hasPackagePngOverlay = Boolean(isPackageFrame && card.packageBgPhoto && mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
-        if (isPackageFrame && !hasPackagePngOverlay && card.layout === 'single') return null;
+        const isPkgPngLayout = card.layout === 'package-png' || card.layout === 'package-png-circle';
+        const hasPackagePngOverlay = Boolean(isPackageFrame && isPkgPngLayout && mainPhotoSrc && mainPhotoSrc !== card.packageBgPhoto);
+        if (isPackageFrame && !isPkgPngLayout && (card.packageBgPhoto || mainPhotoSrc)) return null;
         const pngOverlaySlotRect = df.layers?.find((l) => l.id === 'layer_png_overlay')?.rect;
         const rawSlots = resolveEffectivePhotoSlots(df.photoSlots, card.layout).filter((slot, idx) => {
           const photoLayer = df.layers?.find((l) => l.id === `layer_photo_${slot.id}`) || (idx === 0 ? df.layers?.find((l) => l.type === 'photo') : undefined);
           return photoLayer ? photoLayer.visible !== false : true;
         });
-        const effectiveSlots = (isPackageFrame && hasPackagePngOverlay)
+        const effectiveSlots = (isPackageFrame && isPkgPngLayout)
           ? [{
               id: 'slot_pkg_png',
               name: 'पैकेज PNG कटआउट',
@@ -1071,7 +1075,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               bgRemoval: true,
               rect: (pngOverlaySlotRect && !(pngOverlaySlotRect.x === 0 && pngOverlaySlotRect.y === 0 && pngOverlaySlotRect.width === 100 && pngOverlaySlotRect.height === 100))
                 ? pngOverlaySlotRect
-                : (rawSlots?.[0]?.rect || { x: 18, y: 50, width: 64, height: 42 }),
+                : { x: 14, y: 46, width: 72, height: 46 },
             }]
           : rawSlots;
         if (!effectiveSlots || effectiveSlots.length === 0) return null;
@@ -1170,10 +1174,10 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               const expandedHeight = Math.max(slot.rect.height, expandedBottom - expandedTop);
               const panOffsetX = ((slotCrop?.x ?? 50) - 50) * 0.65;
               const panOffsetY = ((slotCrop?.y ?? 50) - 50) * 0.65;
-              const effectiveBayanScale = isBayanbaziSlot && isCutoutSlot
-                ? ((!slotCrop?.zoom || slotCrop.zoom === 1) ? 1.24 : slotCrop.zoom * 1.24)
+              const effectiveBayanScale = (isBayanbaziSlot || (isPackageFrame && isCutoutSlot))
+                ? ((!slotCrop?.zoom || slotCrop.zoom === 1) ? (isBayanbaziSlot ? 1.24 : 1.05) : slotCrop.zoom * (isBayanbaziSlot ? 1.24 : 1.0))
                 : (slotCrop?.zoom ?? 1);
-              const bayanDefaultZoomTransform = isBayanbaziSlot && isCutoutSlot
+              const bayanDefaultZoomTransform = (isBayanbaziSlot || (isPackageFrame && isCutoutSlot)) && isCutoutSlot
                 ? `translate(${panOffsetX}%, ${panOffsetY}%) scale(${effectiveBayanScale})`
                 : slotCropStyle.transform;
 
@@ -2493,8 +2497,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 const effectiveSlotH = (isCalloutActive && calloutRawY > slotY)
                   ? Math.min(rawSlotH, calloutRawY - slotY - 1.2)
                   : rawSlotH;
-                const pkgBgHex = (card.statementBackgroundColor || df.primaryBackgroundHex || '').toLowerCase();
-                const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb';
+                const pkgBgHex = (card.statementBackgroundColor || (!card.statementBackgroundImageUrl && isPackageFrameHeader ? '#7F1D1D' : df.primaryBackgroundHex) || '').toLowerCase();
+                const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb' || pkgBgHex === '#fef3c7';
 
                 const effectiveHeadlineAlign = (card as any).headlineAlignment || (isPackageFrameHeader ? 'center' : (slot0?.alignment as any)) || 'center';
                 return (
@@ -2515,13 +2519,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     <h1
                       className="font-black leading-snug drop-shadow-md w-full overflow-visible pb-0.5"
                       style={{
-                        color: card.headlineTextColor || slot0?.textColor || card.textColor || '#FFFFFF',
+                        color: card.headlineTextColor || (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && isPackageFrameHeader ? '#FFFFFF' : slot0?.textColor) || card.textColor || '#FFFFFF',
                         fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || slot0?.fontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                         fontSize: `${effectivePreviewFontSize}px`,
                         textAlign: effectiveHeadlineAlign,
                       }}
                     >
-                      {renderFormattedHeadline(card.headlineTextColor || slot0?.textColor || card.textColor)}
+                      {renderFormattedHeadline(card.headlineTextColor || (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && isPackageFrameHeader ? '#FFFFFF' : slot0?.textColor) || card.textColor)}
                     </h1>
                     {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim() && (
                       <p
