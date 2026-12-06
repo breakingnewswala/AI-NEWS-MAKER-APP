@@ -439,7 +439,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     );
   }, [currentDynamicFrame]);
 
-  const getBgAutoContrastPatch = (bg?: { name?: string; url?: string; color?: string }) => {
+  const getBgAutoContrastPatch = (bg?: { name?: string; url?: string; color?: string; theme?: string; bgTheme?: string }) => {
     if (!bg) {
       return {
         statementBackgroundColor: undefined,
@@ -449,11 +449,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         highlightColor: '#FFE600',
       };
     }
-    const hint = `${bg.name || ''} ${bg.url || ''} ${bg.color || ''}`.toLowerCase();
+    const explicitTheme = bg.bgTheme || bg.theme;
     const isLight =
-      /light|white|cream|mint|silver|ivory|beige|pastel|yellow|#fff|#f1f5f9|#fef3c7|#f4ece1|#fff8eb|#f8fafc|#faf5ff|#ecfdf5|सफेद|क्रीम|हल्का/.test(
-        hint
-      );
+      explicitTheme === 'light'
+        ? true
+        : explicitTheme === 'dark'
+          ? false
+          : /light|white|cream|mint|silver|ivory|beige|pastel|yellow|#fff|#f1f5f9|#fef3c7|#f4ece1|#fff8eb|#f8fafc|#faf5ff|#ecfdf5|सफेद|क्रीम|हल्का/i.test(
+              `${bg.name || ''} ${bg.url || ''} ${bg.color || ''}`
+            );
     return isLight
       ? { headlineTextColor: '#0F172A', textColor: '#0F172A', highlightColor: '#DC2626' }
       : { headlineTextColor: '#FFFFFF', textColor: '#FFFFFF', highlightColor: '#FFE600' };
@@ -2278,8 +2282,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         if (!card.subHeadline && match?.statementOptions?.subheadlineText) {
                           updates.subHeadline = match.statementOptions.subheadlineText;
                         }
-                        if (match?.textSlots?.[0]?.textColor) {
+                        if (isPackageCat && !card.statementBackgroundImageUrl && !card.statementBackgroundColor) {
+                          updates.headlineTextColor = '#FFFFFF';
+                          updates.textColor = '#FFFFFF';
+                          updates.highlightColor = '#FFE600';
+                        } else if (match?.textSlots?.[0]?.textColor) {
                           updates.headlineTextColor = match.textSlots[0].textColor;
+                        }
+                        if (!card.location || !String(card.location).trim()) {
+                          updates.location = formatCleanLocationText(userProfile?.district || userProfile?.city || userProfile?.location || 'भोपाल') || 'भोपाल';
                         }
                         // Authoritative Color Theme: Apply template's highlight color, or default yellow (#FFE600) for graphic_001
                         const frameHighlight = match?.primaryHighlightColor || (match as any)?.quoteHighlightColor || match?.textSlots?.[0]?.highlightColor || '#FFE600';
@@ -2601,8 +2612,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         if (!card.subHeadline && match?.statementOptions?.subheadlineText) {
                           updates.subHeadline = match.statementOptions.subheadlineText;
                         }
-                        if (match?.textSlots?.[0]?.textColor) {
+                        if (isPackageCat && !card.statementBackgroundImageUrl && !card.statementBackgroundColor) {
+                          updates.headlineTextColor = '#FFFFFF';
+                          updates.textColor = '#FFFFFF';
+                          updates.highlightColor = '#FFE600';
+                        } else if (match?.textSlots?.[0]?.textColor) {
                           updates.headlineTextColor = match.textSlots[0].textColor;
+                        }
+                        if (!card.location || !String(card.location).trim()) {
+                          updates.location = formatCleanLocationText(userProfile?.district || userProfile?.city || userProfile?.location || 'भोपाल') || 'भोपाल';
                         }
                         // Authoritative Color Theme: Apply template's highlight color, or default yellow (#FFE600) for graphic_001
                         const frameHighlight = match?.primaryHighlightColor || (match as any)?.quoteHighlightColor || match?.textSlots?.[0]?.highlightColor || '#FFE600';
@@ -2936,7 +2954,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           onChange({
                             statementBackgroundImageUrl: item.url,
                             statementBackgroundColor: undefined,
-                            ...getBgAutoContrastPatch({ name: item.name, url: item.url }),
+                            ...getBgAutoContrastPatch({ name: item.name, url: item.url, theme: item.theme, bgTheme: (item as any).bgTheme }),
                           })
                         }
                         className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
@@ -3018,7 +3036,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => onChange({ statementBackgroundColor: undefined, statementBackgroundImageUrl: undefined })}
+                  onClick={() => onChange(getBgAutoContrastPatch())}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
                     !card.statementBackgroundImageUrl && !card.statementBackgroundColor
                       ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
@@ -3028,16 +3046,22 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   डिफ़ॉल्ट (फ्रेम मूल)
                 </button>
                 {[
-                  { label: 'लाइट', hex: '#F1F5F9' },
-                  { label: 'क्रीम', hex: '#F4ECE1' },
-                  { label: 'ब्रेकिंग रेड', hex: '#991B1B' },
-                  { label: 'डार्क', hex: '#0F172A' },
-                  { label: 'नीला', hex: '#1E3A8A' },
+                  { label: 'लाइट', hex: '#F1F5F9', theme: 'light' },
+                  { label: 'क्रीम', hex: '#F4ECE1', theme: 'light' },
+                  { label: 'ब्रेकिंग रेड', hex: '#991B1B', theme: 'dark' },
+                  { label: 'डार्क', hex: '#0F172A', theme: 'dark' },
+                  { label: 'नीला', hex: '#1E3A8A', theme: 'dark' },
                 ].map((bg) => (
                   <button
                     key={bg.hex}
                     type="button"
-                    onClick={() => onChange({ statementBackgroundColor: bg.hex, statementBackgroundImageUrl: undefined })}
+                    onClick={() =>
+                      onChange({
+                        statementBackgroundColor: bg.hex,
+                        statementBackgroundImageUrl: undefined,
+                        ...getBgAutoContrastPatch({ color: bg.hex, theme: bg.theme }),
+                      })
+                    }
                     className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
                       !card.statementBackgroundImageUrl && card.statementBackgroundColor === bg.hex
                         ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
@@ -3057,7 +3081,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => onChange({ statementBackgroundImageUrl: item.url, statementBackgroundColor: undefined })}
+                        onClick={() =>
+                          onChange({
+                            statementBackgroundImageUrl: item.url,
+                            statementBackgroundColor: undefined,
+                            ...getBgAutoContrastPatch({ name: item.name, url: item.url, theme: item.theme, bgTheme: (item as any).bgTheme }),
+                          })
+                        }
                         className={`w-10 h-10 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
                           isSel ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700'
                         }`}
@@ -3174,7 +3204,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       onChange({
                         statementBackgroundImageUrl: bg.url,
                         statementBackgroundColor: undefined,
-                        ...getBgAutoContrastPatch({ name: bg.name, url: bg.url }),
+                        ...getBgAutoContrastPatch({ name: bg.name, url: bg.url, theme: bg.theme, bgTheme: (bg as any).bgTheme }),
                       })
                     }
                     className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
@@ -4815,7 +4845,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           onChange({
                             statementBackgroundImageUrl: item.url,
                             statementBackgroundColor: undefined,
-                            ...getBgAutoContrastPatch({ name: item.name, url: item.url }),
+                            ...getBgAutoContrastPatch({ name: item.name, url: item.url, theme: item.theme, bgTheme: (item as any).bgTheme }),
                           })
                         }
                         className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
@@ -4897,7 +4927,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => onChange({ statementBackgroundColor: undefined, statementBackgroundImageUrl: undefined })}
+                  onClick={() => onChange(getBgAutoContrastPatch())}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
                     !card.statementBackgroundImageUrl && !card.statementBackgroundColor
                       ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
@@ -4907,16 +4937,22 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   डिफ़ॉल्ट (फ्रेम मूल)
                 </button>
                 {[
-                  { label: 'लाइट', hex: '#F1F5F9' },
-                  { label: 'क्रीम', hex: '#F4ECE1' },
-                  { label: 'ब्रेकिंग रेड', hex: '#991B1B' },
-                  { label: 'डार्क', hex: '#0F172A' },
-                  { label: 'नीला', hex: '#1E3A8A' },
+                  { label: 'लाइट', hex: '#F1F5F9', theme: 'light' },
+                  { label: 'क्रीम', hex: '#F4ECE1', theme: 'light' },
+                  { label: 'ब्रेकिंग रेड', hex: '#991B1B', theme: 'dark' },
+                  { label: 'डार्क', hex: '#0F172A', theme: 'dark' },
+                  { label: 'नीला', hex: '#1E3A8A', theme: 'dark' },
                 ].map((bg) => (
                   <button
                     key={bg.hex}
                     type="button"
-                    onClick={() => onChange({ statementBackgroundColor: bg.hex, statementBackgroundImageUrl: undefined })}
+                    onClick={() =>
+                      onChange({
+                        statementBackgroundColor: bg.hex,
+                        statementBackgroundImageUrl: undefined,
+                        ...getBgAutoContrastPatch({ color: bg.hex, theme: bg.theme }),
+                      })
+                    }
                     className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
                       !card.statementBackgroundImageUrl && card.statementBackgroundColor === bg.hex
                         ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
@@ -4936,7 +4972,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => onChange({ statementBackgroundImageUrl: item.url, statementBackgroundColor: undefined })}
+                        onClick={() =>
+                          onChange({
+                            statementBackgroundImageUrl: item.url,
+                            statementBackgroundColor: undefined,
+                            ...getBgAutoContrastPatch({ name: item.name, url: item.url, theme: item.theme, bgTheme: (item as any).bgTheme }),
+                          })
+                        }
                         className={`w-10 h-10 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
                           isSel ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700'
                         }`}
@@ -5053,7 +5095,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       onChange({
                         statementBackgroundImageUrl: bg.url,
                         statementBackgroundColor: undefined,
-                        ...getBgAutoContrastPatch({ name: bg.name, url: bg.url }),
+                        ...getBgAutoContrastPatch({ name: bg.name, url: bg.url, theme: bg.theme, bgTheme: (bg as any).bgTheme }),
                       })
                     }
                     className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
@@ -5542,7 +5584,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </button>
               )}
 
-              {(effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
+              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+                <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
+                  <div className="flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-rose-400/80" />
+                    <span>मल्टी ग्रिड (बंद)</span>
+                  </div>
+                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                </div>
+              ) : (effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-amber-500/80" />
@@ -6353,7 +6403,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               {/* Compact / Collapsible Google Image Search Assistant (Hidden on Bayanbazi frames) */}
               {!(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
               <div className="pt-2 border-t border-neutral-800/80">
-                {(effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
+                {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+                <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
+                  <div className="flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-rose-400/80" />
+                    <span>मल्टी ग्रिड (बंद)</span>
+                  </div>
+                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                </div>
+              ) : (effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
                   <div className="w-full p-2.5 bg-neutral-950/60 border border-neutral-800 rounded-xl flex items-center justify-between text-xs text-neutral-400">
                     <span className="flex items-center gap-2 text-neutral-400">
                       <Lock className="w-4 h-4 text-amber-500/80" />
@@ -8672,7 +8730,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       नंबर सीधे आपकी प्रोफ़ाइल के वाट्सएप सेक्शन से प्राप्त होता है।
                     </span>
                   </div>
-                  {(effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
+                  {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+                <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
+                  <div className="flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-rose-400/80" />
+                    <span>मल्टी ग्रिड (बंद)</span>
+                  </div>
+                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                </div>
+              ) : (effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
                     <span className="px-2.5 py-1 text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-600/50 rounded-lg flex items-center gap-1">
                       <Lock className="w-3 h-3" />
                       <span>केवल PRO / VIP</span>

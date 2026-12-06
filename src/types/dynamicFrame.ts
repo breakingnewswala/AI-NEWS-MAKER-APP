@@ -255,6 +255,9 @@ export interface AssetLibraryItem {
     weight?: string | number;
   };
   theme?: 'dark' | 'light';
+  bgTheme?: 'dark' | 'light';
+  designation?: string;
+  description?: string;
   footerConfig?: CustomFooterConfig;
   allowedPlans?: DynamicPlanTier[];
 }

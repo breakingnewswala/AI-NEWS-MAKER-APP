@@ -200,8 +200,10 @@ const DynamicLocationBadgePreview: React.FC<{
       ctx.drawImage(img, nw - capW, 0, capW, nh, lDestW + midDestW, 0, rDestW, ch);
 
       if (cw > 0) {
-        const lp = Number(((lDestW / cw) * 100).toFixed(2));
-        const rp = Number(((rDestW / cw) * 100).toFixed(2));
+        const rawLp = (lDestW / cw) * 100;
+        const rawRp = (rDestW / cw) * 100;
+        const lp = Number(Math.min(34, rawLp).toFixed(2));
+        const rp = Number(Math.min(16, rawRp).toFixed(2));
         setOffsets({ leftPct: lp, rightPct: rp });
       }
     };
@@ -212,11 +214,12 @@ const DynamicLocationBadgePreview: React.FC<{
   const borderRadius = isBox ? '6px' : '9999px';
   const fallbackBg = locBgColor || (isBox ? '#B91C1C' : '#DC2626');
 
+  const safeWidthPct = cleanLoc ? Math.max(widthPct, 18) : widthPct;
   const positionStyle: React.CSSProperties = isRightAnchored
     ? {
         right: `${Math.max(5, 100 - (xPct + (rectWidthPct ?? 24)))}%`,
         top: `${Math.max(3, yPct)}%`,
-        width: `${widthPct}%`,
+        width: `${safeWidthPct}%`,
         maxWidth: '70%',
         height: `${heightPct}%`,
         transform: (rotation ?? 0) !== 0 ? `rotate(${rotation}deg)` : undefined,
@@ -225,7 +228,7 @@ const DynamicLocationBadgePreview: React.FC<{
     : {
         left: `${Math.max(4, xPct)}%`,
         top: `${Math.max(3, yPct)}%`,
-        width: `${widthPct}%`,
+        width: `${safeWidthPct}%`,
         maxWidth: '70%',
         height: `${heightPct}%`,
         transform: (rotation ?? 0) !== 0 ? `rotate(${rotation}deg)` : undefined,
@@ -1126,10 +1129,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 return (
                   <div
                     key={slot.id || sIdx}
-                    className={`absolute overflow-hidden flex flex-col items-center justify-center p-4 text-center pointer-events-none select-none backdrop-blur-xs ${
+                    className={`absolute overflow-hidden flex flex-col items-center justify-center p-4 text-center pointer-events-none select-none ${
                       isSuperBreakingSlotBg
-                        ? 'bg-red-950/85 border border-red-500/50'
-                        : 'bg-slate-950/60 border border-slate-800/80'
+                        ? 'bg-red-950/85 border border-red-500/50 backdrop-blur-xs'
+                        : isPackageFrame
+                          ? 'bg-gradient-to-b from-slate-900/40 via-slate-950/75 to-slate-950/90 backdrop-blur-md'
+                          : 'bg-gradient-to-br from-slate-900/80 via-slate-950/75 to-indigo-950/60 border border-slate-700/40 backdrop-blur-md'
                     }`}
                     style={{
                       left: `${slot.rect.x}%`,
@@ -1137,15 +1142,24 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       width: `${slot.rect.width}%`,
                       height: `${Math.max(18, sbSlotH)}%`,
                       borderRadius: slot.borderRadius ? `${slot.borderRadius}px` : undefined,
+                      ...(isPackageFrame
+                        ? {
+                            maskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 18%, black 38%, black 100%)',
+                            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 18%, black 38%, black 100%)',
+                          }
+                        : {}),
                     }}
                   >
-                    <div className="w-12 h-12 rounded-full bg-slate-900/90 border border-slate-700/80 flex items-center justify-center mb-2 shadow-lg">
-                      <Camera className="w-6 h-6 text-slate-300 stroke-[1.75]" />
+                    {!isPackageFrame && (
+                      <div className="absolute inset-0 pointer-events-none opacity-35 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.16),transparent_60%),radial-gradient(circle_at_75%_70%,rgba(239,68,68,0.22),transparent_55%)] blur-xl" />
+                    )}
+                    <div className="relative z-10 w-12 h-12 rounded-full bg-slate-900/85 border border-slate-600/60 flex items-center justify-center mb-2 shadow-lg">
+                      <Camera className="w-6 h-6 text-slate-200 stroke-[1.75]" />
                     </div>
-                    <span className="text-xs sm:text-sm font-bold text-white font-['Noto_Sans_Devanagari'] drop-shadow-md">
+                    <span className="relative z-10 text-xs sm:text-sm font-bold text-white font-['Noto_Sans_Devanagari'] drop-shadow-md">
                       फ़ोटो लगाने के लिए स्टेप 4 पर जाएं
                     </span>
-                    <span className="text-[10px] sm:text-[11px] text-slate-300 font-['Noto_Sans_Devanagari'] mt-0.5 drop-shadow-sm">
+                    <span className="relative z-10 text-[10px] sm:text-[11px] text-slate-300 font-['Noto_Sans_Devanagari'] mt-0.5 drop-shadow-sm">
                       (यहाँ आपकी चयनित फ़ोटो प्रदर्शित होगी)
                     </span>
                   </div>
@@ -1850,14 +1864,15 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           </>
         ) : (
           /* Neutral Blank Photo Area (Single clean state) */
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center select-none bg-slate-950/40 backdrop-blur-xs">
-            <div className="w-14 h-14 rounded-full bg-slate-900/80 border border-slate-700/60 flex items-center justify-center mb-3 shadow-lg">
-              <Camera className="w-7 h-7 text-slate-300 stroke-[1.75]" />
+          <div className="w-full h-full relative flex flex-col items-center justify-center p-6 text-center select-none bg-gradient-to-br from-slate-900/80 via-slate-950/75 to-indigo-950/60 backdrop-blur-md overflow-hidden">
+            <div className="absolute inset-0 pointer-events-none opacity-35 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.16),transparent_60%),radial-gradient(circle_at_75%_70%,rgba(239,68,68,0.22),transparent_55%)] blur-xl" />
+            <div className="relative z-10 w-14 h-14 rounded-full bg-slate-900/85 border border-slate-600/60 flex items-center justify-center mb-3 shadow-lg">
+              <Camera className="w-7 h-7 text-slate-200 stroke-[1.75]" />
             </div>
-            <span className="text-sm sm:text-base font-bold text-white font-['Noto_Sans_Devanagari'] drop-shadow-md">
+            <span className="relative z-10 text-sm sm:text-base font-bold text-white font-['Noto_Sans_Devanagari'] drop-shadow-md">
               फ़ोटो लगाने के लिए स्टेप 4 पर जाएं
             </span>
-            <span className="text-[11px] text-slate-300 font-['Noto_Sans_Devanagari'] mt-1 drop-shadow-sm">
+            <span className="relative z-10 text-[11px] text-slate-300 font-['Noto_Sans_Devanagari'] mt-1 drop-shadow-sm">
               (यहाँ आपकी चयनित फ़ोटो प्रदर्शित होगी)
             </span>
           </div>
@@ -2158,8 +2173,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               })()}
 
               {/* Dynamic Location Badge */}
-              {df.headerConfig?.showLocation !== false && card.location && card.showLocation !== false && (() => {
-                const cleanLoc = formatCleanLocationText(card.location);
+              {df.headerConfig?.showLocation !== false && card.showLocation !== false && (() => {
+                const cleanLoc = formatCleanLocationText(card.location) || 'भोपाल';
                 const badgeId = card.selectedLocationBadgeId || df.headerConfig?.locationBadgeAssetId || df.locationBadgeAssetId;
                 const userSelectedBadge = card.selectedLocationBadgeId ? getAssetLibraryItemById(card.selectedLocationBadgeId) : undefined;
                 const badgeItem = userSelectedBadge || (badgeId ? getAssetLibraryItemById(badgeId) : undefined);
@@ -2271,14 +2286,39 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               {/* Breaking News Ribbon (Never auto-show when df.ribbonConfig.enabled === false unless user uploaded customBreakingRibbonPng) */}
               {(!(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi')
                 ? ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng)))
-                : Boolean(df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)) && (
+                : Boolean(df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)) && (() => {
+                const isTextBreakingRibbon = Boolean(
+                  df.newsFrameCategory === 'text_breaking' ||
+                  df.designCategory === 'Text Breaking' ||
+                  card.newsType === 'text_breaking'
+                );
+                const baseRibbonY = df.ribbonConfig?.rect?.y ?? 60;
+                const ribbonH = df.ribbonConfig?.rect?.height ?? 8;
+                let effectiveRibbonY = baseRibbonY;
+                if (isTextBreakingRibbon) {
+                  const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
+                  const isCalloutActive = Boolean(
+                    ((df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
+                      df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
+                      card.showCallout !== false)
+                  );
+                  const safeBottom = isCalloutActive ? Math.min(82, calloutRawY - 1.5) : 82;
+                  const hlFont = card.headlineFontSize || df.typographyConfig?.primaryFontSize || 48;
+                  const subFont = card.subHeadlineFontSize || Math.round(hlFont * 0.50);
+                  const hasSub = card.textBreakingMode !== 'headline_only';
+                  const estLines = Math.max(1, canonicalLayout.lines?.length || 2);
+                  const estHlPct = ((estLines * hlFont * 1.25) / 1350) * 100;
+                  const estSubPct = hasSub ? ((2.2 * subFont * 1.25) / 1350) * 100 + 2 : 0;
+                  effectiveRibbonY = Math.max(14.5, Math.min(baseRibbonY, safeBottom - (estHlPct + estSubPct) - ribbonH - 2.2));
+                }
+                return (
                 <div
                   className="absolute pointer-events-auto"
                   style={{
                     left: `${df.ribbonConfig?.rect?.x ?? 15}%`,
-                    top: `${df.ribbonConfig?.rect?.y ?? 60}%`,
+                    top: `${effectiveRibbonY}%`,
                     width: `${df.ribbonConfig?.rect?.width ?? 70}%`,
-                    height: `${df.ribbonConfig?.rect?.height ?? 8}%`,
+                    height: `${ribbonH}%`,
                     transform: `rotate(${df.ribbonConfig?.rotation || 0}deg)`,
                   }}
                 >
@@ -2288,7 +2328,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     className="w-full h-full object-contain"
                   />
                 </div>
-              )}
+                );
+              })()}
 
               {/* Watermark (Part 10 & 12: Dynamic User Mode Sync, Position, Rotation, Center-Pivot parity) */}
               {df.watermarkConfig?.enabled && (() => {
@@ -2489,16 +2530,59 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
                 const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
                 const rawSlotY = slot0?.rect?.y ?? 63;
-                const ribbonBottomPct = (isTextBreakingSub && df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)
-                  ? ((df.ribbonConfig.rect?.y ?? 17) + (df.ribbonConfig.rect?.height ?? 6.5) + 2.5)
-                  : 0;
+                const ribbonEnabledTB = Boolean(isTextBreakingSub && df.ribbonConfig?.enabled && card.showBreakingRibbon !== false);
+                const baseRibbonY = df.ribbonConfig?.rect?.y ?? 17;
+                const ribbonH = df.ribbonConfig?.rect?.height ?? 6.5;
+                const safeBottomTB = isCalloutActive ? Math.min(82, calloutRawY - 1.5) : 82;
+                const hlFontTB = card.headlineFontSize || df.typographyConfig?.primaryFontSize || 48;
+                const subFontTB = card.subHeadlineFontSize || Math.round(hlFontTB * 0.50);
+                const hasSubTB = isTextBreakingSub && card.textBreakingMode !== 'headline_only';
+                const estLinesTB = Math.max(1, canonicalLayout.lines?.length || 2);
+                const estHlPctTB = ((estLinesTB * hlFontTB * 1.25) / 1350) * 100;
+                const estSubPctTB = hasSubTB ? ((2.2 * subFontTB * 1.25) / 1350) * 100 + 2 : 0;
+                const totalTextPctTB = estHlPctTB + estSubPctTB;
+                const effectiveRibbonYTB = ribbonEnabledTB
+                  ? Math.max(14.5, Math.min(baseRibbonY, safeBottomTB - totalTextPctTB - ribbonH - 2.2))
+                  : baseRibbonY;
+                const ribbonBottomPct = ribbonEnabledTB ? (effectiveRibbonYTB + ribbonH + 2.0) : 0;
                 const slotY = Math.max(rawSlotY, ribbonBottomPct);
                 const rawSlotH = slot0?.rect?.height ?? 27;
-                const effectiveSlotH = (isCalloutActive && calloutRawY > slotY)
-                  ? Math.min(rawSlotH, calloutRawY - slotY - 1.2)
-                  : rawSlotH;
+                const effectiveSlotH = isTextBreakingSub
+                  ? Math.max(18, safeBottomTB - slotY)
+                  : ((isCalloutActive && calloutRawY > slotY)
+                    ? Math.min(rawSlotH, calloutRawY - slotY - 1.2)
+                    : rawSlotH);
+                const tbOverflowScale = (isTextBreakingSub && totalTextPctTB > effectiveSlotH)
+                  ? Math.max(0.62, effectiveSlotH / totalTextPctTB)
+                  : 1;
                 const pkgBgHex = (card.statementBackgroundColor || (!card.statementBackgroundImageUrl && isPackageFrameHeader ? '#7F1D1D' : df.primaryBackgroundHex) || '').toLowerCase();
-                const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb' || pkgBgHex === '#fef3c7';
+                const bgImgHint = `${card.statementBackgroundImageUrl || ''}`.toLowerCase();
+                const matchedBgLibItem = card.statementBackgroundImageUrl
+                  ? getDefaultAssetLibrariesFallback('suvichar_background').find((it) => it.url === card.statementBackgroundImageUrl)
+                  : undefined;
+                const isLightPkgBg = Boolean(
+                  pkgBgHex === '#ffffff' ||
+                  pkgBgHex === '#f1f5f9' ||
+                  pkgBgHex === '#f4ece1' ||
+                  pkgBgHex === '#fff8eb' ||
+                  pkgBgHex === '#fef3c7' ||
+                  getHexLuminance(pkgBgHex) > 0.55 ||
+                  (matchedBgLibItem as any)?.bgTheme === 'light' ||
+                  matchedBgLibItem?.theme === 'light' ||
+                  /light|white|cream|mint|silver|ivory|beige|pastel|सफेद|क्रीम|हल्का/.test(bgImgHint)
+                );
+                const isDefaultDarkPkg = !card.statementBackgroundImageUrl && !card.statementBackgroundColor && isPackageFrameHeader;
+                let resolvedHlColor = card.headlineTextColor || (isDefaultDarkPkg ? '#FFFFFF' : slot0?.textColor) || card.textColor || '#FFFFFF';
+                if (isDefaultDarkPkg && getHexLuminance(resolvedHlColor) < 0.25) {
+                  resolvedHlColor = '#FFFFFF';
+                } else if (isLightPkgBg && getHexLuminance(resolvedHlColor) > 0.55) {
+                  resolvedHlColor = '#0F172A';
+                }
+                const resolvedHlHighlight = isLightPkgBg ? '#DC2626' : (isDefaultDarkPkg ? '#FFE600' : undefined);
+                const defaultTbSubPlaceholder = (isTextBreakingSub && card.textBreakingMode !== 'headline_only' && !(card.subHeadline || df.statementOptions?.subheadlineText || '').trim())
+                  ? 'कृपया स्टेप 3 (सब-हेडलाइन) में जाकर अपनी मुख्य खबर का उपशीर्षक दर्ज करें'
+                  : '';
+                const effectiveSubText = (card.subHeadline || df.statementOptions?.subheadlineText || defaultTbSubPlaceholder).trim();
 
                 const effectiveHeadlineAlign = (card as any).headlineAlignment || (isPackageFrameHeader ? 'center' : (slot0?.alignment as any)) || 'center';
                 return (
@@ -2519,25 +2603,25 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     <h1
                       className="font-black leading-snug drop-shadow-md w-full overflow-visible pb-0.5"
                       style={{
-                        color: card.headlineTextColor || (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && isPackageFrameHeader ? '#FFFFFF' : slot0?.textColor) || card.textColor || '#FFFFFF',
+                        color: resolvedHlColor,
                         fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || slot0?.fontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
-                        fontSize: `${effectivePreviewFontSize}px`,
+                        fontSize: `${Math.max(7, Math.round(effectivePreviewFontSize * tbOverflowScale))}px`,
                         textAlign: effectiveHeadlineAlign,
                       }}
                     >
-                      {renderFormattedHeadline(card.headlineTextColor || (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && isPackageFrameHeader ? '#FFFFFF' : slot0?.textColor) || card.textColor)}
+                      {renderFormattedHeadline(resolvedHlColor, resolvedHlHighlight)}
                     </h1>
-                    {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim() && (
+                    {(isPackageFrameHeader || isTextBreakingSub) && !df.statementOptions?.subheadlineRect && effectiveSubText && (card.textBreakingMode !== 'headline_only' || !isTextBreakingSub) && (
                       <p
                         className={`font-bold leading-snug w-full mt-2 px-2 overflow-visible ${isTextBreakingSub ? '' : 'line-clamp-2'}`}
                         style={{
                           textAlign: card.subHeadlineAlignment || card.headlineAlignment || 'center',
-                          fontSize: `${Math.max(11, Math.round(card.subHeadlineFontSize ? card.subHeadlineFontSize * previewScale : effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)))}px`,
+                          fontSize: `${Math.max(10, Math.round((card.subHeadlineFontSize ? card.subHeadlineFontSize * previewScale : effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)) * tbOverflowScale))}px`,
                           color: isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A'),
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                         }}
                       >
-                        {(card.subHeadline || df.statementOptions?.subheadlineText || '').trim()}
+                        {effectiveSubText}
                       </p>
                     )}
                   </div>

@@ -2534,8 +2534,18 @@ async function drawAuthoritativeDynamicFrameCanvas(
   if ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng))) {
     const ribbonUrl = card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl || '/assets/breaking_news_ribbon.svg';
     const rRect = df.ribbonConfig?.rect || { x: 15, y: 60, width: 70, height: 8 };
+    let effectiveRibYPct = rRect.y;
+    if (isTextBreakingFrame) {
+      const safeBottom = df.fullStoryCalloutConfig?.enabled ? Math.min(82, (df.fullStoryCalloutConfig?.rect?.y ?? 85) - 1.5) : 82;
+      const hlFont = card.headlineFontSize || df.typographyConfig?.primaryFontSize || 48;
+      const subFont = card.subHeadlineFontSize || Math.round(hlFont * 0.50);
+      const hasSub = card.textBreakingMode !== 'headline_only';
+      const estHlPct = ((3 * hlFont * 1.25) / 1350) * 100;
+      const estSubPct = hasSub ? ((2.2 * subFont * 1.25) / 1350) * 100 + 2 : 0;
+      effectiveRibYPct = Math.max(14.5, Math.min(rRect.y, safeBottom - (estHlPct + estSubPct) - rRect.height - 2.2));
+    }
     const rx = (rRect.x / 100) * width;
-    const ry = (rRect.y / 100) * height;
+    const ry = (effectiveRibYPct / 100) * height;
     const rw = (rRect.width / 100) * width;
     const rh = (rRect.height / 100) * height;
     const rRot = df.ribbonConfig?.rotation || 0;
@@ -2755,7 +2765,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
   // 6. PRIMARY HEADLINE TEXT (Respecting #000000 Black Text & Max 4 Lines with Font Autoscaling)
   const textSlot = df.textSlots[0] || { rect: { x: 7, y: 63, width: 86, height: 27 }, textColor: '#FFFFFF', fontFamily: 'Baloo 2', backgroundColor: 'transparent' };
   const ribbonBottomPctExp = (isTextBreakingFrame && df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)
-    ? ((df.ribbonConfig.rect?.y ?? 17) + (df.ribbonConfig.rect?.height ?? 6.5) + 2.5)
+    ? (Math.max(14.5, Math.min(df.ribbonConfig.rect?.y ?? 17, (df.fullStoryCalloutConfig?.enabled ? Math.min(82, (df.fullStoryCalloutConfig?.rect?.y ?? 85) - 1.5) : 82) - (((3 * (card.headlineFontSize || df.typographyConfig?.primaryFontSize || 48) * 1.25) / 1350) * 100 + (card.textBreakingMode !== 'headline_only' ? ((2.2 * (card.subHeadlineFontSize || Math.round((card.headlineFontSize || 48) * 0.5)) * 1.25) / 1350) * 100 + 2 : 0)) - (df.ribbonConfig.rect?.height ?? 6.5) - 2.2)) + (df.ribbonConfig.rect?.height ?? 6.5) + 2.0)
     : 0;
   const effectiveSlotYPct = Math.max(textSlot.rect.y, ribbonBottomPctExp);
   const hx = (textSlot.rect.x / 100) * width;
@@ -3016,10 +3026,15 @@ async function drawAuthoritativeDynamicFrameCanvas(
   }
 
   // 6.6 PACKAGE FRAME & TEXT BREAKING CENTERED SUBHEADLINE / DETAILED DESCRIPTION (when no explicit subheadlineRect)
-  if ((isPackageFrame || isTextBreakingFrame) && !df.statementOptions?.subheadlineRect && (card.subHeadline || df.statementOptions?.subheadlineText) && (card.subHeadline || df.statementOptions?.subheadlineText || '').trim()) {
-    const pkgSubText = (card.subHeadline || df.statementOptions?.subheadlineText || '').trim();
+  const defaultTbSubPlaceholderExp = (isTextBreakingFrame && card.textBreakingMode !== 'headline_only' && !(card.subHeadline || df.statementOptions?.subheadlineText || '').trim())
+    ? 'कृपया स्टेप 3 (सब-हेडलाइन) में जाकर अपनी मुख्य खबर का उपशीर्षक दर्ज करें'
+    : '';
+  const resolvedPkgSubTextExp = (card.subHeadline || df.statementOptions?.subheadlineText || defaultTbSubPlaceholderExp).trim();
+  if ((isPackageFrame || isTextBreakingFrame) && !df.statementOptions?.subheadlineRect && resolvedPkgSubTextExp && (card.textBreakingMode !== 'headline_only' || !isTextBreakingFrame)) {
+    const pkgSubText = resolvedPkgSubTextExp;
     const pkgBgHex = (card.statementBackgroundColor || df.primaryBackgroundHex || '').toLowerCase();
-    const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb';
+    const bgUrlHintExp = `${card.statementBackgroundImageUrl || ''}`.toLowerCase();
+    const isLightPkgBg = pkgBgHex === '#ffffff' || pkgBgHex === '#f1f5f9' || pkgBgHex === '#f4ece1' || pkgBgHex === '#fff8eb' || pkgBgHex === '#fef3c7' || /light|white|cream|mint|silver|ivory|beige|pastel|सफेद|क्रीम|हल्का/.test(bgUrlHintExp);
     const subY = Math.min(renderedHeadlineBottomY + Math.round(14 * (width / 1080)), hy + hh - Math.round(50 * (width / 1080)));
     ctx.save();
     ctx.fillStyle = isLightPkgBg

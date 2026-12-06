@@ -81,6 +81,8 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
   const [newDesignation, setNewDesignation] = useState('');
   const [newCategory, setNewCategory] = useState('general');
   const [newTargetModes, setNewTargetModes] = useState<string[]>(['bayanbazi', 'suvichar']);
+  const [newBgTheme, setNewBgTheme] = useState<'dark' | 'light'>('dark');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newFileData, setNewFileData] = useState<string>('');
   const [newFileName, setNewFileName] = useState('');
   const [uploadError, setUploadError] = useState('');
@@ -417,6 +419,7 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
             description: newDesignation.trim() || undefined,
             ...((activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout') && newDesignation.trim() ? { designation: newDesignation.trim() } : {}),
             targetModes: activeTab === 'suvichar_background' ? newTargetModes : undefined,
+            ...(activeTab === 'suvichar_background' ? { theme: newBgTheme, bgTheme: newBgTheme } : {}),
             url: newFileData,
             enabled: true,
           };
@@ -485,14 +488,12 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
   };
 
   const handleDeleteItem = async (item: AssetLibraryItem) => {
-    if (!window.confirm(`क्या आप "${item.name}" को लाइब्रेरी से हटाना चाहते हैं?`)) {
-      return;
-    }
     try {
       let token = await ensureAuthToken().catch(() => '');
       if (!token) token = getAuthToken();
       const res = await deleteAssetLibraryItem(item.id, token || undefined);
       if (res.success) {
+        setConfirmDeleteId(null);
         setItems((prev) => prev.filter((it) => it.id !== item.id));
         showToast('🗑️ एसेट हटा दिया गया!');
       } else {
@@ -1215,6 +1216,35 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                       <option value="general">सामान्य / एडिटोरियल (General)</option>
                     </select>
                   </div>
+                  <div className="p-2.5 bg-slate-900/80 border border-amber-500/30 rounded-xl space-y-1.5">
+                    <span className="text-[11px] font-bold text-amber-300 block">
+                      बैकग्राउंड रंग प्रकार (ऑटो टेक्स्ट कॉन्ट्रास्ट नियम):
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setNewBgTheme('dark')}
+                        className={`py-1.5 px-3 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                          newBgTheme === 'dark'
+                            ? 'bg-slate-800 border-amber-400 text-white ring-1 ring-amber-400'
+                            : 'bg-slate-950 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        🌙 डार्क BG (White टेक्स्ट + Yellow हाइलाइट)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewBgTheme('light')}
+                        className={`py-1.5 px-3 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                          newBgTheme === 'light'
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200 ring-1 ring-amber-400'
+                            : 'bg-slate-950 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        ☀️ लाइट BG (Black टेक्स्ट + Red हाइलाइट)
+                      </button>
+                    </div>
+                  </div>
                   <div className="p-2.5 bg-slate-900/80 border border-emerald-500/30 rounded-xl space-y-1.5">
                     <span className="text-[11px] font-bold text-emerald-300 block">
                       यह बैकग्राउंड किन फ्रेम्स / मोड्स पर काम करेगा (Multi Tick-Mark):
@@ -1567,14 +1597,42 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
 
                     <div className="flex items-center gap-1 flex-wrap">
                       {item.type === 'suvichar_background' && (
-                        <button
-                          type="button"
-                          onClick={() => setEditingBgTagItemId(editingBgTagItemId === item.id ? null : item.id)}
-                          className="px-2 py-0.5 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 rounded text-[9px] font-bold transition cursor-pointer"
-                          title="कैटेगरी मार्किंग (Tick-Mark)"
-                        >
-                          ✓ श्रेणी टैग
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const currentTheme = (item as any).bgTheme || item.theme || 'dark';
+                              const nextTheme: 'light' | 'dark' = currentTheme === 'light' ? 'dark' : 'light';
+                              setItems((prev) =>
+                                prev.map((it) => (it.id === item.id ? { ...it, theme: nextTheme, bgTheme: nextTheme } : it))
+                              );
+                              let token = await ensureAuthToken().catch(() => '');
+                              if (!token) token = getAuthToken();
+                              await updateAssetLibraryItem(
+                                item.id,
+                                { theme: nextTheme, bgTheme: nextTheme } as any,
+                                token || undefined
+                              ).catch(() => {});
+                              showToast(nextTheme === 'light' ? '☀️ लाइट BG के रूप में सेव किया गया' : '🌙 डार्क BG के रूप में सेव किया गया');
+                            }}
+                            className={`px-2 py-0.5 rounded text-[9px] font-bold transition cursor-pointer ${
+                              ((item as any).bgTheme || item.theme) === 'light'
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-slate-800 text-slate-200 border border-slate-600'
+                            }`}
+                            title="लाइट / डार्क बैकग्राउंड टैग बदलें"
+                          >
+                            {((item as any).bgTheme || item.theme) === 'light' ? '☀️ लाइट' : '🌙 डार्क'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingBgTagItemId(editingBgTagItemId === item.id ? null : item.id)}
+                            className="px-2 py-0.5 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 rounded text-[9px] font-bold transition cursor-pointer"
+                            title="कैटेगरी मार्किंग (Tick-Mark)"
+                          >
+                            ✓ श्रेणी टैग
+                          </button>
+                        </>
                       )}
                       {item.type === 'location_badge' && (
                         <button
@@ -1597,14 +1655,33 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                           चुनें
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteItem(item)}
-                        className="p-1 text-slate-500 hover:text-red-400 hover:bg-red-950/40 rounded transition cursor-pointer"
-                        title="हटाएं"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      {confirmDeleteId === item.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteItem(item)}
+                            className="px-1.5 py-0.5 bg-red-600 hover:bg-red-500 text-white rounded text-[9px] font-black cursor-pointer"
+                          >
+                            पक्का हटाएं
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-1 py-0.5 bg-slate-800 text-slate-300 rounded text-[9px] cursor-pointer"
+                          >
+                            रद्द
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          className="p-1 text-slate-500 hover:text-red-400 hover:bg-red-950/40 rounded transition cursor-pointer"
+                          title="हटाएं"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

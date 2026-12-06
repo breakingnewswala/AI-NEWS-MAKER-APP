@@ -143,6 +143,8 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
 
   // Test Key state
   const [testKeyInput, setTestKeyInput] = useState('');
+  const [confirmDeleteKeyId, setConfirmDeleteKeyId] = useState<string | null>(null);
+  const [deletingKeyId, setDeletingKeyId] = useState<string | null>(null);
   const [testingKey, setTestingKey] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
@@ -173,12 +175,13 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
     return headers;
   };
 
-  const fetchKeysData = async (isSilent = false) => {
+  const fetchKeysData = async (isSilent = false, forceReload = false) => {
     if (!isSilent) setLoading(true);
     else setRefreshing(true);
     try {
       let headers = await getAuthHeaders();
-      let res = await fetch(getApiUrl('/api/admin/api-keys'), {
+      const apiPath = forceReload ? '/api/admin/api-keys?forceReload=true' : '/api/admin/api-keys';
+      let res = await fetch(getApiUrl(apiPath), {
         headers,
       });
 
@@ -506,36 +509,52 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
   };
 
   const handleDeleteFreeKey = async (id: string, label: string) => {
-    if (!confirm(`क्या आप निश्चित रूप से "${label}" को फ्री पूल से हटाना चाहते हैं?`)) {
-      return;
-    }
+    setDeletingKeyId(id);
     try {
       let headers = await getAuthHeaders();
-      let res = await fetch(getApiUrl(`/api/admin/api-keys/free/${encodeURIComponent(id)}`), {
-        method: 'DELETE',
-        headers,
-      });
+      let res = await fetch(
+        getApiUrl(`/api/admin/api-keys/free/${encodeURIComponent(id)}?label=${encodeURIComponent(label)}`),
+        {
+          method: 'DELETE',
+          headers,
+        }
+      );
 
       if (res.status === 401) {
         const freshToken = await ensureAuthToken(true);
         if (freshToken) {
           headers = { 'Authorization': `Bearer ${freshToken}`, 'x-admin-email': adminEmail };
-          res = await fetch(getApiUrl(`/api/admin/api-keys/free/${encodeURIComponent(id)}`), {
-            method: 'DELETE',
-            headers,
-          });
+          res = await fetch(
+            getApiUrl(`/api/admin/api-keys/free/${encodeURIComponent(id)}?label=${encodeURIComponent(label)}`),
+            {
+              method: 'DELETE',
+              headers,
+            }
+          );
         }
+      }
+
+      if (!res.ok) {
+        const postRes = await fetch(getApiUrl('/api/admin/api-keys/free/delete'), {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, label }),
+        }).catch(() => null);
+        if (postRes) res = postRes;
       }
 
       const resData = await res.json();
       if (res.ok && resData.success) {
+        setConfirmDeleteKeyId(null);
         showToast('🗑️ फ्री API की सफलतापूर्वक हटा दी गई');
-        fetchKeysData(true);
+        fetchKeysData(true, true);
       } else {
         showToast(`❌ ${resData.error || 'हटाने में विफलता'}`);
       }
     } catch (err: any) {
       showToast(`❌ त्रुटि: ${err.message}`);
+    } finally {
+      setDeletingKeyId(null);
     }
   };
 
@@ -1281,14 +1300,34 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
                       )}
                       <span>हेल्थ टेस्ट</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteFreeKey(item.id, item.label)}
-                      className="p-2 text-red-400 hover:text-red-300 hover:bg-red-950/40 rounded-lg transition cursor-pointer"
-                      title="पूल से हटाएं"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {confirmDeleteKeyId === item.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={deletingKeyId === item.id}
+                          onClick={() => handleDeleteFreeKey(item.id, item.label)}
+                          className="px-2 py-1 bg-red-600 hover:bg-red-500 text-white text-[10px] font-black rounded-lg transition cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingKeyId === item.id ? 'हट रहा है...' : 'पक्का हटाएं'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteKeyId(null)}
+                          className="px-1.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold rounded-lg transition cursor-pointer"
+                        >
+                          रद्द
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteKeyId(item.id)}
+                        className="p-2 text-red-400 hover:text-red-300 hover:bg-red-950/40 rounded-lg transition cursor-pointer"
+                        title="पूल से हटाएं"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

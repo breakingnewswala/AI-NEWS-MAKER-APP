@@ -1849,7 +1849,7 @@ export async function deleteAssetLibraryItem(
     };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    let res = await fetch(`${baseUrl}/api/admin/asset-libraries/${id}`, {
+    let res = await fetch(`${baseUrl}/api/admin/asset-libraries/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers,
     });
@@ -1858,10 +1858,21 @@ export async function deleteAssetLibraryItem(
       const freshToken = await ensureAuthToken(true).catch(() => '');
       if (freshToken) {
         headers['Authorization'] = `Bearer ${freshToken}`;
-        res = await fetch(`${baseUrl}/api/admin/asset-libraries/${id}`, {
+        res = await fetch(`${baseUrl}/api/admin/asset-libraries/${encodeURIComponent(id)}`, {
           method: 'DELETE',
           headers,
         });
+      }
+    }
+
+    if (!res.ok && res.status !== 403) {
+      const postRes = await fetch(`${baseUrl}/api/admin/asset-libraries/delete`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      }).catch(() => null);
+      if (postRes && postRes.ok) {
+        res = postRes;
       }
     }
 

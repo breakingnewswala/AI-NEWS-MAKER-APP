@@ -29130,9 +29130,43 @@ app.get(["/api/asset-libraries", "/api/admin/asset-libraries"], async (req, res)
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
+async function loadMergedAssetLibrariesWithCloud() {
+  const deletedTombstones = await getDurableAssetTombstones();
+  let items = loadAssetLibrariesDatabase();
+  if (centralDb && typeof centralDb.readDoc === "function") {
+    try {
+      const cloudDoc = await centralDb.readDoc("system_config", "asset_libraries");
+      const docData = cloudDoc?.data || cloudDoc;
+      if (docData && Array.isArray(docData.items) && docData.items.length > 0) {
+        const itemMap = /* @__PURE__ */ new Map();
+        for (const it of items) itemMap.set(it.id, it);
+        for (const cit of docData.items) {
+          if (!deletedTombstones.has(cit.id) && !DUMMY_ASSET_IDS.has(cit.id)) {
+            itemMap.set(cit.id, { ...itemMap.get(cit.id), ...cit });
+          }
+        }
+        items = Array.from(itemMap.values());
+      }
+    } catch (err) {
+      console.warn("Asset libraries cloud merge note:", err?.message);
+    }
+  }
+  return items;
+}
+async function syncAssetLibrariesToCloud(items) {
+  if (centralDb && typeof centralDb.writeDoc === "function") {
+    const dbRes = await centralDb.writeDoc("system_config", "asset_libraries", {
+      items,
+      updatedAt: Date.now()
+    });
+    if (centralDb.useFirestore && (!dbRes || dbRes.success === false)) {
+      throw new Error(`Durable Firestore asset_libraries sync failed: ${dbRes?.error || dbRes?.statusCode || "Unknown error"}`);
+    }
+  }
+}
 app.post("/api/admin/asset-libraries", requireAdminMiddleware, async (req, res) => {
   try {
-    const { id: customId, name, type, category, url, dataUrl, enabled, textRegion, typographyConfig, sliceConfig, footerConfig } = req.body || {};
+    const { id: customId, name, type, category, url, dataUrl, enabled, textRegion, typographyConfig, sliceConfig, footerConfig, designation, description, targetModes, theme, bgTheme } = req.body || {};
     let effectiveUrl = url || dataUrl || "";
     if (!name || !type || !effectiveUrl && type !== "custom_footer") {
       return res.status(400).json({ error: "Name, type ('location_badge' | 'callout_png' | 'suvichar_background' | 'custom_footer'), and URL (or footerConfig for custom_footer) are required." });
@@ -29146,6 +29180,7 @@ app.post("/api/admin/asset-libraries", requireAdminMiddleware, async (req, res) 
         error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924 (403 Forbidden): \u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 (breakingnewswala.com@gmail.com) \u0939\u0940 \u0915\u0938\u094D\u091F\u092E \u092B\u0942\u091F\u0930 \u0932\u093E\u0907\u092C\u094D\u0930\u0947\u0930\u0940 \u092E\u0947\u0902 \u0928\u0908 \u0938\u0902\u092A\u0924\u094D\u0924\u093F \u091C\u094B\u0921\u093C \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964"
       });
     }
+    const resolvedTheme = bgTheme === "light" || bgTheme === "dark" ? bgTheme : theme === "light" || theme === "dark" ? theme : void 0;
     const newItem = {
       id: customId || `asset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name: String(name).trim(),
@@ -29153,6 +29188,10 @@ app.post("/api/admin/asset-libraries", requireAdminMiddleware, async (req, res) 
       category: category || "general",
       url: effectiveUrl,
       enabled: enabled !== false,
+      ...designation !== void 0 && String(designation).trim() ? { designation: String(designation).trim() } : {},
+      ...description !== void 0 && String(description).trim() ? { description: String(description).trim() } : {},
+      ...Array.isArray(targetModes) ? { targetModes } : {},
+      ...resolvedTheme ? { theme: resolvedTheme, bgTheme: resolvedTheme } : {},
       sliceConfig: sliceConfig || (type === "location_badge" ? { leftWidthPct: 0.28, rightWidthPct: 0.15, centerMinPct: 0.57 } : void 0),
       textRegion: textRegion || void 0,
       typographyConfig: typographyConfig || void 0,
@@ -29160,9 +29199,10 @@ app.post("/api/admin/asset-libraries", requireAdminMiddleware, async (req, res) 
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
-    const items = loadAssetLibrariesDatabase();
+    const items = await loadMergedAssetLibrariesWithCloud();
     const updated = [newItem, ...items];
     saveAssetLibrariesDatabase(updated);
+    await syncAssetLibrariesToCloud(updated);
     return res.json({ success: true, item: newItem });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
@@ -29171,12 +29211,12 @@ app.post("/api/admin/asset-libraries", requireAdminMiddleware, async (req, res) 
 app.put("/api/admin/asset-libraries/:id", requireAdminMiddleware, async (req, res) => {
   try {
     const { id } = req.params;
-    let { name, type, category, enabled, url, dataUrl, textRegion, typographyConfig, sliceConfig, footerConfig } = req.body || {};
+    let { name, type, category, enabled, url, dataUrl, textRegion, typographyConfig, sliceConfig, footerConfig, designation, description, targetModes, theme, bgTheme } = req.body || {};
     let effectiveUrl = url || dataUrl;
     if (effectiveUrl && effectiveUrl.startsWith("data:")) {
       effectiveUrl = await saveFrameBase64AssetAsync(effectiveUrl, `asset_${type || "lib"}`);
     }
-    const items = loadAssetLibrariesDatabase();
+    const items = await loadMergedAssetLibrariesWithCloud();
     const idx = items.findIndex((it) => it.id === id);
     if (idx === -1) {
       return res.status(404).json({ error: "Asset item not found." });
@@ -29188,6 +29228,7 @@ app.put("/api/admin/asset-libraries/:id", requireAdminMiddleware, async (req, re
         error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924 (403 Forbidden): \u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 (breakingnewswala.com@gmail.com) \u0939\u0940 \u0915\u0938\u094D\u091F\u092E \u092B\u0942\u091F\u0930 \u0932\u093E\u0907\u092C\u094D\u0930\u0947\u0930\u0940 \u0915\u094B \u0938\u0902\u0936\u094B\u0927\u093F\u0924 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964"
       });
     }
+    const resolvedTheme = bgTheme === "light" || bgTheme === "dark" ? bgTheme : theme === "light" || theme === "dark" ? theme : void 0;
     const updated = {
       ...items[idx],
       ...name !== void 0 ? { name: String(name).trim() } : {},
@@ -29195,6 +29236,10 @@ app.put("/api/admin/asset-libraries/:id", requireAdminMiddleware, async (req, re
       ...category !== void 0 ? { category } : {},
       ...enabled !== void 0 ? { enabled: Boolean(enabled) } : {},
       ...effectiveUrl !== void 0 ? { url: effectiveUrl } : {},
+      ...designation !== void 0 ? { designation: String(designation).trim() || void 0 } : {},
+      ...description !== void 0 ? { description: String(description).trim() || void 0 } : {},
+      ...Array.isArray(targetModes) ? { targetModes } : {},
+      ...resolvedTheme ? { theme: resolvedTheme, bgTheme: resolvedTheme } : {},
       ...sliceConfig !== void 0 ? { sliceConfig } : {},
       ...textRegion !== void 0 ? { textRegion } : {},
       ...typographyConfig !== void 0 ? { typographyConfig } : {},
@@ -29203,15 +29248,16 @@ app.put("/api/admin/asset-libraries/:id", requireAdminMiddleware, async (req, re
     };
     items[idx] = updated;
     saveAssetLibrariesDatabase(items);
+    await syncAssetLibrariesToCloud(items);
     return res.json({ success: true, item: updated });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.delete("/api/admin/asset-libraries/:id", requireAdminMiddleware, async (req, res) => {
+async function handleDeleteAssetLibraryItemById(req, res, rawId) {
   try {
-    const { id } = req.params;
-    const items = loadAssetLibrariesDatabase();
+    const id = decodeURIComponent(String(rawId || "").trim());
+    const items = await loadMergedAssetLibrariesWithCloud();
     const target = items.find((it) => it.id === id);
     if (!target) {
       return res.status(404).json({ error: "Asset item not found." });
@@ -29234,19 +29280,17 @@ app.delete("/api/admin/asset-libraries/:id", requireAdminMiddleware, async (req,
     const filtered = items.filter((it) => it.id !== id);
     saveAssetLibrariesDatabase(filtered);
     await recordDeletedAssetTombstone(id);
-    if (centralDb && typeof centralDb.writeDoc === "function") {
-      const dbRes = await centralDb.writeDoc("system_config", "asset_libraries", {
-        items: filtered,
-        updatedAt: Date.now()
-      });
-      if (centralDb.useFirestore && (!dbRes || dbRes.success === false)) {
-        throw new Error(`Durable Firestore asset_libraries sync failed: ${dbRes?.error || dbRes?.statusCode || "Unknown error"}`);
-      }
-    }
+    await syncAssetLibrariesToCloud(filtered);
     return res.json({ success: true, message: "\u090F\u0938\u0947\u091F \u0938\u092B\u0932\u0924\u093E\u092A\u0942\u0930\u094D\u0935\u0915 \u0939\u091F\u093E\u092F\u093E \u0917\u092F\u093E\u0964" });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
+}
+app.delete("/api/admin/asset-libraries/:id", requireAdminMiddleware, async (req, res) => {
+  return handleDeleteAssetLibraryItemById(req, res, req.params.id);
+});
+app.post("/api/admin/asset-libraries/delete", requireAdminMiddleware, async (req, res) => {
+  return handleDeleteAssetLibraryItemById(req, res, req.body?.id);
 });
 function isPostApprovedAndPublished(p) {
   return isServerApprovedAndPublished(p);
@@ -32781,7 +32825,10 @@ async function getOrLoadApiKeysVault(forceRefresh = false) {
       const doc = await adapter.firestoreReadDoc("system_config", "gemini_api_keys_vault");
       if (doc && doc.success && doc.data) {
         const firestoreVault = {
-          freeKeys: Array.isArray(doc.data.freeKeys) ? doc.data.freeKeys : [],
+          freeKeys: Array.isArray(doc.data.freeKeys) ? doc.data.freeKeys.map((k, idx) => ({
+            ...k,
+            id: k && k.id ? String(k.id) : `free_vault_${idx}_${String(k?.label || "key").replace(/[^a-zA-Z0-9_-]/g, "")}`
+          })) : [],
           paidKey: doc.data.paidKey || null,
           vipRoutingEnabled: doc.data.vipRoutingEnabled !== false
         };
@@ -33413,15 +33460,23 @@ app.post("/api/admin/api-keys/free", requireAdminMiddleware, async (req, res) =>
     }
   });
 });
-app.delete("/api/admin/api-keys/free/:id", requireAdminMiddleware, async (req, res) => {
+async function handleDeleteFreeApiKey(req, res, rawId, rawLabel) {
   if (!isAuthorizedAdmin(req)) {
     return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924" });
   }
-  const { id } = req.params;
+  const id = decodeURIComponent(String(rawId || "").trim());
+  const label = rawLabel ? String(rawLabel).trim() : "";
   const vault = await getOrLoadApiKeysVault(true);
   const initialLen = vault.freeKeys.length;
   const previousKeys = [...vault.freeKeys];
-  vault.freeKeys = vault.freeKeys.filter((k) => k.id !== id);
+  vault.freeKeys = vault.freeKeys.filter((k) => {
+    if (id && k.id === id) return false;
+    if (label && k.label === label && (!k.id || k.id === id)) return false;
+    return true;
+  });
+  if (vault.freeKeys.length === initialLen && label) {
+    vault.freeKeys = vault.freeKeys.filter((k) => k.label !== label);
+  }
   if (vault.freeKeys.length === initialLen) {
     return res.status(404).json({ error: "API Key \u0928\u0939\u0940\u0902 \u092E\u093F\u0932\u0940" });
   }
@@ -33432,8 +33487,14 @@ app.delete("/api/admin/api-keys/free/:id", requireAdminMiddleware, async (req, r
     return res.status(500).json({ error: `\u0921\u0947\u091F\u093E\u092C\u0947\u0938 \u0938\u0947 API Key \u0939\u091F\u093E\u0928\u0947 \u092E\u0947\u0902 \u0924\u094D\u0930\u0941\u091F\u093F: ${saveResult.error || "\u0921\u0947\u091F\u093E\u092C\u0947\u0938 \u0924\u094D\u0930\u0941\u091F\u093F"}` });
   }
   const adminEmail = extractAdminEmail(req) || "admin";
-  logAdminAudit(adminEmail, "DELETE_FREE_API_KEY", id);
+  logAdminAudit(adminEmail, "DELETE_FREE_API_KEY", id || label);
   return res.json({ success: true, message: "\u092B\u094D\u0930\u0940 API Key \u0938\u092B\u0932\u0924\u093E\u092A\u0942\u0930\u094D\u0935\u0915 \u0939\u091F\u093E \u0926\u0940 \u0917\u0908\u0964" });
+}
+app.delete("/api/admin/api-keys/free/:id", requireAdminMiddleware, async (req, res) => {
+  return handleDeleteFreeApiKey(req, res, req.params.id, req.query?.label);
+});
+app.post("/api/admin/api-keys/free/delete", requireAdminMiddleware, async (req, res) => {
+  return handleDeleteFreeApiKey(req, res, req.body?.id || "", req.body?.label);
 });
 app.post("/api/admin/api-keys/paid", requireMasterAdminMiddleware, async (req, res) => {
   if (!isAuthorizedAdmin(req)) {

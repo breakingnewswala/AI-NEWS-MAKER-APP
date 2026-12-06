@@ -1011,7 +1011,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
           if (!photos.includes(p) && photos.length < 3) photos.push(p);
         });
       }
-      const isTbWithDesc = editingPost.newsType === 'text_breaking' && (editingPost as any).textBreakingMode === 'headline_with_desc';
+      const isTbWithDesc = editingPost.newsType === 'package_frame' || (editingPost.newsType === 'text_breaking' && (editingPost as any).textBreakingMode === 'headline_with_desc');
       let tbSubheadlines: string[] = [];
       if (isTbWithDesc) {
         try {
@@ -5538,31 +5538,189 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               </div>
 
               {editingPost.newsType === 'package_frame' && (
-                <div className="space-y-2 p-3 rounded-xl bg-amber-950/25 border border-amber-500/35">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold text-amber-300">
-                      सब-हेडलाइन (Subheadline — हेडर में हेडलाइन के नीचे)
-                    </label>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
-                      पैकेज फ्रेम (फिक्स्ड कंटेंट)
-                    </span>
+                <div className="space-y-3 p-3.5 rounded-xl bg-amber-950/25 border border-amber-500/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <label className="block text-xs font-black text-amber-300">
+                        📦 पैकेज न्यूज़ कन्वर्ज़न (5 हेडलाइन + 3 सब-हेडलाइन + विवरण + फुटर फोटो/PNG)
+                      </label>
+                      <span className="text-[10px] text-slate-400">
+                        AI से 5 हेडलाइन, 3 सब-हेडलाइन व विवरण तैयार करें और फुटर फोटो व वैकल्पिक PNG चुनें।
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isGeneratingEditorial}
+                      onClick={handleGenerateEditorialData}
+                      className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs rounded-lg shadow flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {isGeneratingEditorial ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+                      <span>{isGeneratingEditorial ? 'AI तैयार कर रहा है...' : '⚡ AI से पैकेज न्यूज़ तैयार करें'}</span>
+                    </button>
                   </div>
-                  <input
-                    type="text"
-                    value={(editingPost as any).subHeadline || editingPost.subheadline || ''}
-                    onChange={(e) =>
-                      setEditingPost({
-                        ...editingPost,
-                        subheadline: e.target.value,
-                        ...({ subHeadline: e.target.value } as any),
-                      })
-                    }
-                    placeholder="सब-हेडलाइन लिखें..."
-                    className="w-full px-3 py-2 bg-slate-950 border border-amber-500/40 rounded-xl text-white text-xs font-semibold focus:border-amber-400 focus:outline-hidden"
-                  />
-                  <p className="text-[10px] text-slate-400">
-                    पैकेज फ्रेम का कंटेंट फिक्स रहता है — यहाँ से सीधे हेडलाइन, सब-हेडलाइन, विवरण और फोटो/PNG संपादित करें (AI प्री-अप्रूवल लागू नहीं होता)।
-                  </p>
+
+                  {/* 3 Subheadline Options */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold text-amber-200">
+                      सब-हेडलाइन विकल्प (3 वैकल्पिक सब-हेडलाइन — चुनें या लिखें):
+                    </label>
+                    {[0, 1, 2].map((sIdx) => {
+                      const existingSubs: string[] = Array.isArray((editingPost as any).subheadlines)
+                        ? [...(editingPost as any).subheadlines]
+                        : [(editingPost as any).subHeadline || editingPost.subheadline || ''];
+                      while (existingSubs.length < 3) existingSubs.push('');
+                      const val = existingSubs[sIdx] || '';
+                      const isActiveSub = ((editingPost as any).subHeadline || editingPost.subheadline || '') === val && val.trim().length > 0;
+                      return (
+                        <div key={sIdx} className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!val.trim()) return;
+                              setEditingPost({
+                                ...editingPost,
+                                subheadline: val,
+                                ...({ subHeadline: val } as any),
+                              });
+                            }}
+                            className={`px-2 py-1.5 rounded-lg text-[10px] font-black border shrink-0 cursor-pointer ${
+                              isActiveSub
+                                ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-400'
+                            }`}
+                          >
+                            #{sIdx + 1} चुनें
+                          </button>
+                          <input
+                            type="text"
+                            value={val}
+                            onChange={(e) => {
+                              const nextSubs = [...existingSubs];
+                              nextSubs[sIdx] = e.target.value;
+                              setEditingPost({
+                                ...editingPost,
+                                ...(sIdx === 0 || isActiveSub ? { subheadline: e.target.value, subHeadline: e.target.value } : {}),
+                                subheadlines: nextSubs.map((s) => s.trim()).filter(Boolean),
+                              } as any);
+                            }}
+                            placeholder={`सब-हेडलाइन #${sIdx + 1}...`}
+                            className="flex-1 px-3 py-1.5 bg-slate-950 border border-amber-500/35 rounded-lg text-xs text-white"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Footer Background Photo + Optional Multi-PNG Uploader */}
+                  <div className="pt-2 border-t border-amber-500/20 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-slate-950/80 border border-slate-800">
+                      <div className="flex items-center gap-2.5">
+                        {((editingPost as any).packageBgPhoto || editingPost.imageUrl) && (
+                          <img
+                            src={(editingPost as any).packageBgPhoto || editingPost.imageUrl}
+                            alt="Footer BG"
+                            className="w-12 h-10 rounded object-cover border border-amber-500/40"
+                          />
+                        )}
+                        <div>
+                          <span className="text-[11px] font-bold text-amber-300 block">फुटर बैकग्राउंड फोटो (Package Footer BG):</span>
+                          <span className="text-[10px] text-slate-400">पैकेज न्यूज़ के नीचे फुटर बैकग्राउंड में जाएगी।</span>
+                        </div>
+                      </div>
+                      <label className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer">
+                        <span>{(editingPost as any).packageBgPhoto ? 'फुटर फोटो बदलें' : 'फुटर फोटो चुनें'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const r = new FileReader();
+                            r.onload = (ev) => {
+                              if (ev.target?.result) {
+                                setEditingPost({ ...editingPost, packageBgPhoto: String(ev.target.result) } as any);
+                              }
+                            };
+                            r.readAsDataURL(f);
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-slate-950/80 border border-cyan-500/30 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] font-bold text-cyan-300 block">
+                            ✨ क्या इस फोटो के साथ PNG कटआउट अपलोड करना चाहते हैं? (मल्टीपल PNG समर्थित)
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            एक या अधिक PNG कटआउट अपलोड करें — मुख्य PNG सेंटर फ्रेम में और अतिरिक्त PNG विकल्प में रहेंगी।
+                          </span>
+                        </div>
+                        <label className="px-2.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-[11px] cursor-pointer">
+                          <span>+ PNG अपलोड करें</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              const files = Array.from(e.target.files || []);
+                              if (files.length === 0) return;
+                              Promise.all(
+                                files.map(
+                                  (f) =>
+                                    new Promise<string>((resolve) => {
+                                      const r = new FileReader();
+                                      r.onload = (ev) => resolve(String(ev.target?.result || ''));
+                                      r.readAsDataURL(f);
+                                    })
+                                )
+                              ).then((urls) => {
+                                const valid = urls.filter(Boolean);
+                                if (valid.length === 0) return;
+                                setEditingPost((prev) => {
+                                  if (!prev) return prev;
+                                  const existingPngs: string[] = Array.isArray((prev as any).packagePngCutouts)
+                                    ? (prev as any).packagePngCutouts
+                                    : [];
+                                  const mergedPngs = Array.from(new Set([...existingPngs, ...valid]));
+                                  const mergedAdditional = Array.from(new Set([...(prev.additionalPhotos || []), ...valid]));
+                                  return {
+                                    ...prev,
+                                    packageBgPhoto: (prev as any).packageBgPhoto || prev.imageUrl || '',
+                                    imageUrl: mergedPngs[0],
+                                    packagePngCutouts: mergedPngs,
+                                    additionalPhotos: mergedAdditional,
+                                  } as any;
+                                });
+                              });
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {Array.isArray((editingPost as any).packagePngCutouts) && (editingPost as any).packagePngCutouts.length > 0 && (
+                        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                          {((editingPost as any).packagePngCutouts as string[]).map((pngUrl, pIdx) => (
+                            <div key={pIdx} className="relative w-12 h-12 rounded-lg bg-slate-900 border border-cyan-500/40 shrink-0 overflow-hidden">
+                              <img src={pngUrl} alt={`PNG ${pIdx + 1}`} className="w-full h-full object-contain" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextPngs = ((editingPost as any).packagePngCutouts as string[]).filter((_, idx) => idx !== pIdx);
+                                  setEditingPost({ ...editingPost, packagePngCutouts: nextPngs } as any);
+                                }}
+                                className="absolute top-0 right-0 w-4 h-4 bg-red-600 text-white text-[9px] font-black flex items-center justify-center rounded-bl cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -5972,8 +6130,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 />
               </div>
 
-              {/* Part 1.1: AI Headline & Caption Generation Button (Hidden for Package Frame fixed content) */}
-              {editingPost.newsType !== 'package_frame' && (
+              {/* Part 1.1: AI Headline & Caption Generation Button */}
               <div className="pt-0.5 pb-1">
                 <button
                   type="button"
@@ -5995,7 +6152,6 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   )}
                 </button>
               </div>
-              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
