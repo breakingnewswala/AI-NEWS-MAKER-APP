@@ -30219,7 +30219,17 @@ app.post("/api/regenerate-headlines", enforceUserAccessMiddleware, async (req, r
     const currentBalance = (walletKey && rDb.wallets[walletKey]) ? rDb.wallets[walletKey].coinBalance : 0;
 
     const rawPrev = Array.isArray(previousHeadlines) ? previousHeadlines.filter(Boolean) : [previousHeadlines].filter(Boolean);
-    const MAX_HEADLINES_PER_ARTICLE = 10;
+    const tierLower = String(req.body?.userTier || "").toLowerCase().trim();
+    const roleLower = String(req.body?.role || "").toLowerCase().trim();
+    const isProOrVipHeadlineTier =
+      roleLower === "admin" ||
+      roleLower === "superadmin" ||
+      tierLower.includes("pro") ||
+      tierLower.includes("ultra") ||
+      tierLower.includes("vip") ||
+      tierLower.includes("enterprise");
+    const MAX_HEADLINES_PER_ARTICLE = isProOrVipHeadlineTier ? 12 : 10;
+    const TARGET_REGEN_BATCH = isProOrVipHeadlineTier ? 7 : 5; // 5 + 2 bonus new headlines for Pro & VIP Desk
 
     // Check Single-Use / Max-10 lock across drafts database and memory state
     const drafts = loadDraftsDatabase();
@@ -30697,9 +30707,34 @@ JSON Output Schema:
     }
 
     validatedRegenBatch = validateHeadlinesBatch(verifiedRegenHeadlines, effectiveSourcePublisherNames);
-    const finalOptions = Array.isArray(validatedRegenBatch?.sanitizedHeadlines) && validatedRegenBatch.sanitizedHeadlines.length === 5
+    let finalOptions = Array.isArray(validatedRegenBatch?.sanitizedHeadlines) && validatedRegenBatch.sanitizedHeadlines.length === 5
       ? validatedRegenBatch.sanitizedHeadlines
       : verifiedRegenHeadlines;
+    // Core Rule: For Pro & VIP Desk, generate 2 extra brand-new headlines alongside the 5 regenerated headlines (5 + 2 = 7)
+    if (isProOrVipHeadlineTier && finalOptions.length < TARGET_REGEN_BATCH) {
+      const padded = [...finalOptions];
+      for (let extraIdx = padded.length; extraIdx < TARGET_REGEN_BATCH; extraIdx++) {
+        const extraExisting = [...rawPrev, ...padded];
+        const extraHl = regenerateHeadlineOptionFromFacts(
+          extraIdx,
+          verifiedFactSentences,
+          sourceTitle || cleanOptions[0] || "",
+          sourceLoc,
+          extraExisting,
+          effectiveSourcePublisherNames
+        );
+        if (extraHl) {
+          padded.push(
+            trimHeadlineToCompleteClause(
+              removeRedundantClauses(cleanCandidateClause(extraHl)),
+              tierMaxWords,
+              tierMaxChars
+            )
+          );
+        }
+      }
+      finalOptions = padded;
+    }
 
     // Atomic coin billing upon successful generation per Part 8 and Phase 3.0B-S distributed lock
     let coinsDeducted = 0;

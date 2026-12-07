@@ -13756,14 +13756,14 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
     }
   }
   const validCandidates = [];
-  const tierMaxWords = getTierMaxWords(optionIndex);
+  const tierMaxWords2 = getTierMaxWords(optionIndex);
   for (const cand of candidates) {
     let candidate = removeRedundantClauses(cleanCandidateClause(ensureCriticalEntities(cand)));
     let charLen = countCharacters(candidate);
-    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(candidate)) {
-      candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), tierMaxWords, target.max);
+    if (charLen > target.max || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords2 || hasInvalidHeadlineEnding(candidate)) {
+      candidate = trimHeadlineToCompleteClause(removeRedundantClauses(candidate), tierMaxWords2, target.max);
       charLen = countCharacters(candidate);
-      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords) {
+      if (charLen > target.max || charLen < Math.min(target.min, 35) || candidate.split(/\s+/).filter(Boolean).length > tierMaxWords2) {
         continue;
       }
     }
@@ -13830,7 +13830,7 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
     ...angleVariants.slice(0, optionIndex % Math.max(1, angleVariants.length))
   ];
   for (const alt of rotatedVariants) {
-    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords, target.max);
+    const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords2, target.max);
     const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
     if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
     if (!isNearDup(cleanedAlt)) {
@@ -13840,7 +13840,7 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
   }
   if (!chosen) {
     for (const alt of rotatedVariants) {
-      const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords, target.max);
+      const cleanedAlt = trimHeadlineToCompleteClause(ensureCriticalEntities(alt), tierMaxWords2, target.max);
       const wCount = cleanedAlt ? cleanedAlt.split(/\s+/).filter(Boolean).length : 0;
       if (!cleanedAlt || wCount < 8 || hasInvalidHeadlineEnding(cleanedAlt) || hasBlockedMediaBrand(cleanedAlt, sourcePublisherNames)) continue;
       if (!isExactDup(cleanedAlt)) {
@@ -13850,7 +13850,7 @@ function regenerateHeadlineOptionFromFacts(arg1, arg2, arg3, arg4, arg5, arg6) {
     }
   }
   if (!chosen) {
-    chosen = trimHeadlineToCompleteClause(cleanBase, tierMaxWords, target.max);
+    chosen = trimHeadlineToCompleteClause(cleanBase, tierMaxWords2, target.max);
   }
   return chosen;
 }
@@ -38008,18 +38008,18 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
   const result = [];
   for (let i = 0; i < 5; i++) {
     const tier = HEADLINE_TARGETS[i] || { min: 80, max: 200 };
-    const tierMaxWords = getTierMaxWords(i);
+    const tierMaxWords2 = getTierMaxWords(i);
     let cand = workingHeadlines[i] || workingHeadlines[workingHeadlines.length - 1] || baseText || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930: \u092E\u0939\u0924\u094D\u0935\u092A\u0942\u0930\u094D\u0923 \u0918\u091F\u0928\u093E\u0915\u094D\u0930\u092E \u0914\u0930 \u092A\u094D\u0930\u0936\u093E\u0938\u0928\u093F\u0915 \u0905\u092A\u0921\u0947\u091F";
     cand = removeRedundantClauses(cleanCandidateClause(cand));
-    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), tierMaxWords, tier.max);
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords2 || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(removeRedundantClauses(cand), tierMaxWords2, tier.max);
     }
     const isDup = !cand || result.includes(cand) || result.some((ex) => checkHeadlineSimilarity(ex, cand) >= 0.85);
     let val = validateHeadline(cand, i, sourcePublisherNames);
     if (isDup || !val.valid) {
       let foundAlt = false;
       for (const alt of workingHeadlines) {
-        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), tierMaxWords, tier.max);
+        const cleanedAlt = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(alt)), tierMaxWords2, tier.max);
         if (!cleanedAlt || result.includes(cleanedAlt) || result.some((ex) => checkHeadlineSimilarity(ex, cleanedAlt) >= 0.85)) continue;
         const testVal = validateHeadline(cleanedAlt, i, sourcePublisherNames);
         if (testVal.valid) {
@@ -38031,11 +38031,11 @@ function fitHeadlinesTo5TierRanges(headlines, contextOrBase = "", baseOrContext 
       }
       if (!foundAlt || isDup || !val.valid) {
         cand = regenerateHeadlineOptionFromFacts(i, factsList, baseText, location, result, sourcePublisherNames);
-        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), tierMaxWords, tier.max);
+        cand = trimHeadlineToCompleteClause(removeRedundantClauses(cleanCandidateClause(cand)), tierMaxWords2, tier.max);
       }
     }
-    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords || hasInvalidHeadlineEnding(cand)) {
-      cand = trimHeadlineToCompleteClause(cand, tierMaxWords, tier.max);
+    if (countCharacters(cand) > tier.max || cand.split(/\s+/).filter(Boolean).length > tierMaxWords2 || hasInvalidHeadlineEnding(cand)) {
+      cand = trimHeadlineToCompleteClause(cand, tierMaxWords2, tier.max);
     }
     result.push(cand);
   }
@@ -39183,7 +39183,11 @@ app.post("/api/regenerate-headlines", enforceUserAccessMiddleware, async (req, r
     }
     const currentBalance = walletKey && rDb.wallets[walletKey] ? rDb.wallets[walletKey].coinBalance : 0;
     const rawPrev = Array.isArray(previousHeadlines) ? previousHeadlines.filter(Boolean) : [previousHeadlines].filter(Boolean);
-    const MAX_HEADLINES_PER_ARTICLE = 10;
+    const tierLower = String(req.body?.userTier || "").toLowerCase().trim();
+    const roleLower = String(req.body?.role || "").toLowerCase().trim();
+    const isProOrVipHeadlineTier = roleLower === "admin" || roleLower === "superadmin" || tierLower.includes("pro") || tierLower.includes("ultra") || tierLower.includes("vip") || tierLower.includes("enterprise");
+    const MAX_HEADLINES_PER_ARTICLE = isProOrVipHeadlineTier ? 12 : 10;
+    const TARGET_REGEN_BATCH = isProOrVipHeadlineTier ? 7 : 5;
     const drafts = loadDraftsDatabase();
     const existingDraft = draftId ? drafts.find((d) => d.id === draftId) : null;
     const memoryRegenState = draftId ? draftRegenerationStateMap.get(draftId) : null;
@@ -39588,8 +39592,8 @@ JSON Output Schema:
     const verifiedRegenHeadlines = Array.isArray(validatedRegenBatch?.sanitizedHeadlines) ? [...validatedRegenBatch.sanitizedHeadlines] : [...fittedOptions];
     for (let i = 0; i < HEADLINE_TARGETS.length; i++) {
       const resItem = validatedRegenBatch?.results ? validatedRegenBatch.results[i] : null;
-      const tierMaxWords = getTierMaxWords(i);
-      const tierMaxChars = (HEADLINE_TARGETS[i] || { max: 200 }).max;
+      const tierMaxWords2 = getTierMaxWords(i);
+      const tierMaxChars2 = (HEADLINE_TARGETS[i] || { max: 200 }).max;
       const currentCand = verifiedRegenHeadlines[i] || "";
       let needsRegen = !resItem || !resItem.valid || hasInvalidHeadlineEnding(currentCand);
       if (!needsRegen && rawPrev.some((prevH) => currentCand === prevH || checkHeadlineSimilarity(currentCand, String(prevH)) >= 0.85)) {
@@ -39611,20 +39615,44 @@ JSON Output Schema:
         if (regenerated) {
           verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
             removeRedundantClauses(cleanCandidateClause(regenerated)),
-            tierMaxWords,
-            tierMaxChars
+            tierMaxWords2,
+            tierMaxChars2
           );
         }
       } else {
         verifiedRegenHeadlines[i] = trimHeadlineToCompleteClause(
           removeRedundantClauses(cleanCandidateClause(currentCand)),
-          tierMaxWords,
-          tierMaxChars
+          tierMaxWords2,
+          tierMaxChars2
         );
       }
     }
     validatedRegenBatch = validateHeadlinesBatch(verifiedRegenHeadlines, effectiveSourcePublisherNames);
-    const finalOptions = Array.isArray(validatedRegenBatch?.sanitizedHeadlines) && validatedRegenBatch.sanitizedHeadlines.length === 5 ? validatedRegenBatch.sanitizedHeadlines : verifiedRegenHeadlines;
+    let finalOptions = Array.isArray(validatedRegenBatch?.sanitizedHeadlines) && validatedRegenBatch.sanitizedHeadlines.length === 5 ? validatedRegenBatch.sanitizedHeadlines : verifiedRegenHeadlines;
+    if (isProOrVipHeadlineTier && finalOptions.length < TARGET_REGEN_BATCH) {
+      const padded = [...finalOptions];
+      for (let extraIdx = padded.length; extraIdx < TARGET_REGEN_BATCH; extraIdx++) {
+        const extraExisting = [...rawPrev, ...padded];
+        const extraHl = regenerateHeadlineOptionFromFacts(
+          extraIdx,
+          verifiedFactSentences,
+          sourceTitle || cleanOptions[0] || "",
+          sourceLoc,
+          extraExisting,
+          effectiveSourcePublisherNames
+        );
+        if (extraHl) {
+          padded.push(
+            trimHeadlineToCompleteClause(
+              removeRedundantClauses(cleanCandidateClause(extraHl)),
+              tierMaxWords,
+              tierMaxChars
+            )
+          );
+        }
+      }
+      finalOptions = padded;
+    }
     let coinsDeducted = 0;
     let remainingCoins = currentBalance;
     if (draftId && lockId && centralDb) {

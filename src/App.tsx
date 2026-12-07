@@ -4233,7 +4233,21 @@ export default function App() {
       targetPhotoWatermarkTag = 'प्रतीकात्मक फोटो';
     }
 
-    if (isApprovedNews) {
+    const activeTierLower = String(
+      userSubscription?.tier || userSubscription?.planKey || (currentUser as any)?.tier || 'basic'
+    ).toLowerCase().trim();
+    const activeRoleLower = String((currentUser as any)?.role || '').toLowerCase().trim();
+    const isProOrVipHeadlineTier =
+      activeRoleLower === 'admin' ||
+      activeRoleLower === 'superadmin' ||
+      activeTierLower.includes('pro') ||
+      activeTierLower.includes('ultra') ||
+      activeTierLower.includes('vip') ||
+      activeTierLower.includes('enterprise') ||
+      Boolean(userSubscription?.isTrialActive);
+
+    // Core Rule: Basic & Advance users get pre-published 5 headlines; Pro & VIP Desk always trigger a fresh AI API call
+    if (isApprovedNews && !isProOrVipHeadlineTier) {
       // Pre-published editorial presentation with Part 5.2 waiting popup message
       setBrandedLoader({
         isOpen: true,

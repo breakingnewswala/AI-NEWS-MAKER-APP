@@ -1466,8 +1466,15 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
     }
   };
 
-  // Regenerate up to 5 brand new headline options from the same canonical news context (Max 10 Headlines Rule)
-  const MAX_HEADLINES_PER_ARTICLE = 10;
+  // Core Rule: Basic/Advance max 10 headlines (5+5); Pro/VIP Desk max 12 headlines (5 initial + 5 new + 2 bonus new)
+  const _tierStr = String(userPlan || currentUser?.tier || 'basic').toLowerCase().trim();
+  const _isProOrVipTier =
+    isAdminOrSuperAdmin ||
+    _tierStr.includes('pro') ||
+    _tierStr.includes('ultra') ||
+    _tierStr.includes('vip') ||
+    _tierStr.includes('enterprise');
+  const MAX_HEADLINES_PER_ARTICLE = _isProOrVipTier ? 12 : 10;
   const handleRegenerateHeadlines = async () => {
     if (isRegenerating || loading) return;
 
@@ -1477,7 +1484,7 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
 
     const existingHeadlines = headlineOptions.filter((h) => h && h.trim().length > 0);
     if (existingHeadlines.length >= MAX_HEADLINES_PER_ARTICLE) {
-      setError('इस खबर के लिए अधिकतम 10 हेडलाइन विकल्प पहले ही उपलब्ध हैं।');
+      setError(`इस खबर के लिए अधिकतम ${MAX_HEADLINES_PER_ARTICLE} हेडलाइन विकल्प पहले ही उपलब्ध हैं।`);
       return;
     }
 
@@ -1514,7 +1521,7 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
     };
 
     const activeDraftId = card.draftId || card.id || card.sourceNewsId || autoFillNews?.newsId || (result as any)?.draftId || `draft-${Date.now()}`;
-    const missingCount = Math.min(5, MAX_HEADLINES_PER_ARTICLE - existingHeadlines.length);
+    const missingCount = Math.min(_isProOrVipTier ? 7 : 5, MAX_HEADLINES_PER_ARTICLE - existingHeadlines.length);
 
     try {
       const payload = {
