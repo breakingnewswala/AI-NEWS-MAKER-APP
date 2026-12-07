@@ -252,20 +252,27 @@ export const CoinRechargeModal: React.FC<CoinRechargeModalProps> = ({
             </div>
           </div>
 
-          {/* Daily Limit Exhaustion Policy Banner */}
+          {/* Daily Limit Exhaustion Coin Quota Packs Summary */}
           <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2 text-xs">
             <div className="flex items-center gap-1.5 text-amber-300 font-black">
               <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>दैनिक डाउनलोड लिमिट समाप्त होने पर स्पेशल कॉइन रेट्स:</span>
+              <span>दैनिक लिमिट समाप्त होने पर अतिरिक्त ग्राफ़िक व वीडियो कॉइन पैक:</span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] flex-nowrap">
-              <div className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-1.5 whitespace-nowrap">
-                <span className="text-slate-300 truncate">स्टैंडर्ड ग्राफिक:</span>
-                <span className="font-black text-emerald-400 shrink-0">99 कॉइन</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px]">
+              <div className="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-800 flex flex-col gap-0.5">
+                <span className="text-sky-300 font-black">ग्राफ़िक पैक</span>
+                <span className="text-slate-200">10 ग्राफ़िक: <strong className="text-emerald-400">99 कॉइन</strong> <span className="line-through text-slate-500">299</span></span>
+                <span className="text-slate-200">25 ग्राफ़िक: <strong className="text-emerald-400">199 कॉइन</strong> <span className="line-through text-slate-500">499</span></span>
               </div>
-              <div className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-1.5 whitespace-nowrap">
-                <span className="text-slate-300 truncate">प्रो / वीआईपी डेस्क:</span>
-                <span className="font-black text-amber-400 shrink-0">139 कॉइन</span>
+              <div className="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-800 flex flex-col gap-0.5">
+                <span className="text-rose-300 font-black">वीडियो पैक</span>
+                <span className="text-slate-200">3 वीडियो: <strong className="text-emerald-400">99 कॉइन</strong> <span className="line-through text-slate-500">299</span></span>
+                <span className="text-slate-200">7 वीडियो: <strong className="text-emerald-400">199 कॉइन</strong> <span className="line-through text-slate-500">499</span></span>
+              </div>
+              <div className="px-2.5 py-2 rounded-lg bg-slate-900 border border-amber-500/30 flex flex-col gap-0.5">
+                <span className="text-amber-300 font-black">कॉम्बो पैक 🔥</span>
+                <span className="text-slate-200">10G + 3V: <strong className="text-amber-300">149 कॉइन</strong> <span className="line-through text-slate-500">499</span></span>
+                <span className="text-slate-200">25G + 7V: <strong className="text-amber-300">299 कॉइन</strong> <span className="line-through text-slate-500">999</span></span>
               </div>
             </div>
           </div>

@@ -7355,6 +7355,47 @@ app.post("/api/admin/news-posts/:id/coin-value", (req, res) => {
   }
 });
 
+// 13b. Admin POST /api/admin/news-posts/:id/location-target - Assign State & Optional District for Priority Feed & Notification
+app.post("/api/admin/news-posts/:id/location-target", (req, res) => {
+  try {
+    if (!isAuthorizedAdmin(req)) {
+      return res.status(403).json({ error: "अनधिकृत: केवल व्यवस्थापक (Admin) ही राज्य/जिला सेट कर सकते हैं" });
+    }
+    const { id } = req.params;
+    const { targetState, targetDistrict } = req.body || {};
+    const cleanState = String(targetState || "").trim();
+    const cleanDistrict = String(targetDistrict || "").trim();
+    let posts = loadNewsDatabase();
+    const idx = posts.findIndex(p => p.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ error: "समाचार नहीं मिला" });
+    }
+    posts[idx] = {
+      ...posts[idx],
+      targetState: cleanState || undefined,
+      targetDistrict: cleanDistrict || undefined,
+      district: cleanDistrict || posts[idx].district,
+      location: cleanDistrict || cleanState || posts[idx].location,
+    };
+    saveNewsDatabase(posts);
+    if (cleanDistrict || cleanState) {
+      broadcastNewsPublishedNotification(
+        id,
+        posts[idx].title,
+        cleanDistrict || cleanState,
+        posts[idx].category,
+        cleanDistrict || undefined,
+        cleanState || undefined
+      );
+    }
+    const adminEmail = (req.headers["x-user-email"] || req.headers["x-admin-email"] || "admin").toString();
+    logAdminAudit(adminEmail, "SET_NEWS_LOCATION_TARGET", id, { targetState: cleanState, targetDistrict: cleanDistrict });
+    return res.json({ success: true, post: posts[idx] });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
 // 14. Admin POST /api/admin/videos/:id/coin-value - Configure Coin Value & Restricted Plans for Video
 app.post("/api/admin/videos/:id/coin-value", (req, res) => {
   try {
@@ -7952,7 +7993,7 @@ function saveNotificationsDatabase(notifs: StoredNotification[]): boolean {
   return true;
 }
 
-function broadcastNewsPublishedNotification(newsId: string, title: string, location?: string, category?: string) {
+function broadcastNewsPublishedNotification(newsId: string, title: string, location?: string, category?: string, targetDistrict?: string, targetState?: string) {
   try {
     const notifs = loadNotificationsDatabase();
     const notifId = `notif_news_${newsId}`;
@@ -7972,6 +8013,52 @@ function broadcastNewsPublishedNotification(newsId: string, title: string, locat
       } as any);
       if (notifs.length > 200) notifs.length = 200;
       saveNotificationsDatabase(notifs);
+    }
+
+    // Direct District / State Targeted Notification across all registered users
+    if (targetDistrict || targetState) {
+      try {
+        const cleanTargetDist = (targetDistrict || '').toLowerCase().trim();
+        const cleanTargetSt = (targetState || '').toLowerCase().trim();
+        const masterUsers = loadUsersDatabase();
+        const profiles = loadProfilesDatabase();
+        const notifiedEmails = new Set<string>();
+        const allUserEntries = [
+          ...masterUsers.map((u: any) => ({ email: u.email, district: u.district, state: u.state })),
+          ...Object.entries(profiles).map(([email, prof]: [string, any]) => ({ email, district: prof?.district, state: prof?.state })),
+        ];
+        for (const u of allUserEntries) {
+          const em = String(u.email || '').trim().toLowerCase();
+          if (!em || notifiedEmails.has(em)) continue;
+          const uDist = String(u.district || '').toLowerCase().trim();
+          const uSt = String(u.state || '').toLowerCase().trim();
+          const distMatch = cleanTargetDist && uDist && (uDist === cleanTargetDist || uDist.includes(cleanTargetDist) || cleanTargetDist.includes(uDist));
+          const stMatch = !cleanTargetDist && cleanTargetSt && uSt && (uSt === cleanTargetSt || uSt.includes(cleanTargetSt));
+          if (distMatch || stMatch) {
+            notifiedEmails.add(em);
+            const tNotifId = `notif_dist_news_${em}_${newsId}`;
+            if (!notifs.some(n => n.id === tNotifId)) {
+              notifs.unshift({
+                id: tNotifId,
+                title: distMatch ? `📍 आपके जिले (${targetDistrict}) की प्रमुख खबर` : `📍 आपके राज्य (${targetState}) की खबर`,
+                message: (title || 'नई स्थानीय खबर प्रकाशित हुई है।').slice(0, 120),
+                time: 'अभी',
+                timestamp: Date.now(),
+                unread: true,
+                type: 'local_alert',
+                targetUserEmail: em,
+                linkTab: 'home',
+                newsId,
+                postId: newsId,
+              } as any);
+            }
+          }
+        }
+        if (notifs.length > 300) notifs.length = 300;
+        saveNotificationsDatabase(notifs);
+      } catch (e) {
+        console.warn('Direct district news notification error:', e);
+      }
     }
 
     // Local Alert Personalized Notifications per Requirement 9
@@ -8030,7 +8117,7 @@ function broadcastNewsPublishedNotification(newsId: string, title: string, locat
   }
 }
 
-function broadcastVideoPublishedNotification(videoId: string, title: string) {
+function broadcastVideoPublishedNotification(videoId: string, title: string, targetDistrict?: string, targetState?: string) {
   try {
     const notifs = loadNotificationsDatabase();
     const notifId = `notif_video_${videoId}`;
@@ -8047,6 +8134,44 @@ function broadcastVideoPublishedNotification(videoId: string, title: string) {
         linkTab: 'videos',
       } as any);
       if (notifs.length > 200) notifs.length = 200;
+      saveNotificationsDatabase(notifs);
+    }
+    if (targetDistrict || targetState) {
+      const cleanDist = (targetDistrict || '').toLowerCase().trim();
+      const cleanSt = (targetState || '').toLowerCase().trim();
+      const masterUsers = loadUsersDatabase();
+      const profiles = loadProfilesDatabase();
+      const notifiedEmails = new Set<string>();
+      const entries = [
+        ...masterUsers.map((u: any) => ({ email: u.email, district: u.district, state: u.state })),
+        ...Object.entries(profiles).map(([email, prof]: [string, any]) => ({ email, district: prof?.district, state: prof?.state })),
+      ];
+      for (const u of entries) {
+        const em = String(u.email || '').trim().toLowerCase();
+        if (!em || notifiedEmails.has(em)) continue;
+        const uDist = String(u.district || '').toLowerCase().trim();
+        const uSt = String(u.state || '').toLowerCase().trim();
+        const distMatch = cleanDist && uDist && (uDist === cleanDist || uDist.includes(cleanDist) || cleanDist.includes(uDist));
+        const stMatch = !cleanDist && cleanSt && uSt && (uSt === cleanSt || uSt.includes(cleanSt));
+        if (distMatch || stMatch) {
+          notifiedEmails.add(em);
+          const vNotifId = `notif_dist_video_${em}_${videoId}`;
+          if (!notifs.some(n => n.id === vNotifId)) {
+            notifs.unshift({
+              id: vNotifId,
+              title: distMatch ? `🎬 आपके जिले (${targetDistrict}) का विशेष वीडियो` : `🎬 आपके राज्य (${targetState}) का वीडियो`,
+              message: (title || 'नया क्षेत्रीय वीडियो जारी हो गया है।').slice(0, 120),
+              time: 'अभी',
+              timestamp: Date.now(),
+              unread: true,
+              type: 'video',
+              targetUserEmail: em,
+              linkTab: 'videos',
+            } as any);
+          }
+        }
+      }
+      if (notifs.length > 300) notifs.length = 300;
       saveNotificationsDatabase(notifs);
     }
   } catch (e) {
@@ -9521,6 +9646,10 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
             }
           : undefined,
       location: (videoData.location || "").trim() || undefined,
+      targetState: (videoData.targetState || "").trim() || undefined,
+      targetDistrict: (videoData.targetDistrict || videoData.district || "").trim() || undefined,
+      district: (videoData.targetDistrict || videoData.district || "").trim() || undefined,
+      thumbnailPositionY: typeof videoData.thumbnailPositionY === "number" ? videoData.thumbnailPositionY : 50,
       showLocation: videoData.showLocation !== undefined
         ? Boolean(videoData.showLocation && (videoData.location || "").trim())
         : Boolean((videoData.location || "").trim()),
@@ -9545,7 +9674,7 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
     // Prepend so users see it immediately in real-time
     const updated = [newVideo, ...currentVideos.filter((v) => v.id !== newVideo.id)];
     saveVideosDatabase(updated);
-    broadcastVideoPublishedNotification(newVideo.id, newVideo.title);
+    broadcastVideoPublishedNotification(newVideo.id, newVideo.title, (newVideo as any).targetDistrict, (newVideo as any).targetState);
     return res.json({ success: true, video: newVideo, total: updated.length });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });

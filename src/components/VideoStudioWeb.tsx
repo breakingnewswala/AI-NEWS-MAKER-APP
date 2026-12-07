@@ -3516,7 +3516,27 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     }
   }, [categorizedFramesList, selectedFrameId, selectedVideoCategoryTab]);
 
+  const isDoubleEntry = Boolean(
+    initialVideo?.isDoubleVideo ||
+    initialVideo?.secondaryVideoUrl ||
+    (Array.isArray(initialVideo?.secondaryVideoUrls) && initialVideo.secondaryVideoUrls.length > 0)
+  );
+
+  const isFrameDoubleWindow = (f: any) =>
+    Boolean(
+      f?.rawDynamicFrame?.isDoubleVideo ||
+      f?.rawDynamicFrame?.videoConfig?.isDoubleVideo ||
+      f?.designCategory === 'Two Window Frame' ||
+      f?.isDoubleVideo
+    );
+
+  const isFrameLockedForEntry = (f: any) => {
+    const frameIsDouble = isFrameDoubleWindow(f);
+    return isDoubleEntry ? !frameIsDouble : frameIsDouble;
+  };
+
   const handleSelectVideoFrame = (f: any) => {
+    if (isFrameLockedForEntry(f)) return;
     const targetMode = f?.videoTargetMode;
     if (f?.isTestFrame && targetMode === 'studio_mode' && isReadyToUseMode) {
       setIsReadyToUseMode(false);
@@ -3540,14 +3560,15 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
           {categorizedFramesList.map((group) => {
             const isTabActive = activeGroup?.category === group.category;
-            const isTabDisabled =
-              Boolean(
-                initialVideo?.isDoubleVideo ||
-                initialVideo?.secondaryVideoUrl ||
-                (Array.isArray(initialVideo?.secondaryVideoUrls) && initialVideo.secondaryVideoUrls.length > 0)
-              ) &&
-              group.category !== 'Two Window Frame' &&
-              !(group.isTestGroup && group.frames.some((f) => Boolean(f.rawDynamicFrame?.isDoubleVideo || f.rawDynamicFrame?.videoConfig?.isDoubleVideo)));
+            const groupHasOnlyDouble =
+              group.category === 'Two Window Frame' ||
+              (group.frames.length > 0 && group.frames.every((f) => isFrameDoubleWindow(f)));
+            const groupHasAnyDouble =
+              group.category === 'Two Window Frame' ||
+              group.frames.some((f) => isFrameDoubleWindow(f));
+            const isTabDisabled = isDoubleEntry
+              ? !groupHasAnyDouble
+              : groupHasOnlyDouble;
             return (
               <button
                 key={group.category}
@@ -3615,21 +3636,28 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               >
                 {activeGroup.frames.map((f) => {
                   const isSel = selectedFrameId === f.id;
+                  const isFrameLocked = isFrameLockedForEntry(f);
                   return (
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => handleSelectVideoFrame(f)}
+                      disabled={isFrameLocked}
+                      onClick={() => {
+                        if (isFrameLocked) return;
+                        handleSelectVideoFrame(f);
+                      }}
                       className={`${
                         layout === 'quick'
-                          ? 'p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 w-[235px] sm:w-[250px]'
-                          : 'p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 w-[250px] sm:w-[270px]'
+                          ? 'p-2.5 rounded-xl border text-left transition-all flex items-center gap-2.5 w-[235px] sm:w-[250px]'
+                          : 'p-2.5 rounded-xl border text-left transition-all flex items-start gap-2.5 w-[250px] sm:w-[270px]'
                       } ${
-                        isSel
-                          ? 'bg-amber-400/20 border-amber-400 text-white ring-2 ring-amber-400/60 shadow-lg'
+                        isFrameLocked
+                          ? 'bg-slate-950/40 border-slate-800/50 text-slate-600 opacity-35 cursor-not-allowed'
+                          : isSel
+                          ? 'bg-amber-400/20 border-amber-400 text-white ring-2 ring-amber-400/60 shadow-lg cursor-pointer'
                           : activeGroup.isTestGroup
-                          ? 'bg-slate-950/90 border-amber-500/30 text-slate-200 hover:border-amber-400'
-                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                          ? 'bg-slate-950/90 border-amber-500/30 text-slate-200 hover:border-amber-400 cursor-pointer'
+                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700 cursor-pointer'
                       }`}
                     >
                       <div className="text-lg p-1.5 bg-slate-950 rounded-lg shrink-0">
@@ -7493,12 +7521,34 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     {videoUrl && videoUrl.trim() ? (
                       <>
                         <video
+                          key={`f1-vid-${videoUrl}`}
                           ref={videoRef}
                           src={videoUrl}
+                          preload="auto"
                           playsInline
                           loop
                           muted={isMuted}
-                          crossOrigin="anonymous" onError={(e) => { const el = e.currentTarget; if (el.crossOrigin) { el.removeAttribute("crossOrigin"); el.load(); } }}
+                          crossOrigin="anonymous"
+                          onLoadedData={(e) => {
+                            const el = e.currentTarget;
+                            try {
+                              if (!isPlaying && el.currentTime === 0 && isFinite(el.duration) && el.duration > 0.1) {
+                                el.currentTime = 0.05;
+                              }
+                            } catch {}
+                          }}
+                          onError={(e) => {
+                            const el = e.currentTarget;
+                            if (el.crossOrigin) el.removeAttribute('crossOrigin');
+                            if (videoUrl && videoUrl.startsWith('http') && !videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                              el.dataset.proxiedOnce = '1';
+                              el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(videoUrl)}`);
+                              el.load();
+                            } else if (el.dataset.reloadedOnce !== '1') {
+                              el.dataset.reloadedOnce = '1';
+                              el.load();
+                            }
+                          }}
                           className="w-full h-full object-cover transition-transform duration-100 cursor-pointer"
                           style={{
                             objectPosition: cropRegion ? `center ${cropRegion.y * 100}%` : `center ${Math.min(100, Math.max(0, 50 + offsetY))}%`,
@@ -7573,12 +7623,34 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     <>
                       {/* Full-Bleed Video in Background */}
                       <video
+                        key={`f2-vid-${videoUrl}`}
                         ref={videoRef}
                         src={videoUrl}
+                        preload="auto"
                         playsInline
                         loop
                         muted={isMuted}
-                        crossOrigin="anonymous" onError={(e) => { const el = e.currentTarget; if (el.crossOrigin) { el.removeAttribute("crossOrigin"); el.load(); } }}
+                        crossOrigin="anonymous"
+                        onLoadedData={(e) => {
+                          const el = e.currentTarget;
+                          try {
+                            if (!isPlaying && el.currentTime === 0 && isFinite(el.duration) && el.duration > 0.1) {
+                              el.currentTime = 0.05;
+                            }
+                          } catch {}
+                        }}
+                        onError={(e) => {
+                          const el = e.currentTarget;
+                          if (el.crossOrigin) el.removeAttribute('crossOrigin');
+                          if (videoUrl && videoUrl.startsWith('http') && !videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                            el.dataset.proxiedOnce = '1';
+                            el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(videoUrl)}`);
+                            el.load();
+                          } else if (el.dataset.reloadedOnce !== '1') {
+                            el.dataset.reloadedOnce = '1';
+                            el.load();
+                          }
+                        }}
                         className="w-full h-full object-cover transition-transform duration-100 cursor-pointer"
                         style={{
                           transform: `scale(${zoomScale}) translateY(${offsetY}px)`,
@@ -7778,8 +7850,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             }}
                             onError={(e) => {
                               const el = e.currentTarget;
-                              if (el.crossOrigin) {
-                                el.removeAttribute("crossOrigin");
+                              if (el.crossOrigin) el.removeAttribute("crossOrigin");
+                              if (videoUrl && videoUrl.startsWith("http") && !videoUrl.includes("/api/proxy-video") && el.dataset.proxiedOnce !== "1") {
+                                el.dataset.proxiedOnce = "1";
+                                el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(videoUrl)}`);
+                                el.load();
+                              } else if (el.dataset.reloadedOnce !== "1") {
+                                el.dataset.reloadedOnce = "1";
                                 el.load();
                               }
                             }}
@@ -8202,12 +8279,34 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   {videoUrl && videoUrl.trim() ? (
                     <>
                       <video
+                        key={`f2-vid-${videoUrl}`}
                         ref={videoRef}
                         src={videoUrl}
+                        preload="auto"
                         playsInline
                         loop
                         muted={isMuted}
-                        crossOrigin="anonymous" onError={(e) => { const el = e.currentTarget; if (el.crossOrigin) { el.removeAttribute("crossOrigin"); el.load(); } }}
+                        crossOrigin="anonymous"
+                        onLoadedData={(e) => {
+                          const el = e.currentTarget;
+                          try {
+                            if (!isPlaying && el.currentTime === 0 && isFinite(el.duration) && el.duration > 0.1) {
+                              el.currentTime = 0.05;
+                            }
+                          } catch {}
+                        }}
+                        onError={(e) => {
+                          const el = e.currentTarget;
+                          if (el.crossOrigin) el.removeAttribute('crossOrigin');
+                          if (videoUrl && videoUrl.startsWith('http') && !videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                            el.dataset.proxiedOnce = '1';
+                            el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(videoUrl)}`);
+                            el.load();
+                          } else if (el.dataset.reloadedOnce !== '1') {
+                            el.dataset.reloadedOnce = '1';
+                            el.load();
+                          }
+                        }}
                         className="w-full h-full object-cover transition-transform duration-100 cursor-pointer"
                         style={{
                           transform: `scale(${zoomScale}) translateY(${offsetY}px)`,

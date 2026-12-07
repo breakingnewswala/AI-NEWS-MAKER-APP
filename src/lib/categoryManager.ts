@@ -192,3 +192,17 @@ export function deleteCategoryItem(id: string): boolean {
   saveAllCategories(updated);
   return true;
 }
+
+export function moveCategoryOrder(id: string, direction: 'up' | 'down'): CategoryItem[] {
+  const categories = [...getAllCategories()];
+  const idx = categories.findIndex((c) => c.id === id);
+  if (idx === -1) return categories;
+  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= categories.length) return categories;
+  const temp = categories[idx];
+  categories[idx] = categories[targetIdx];
+  categories[targetIdx] = temp;
+  const reindexed = categories.map((c, i) => ({ ...c, order: i + 1 }));
+  saveAllCategories(reindexed);
+  return reindexed;
+}

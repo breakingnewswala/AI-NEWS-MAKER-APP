@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { VideoFeedItem, filterActiveVideos } from '../data/newsFeedData';
 import { ReporterUser } from './LoginModal';
+import { getAllIndianStates, getDistrictsForState } from '../data/indianStatesDistricts';
 import { isEffectiveAdmin, isUserSuperAdmin, getUserSubscription, fetchUserDailyVideoStatus, getCachedUserDailyVideoStatus, isUserActionAllowed } from '../lib/userPlanManager';
 import { getApiBaseUrl, getApiUrl, getAuthHeaders, getAdminAuthHeadersAsync } from '../lib/apiConfig';
 import { showAppConfirm, showAppSuccess } from '../lib/notificationService';
@@ -48,6 +49,7 @@ import {
   addCategory,
   toggleCategoryStatus,
   deleteCategoryItem,
+  moveCategoryOrder,
 } from '../lib/categoryManager';
 
 interface VideosScreenWebProps {
@@ -636,6 +638,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     setVideoCategories(getAllCategories());
   };
 
+  const handleMoveVideoCategory = (id: string, direction: 'up' | 'down') => {
+    setVideoCategories(moveCategoryOrder(id, direction));
+  };
+
   const handleDeleteVideoCategory = (id: string) => {
     const ok = deleteCategoryItem(id);
     if (!ok) {
@@ -695,27 +701,54 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
   const parseAndFillChatGptMatter = (inputRaw: string) => {
     if (!inputRaw.trim()) return;
+    const cleanPrefix = (s: string) => s.replace(/^[\s*\-•📍🗞️📰🎬📌🔹🔸]+/, '').trim();
     const lines = inputRaw.split(/\r?\n/).map((l) => l.trim());
     const getSection = (headerRegex: RegExp, stopRegex: RegExp) => {
-      const startIdx = lines.findIndex((l) => headerRegex.test(l));
+      const startIdx = lines.findIndex((l) => headerRegex.test(cleanPrefix(l)));
       if (startIdx === -1) return '';
+      const rawHeader = cleanPrefix(lines[startIdx]);
+      const inlineMatch = rawHeader.replace(headerRegex, '').replace(/^[\s:\-–—]+/, '').trim();
       const collected: string[] = [];
+      if (inlineMatch && inlineMatch.length > 0 && !/^(?:\*|optional|वैकल्पिक|\()/i.test(inlineMatch)) {
+        collected.push(inlineMatch);
+      }
       for (let i = startIdx + 1; i < lines.length; i++) {
-        if (stopRegex.test(lines[i])) break;
-        if (lines[i]) collected.push(lines[i]);
+        const cleanedLine = cleanPrefix(lines[i]);
+        if (stopRegex.test(cleanedLine)) break;
+        if (lines[i]) collected.push(lines[i].replace(/^\*{1,2}|\*{1,2}$/g, '').trim());
       }
       return collected.join('\n').trim();
     };
-    let titleVal = getSection(/मुख्य\s*हेडलाइन|वीडियो\s*शीर्षक|^Title\s*[:\-]?/i, /वीडियो\s*कैप्शन|डिस्क्रिप्शन|लोकेशन|Location|चार\s*हेडलाइन्स|Headline\s*1/i);
-    let capVal = getSection(/वीडियो\s*कैप्शन|डिस्क्रिप्शन|^Caption\s*[:\-]?/i, /लोकेशन|Location|चार\s*हेडलाइन्स|Headline\s*1/i);
-    let locVal = getSection(/^लोकेशन\b|^स्थान\b|^Location\s*[:\-]?/i, /चार\s*हेडलाइन्स|Headline\s*1/i);
+    let titleVal = getSection(
+      /^(?:\*{0,2})(?:मुख्य\s*हेडलाइन|वीडियो\s*शीर्षक|शीर्षक|Title)(?:\*{0,2})\s*[:\-–—]?/i,
+      /^(?:\*{0,2})(?:वीडियो\s*कैप्शन|कैप्शन|डिस्क्रिप्शन|Caption|लोकेशन|स्थान|जिला|शहर|Location|चार\s*हेडलाइन्स|वीडियो\s*हेडलाइन्स|Headline\s*1)/i
+    );
+    let capVal = getSection(
+      /^(?:\*{0,2})(?:वीडियो\s*कैप्शन|कैप्शन\s*(?:एवं\s*हैशटैग्स)?|डिस्क्रिप्शन|Caption)(?:\*{0,2})\s*[:\-–—]?/i,
+      /^(?:\*{0,2})(?:लोकेशन(?:\s*बॉक्स)?|स्थान|जिला|शहर|Location|चार\s*हेडलाइन्स|वीडियो\s*हेडलाइन्स|Headline\s*1)/i
+    );
+    let locVal = getSection(
+      /^(?:\*{0,2})(?:लोकेशन(?:\s*बॉक्स)?|स्थान|जिला|शहर|Location(?:\s*Box)?|City|District)(?:\*{0,2})\s*[:\-–—]?/i,
+      /^(?:\*{0,2})(?:चार\s*हेडलाइन्स|वीडियो\s*हेडलाइन्स|हेडलाइन्स|Headline\s*1|हेडलाइन\s*1)/i
+    );
+    if (!locVal) {
+      const inlineLocLine = lines.find((l) =>
+        /^(?:[\s*\-•📍📌]+)?(?:\*{0,2})(?:लोकेशन(?:\s*बॉक्स)?|स्थान|जिला|शहर|Location|City|District)(?:\*{0,2})\s*[:\-–—]\s*\S+/i.test(l)
+      );
+      if (inlineLocLine) {
+        locVal = inlineLocLine
+          .replace(/^(?:[\s*\-•📍📌]+)?(?:\*{0,2})(?:लोकेशन(?:\s*बॉक्स)?|स्थान|जिला|शहर|Location|City|District)(?:\*{0,2})\s*[:\-–—]\s*/i, '')
+          .replace(/\*{1,2}/g, '')
+          .trim();
+      }
+    }
     const extractH = (n: number) => {
-      const idx = lines.findIndex((l) => new RegExp(`^(?:Headline|हेडलाइन)\\s*${n}\\b`, 'i').test(l));
+      const idx = lines.findIndex((l) => new RegExp(`^(?:Headline|हेडलाइन)\\s*${n}\\b`, 'i').test(cleanPrefix(l)));
       if (idx === -1) return '';
-      const inlineAfterColon = lines[idx].replace(new RegExp(`^(?:Headline|हेडलाइन)\\s*${n}\\s*[:\\-\\.]?\\s*`, 'i'), '').trim();
+      const inlineAfterColon = cleanPrefix(lines[idx]).replace(new RegExp(`^(?:Headline|हेडलाइन)\\s*${n}\\s*[:\\-\\.]?\\s*`, 'i'), '').trim();
       if (inlineAfterColon) return inlineAfterColon.slice(0, 100);
       for (let i = idx + 1; i < lines.length; i++) {
-        if (/^(?:Headline|हेडलाइन)\s*\d/i.test(lines[i])) break;
+        if (/^(?:Headline|हेडलाइन)\s*\d/i.test(cleanPrefix(lines[i]))) break;
         if (lines[i]) return lines[i].slice(0, 100);
       }
       return '';
@@ -773,7 +806,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   };
   const [adminLocation, setAdminLocation] = useState('');
   const [adminShowLocation, setAdminShowLocation] = useState(false);
+  const [adminTargetState, setAdminTargetState] = useState('');
+  const [adminTargetDistrict, setAdminTargetDistrict] = useState('');
   const [adminThumbnailUrl, setAdminThumbnailUrl] = useState('');
+  const [adminThumbnailPosY, setAdminThumbnailPosY] = useState<number>(50);
   const [isUploadingThumb, setIsUploadingThumb] = useState(false);
 
   // Master Prompt Video Studio: 4 Headline Variants, Crop Region, and 4:5 native flag
@@ -1382,7 +1418,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       id: `vid-admin-${Date.now()}`,
       title: adminTitle.trim(),
       caption: adminCaption.trim(),
-      location: trimmedAdminLocation,
+      location: trimmedAdminLocation || adminTargetDistrict.trim(),
+      targetState: adminTargetState.trim() || undefined,
+      targetDistrict: adminTargetDistrict.trim() || undefined,
+      district: adminTargetDistrict.trim() || undefined,
       showLocation: trimmedAdminLocation ? Boolean(adminShowLocation) : false,
       aspectRatio: adminRatio,
       createdAt: Date.now(),
@@ -1404,6 +1443,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       thumbnailUrl:
         adminThumbnailUrl.trim() ||
         'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop',
+      thumbnailPositionY: adminThumbnailPosY,
       category: adminCategories[0] || adminCategory,
       categories: adminCategories.length > 0 ? adminCategories : [adminCategory],
       isBonus: adminIsBonus,
@@ -1464,6 +1504,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       setAdminCaption('');
       setAdminLocation('');
       setAdminShowLocation(false);
+      setAdminTargetState('');
+      setAdminTargetDistrict('');
       setAdminHeadlines(['', '', '', '']);
       setAdminVideoUrl('');
       setAdminSocialSourceUrl('');
@@ -1474,6 +1516,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       setAdminSecondaryDuration(0);
       setAdminIsDoubleVideo(false);
       setAdminThumbnailUrl('');
+      setAdminThumbnailPosY(50);
       setAdminVideoFile(null);
       setAdminIsBonus(false);
       setAdminIsOnly4_5(false);
@@ -1621,8 +1664,22 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
     });
 
     // Requirement: Master Admin & Admin Video Feed Sorting
-    // Latest video appears first (newest createdAt / timestamp descending)
+    // District priority first for matching users, then latest video first
+    const userDist = String((currentUser as any)?.district || '').toLowerCase().trim();
+    const userSt = String((currentUser as any)?.state || '').toLowerCase().trim();
     return [...list].sort((a, b) => {
+      if (userDist || userSt) {
+        const scoreFor = (v: any) => {
+          const vd = String(v.targetDistrict || v.district || v.location || '').toLowerCase();
+          const vs = String(v.targetState || '').toLowerCase();
+          if (userDist && vd && (vd === userDist || vd.includes(userDist) || userDist.includes(vd))) return 2;
+          if (userSt && ((vs && vs.includes(userSt)) || vd.includes(userSt))) return 1;
+          return 0;
+        };
+        const sa = scoreFor(a);
+        const sb = scoreFor(b);
+        if (sa !== sb) return sb - sa;
+      }
       const timeA = typeof a.createdAt === 'number' && a.createdAt > 0 ? a.createdAt : ((a as any).timestamp || 0);
       const timeB = typeof b.createdAt === 'number' && b.createdAt > 0 ? b.createdAt : ((b as any).timestamp || 0);
       if (timeB !== timeA) {
@@ -1638,17 +1695,17 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const getAspectRatioClass = (ratio?: string) => {
     switch (ratio) {
       case '9:16':
-        return 'aspect-[9/16] max-h-[520px]';
+        return 'aspect-[9/16]';
       case '16:9':
-        return 'aspect-video max-h-[380px]';
+        return 'aspect-video';
       case '1:1':
-        return 'aspect-square max-h-[420px]';
+        return 'aspect-square';
       case '4:5':
-        return 'aspect-[4/5] max-h-[480px]';
+        return 'aspect-[4/5]';
       case '4:3':
-        return 'aspect-[4/3] max-h-[400px]';
+        return 'aspect-[4/3]';
       default:
-        return 'aspect-video max-h-[380px]';
+        return 'aspect-video';
     }
   };
 
@@ -1682,7 +1739,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   controlsList="nodownload"
                   onContextMenu={(e) => e.preventDefault()}
                   playsInline
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover"
                   onPlay={() => {
                     try {
                       fetch('/api/analytics/track', {
@@ -1768,6 +1825,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   <img
                     src={vid.thumbnailUrl}
                     alt={vid.title}
+                    style={{ objectPosition: `center ${(vid as any).thumbnailPositionY ?? 50}%` }}
                     onError={(e) => {
                       if (vid.videoUrl && !vid.videoUrl.includes('youtube.com') && !vid.videoUrl.includes('youtu.be')) {
                         const parent = e.currentTarget.parentElement;
@@ -2375,7 +2433,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                             controlsList="nodownload"
                             onContextMenu={(e) => e.preventDefault()}
                             playsInline
-                            className="w-full h-full object-contain"
+                            className="w-full h-full object-cover"
                           />
                           <button
                             type="button"
@@ -3015,6 +3073,39 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Optional State & District Targeting for Priority Feed & Notification */}
+                <div className="pt-2 border-t border-slate-800/60 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[10.5px] font-bold text-slate-300 block mb-1">लक्षित राज्य (State — वैकल्पिक):</label>
+                    <select
+                      value={adminTargetState}
+                      onChange={(e) => {
+                        setAdminTargetState(e.target.value);
+                        setAdminTargetDistrict('');
+                      }}
+                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                    >
+                      <option value="">सभी राज्य (Default)</option>
+                      {getAllIndianStates().map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10.5px] font-bold text-slate-300 block mb-1">लक्षित ज़िला (District — अनिवार्य नहीं):</label>
+                    <select
+                      value={adminTargetDistrict}
+                      onChange={(e) => setAdminTargetDistrict(e.target.value)}
+                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                    >
+                      <option value="">सभी ज़िले (Optional)</option>
+                      {(adminTargetState ? getDistrictsForState(adminTargetState) : []).map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
               {/* Step 5 (NEW): Video Headlines Section (4 Variants + AI Generator) */}
@@ -3214,22 +3305,37 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   )}
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center gap-4">
+                <div className="flex flex-col sm:flex-row items-start gap-4">
                   {adminThumbnailUrl ? (
-                    <div className="w-32 h-20 rounded-xl overflow-hidden border border-slate-700 bg-black shrink-0 relative group">
+                    <div
+                      className={`rounded-xl overflow-hidden border border-slate-700 bg-black shrink-0 relative group ${
+                        adminAspectRatio === '9:16'
+                          ? 'w-28 aspect-[9/16]'
+                          : adminAspectRatio === '4:5'
+                          ? 'w-32 aspect-[4/5]'
+                          : adminAspectRatio === '1:1'
+                          ? 'w-32 aspect-square'
+                          : 'w-40 aspect-video'
+                      }`}
+                    >
                       <img
                         src={adminThumbnailUrl}
                         alt="Thumbnail preview"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover transition-all"
+                        style={{ objectPosition: `center ${adminThumbnailPosY}%` }}
                       />
                     </div>
                   ) : (
-                    <div className="w-32 h-20 rounded-xl border border-dashed border-slate-700 bg-slate-900 flex items-center justify-center text-slate-500 shrink-0">
+                    <div
+                      className={`rounded-xl border border-dashed border-slate-700 bg-slate-900 flex items-center justify-center text-slate-500 shrink-0 ${
+                        adminAspectRatio === '9:16' ? 'w-28 aspect-[9/16]' : 'w-32 h-20'
+                      }`}
+                    >
                       <ImageIcon className="w-6 h-6" />
                     </div>
                   )}
 
-                  <div className="flex-1 space-y-2 w-full">
+                  <div className="flex-1 space-y-2.5 w-full">
                     <label className="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold cursor-pointer transition">
                       <Upload className="w-3.5 h-3.5 text-amber-400" />
                       <span>{isUploadingThumb ? 'अपलोड हो रहा है...' : 'कस्टम थंबनेल फोटो अपलोड करें'}</span>
@@ -3243,6 +3349,40 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                     <p className="text-[11px] text-slate-400">
                       यदि आप फोटो अपलोड नहीं करेंगे, तो वीडियो के प्रथम फ्रेम को स्वतः थंबनेल बना दिया जाएगा।
                     </p>
+                    <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-300 font-bold">थंबनेल फोकस (ऊपर / मध्य / नीचे):</span>
+                        <span className="text-amber-400 font-mono font-bold">{adminThumbnailPosY}%</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {[
+                          { label: 'शीर्ष (Header)', val: 10 },
+                          { label: 'मध्य (Center)', val: 50 },
+                          { label: 'तल (Footer)', val: 90 },
+                        ].map((pos) => (
+                          <button
+                            key={pos.val}
+                            type="button"
+                            onClick={() => setAdminThumbnailPosY(pos.val)}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold border cursor-pointer ${
+                              adminThumbnailPosY === pos.val
+                                ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                            }`}
+                          >
+                            {pos.label}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={adminThumbnailPosY}
+                        onChange={(e) => setAdminThumbnailPosY(Number(e.target.value))}
+                        className="w-full accent-amber-400 cursor-pointer"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3473,7 +3613,19 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="relative rounded-xl overflow-hidden bg-black aspect-video max-h-[480px] w-full mx-auto shadow-inner flex items-center justify-center">
+              <div
+                className={`relative rounded-xl overflow-hidden bg-black w-full mx-auto shadow-inner flex items-center justify-center ${
+                  activeVideo.aspectRatio === '9:16'
+                    ? 'aspect-[9/16] max-w-[340px]'
+                    : activeVideo.aspectRatio === '4:5'
+                    ? 'aspect-[4/5] max-w-[380px]'
+                    : activeVideo.aspectRatio === '1:1'
+                    ? 'aspect-square max-w-[420px]'
+                    : activeVideo.aspectRatio === '4:3'
+                    ? 'aspect-[4/3] max-w-[540px]'
+                    : 'aspect-video max-h-[480px]'
+                }`}
+              >
                 <video
                   src={activeVideo.videoUrl}
                   controls
@@ -3482,7 +3634,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   autoPlay
                   preload="metadata"
                   playsInline
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover"
                   onPlay={() => {
                     try {
                       fetch('/api/analytics/track', {
@@ -4370,18 +4522,37 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
                   {/* Category List */}
                   <div className="space-y-2">
-                    {videoCategories.map((cat) => (
+                    {videoCategories.map((cat, idx) => (
                       <div
                         key={cat.id}
                         className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10px] font-mono text-slate-500 w-5 text-center shrink-0">#{idx + 1}</span>
                           <span className={`w-2 h-2 rounded-full shrink-0 ${cat.isActive !== false ? 'bg-emerald-400' : 'bg-slate-600'}`} />
                           <span className={`text-xs sm:text-sm font-bold truncate ${cat.isActive !== false ? 'text-white' : 'text-slate-500 line-through'}`}>
                             {cat.name}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveVideoCategory(cat.id, 'up')}
+                            className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-black cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="ऊपर ले जाएँ"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === videoCategories.length - 1}
+                            onClick={() => handleMoveVideoCategory(cat.id, 'down')}
+                            className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-black cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="नीचे ले जाएँ"
+                          >
+                            ▼
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleToggleVideoCategory(cat.id)}

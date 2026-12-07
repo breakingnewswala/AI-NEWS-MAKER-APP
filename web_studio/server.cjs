@@ -20500,6 +20500,45 @@ app.post("/api/admin/news-posts/:id/coin-value", (req, res) => {
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
+app.post("/api/admin/news-posts/:id/location-target", (req, res) => {
+  try {
+    if (!isAuthorizedAdmin(req)) {
+      return res.status(403).json({ error: "\u0905\u0928\u0927\u093F\u0915\u0943\u0924: \u0915\u0947\u0935\u0932 \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 (Admin) \u0939\u0940 \u0930\u093E\u091C\u094D\u092F/\u091C\u093F\u0932\u093E \u0938\u0947\u091F \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902" });
+    }
+    const { id } = req.params;
+    const { targetState, targetDistrict } = req.body || {};
+    const cleanState = String(targetState || "").trim();
+    const cleanDistrict = String(targetDistrict || "").trim();
+    let posts = loadNewsDatabase();
+    const idx = posts.findIndex((p) => p.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ error: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0928\u0939\u0940\u0902 \u092E\u093F\u0932\u093E" });
+    }
+    posts[idx] = {
+      ...posts[idx],
+      targetState: cleanState || void 0,
+      targetDistrict: cleanDistrict || void 0,
+      district: cleanDistrict || posts[idx].district,
+      location: cleanDistrict || cleanState || posts[idx].location
+    };
+    saveNewsDatabase(posts);
+    if (cleanDistrict || cleanState) {
+      broadcastNewsPublishedNotification(
+        id,
+        posts[idx].title,
+        cleanDistrict || cleanState,
+        posts[idx].category,
+        cleanDistrict || void 0,
+        cleanState || void 0
+      );
+    }
+    const adminEmail = (req.headers["x-user-email"] || req.headers["x-admin-email"] || "admin").toString();
+    logAdminAudit(adminEmail, "SET_NEWS_LOCATION_TARGET", id, { targetState: cleanState, targetDistrict: cleanDistrict });
+    return res.json({ success: true, post: posts[idx] });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
 app.post("/api/admin/videos/:id/coin-value", (req, res) => {
   try {
     if (!isAuthorizedAdmin(req)) {
@@ -20972,7 +21011,7 @@ function saveNotificationsDatabase(notifs) {
   }
   return true;
 }
-function broadcastNewsPublishedNotification(newsId, title, location, category) {
+function broadcastNewsPublishedNotification(newsId, title, location, category, targetDistrict, targetState) {
   try {
     const notifs = loadNotificationsDatabase();
     const notifId = `notif_news_${newsId}`;
@@ -20992,6 +21031,50 @@ function broadcastNewsPublishedNotification(newsId, title, location, category) {
       });
       if (notifs.length > 200) notifs.length = 200;
       saveNotificationsDatabase(notifs);
+    }
+    if (targetDistrict || targetState) {
+      try {
+        const cleanTargetDist = (targetDistrict || "").toLowerCase().trim();
+        const cleanTargetSt = (targetState || "").toLowerCase().trim();
+        const masterUsers = loadUsersDatabase();
+        const profiles = loadProfilesDatabase();
+        const notifiedEmails = /* @__PURE__ */ new Set();
+        const allUserEntries = [
+          ...masterUsers.map((u) => ({ email: u.email, district: u.district, state: u.state })),
+          ...Object.entries(profiles).map(([email, prof]) => ({ email, district: prof?.district, state: prof?.state }))
+        ];
+        for (const u of allUserEntries) {
+          const em = String(u.email || "").trim().toLowerCase();
+          if (!em || notifiedEmails.has(em)) continue;
+          const uDist = String(u.district || "").toLowerCase().trim();
+          const uSt = String(u.state || "").toLowerCase().trim();
+          const distMatch = cleanTargetDist && uDist && (uDist === cleanTargetDist || uDist.includes(cleanTargetDist) || cleanTargetDist.includes(uDist));
+          const stMatch = !cleanTargetDist && cleanTargetSt && uSt && (uSt === cleanTargetSt || uSt.includes(cleanTargetSt));
+          if (distMatch || stMatch) {
+            notifiedEmails.add(em);
+            const tNotifId = `notif_dist_news_${em}_${newsId}`;
+            if (!notifs.some((n) => n.id === tNotifId)) {
+              notifs.unshift({
+                id: tNotifId,
+                title: distMatch ? `\u{1F4CD} \u0906\u092A\u0915\u0947 \u091C\u093F\u0932\u0947 (${targetDistrict}) \u0915\u0940 \u092A\u094D\u0930\u092E\u0941\u0916 \u0916\u092C\u0930` : `\u{1F4CD} \u0906\u092A\u0915\u0947 \u0930\u093E\u091C\u094D\u092F (${targetState}) \u0915\u0940 \u0916\u092C\u0930`,
+                message: (title || "\u0928\u0908 \u0938\u094D\u0925\u093E\u0928\u0940\u092F \u0916\u092C\u0930 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u0939\u0941\u0908 \u0939\u0948\u0964").slice(0, 120),
+                time: "\u0905\u092D\u0940",
+                timestamp: Date.now(),
+                unread: true,
+                type: "local_alert",
+                targetUserEmail: em,
+                linkTab: "home",
+                newsId,
+                postId: newsId
+              });
+            }
+          }
+        }
+        if (notifs.length > 300) notifs.length = 300;
+        saveNotificationsDatabase(notifs);
+      } catch (e) {
+        console.warn("Direct district news notification error:", e);
+      }
     }
     try {
       const localAlertsDb = loadUserLocalAlertsDatabase();
@@ -21044,7 +21127,7 @@ function broadcastNewsPublishedNotification(newsId, title, location, category) {
     console.error("Error broadcasting news notification:", e);
   }
 }
-function broadcastVideoPublishedNotification(videoId, title) {
+function broadcastVideoPublishedNotification(videoId, title, targetDistrict, targetState) {
   try {
     const notifs = loadNotificationsDatabase();
     const notifId = `notif_video_${videoId}`;
@@ -21061,6 +21144,44 @@ function broadcastVideoPublishedNotification(videoId, title) {
         linkTab: "videos"
       });
       if (notifs.length > 200) notifs.length = 200;
+      saveNotificationsDatabase(notifs);
+    }
+    if (targetDistrict || targetState) {
+      const cleanDist = (targetDistrict || "").toLowerCase().trim();
+      const cleanSt = (targetState || "").toLowerCase().trim();
+      const masterUsers = loadUsersDatabase();
+      const profiles = loadProfilesDatabase();
+      const notifiedEmails = /* @__PURE__ */ new Set();
+      const entries = [
+        ...masterUsers.map((u) => ({ email: u.email, district: u.district, state: u.state })),
+        ...Object.entries(profiles).map(([email, prof]) => ({ email, district: prof?.district, state: prof?.state }))
+      ];
+      for (const u of entries) {
+        const em = String(u.email || "").trim().toLowerCase();
+        if (!em || notifiedEmails.has(em)) continue;
+        const uDist = String(u.district || "").toLowerCase().trim();
+        const uSt = String(u.state || "").toLowerCase().trim();
+        const distMatch = cleanDist && uDist && (uDist === cleanDist || uDist.includes(cleanDist) || cleanDist.includes(uDist));
+        const stMatch = !cleanDist && cleanSt && uSt && (uSt === cleanSt || uSt.includes(cleanSt));
+        if (distMatch || stMatch) {
+          notifiedEmails.add(em);
+          const vNotifId = `notif_dist_video_${em}_${videoId}`;
+          if (!notifs.some((n) => n.id === vNotifId)) {
+            notifs.unshift({
+              id: vNotifId,
+              title: distMatch ? `\u{1F3AC} \u0906\u092A\u0915\u0947 \u091C\u093F\u0932\u0947 (${targetDistrict}) \u0915\u093E \u0935\u093F\u0936\u0947\u0937 \u0935\u0940\u0921\u093F\u092F\u094B` : `\u{1F3AC} \u0906\u092A\u0915\u0947 \u0930\u093E\u091C\u094D\u092F (${targetState}) \u0915\u093E \u0935\u0940\u0921\u093F\u092F\u094B`,
+              message: (title || "\u0928\u092F\u093E \u0915\u094D\u0937\u0947\u0924\u094D\u0930\u0940\u092F \u0935\u0940\u0921\u093F\u092F\u094B \u091C\u093E\u0930\u0940 \u0939\u094B \u0917\u092F\u093E \u0939\u0948\u0964").slice(0, 120),
+              time: "\u0905\u092D\u0940",
+              timestamp: Date.now(),
+              unread: true,
+              type: "video",
+              targetUserEmail: em,
+              linkTab: "videos"
+            });
+          }
+        }
+      }
+      if (notifs.length > 300) notifs.length = 300;
       saveNotificationsDatabase(notifs);
     }
   } catch (e) {
@@ -22294,6 +22415,10 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
         height: Number(videoData.sourceDimensions.height) || 0
       } : void 0,
       location: (videoData.location || "").trim() || void 0,
+      targetState: (videoData.targetState || "").trim() || void 0,
+      targetDistrict: (videoData.targetDistrict || videoData.district || "").trim() || void 0,
+      district: (videoData.targetDistrict || videoData.district || "").trim() || void 0,
+      thumbnailPositionY: typeof videoData.thumbnailPositionY === "number" ? videoData.thumbnailPositionY : 50,
       showLocation: videoData.showLocation !== void 0 ? Boolean(videoData.showLocation && (videoData.location || "").trim()) : Boolean((videoData.location || "").trim()),
       audioMix: videoData.audioMix && typeof videoData.audioMix === "object" ? {
         hasCustomAudio: Boolean(videoData.audioMix.hasCustomAudio),
@@ -22313,7 +22438,7 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
     }
     const updated = [newVideo, ...currentVideos.filter((v) => v.id !== newVideo.id)];
     saveVideosDatabase(updated);
-    broadcastVideoPublishedNotification(newVideo.id, newVideo.title);
+    broadcastVideoPublishedNotification(newVideo.id, newVideo.title, newVideo.targetDistrict, newVideo.targetState);
     return res.json({ success: true, video: newVideo, total: updated.length });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });

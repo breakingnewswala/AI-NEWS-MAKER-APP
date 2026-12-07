@@ -150,6 +150,7 @@ import {
   updateCategoryName,
   toggleCategoryStatus,
   deleteCategoryItem,
+  moveCategoryOrder,
 } from '../lib/categoryManager';
 import { AdminApiKeysManager } from './AdminApiKeysManager';
 import { AdminSecurityAndTeamManager } from './AdminSecurityAndTeamManager';
@@ -874,6 +875,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   const handleToggleCatStatus = (id: string) => {
     toggleCategoryStatus(id);
     setFeedCategories(getAllCategories());
+  };
+
+  const handleMoveCategoryUnified = (id: string, direction: 'up' | 'down') => {
+    setFeedCategories(moveCategoryOrder(id, direction));
   };
 
   const handleDeleteCategoryUnified = (id: string) => {
@@ -6616,7 +6621,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
               </form>
 
               <div className="flex flex-wrap gap-2 pt-2">
-                {feedCategories.map((cat) => (
+                {feedCategories.map((cat, idx) => (
                   <div
                     key={cat.id}
                     className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition ${
@@ -6625,6 +6630,24 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         : 'bg-slate-950/60 border-slate-800/80 text-slate-500 opacity-60'
                     }`}
                   >
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveCategoryUnified(cat.id, 'up')}
+                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="ऊपर / पहले लाएँ"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === feedCategories.length - 1}
+                      onClick={() => handleMoveCategoryUnified(cat.id, 'down')}
+                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="नीचे / बाद में ले जाएँ"
+                    >
+                      ▼
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleToggleCatStatus(cat.id)}

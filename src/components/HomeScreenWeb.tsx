@@ -65,7 +65,7 @@ import type { CardLayout } from '../types';
 import { BUILTIN_RIBBONS } from '../lib/ribbonPresets';
 import { fetchAssetLibraries, AssetLibraryItem } from '../lib/dynamicFramesManager';
 import { compressImageFile } from '../lib/autoImageCompressor';
-import { inferStateFromDistrict } from '../data/indianStatesDistricts';
+import { getAllIndianStates, getDistrictsForState, inferStateFromDistrict } from '../data/indianStatesDistricts';
 const WhatsAppNotificationCenterModal = React.lazy(() => import('./WhatsAppNotificationCenterModal').then((m) => ({ default: m.WhatsAppNotificationCenterModal })));
 const WebNotificationModal = React.lazy(() => import('./WebNotificationModal').then((m) => ({ default: m.WebNotificationModal })));
 const SocialMediaStoryModal = React.lazy(() => import('./SocialMediaStoryModal').then((m) => ({ default: m.SocialMediaStoryModal })));
@@ -1162,6 +1162,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
 
   // Admin Coin Value Configuration state
   const [coinConfigPost, setCoinConfigPost] = useState<NewsFeedPost | null>(null);
+  const [locationTargetPost, setLocationTargetPost] = useState<NewsFeedPost | null>(null);
+  const [locationTargetState, setLocationTargetState] = useState<string>('');
+  const [locationTargetDistrict, setLocationTargetDistrict] = useState<string>('');
+  const [locationTargetSaving, setLocationTargetSaving] = useState<boolean>(false);
 
   // Special Notification Board Admin IDs (Phase 14)
   const [adminNotificationBoardIds, setAdminNotificationBoardIds] = useState<Set<string>>(new Set());
@@ -2942,17 +2946,22 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
       return baseFiltered.sort((a, b) => {
         const getPriorityScore = (post: any): number => {
+          const explicitDist = (post.targetDistrict || post.district || '').toLowerCase();
+          const explicitSt = (post.targetState || '').toLowerCase();
           const loc = (post.location || post.district || '').toLowerCase();
           const title = (post.title || '').toLowerCase();
           const desc = (post.summary || post.description || '').toLowerCase();
           const cat = (post.category || post.categoryName || '').toLowerCase();
 
-          // Priority 1: User's District (Score 300)
+          // Priority 1: User's District (Score 350 if explicitly assigned to district, 300 if mentioned)
+          if (cleanDist && explicitDist && (explicitDist === cleanDist || explicitDist.includes(cleanDist) || cleanDist.includes(explicitDist))) {
+            return 350;
+          }
           if (cleanDist && (loc.includes(cleanDist) || title.includes(cleanDist) || desc.includes(cleanDist))) {
             return 300;
           }
           // Priority 2: User's State (Score 200)
-          if (cleanSt && (loc.includes(cleanSt) || title.includes(cleanSt) || desc.includes(cleanSt))) {
+          if (cleanSt && ((explicitSt && explicitSt.includes(cleanSt)) || loc.includes(cleanSt) || title.includes(cleanSt) || desc.includes(cleanSt))) {
             return 200;
           }
           // Priority 3: Selected Category / Topic match (Score 100)
@@ -5304,8 +5313,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           )}
                         </div>
 
-                        {/* Second Row: Coin settings, Edit (for non-Suvichar), Delete */}
-                        <div className={`grid ${post.newsType === 'suvichar' ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5`}>
+                        {/* Second Row: Coin settings, District/State Target, Edit (for non-Suvichar), Delete */}
+                        <div className={`grid ${post.newsType === 'suvichar' ? 'grid-cols-3' : 'grid-cols-4'} gap-1.5`}>
                           {/* 4. Coin Value Config Button */}
                           <button
                             type="button"
@@ -5323,6 +5332,25 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           >
                             <Coins className="w-3 h-3 text-amber-400 shrink-0" />
                             <span className="truncate">{post.coinCost && post.coinCost > 0 ? `${post.coinCost} कॉइन` : 'कॉइन सेट'}</span>
+                          </button>
+
+                          {/* 4b. State / District Assignment Button */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLocationTargetPost(post);
+                              setLocationTargetState((post as any).targetState || '');
+                              setLocationTargetDistrict((post as any).targetDistrict || (post as any).district || '');
+                            }}
+                            className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 transition cursor-pointer truncate ${
+                              (post as any).targetDistrict || (post as any).targetState
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
+                                : 'bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700'
+                            }`}
+                            title="राज्य व ज़िला असाइन करें (वैकल्पिक)"
+                          >
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{(post as any).targetDistrict || (post as any).targetState || 'ज़िला'}</span>
                           </button>
 
                           {/* 5. Edit Button (Hidden for Suvichar) */}
@@ -8416,6 +8444,95 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               >
                 <Check className="w-4 h-4 text-slate-950" />
                 <span>{coinConfigSaving ? 'सेव हो रहा है...' : 'सेव करें'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* State & Optional District Assignment Modal for Home Screen News Cards */}
+      {locationTargetPost && (
+        <div className="fixed inset-0 z-[140] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-950 border border-emerald-500/50 rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <h3 className="text-sm font-black text-emerald-300 flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-emerald-400" />
+                <span>राज्य व ज़िला असाइन करें (वैकल्पिक)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLocationTargetPost(null)}
+                className="p-1 rounded-lg bg-slate-900 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-snug">
+              यदि आप ज़िला चुनते हैं, तो उस ज़िले के यूज़र को यह खबर फ़ीड में <strong className="text-amber-300">सबसे ऊपर</strong> दिखेगी और उन्हें <strong className="text-emerald-300">विशेष नोटिफिकेशन</strong> भी जाएगा।
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">राज्य (State — वैकल्पिक)</label>
+                <select
+                  value={locationTargetState}
+                  onChange={(e) => {
+                    setLocationTargetState(e.target.value);
+                    setLocationTargetDistrict('');
+                  }}
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white"
+                >
+                  <option value="">सभी राज्य (Default)</option>
+                  {getAllIndianStates().map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">ज़िला (District — अनिवार्य नहीं)</label>
+                <select
+                  value={locationTargetDistrict}
+                  onChange={(e) => setLocationTargetDistrict(e.target.value)}
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white"
+                >
+                  <option value="">सभी ज़िले (Optional)</option>
+                  {(locationTargetState ? getDistrictsForState(locationTargetState) : []).map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setLocationTargetPost(null)}
+                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                रद्द करें
+              </button>
+              <button
+                type="button"
+                disabled={locationTargetSaving}
+                onClick={async () => {
+                  if (!locationTargetPost) return;
+                  setLocationTargetSaving(true);
+                  try {
+                    const adminHeaders = await getAdminAuthHeadersAsync();
+                    const res = await fetch(getApiUrl(`/api/admin/news-posts/${encodeURIComponent(locationTargetPost.id)}/location-target`), {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', ...adminHeaders },
+                      body: JSON.stringify({ targetState: locationTargetState, targetDistrict: locationTargetDistrict }),
+                    });
+                    if (res.ok) {
+                      setLocationTargetPost(null);
+                      window.dispatchEvent(new CustomEvent('ai_news_refresh_feed'));
+                    }
+                  } finally {
+                    setLocationTargetSaving(false);
+                  }
+                }}
+                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black cursor-pointer disabled:opacity-50"
+              >
+                {locationTargetSaving ? 'सेव हो रहा है...' : 'सेव करें'}
               </button>
             </div>
           </div>
