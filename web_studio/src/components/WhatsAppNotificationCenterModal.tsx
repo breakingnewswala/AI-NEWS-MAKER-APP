@@ -317,7 +317,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                आधिकारिक WhatsApp (+91 99075 30001 · news_alert) से सत्यापित पाठकों व पत्रकारों को समाचार अलर्ट भेजें
+                आधिकारिक WhatsApp (+1 555-706-1955) से सत्यापित पाठकों व पत्रकारों को समाचार अलर्ट भेजें
               </p>
             </div>
           </div>
@@ -337,8 +337,8 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="font-bold text-emerald-300">प्रोडक्शन नंबर: +91 99075 30001</span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">ID: 1428023400397744</span>
+                <span className="font-bold text-emerald-300">प्रोडक्शन नंबर: +1 555-706-1955</span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">ID: 1474022642460639</span>
                 <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">टेम्प्लेट: news_alert (hi)</span>
               </div>
               <button

@@ -8437,7 +8437,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     return tier === "pro" || tier === "professional" || tier === "vip" || tier === "ultra" || tier === "admin" || tier === "superadmin" || planName.includes("VIP") || planName.includes("PRO");
   };
   const resolveOutboundChannelConfig = async (sendOpts) => {
-    const mainPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const mainPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const mainToken = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const requestedChannel = String(sendOpts?.channelType || "").trim();
@@ -8724,7 +8724,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
   };
   const uploadWhatsAppMedia = async (fileBuffer, mimeType = "image/jpeg", filename = "graphic.jpg") => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     if (!token) throw new Error("WHATSAPP_ACCESS_TOKEN is not configured");
     if (!phoneNumberId) throw new Error("WHATSAPP_PHONE_NUMBER_ID is not configured");
@@ -8753,7 +8753,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
   };
   const sendWhatsAppImage = async (to, imageUrl, caption) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
     if (!token) throw new Error("WHATSAPP_ACCESS_TOKEN is not configured");
@@ -8791,7 +8791,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     const newsTemplate = (process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert").trim();
     const newsTemplateLang = (process.env.WHATSAPP_NEWS_TEMPLATE_LANG || "hi").trim();
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
     const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [] } = options2;
@@ -8934,10 +8934,10 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
   };
   const sendWhatsAppOtpMessage = async (to, otpCode, validityMinutes = 5) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
-    const templateName = (process.env.WHATSAPP_OTP_TEMPLATE || "otp_alert").trim();
-    const templateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "hi").trim();
+    const templateName = (process.env.WHATSAPP_OTP_TEMPLATE || "profile_otp").trim();
+    const templateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "en_US").trim();
     const maskedTo = maskWaId(to);
     const fallbackTextMessage = `\u{1F510} *AI NEWS MAKER - WhatsApp \u0938\u0924\u094D\u092F\u093E\u092A\u0928 OTP*
 
@@ -8950,8 +8950,8 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
       console.warn("[WhatsApp:OTP] Credentials missing, delegating to sendWhatsAppText to log config missing error");
       return await sendWhatsAppText(to, fallbackTextMessage);
     }
-    const candidateTemplates = Array.from(/* @__PURE__ */ new Set([templateName, "otp_alert", "profile_otp", "auth_otp", "otp_verification", "verification_code"])).filter(Boolean);
-    const candidateLangs = Array.from(/* @__PURE__ */ new Set([templateLang, "hi", "en_US", "en"])).filter(Boolean);
+    const candidateTemplates = Array.from(/* @__PURE__ */ new Set([templateName, "profile_otp", "auth_otp", "otp_verification", "verification_code"])).filter(Boolean);
+    const candidateLangs = Array.from(/* @__PURE__ */ new Set([templateLang, "en_US", "en", "hi"])).filter(Boolean);
     let lastError = null;
     for (const tName of candidateTemplates) {
       for (const tLang of candidateLangs) {
@@ -9308,7 +9308,7 @@ ${knowledge.slice(0, 1e3)}` };
     const inboundProfileName = String(channelMeta.contactName || "").trim();
     const isVipSupportChannel = isSupportChannelMetadata(inboundPhoneNumberId, inboundDisplayPhone);
     const channelType = isVipSupportChannel ? "vip_support" : "main";
-    const resolvedChannelPhoneId = inboundPhoneNumberId || (isVipSupportChannel ? await resolveSupportPhoneNumberId() : (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim());
+    const resolvedChannelPhoneId = inboundPhoneNumberId || (isVipSupportChannel ? await resolveSupportPhoneNumberId() : (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim());
     const channelDisplayNumber = isVipSupportChannel ? getSupportDisplayNumber() : (process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+1 555-706-1955").trim();
     const maskedWa = maskWaId(waId);
     console.log(`[WhatsApp:Inbound] Inbound message received: id=${messageId}, from=${maskedWa}, channel=${channelType} (${channelDisplayNumber}), type=${message.type || "unknown"}`);
@@ -12176,12 +12176,12 @@ ${parameters.join(" \u2022 ")}`;
   });
   app2.get("/api/whatsapp/diagnostic", async (req, res) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
-    const officialSenderNumber = (process.env.WHATSAPP_PHONE_NUMBER || process.env.WHATSAPP_DISPLAY_NUMBER || "+91 99075 30001").trim();
+    const officialSenderNumber = (process.env.WHATSAPP_PHONE_NUMBER || process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955").trim();
     const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1136242015583003").trim();
-    const otpTemplate = (process.env.WHATSAPP_OTP_TEMPLATE || "otp_alert").trim();
-    const otpTemplateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "hi").trim();
+    const otpTemplate = (process.env.WHATSAPP_OTP_TEMPLATE || "profile_otp").trim();
+    const otpTemplateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "en_US").trim();
     const hasAppSecret = Boolean((process.env.META_APP_SECRET || "").trim());
     const hasVerifyToken = Boolean((process.env.META_WEBHOOK_VERIFY_TOKEN || "").trim());
     const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || "").trim());
@@ -12872,7 +12872,7 @@ ${parameters.join(" \u2022 ")}`;
   });
   app2.get("/api/admin/whatsapp/channel-status", requireAdmin, async (_req, res) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1136242015583003").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const newsTemplate = (process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert").trim();
@@ -12881,7 +12881,7 @@ ${parameters.join(" \u2022 ")}`;
       success: true,
       phoneNumberId,
       wabaId,
-      displayNumber: (process.env.WHATSAPP_DISPLAY_NUMBER || "+91 99075 30001").trim(),
+      displayNumber: (process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955").trim(),
       newsTemplate,
       otpTemplate,
       hasAccessToken: Boolean(token),

@@ -1724,6 +1724,19 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "updatedAt": 1796580000000
   },
   {
+    "id": "suvichar_bg_sunrise_meadow_default",
+    "name": "प्रातः सूर्योदय (Default Sunrise Meadow)",
+    "category": "spiritual",
+    "type": "suvichar_background",
+    "theme": "light",
+    "bgTheme": "light",
+    "targetModes": ["suvichar"],
+    "url": "/assets/suvichar_default_bg.jpg",
+    "enabled": true,
+    "createdAt": 1796620938000,
+    "updatedAt": 1796620938000
+  },
+  {
     "id": "suvichar_bg_sunrise_gold",
     "name": "Sunrise Spiritual Gold (सूर्योदय स्वर्णिम)",
     "category": "spiritual",

@@ -4624,9 +4624,18 @@ export default function App() {
           showAiGenerated: isCleanHeaderFooterOnly ? false : targetShowAi,
           photoTagShowBox: true,
           photoTagBoxColor: '#000000',
-          showCallout: prev.showCallout !== undefined ? prev.showCallout : Boolean((prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.enabled),
-          selectedCalloutId: prev.selectedCalloutId || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.calloutAssetId,
+          showCallout: isSuvicharPost ? false : (prev.showCallout !== undefined ? prev.showCallout : Boolean((prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.enabled)),
+          selectedCalloutId: isSuvicharPost ? undefined : (prev.selectedCalloutId || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.calloutAssetId),
           customCalloutAssetUrl: isSuvicharPost ? undefined : (prev.customCalloutAssetUrl || (prev.customDynamicFrame as any)?.fullStoryCalloutConfig?.manualCalloutAsset),
+          suvicharBgOpacity: isSuvicharPost ? 0.35 : prev.suvicharBgOpacity,
+          headlineShadowEnabled: isSuvicharPost ? true : prev.headlineShadowEnabled,
+          headlineOutlineEnabled: isSuvicharPost ? false : prev.headlineOutlineEnabled,
+          headlineFontSize: isSuvicharPost
+            ? (effectiveMatchedDedicatedFrame?.typographyConfig?.primaryFontSize || effectiveMatchedDedicatedFrame?.textSlots?.[0]?.fontSize || 44)
+            : prev.headlineFontSize,
+          subHeadlineFontSize: isSuvicharPost
+            ? (effectiveMatchedDedicatedFrame?.statementOptions?.subheadlineFontSize || 26)
+            : prev.subHeadlineFontSize,
           showDate: false,
           showWatermark: isCleanHeaderFooterOnly ? false : Boolean((post as any).showTextWatermark === true || (post as any).showWatermark === true),
           showTextWatermark: isCleanHeaderFooterOnly ? false : prev.showTextWatermark,

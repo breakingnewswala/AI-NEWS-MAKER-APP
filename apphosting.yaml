@@ -68,15 +68,15 @@ env:
     availability:
       - RUNTIME
   - variable: WHATSAPP_PHONE_NUMBER_ID
-    value: "1428023400397744"
+    value: "1474022642460639"
     availability:
       - RUNTIME
   - variable: WHATSAPP_PHONE_NUMBER
-    value: "+91 9907530001"
+    value: "+1 555-706-1955"
     availability:
       - RUNTIME
   - variable: WHATSAPP_DISPLAY_NUMBER
-    value: "+91 99075 30001"
+    value: "+1 555-706-1955"
     availability:
       - RUNTIME
   - variable: WHATSAPP_NEWS_TEMPLATE
@@ -104,11 +104,11 @@ env:
     availability:
       - RUNTIME
   - variable: WHATSAPP_OTP_TEMPLATE
-    value: "otp_alert"
+    value: "profile_otp"
     availability:
       - RUNTIME
   - variable: WHATSAPP_OTP_TEMPLATE_LANG
-    value: "hi"
+    value: "en_US"
     availability:
       - RUNTIME
   - variable: WHATSAPP_GRAPH_API_VERSION

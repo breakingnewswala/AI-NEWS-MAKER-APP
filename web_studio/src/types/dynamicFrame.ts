@@ -622,6 +622,7 @@ export interface RibbonConfig {
   enabled: boolean;
   ribbonId?: string;
   customRibbonUrl?: string;
+  ribbonLibraryType?: 'breaking' | 'suvichar';
   rect?: NormalizedRect;
   scalePct?: number;
   rotation?: number;
@@ -671,6 +672,7 @@ export interface StatementOptions {
   cutoutOffset?: { x: number; y: number };
   speakerBoxRect?: NormalizedRect;
   subheadlineRect?: NormalizedRect;
+  subheadlineFontSize?: number;
   allowBackgroundSwitch?: boolean;
   topEdgeBlend?: boolean;
 }

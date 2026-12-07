@@ -405,7 +405,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   const [editingTestFrame, setEditingTestFrame] = React.useState<any>(null);
 
   const [dynamicFramesRaw, setDynamicFramesRaw] = React.useState<DynamicFrameTemplate[]>(() => getLocalDynamicFrames());
-  const [bgLibraryItems, setBgLibraryItems] = React.useState<AssetLibraryItem[]>([]);
+  const [bgLibraryItems, setBgLibraryItems] = React.useState<AssetLibraryItem[]>(() =>
+    getDefaultAssetLibrariesFallback('suvichar_background')
+  );
+  const [suvicharRibbonItems, setSuvicharRibbonItems] = React.useState<AssetLibraryItem[]>(() =>
+    getDefaultAssetLibrariesFallback('suvichar_callout')
+  );
   const [personCutoutItems, setPersonCutoutItems] = React.useState<AssetLibraryItem[]>([]);
   const [selectedStudioPersonCat, setSelectedStudioPersonCat] = React.useState<string>('all');
   const [showPackageAssetLibrary, setShowPackageAssetLibrary] = React.useState<boolean>(() => Boolean(card.speakerName));
@@ -414,7 +419,16 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   );
   React.useEffect(() => {
     fetchAssetLibraries('suvichar_background').then((items) => {
-      if (Array.isArray(items)) setBgLibraryItems(items.filter((it) => it.enabled !== false));
+      if (Array.isArray(items) && items.length > 0) {
+        const defaults = getDefaultAssetLibrariesFallback('suvichar_background');
+        const merged = [...defaults.filter((d) => !items.some((it) => it.id === d.id)), ...items];
+        setBgLibraryItems(merged.filter((it) => it.enabled !== false));
+      }
+    }).catch(() => {});
+    fetchAssetLibraries('suvichar_callout').then((items) => {
+      if (Array.isArray(items) && items.length > 0) {
+        setSuvicharRibbonItems(items.filter((it) => it.enabled !== false));
+      }
     }).catch(() => {});
     Promise.all([
       fetchAssetLibraries('leader_cutout').catch(() => []),
@@ -2923,59 +2937,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
         ) : (
         <div className="space-y-2">
-        {(card.newsType === 'suvichar' || card.newsType === 'health' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'health') && (
-          <div className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/40 space-y-2">
-            <div className="text-xs font-black text-emerald-300 flex items-center justify-between flex-wrap gap-1">
-              <span>🎨 डिफ़ॉल्ट हेडर-फुटर की 5 डिज़ाइन्स (सुविचार व हेल्थ — सभी यूज़र्स हेतु):</span>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/30">
-                फिक्स्ड हेडर-फुटर स्पेस
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
-              {[
-                { id: 'hf_classic_white', label: '1. क्लासिक व्हाइट + गोल्ड', bg: '#FFFFFF', text: '#0F172A', icon: 'color' as const, logoX: 50, logoY: 4 },
-                { id: 'hf_cream_maroon', label: '2. प्रातः क्रीम + मैरून', bg: '#FFF8EB', text: '#881337', icon: 'color' as const, logoX: 50, logoY: 4 },
-                { id: 'hf_royal_navy', label: '3. डार्क नेवी + एम्बर', bg: '#0F172A', text: '#FDE68A', icon: 'white' as const, logoX: 12, logoY: 4 },
-                { id: 'hf_health_green', label: '4. हेल्थ ग्रीन + व्हाइट', bg: '#065F46', text: '#FFFFFF', icon: 'white' as const, logoX: 50, logoY: 4 },
-                { id: 'hf_minimal_slate', label: '5. मिनिमल स्लेट + गोल्डन', bg: '#1E293B', text: '#FACC15', icon: 'white' as const, logoX: 85, logoY: 4 },
-              ].map((preset) => {
-                const isSel = card.footerBgColor === preset.bg && card.footerTextColor === preset.text;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        showMasterBranding: true,
-                        showLocation: false,
-                        showDate: false,
-                        showWatermark: false,
-                        showTextWatermark: false,
-                        showAiGenerated: false,
-                        footerBgColor: preset.bg,
-                        footerTextColor: preset.text,
-                        footerIconStyle: preset.icon,
-                        logoX: preset.logoX,
-                        logoY: preset.logoY,
-                      })
-                    }
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-2 transition cursor-pointer ${
-                      isSel
-                        ? 'border-amber-400 ring-1 ring-amber-400 bg-slate-800 text-white'
-                        : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-emerald-400/50'
-                    }`}
-                  >
-                    <span
-                      className="w-4 h-4 rounded-full border border-white/30 shrink-0"
-                      style={{ backgroundColor: preset.bg }}
-                    />
-                    <span className="truncate">{preset.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
         {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar') && card.frameDesign !== 'jacket-morning' && (
           <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2.5">
             <div className="text-xs font-black text-amber-300 flex items-center justify-between">
@@ -3034,6 +2995,42 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   })}
                 </div>
               )}
+              <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+                <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>कस्टम बैकग्राउंड अपलोड करें</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const r = new FileReader();
+                      r.onload = (ev) => {
+                        if (ev.target?.result) {
+                          onChange({ statementBackgroundImageUrl: String(ev.target.result), statementBackgroundColor: undefined });
+                        }
+                      };
+                      r.readAsDataURL(f);
+                    }}
+                  />
+                </label>
+                <div className="flex items-center gap-2 flex-1 min-w-[160px] max-w-xs">
+                  <span className="text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                    ओपेसिटी: {Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}
+                    onChange={(e) => onChange({ suvicharBgOpacity: Number(e.target.value) / 100 })}
+                    className="flex-1 accent-amber-400 cursor-pointer"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -3165,6 +3162,42 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   })}
                 </div>
               )}
+              <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+                <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>कस्टम बैकग्राउंड अपलोड करें</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const r = new FileReader();
+                      r.onload = (ev) => {
+                        if (ev.target?.result) {
+                          onChange({ statementBackgroundImageUrl: String(ev.target.result), statementBackgroundColor: undefined });
+                        }
+                      };
+                      r.readAsDataURL(f);
+                    }}
+                  />
+                </label>
+                <div className="flex items-center gap-2 flex-1 min-w-[160px] max-w-xs">
+                  <span className="text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                    ओपेसिटी: {Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}
+                    onChange={(e) => onChange({ suvicharBgOpacity: Number(e.target.value) / 100 })}
+                    className="flex-1 accent-amber-400 cursor-pointer"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -3740,6 +3773,27 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </p>
         </div>
 
+        {/* Subheadline Input Box right below Headline whenever frame supports Subheadline */}
+        {frameHasSubheadline && (
+          <div className="p-2.5 bg-neutral-950/90 border border-cyan-500/30 rounded-lg space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs text-cyan-300 font-bold">
+                सब-हेडलाइन लिखें (Subheadline):
+              </label>
+              <span className="text-[10px] text-neutral-400 font-mono">
+                {(card.subHeadline || card.morningThoughtQuote || '').length} अक्षर
+              </span>
+            </div>
+            <textarea
+              rows={2}
+              value={card.subHeadline ?? card.morningThoughtQuote ?? ''}
+              onChange={(e) => onChange({ subHeadline: e.target.value, morningThoughtQuote: e.target.value })}
+              placeholder="यहाँ अपनी सब-हेडलाइन या सुविचार कोट लिखें..."
+              className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none leading-relaxed"
+            />
+          </div>
+        )}
+
         {/* Quote Speaker Attribution Input (for Quote Jacket) */}
         {card.frameDesign === 'jacket-quote' && (() => {
           const detected = extractLeaderFromHeadline(card.headline || '');
@@ -3964,46 +4018,40 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
         </div>
 
-        {/* Headline Font Size Slider & Alignment */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 bg-neutral-950 rounded-lg border border-neutral-800">
-          {/* Font Size Slider */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
-              <span className="flex items-center gap-1.5">
-                <Type className="w-3.5 h-3.5 text-yellow-400" />
-                <span>फ़ॉन्ट साइज:</span>
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChange({
-                      headlineFontSize: Math.max(14, (card.headlineFontSize || 48) - 1),
-                    })
-                  }
-                  className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
-                  title="1px छोटा करें"
-                >
-                  -
-                </button>
-                <span className="text-yellow-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
-                  {card.headlineFontSize || 48}px
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChange({
-                      headlineFontSize: Math.min(120, (card.headlineFontSize || 48) + 1),
-                    })
-                  }
-                  className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
-                  title="1px बड़ा करें"
-                >
-                  +
-                </button>
-              </div>
+        {/* Headline & Subheadline Controls Split (2 Columns when Subheadline exists, Full-Width 1 Column when hidden) */}
+        <div className={`grid grid-cols-1 ${frameHasSubheadline ? 'sm:grid-cols-2' : ''} gap-3 p-2.5 bg-neutral-950 rounded-lg border border-neutral-800`}>
+          {/* Column 1: Headline Controls */}
+          <div className="space-y-2.5">
+            <div className="text-[11px] font-black text-yellow-400 uppercase tracking-wider border-b border-neutral-800 pb-1">
+              हेडलाइन सेटिंग्स (Headline)
             </div>
-            <div className="flex items-center gap-2">
+            {/* Headline Font Size */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <Type className="w-3.5 h-3.5 text-yellow-400" />
+                  <span>फ़ॉन्ट साइज:</span>
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ headlineFontSize: Math.max(14, (card.headlineFontSize || 48) - 1) })}
+                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span className="text-yellow-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                    {card.headlineFontSize || 48}px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ headlineFontSize: Math.min(120, (card.headlineFontSize || 48) + 1) })}
+                    className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
               <input
                 type="range"
                 min="14"
@@ -4011,137 +4059,40 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 step="1"
                 value={card.headlineFontSize || 48}
                 onChange={(e) => onChange({ headlineFontSize: Number(e.target.value) })}
-                className="flex-1 accent-yellow-400 cursor-pointer"
+                className="w-full accent-yellow-400 cursor-pointer"
               />
             </div>
-            <div className="flex justify-between text-[9px] text-neutral-500 font-mono">
-              <span>छोटा (14px)</span>
-              <span className="text-amber-400 font-bold">डिफ़ॉल्ट (48px)</span>
-              <span>बड़ा (120px)</span>
-            </div>
 
-            {/* Subheadline Font Size Control */}
-            <div className={`pt-2 border-t border-neutral-800/80 space-y-1.5 ${!frameHasSubheadline ? 'opacity-50' : ''}`}>
-              <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
-                <span className="flex items-center gap-1.5 flex-wrap">
-                  <Type className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>सब-हेडलाइन फ़ॉन्ट साइज:</span>
-                  {!frameHasSubheadline && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-neutral-800 text-amber-300 border border-neutral-700 font-bold">
-                      इस फ्रेम में सब-हेडलाइन नहीं है
-                    </span>
-                  )}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={!frameHasSubheadline}
-                    onClick={() =>
-                      onChange({
-                        subHeadlineFontSize: Math.max(14, (card.subHeadlineFontSize || 28) - 1),
-                      })
-                    }
-                    className={`w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center ${
-                      !frameHasSubheadline ? 'cursor-not-allowed' : 'cursor-pointer'
-                    }`}
-                    title="1px छोटा करें"
-                  >
-                    -
-                  </button>
-                  <span className="text-cyan-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
-                    {card.subHeadlineFontSize || 28}px
-                  </span>
-                  <button
-                    type="button"
-                    disabled={!frameHasSubheadline}
-                    onClick={() =>
-                      onChange({
-                        subHeadlineFontSize: Math.min(64, (card.subHeadlineFontSize || 28) + 1),
-                      })
-                    }
-                    className={`w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center ${
-                      !frameHasSubheadline ? 'cursor-not-allowed' : 'cursor-pointer'
-                    }`}
-                    title="1px बड़ा करें"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="range"
-                  min="14"
-                  max="64"
-                  step="1"
-                  disabled={!frameHasSubheadline}
-                  value={card.subHeadlineFontSize || 28}
-                  onChange={(e) => onChange({ subHeadlineFontSize: Number(e.target.value) })}
-                  className={`flex-1 accent-cyan-400 ${!frameHasSubheadline ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-                />
+            {/* Headline Box Style */}
+            <div>
+              <span className="text-[11px] text-neutral-300 font-semibold block mb-1">हेडलाइन बैकग्राउंड बॉक्स:</span>
+              <div className="grid grid-cols-3 gap-1">
+                {[
+                  { id: 'clean' as const, label: 'क्लीन' },
+                  { id: 'light' as const, label: 'लाइट बॉक्स' },
+                  { id: 'dark' as const, label: 'डार्क बॉक्स' },
+                ].map((opt) => {
+                  const activeBox = card.headlineBoxStyle || 'clean';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChange({ headlineBoxStyle: opt.id })}
+                      className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                        activeBox === opt.id
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Headline & Subheadline Background Box Style (Clean / Light Box / Dark Box) */}
-            <div className="pt-2 border-t border-neutral-800/80 space-y-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <span className="text-[11px] text-neutral-300 font-semibold block mb-1">हेडलाइन बैकग्राउंड बॉक्स:</span>
-                  <div className="grid grid-cols-3 gap-1">
-                    {[
-                      { id: 'clean' as const, label: 'क्लीन' },
-                      { id: 'light' as const, label: 'लाइट बॉक्स' },
-                      { id: 'dark' as const, label: 'डार्क बॉक्स' },
-                    ].map((opt) => {
-                      const activeBox = card.headlineBoxStyle || 'clean';
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => onChange({ headlineBoxStyle: opt.id })}
-                          className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                            activeBox === opt.id
-                              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                              : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[11px] text-neutral-300 font-semibold block mb-1">सब-हेडलाइन बैकग्राउंड बॉक्स:</span>
-                  <div className="grid grid-cols-3 gap-1">
-                    {[
-                      { id: 'clean' as const, label: 'क्लीन' },
-                      { id: 'light' as const, label: 'लाइट बॉक्स' },
-                      { id: 'dark' as const, label: 'डार्क बॉक्स' },
-                    ].map((opt) => {
-                      const activeBox = card.subHeadlineBoxStyle || 'clean';
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => onChange({ subHeadlineBoxStyle: opt.id })}
-                          className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                            activeBox === opt.id
-                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                              : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Headline Line Gap Control (Photo News Studio) */}
-            <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
+            {/* Headline Line Gap */}
+            <div className="space-y-1">
               <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
                 <span className="flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
@@ -4152,7 +4103,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     type="button"
                     onClick={() => onChange({ headlineLineGap: Math.max(0, (card.headlineLineGap ?? 0) - 1) })}
                     className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
-                    title="लाइन गैप कम करें"
                   >
                     -
                   </button>
@@ -4163,7 +4113,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     type="button"
                     onClick={() => onChange({ headlineLineGap: Math.min(20, (card.headlineLineGap ?? 0) + 1) })}
                     className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
-                    title="लाइन गैप बढ़ाएं"
                   >
                     +
                   </button>
@@ -4179,52 +4128,252 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 className="w-full accent-emerald-400 cursor-pointer"
               />
             </div>
-          </div>
 
-          {/* Column 2: Line Gap */}
-          <div className="space-y-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-neutral-800 sm:pl-3 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
-              <span className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span>लाइन गैप:</span>
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => onChange({ headlineLineGap: Math.max(0, (card.headlineLineGap ?? 0) - 1) })}
-                  className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
-                  title="लाइन गैप कम करें"
-                >
-                  -
-                </button>
-                <span className="text-emerald-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
-                  +{card.headlineLineGap ?? 0}px
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onChange({ headlineLineGap: Math.min(20, (card.headlineLineGap ?? 0) + 1) })}
-                  className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
-                  title="लाइन गैप बढ़ाएं"
-                >
-                  +
-                </button>
+            {/* Headline Shadow & Outline */}
+            <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-neutral-800/80">
+              <div>
+                <span className="text-[10px] text-neutral-400 font-semibold block mb-1">शैडो (Shadow):</span>
+                <div className="grid grid-cols-2 gap-1">
+                  {[
+                    { val: true, label: 'ON' },
+                    { val: false, label: 'OFF' },
+                  ].map((opt) => (
+                    <button
+                      key={String(opt.val)}
+                      type="button"
+                      onClick={() => onChange({ headlineShadowEnabled: opt.val })}
+                      className={`py-1 rounded text-[10px] font-bold border cursor-pointer ${
+                        (card.headlineShadowEnabled !== false) === opt.val
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-neutral-900 border-neutral-800 text-neutral-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className="text-[10px] text-neutral-400 font-semibold block mb-1">आउटर लाइन (Outline):</span>
+                <div className="grid grid-cols-2 gap-1">
+                  {[
+                    { val: true, label: 'ON' },
+                    { val: false, label: 'OFF' },
+                  ].map((opt) => (
+                    <button
+                      key={String(opt.val)}
+                      type="button"
+                      onClick={() => onChange({ headlineOutlineEnabled: opt.val })}
+                      className={`py-1 rounded text-[10px] font-bold border cursor-pointer ${
+                        Boolean(card.headlineOutlineEnabled) === opt.val
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-neutral-900 border-neutral-800 text-neutral-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-            <input
-              type="range"
-              min="0"
-              max="20"
-              step="1"
-              value={card.headlineLineGap ?? 0}
-              onChange={(e) => onChange({ headlineLineGap: Number(e.target.value) })}
-              className="w-full accent-emerald-400 cursor-pointer"
-            />
-            <div className="flex justify-between items-center text-[9px] text-neutral-500 font-mono">
-              <span>0px</span>
-              <span className="text-emerald-400 font-bold">डिफ़ॉल्ट (0px)</span>
-              <span>+20px</span>
-            </div>
           </div>
+
+          {/* Column 2: Subheadline Controls (Hidden completely when frame has no Subheadline) */}
+          {frameHasSubheadline && (
+            <div className="space-y-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-neutral-800 sm:pl-3">
+              <div className="text-[11px] font-black text-cyan-400 uppercase tracking-wider border-b border-neutral-800 pb-1">
+                सब-हेडलाइन सेटिंग्स (Subheadline)
+              </div>
+              {/* Subheadline Font Size */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
+                  <span className="flex items-center gap-1.5">
+                    <Type className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>फ़ॉन्ट साइज:</span>
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onChange({ subHeadlineFontSize: Math.max(14, (card.subHeadlineFontSize || 26) - 1) })}
+                      className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span className="text-cyan-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                      {card.subHeadlineFontSize || 26}px
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ subHeadlineFontSize: Math.min(64, (card.subHeadlineFontSize || 26) + 1) })}
+                      className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="14"
+                  max="64"
+                  step="1"
+                  value={card.subHeadlineFontSize || 26}
+                  onChange={(e) => onChange({ subHeadlineFontSize: Number(e.target.value) })}
+                  className="w-full accent-cyan-400 cursor-pointer"
+                />
+              </div>
+
+              {/* Subheadline Box Style */}
+              <div>
+                <span className="text-[11px] text-neutral-300 font-semibold block mb-1">सब-हेडलाइन बैकग्राउंड बॉक्स:</span>
+                <div className="grid grid-cols-3 gap-1">
+                  {[
+                    { id: 'clean' as const, label: 'क्लीन' },
+                    { id: 'light' as const, label: 'लाइट बॉक्स' },
+                    { id: 'dark' as const, label: 'डार्क बॉक्स' },
+                  ].map((opt) => {
+                    const activeBox = card.subHeadlineBoxStyle || 'clean';
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onChange({ subHeadlineBoxStyle: opt.id })}
+                        className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                          activeBox === opt.id
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Subheadline Line Gap */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>लाइन गैप:</span>
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onChange({ subHeadlineLineGap: Math.max(0, (card.subHeadlineLineGap ?? 0) - 1) })}
+                      className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span className="text-cyan-400 font-mono text-[11px] font-bold px-1.5 py-0.5 bg-neutral-900 rounded border border-neutral-800">
+                      +{card.subHeadlineLineGap ?? 0}px
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ subHeadlineLineGap: Math.min(20, (card.subHeadlineLineGap ?? 0) + 1) })}
+                      className="w-5 h-5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="20"
+                  step="1"
+                  value={card.subHeadlineLineGap ?? 0}
+                  onChange={(e) => onChange({ subHeadlineLineGap: Number(e.target.value) })}
+                  className="w-full accent-cyan-400 cursor-pointer"
+                />
+              </div>
+
+              {/* Subheadline Shadow & Outline */}
+              <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-neutral-800/80">
+                <div>
+                  <span className="text-[10px] text-neutral-400 font-semibold block mb-1">शैडो (Shadow):</span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {[
+                      { val: true, label: 'ON' },
+                      { val: false, label: 'OFF' },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.val)}
+                        type="button"
+                        onClick={() => onChange({ subHeadlineShadowEnabled: opt.val })}
+                        className={`py-1 rounded text-[10px] font-bold border cursor-pointer ${
+                          (card.subHeadlineShadowEnabled !== false) === opt.val
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-neutral-900 border-neutral-800 text-neutral-400'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[10px] text-neutral-400 font-semibold block mb-1">आउटर लाइन (Outline):</span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {[
+                      { val: true, label: 'ON' },
+                      { val: false, label: 'OFF' },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.val)}
+                        type="button"
+                        onClick={() => onChange({ subHeadlineOutlineEnabled: opt.val })}
+                        className={`py-1 rounded text-[10px] font-bold border cursor-pointer ${
+                          Boolean(card.subHeadlineOutlineEnabled) === opt.val
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-neutral-900 border-neutral-800 text-neutral-400'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Subheadline Text Color */}
+              <div className="pt-1 border-t border-neutral-800/80">
+                <span className="text-[10px] text-neutral-400 font-semibold block mb-1">सब-हेडलाइन कलर:</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {[
+                    { hex: '', label: 'Auto' },
+                    { hex: '#FFFFFF', label: 'सफेद' },
+                    { hex: '#0F172A', label: 'काला' },
+                    { hex: '#B91C1C', label: 'लाल' },
+                    { hex: '#FDE68A', label: 'गोल्ड' },
+                    { hex: '#1E293B', label: 'स्लेट' },
+                  ].map((c) => {
+                    const isSel = (card.subHeadlineColor || '') === c.hex;
+                    return (
+                      <button
+                        key={c.label}
+                        type="button"
+                        onClick={() => onChange({ subHeadlineColor: c.hex || undefined })}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border flex items-center gap-1 cursor-pointer ${
+                          isSel ? 'border-cyan-400 bg-cyan-500/20 text-white' : 'border-neutral-800 bg-neutral-900 text-neutral-300'
+                        }`}
+                      >
+                        {c.hex && <span className="w-2.5 h-2.5 rounded-full border border-white/40" style={{ backgroundColor: c.hex }} />}
+                        <span>{c.label}</span>
+                      </button>
+                    );
+                  })}
+                  <input
+                    type="color"
+                    value={card.subHeadlineColor || '#1E293B'}
+                    onChange={(e) => onChange({ subHeadlineColor: e.target.value })}
+                    className="w-6 h-5 rounded border border-neutral-700 bg-neutral-900 cursor-pointer"
+                    title="कस्टम कलर चुनें"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Interactive Manual Word Highlighting System */}
@@ -4824,59 +4973,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             )}
 
             {/* Bayanbazi Quick Speaker Photo Switcher (keeps Name, Designation & Frame intact) */}
-            {(card.newsType === 'suvichar' || card.newsType === 'health' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'health') && (
-          <div className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/40 space-y-2">
-            <div className="text-xs font-black text-emerald-300 flex items-center justify-between flex-wrap gap-1">
-              <span>🎨 डिफ़ॉल्ट हेडर-फुटर की 5 डिज़ाइन्स (सुविचार व हेल्थ — सभी यूज़र्स हेतु):</span>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/30">
-                फिक्स्ड हेडर-फुटर स्पेस
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
-              {[
-                { id: 'hf_classic_white', label: '1. क्लासिक व्हाइट + गोल्ड', bg: '#FFFFFF', text: '#0F172A', icon: 'color' as const, logoX: 50, logoY: 4 },
-                { id: 'hf_cream_maroon', label: '2. प्रातः क्रीम + मैरून', bg: '#FFF8EB', text: '#881337', icon: 'color' as const, logoX: 50, logoY: 4 },
-                { id: 'hf_royal_navy', label: '3. डार्क नेवी + एम्बर', bg: '#0F172A', text: '#FDE68A', icon: 'white' as const, logoX: 12, logoY: 4 },
-                { id: 'hf_health_green', label: '4. हेल्थ ग्रीन + व्हाइट', bg: '#065F46', text: '#FFFFFF', icon: 'white' as const, logoX: 50, logoY: 4 },
-                { id: 'hf_minimal_slate', label: '5. मिनिमल स्लेट + गोल्डन', bg: '#1E293B', text: '#FACC15', icon: 'white' as const, logoX: 85, logoY: 4 },
-              ].map((preset) => {
-                const isSel = card.footerBgColor === preset.bg && card.footerTextColor === preset.text;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        showMasterBranding: true,
-                        showLocation: false,
-                        showDate: false,
-                        showWatermark: false,
-                        showTextWatermark: false,
-                        showAiGenerated: false,
-                        footerBgColor: preset.bg,
-                        footerTextColor: preset.text,
-                        footerIconStyle: preset.icon,
-                        logoX: preset.logoX,
-                        logoY: preset.logoY,
-                      })
-                    }
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-2 transition cursor-pointer ${
-                      isSel
-                        ? 'border-amber-400 ring-1 ring-amber-400 bg-slate-800 text-white'
-                        : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-emerald-400/50'
-                    }`}
-                  >
-                    <span
-                      className="w-4 h-4 rounded-full border border-white/30 shrink-0"
-                      style={{ backgroundColor: preset.bg }}
-                    />
-                    <span className="truncate">{preset.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
         {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar') && card.frameDesign !== 'jacket-morning' && (
           <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2.5">
             <div className="text-xs font-black text-amber-300 flex items-center justify-between">
@@ -4935,6 +5031,42 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   })}
                 </div>
               )}
+              <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+                <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>कस्टम बैकग्राउंड अपलोड करें</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const r = new FileReader();
+                      r.onload = (ev) => {
+                        if (ev.target?.result) {
+                          onChange({ statementBackgroundImageUrl: String(ev.target.result), statementBackgroundColor: undefined });
+                        }
+                      };
+                      r.readAsDataURL(f);
+                    }}
+                  />
+                </label>
+                <div className="flex items-center gap-2 flex-1 min-w-[160px] max-w-xs">
+                  <span className="text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                    ओपेसिटी: {Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}
+                    onChange={(e) => onChange({ suvicharBgOpacity: Number(e.target.value) / 100 })}
+                    className="flex-1 accent-amber-400 cursor-pointer"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -5066,6 +5198,42 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   })}
                 </div>
               )}
+              <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+                <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>कस्टम बैकग्राउंड अपलोड करें</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const r = new FileReader();
+                      r.onload = (ev) => {
+                        if (ev.target?.result) {
+                          onChange({ statementBackgroundImageUrl: String(ev.target.result), statementBackgroundColor: undefined });
+                        }
+                      };
+                      r.readAsDataURL(f);
+                    }}
+                  />
+                </label>
+                <div className="flex items-center gap-2 flex-1 min-w-[160px] max-w-xs">
+                  <span className="text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                    ओपेसिटी: {Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}
+                    onChange={(e) => onChange({ suvicharBgOpacity: Number(e.target.value) / 100 })}
+                    className="flex-1 accent-amber-400 cursor-pointer"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -5686,13 +5854,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <span className="text-[10px] font-normal opacity-80">सिंगल फुल स्क्रीन</span>
               </button>
 
-              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-rose-400/80" />
                     <span>सर्कल फोटो (बंद)</span>
                   </div>
-                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                  <span className="text-[9px] text-rose-300/80">
+                    {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? 'सुविचार में केवल 1 फोटो' : 'बयानबाजी में केवल 1 फोटो'}
+                  </span>
                 </div>
               ) : (
               <button
@@ -5726,13 +5896,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </button>
               )}
 
-              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-rose-400/80" />
                     <span>2 इमेज (बंद)</span>
                   </div>
-                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                  <span className="text-[9px] text-rose-300/80">
+                    {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? 'सुविचार में केवल 1 फोटो' : 'बयानबाजी में केवल 1 फोटो'}
+                  </span>
                 </div>
               ) : effectiveTier === 'basic' && !effectiveAdmin ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
@@ -5774,13 +5946,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </button>
               )}
 
-              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+              {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-rose-400/80" />
                     <span>मल्टी ग्रिड (बंद)</span>
                   </div>
-                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                  <span className="text-[9px] text-rose-300/80">
+                    {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? 'सुविचार में केवल 1 फोटो' : 'बयानबाजी में केवल 1 फोटो'}
+                  </span>
                 </div>
               ) : (effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
@@ -6594,13 +6768,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               {/* Compact / Collapsible Google Image Search Assistant (Hidden on Bayanbazi frames) */}
               {!(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
               <div className="pt-2 border-t border-neutral-800/80">
-                {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+                {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-rose-400/80" />
                     <span>मल्टी ग्रिड (बंद)</span>
                   </div>
-                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                  <span className="text-[9px] text-rose-300/80">
+                    {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? 'सुविचार में केवल 1 फोटो' : 'बयानबाजी में केवल 1 फोटो'}
+                  </span>
                 </div>
               ) : (effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
                   <div className="w-full p-2.5 bg-neutral-950/60 border border-neutral-800 rounded-xl flex items-center justify-between text-xs text-neutral-400">
@@ -8221,27 +8397,36 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         {/* 2.5 Breaking News Ribbon Control (Visible to all; active strictly on Ribbon-configured / Breaking frames) */}
         <div className="p-3 bg-neutral-950/80 border border-red-500/30 rounded-xl space-y-3 text-xs shadow-md">
           {(() => {
+            const isSuvicharRibbonCtx = Boolean(
+              card.newsType === 'suvichar' ||
+              currentDynamicFrame?.newsFrameCategory === 'suvichar' ||
+              currentDynamicFrame?.designCategory === 'Suvichar' ||
+              currentDynamicFrame?.ribbonConfig?.ribbonLibraryType === 'suvichar'
+            );
             const isFrameRibbonSupported = Boolean(
               card.frameDesign !== 'graphic_001' &&
               (
                 currentDynamicFrame?.ribbonConfig?.enabled ||
                 currentDynamicFrame?.newsFrameCategory === 'text_breaking' ||
                 card.newsType === 'text_breaking' ||
+                isSuvicharRibbonCtx ||
                 card.frameDesign === 'jacket-breaking-red' ||
                 card.frameDesign === 'jacket-text-breaking'
               )
             );
             const isRibbonOn = Boolean(isFrameRibbonSupported && card.showBreakingRibbon !== false);
+            const ribbonList = isSuvicharRibbonCtx && suvicharRibbonItems.length > 0 ? suvicharRibbonItems : BUILTIN_RIBBONS;
             const currentRibbonUrl =
               card.customBreakingRibbonPng ||
               currentDynamicFrame?.ribbonConfig?.customRibbonUrl ||
+              ribbonList[0]?.url ||
               '/assets/breaking_news_ribbon.svg';
 
             return (
               <>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-red-300 font-bold">
-                    <span>🎀 ब्रेकिंग न्यूज़ रिबन (Breaking Ribbon)</span>
+                  <span className={`flex items-center gap-1.5 font-bold ${isSuvicharRibbonCtx ? 'text-amber-300' : 'text-red-300'}`}>
+                    <span>{isSuvicharRibbonCtx ? '🌅 सुविचार रिबन (Suvichar Ribbon)' : '🎀 ब्रेकिंग न्यूज़ रिबन (Breaking Ribbon)'}</span>
                   </span>
                   <button
                     type="button"
@@ -8254,7 +8439,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       !isFrameRibbonSupported
                         ? 'bg-neutral-900 text-neutral-500 border-neutral-800 cursor-not-allowed opacity-70'
                         : isRibbonOn
-                          ? 'bg-red-600 text-white border-red-400 shadow-sm cursor-pointer'
+                          ? (isSuvicharRibbonCtx ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm cursor-pointer' : 'bg-red-600 text-white border-red-400 shadow-sm cursor-pointer')
                           : 'bg-neutral-800 text-neutral-400 border-neutral-700 hover:text-white cursor-pointer'
                     }`}
                   >
@@ -8269,13 +8454,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </div>
                 <p className="text-[11px] text-neutral-400 leading-relaxed">
                   {isFrameRibbonSupported
-                    ? 'इस फ्रेम में रिबन सक्रिय है — बाएं से दाएं स्क्रॉल करके ब्रेकिंग / बड़ी खबर रिबन चुनें या चालू/बंद करें:'
-                    : 'यह विकल्प सभी फ्रेम्स में दिखाई देता है, लेकिन केवल उन्हीं ब्रेकिंग/टेस्ट फ्रेम्स पर इनेबल होता है जिनमें रिबन सेट किया गया हो।'}
+                    ? (isSuvicharRibbonCtx
+                        ? 'सुविचार रिबन सक्रिय है — बाएं से दाएं स्क्रॉल करके सुविचार रिबन चुनें या चालू/बंद करें:'
+                        : 'इस फ्रेम में रिबन सक्रिय है — बाएं से दाएं स्क्रॉल करके ब्रेकिंग / बड़ी खबर रिबन चुनें या चालू/बंद करें:')
+                    : 'यह विकल्प सभी फ्रेम्स में दिखाई देता है, लेकिन केवल उन्हीं ब्रेकिंग/टेस्ट/सुविचार फ्रेम्स पर इनेबल होता है जिनमें रिबन सेट किया गया हो।'}
                 </p>
 
                 {isFrameRibbonSupported && isRibbonOn && (
                   <div className="flex items-center gap-2.5 overflow-x-auto pb-2 pt-1 border-t border-neutral-800 scrollbar-thin">
-                    {BUILTIN_RIBBONS.map((rb) => {
+                    {ribbonList.map((rb) => {
                       const isSel = currentRibbonUrl === rb.url;
                       return (
                         <button
@@ -8284,13 +8471,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           onClick={() => onChange({ customBreakingRibbonPng: rb.url, showBreakingRibbon: true })}
                           className={`p-2 rounded-xl text-left border transition-all cursor-pointer flex flex-col gap-1.5 shrink-0 w-40 sm:w-44 ${
                             isSel
-                              ? 'bg-red-950/60 border-red-400 ring-2 ring-red-400/50 shadow-md'
+                              ? (isSuvicharRibbonCtx ? 'bg-amber-950/60 border-amber-400 ring-2 ring-amber-400/50 shadow-md' : 'bg-red-950/60 border-red-400 ring-2 ring-red-400/50 shadow-md')
                               : 'bg-neutral-900 border-neutral-800 hover:border-neutral-700'
                           }`}
                         >
                           <div className="flex items-center justify-between text-[10px] font-bold text-neutral-200">
                             <span className="truncate">{rb.name}</span>
-                            {isSel && <span className="text-red-300 font-black shrink-0">✓</span>}
+                            {isSel && <span className={`${isSuvicharRibbonCtx ? 'text-amber-300' : 'text-red-300'} font-black shrink-0`}>✓</span>}
                           </div>
                           <div className="h-6 w-full bg-neutral-950 rounded border border-neutral-800 flex items-center justify-center p-1 overflow-hidden">
                             <img src={rb.url} alt={rb.name} className="h-full w-full object-contain" />
@@ -8957,13 +9144,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       नंबर सीधे आपकी प्रोफ़ाइल के वाट्सएप सेक्शन से प्राप्त होता है।
                     </span>
                   </div>
-                  {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') ? (
+                  {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? (
                 <div className="py-2.5 px-3 rounded-xl text-xs font-bold border border-neutral-800 bg-neutral-950/60 text-neutral-500 flex flex-col items-center justify-center gap-1 cursor-not-allowed select-none">
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-rose-400/80" />
                     <span>मल्टी ग्रिड (बंद)</span>
                   </div>
-                  <span className="text-[9px] text-rose-300/80">बयानबाजी में केवल 1 फोटो</span>
+                  <span className="text-[9px] text-rose-300/80">
+                    {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar' || currentDynamicFrame?.designCategory === 'Suvichar') ? 'सुविचार में केवल 1 फोटो' : 'बयानबाजी में केवल 1 फोटो'}
+                  </span>
                 </div>
               ) : (effectiveTier === 'basic' || effectiveTier === 'advanced') && !effectiveAdmin ? (
                     <span className="px-2.5 py-1 text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-600/50 rounded-lg flex items-center gap-1">

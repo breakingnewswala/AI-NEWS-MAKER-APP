@@ -1005,6 +1005,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 src={getProxiedImageUrl(effectiveBgUrl)}
                 alt="Background Library"
                 className="w-full h-full object-cover"
+                style={{ opacity: isSuvicharFrame ? (card.suvicharBgOpacity ?? 0.35) : 1 }}
                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
               />
             )}
@@ -2420,25 +2421,17 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
               })()}
 
-              {/* Full Story Callout */}
+              {/* Full Story Callout (Disabled on Suvichar — Suvichar uses Ribbon instead) */}
               {(() => {
                 const isSuvicharCalloutCtx = Boolean(
                   df.newsFrameCategory === 'suvichar' ||
                   df.designCategory === 'Suvichar' ||
                   card.newsType === 'suvichar'
                 );
-                const hasSuvicharCalloutConfigured = isSuvicharCalloutCtx && Boolean(
-                  df.fullStoryCalloutConfig?.enabled &&
-                  (df.fullStoryCalloutConfig?.calloutLibraryType === 'suvichar' ||
-                    (df.fullStoryCalloutConfig?.selectedCalloutUrls && df.fullStoryCalloutConfig.selectedCalloutUrls.length > 0) ||
-                    df.fullStoryCalloutConfig?.manualCalloutAsset ||
-                    df.fullStoryCalloutConfig?.calloutAssetId)
-                );
+                if (isSuvicharCalloutCtx) return false;
                 return Boolean(
                   df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
-                  hasSuvicharCalloutConfigured ||
-                  (!isSuvicharCalloutCtx &&
-                    df.fullStoryCalloutConfig?.enabled !== false &&
+                  (df.fullStoryCalloutConfig?.enabled !== false &&
                     (df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
                     df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
                     card.showCallout !== false)
@@ -2669,12 +2662,14 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     }}
                   >
                     <h1
-                      className="font-black leading-snug drop-shadow-md w-full overflow-visible pb-0.5"
+                      className={`font-black leading-snug w-full overflow-visible pb-0.5 ${card.headlineShadowEnabled === false ? '' : 'drop-shadow-md'}`}
                       style={{
                         color: resolvedHlColor,
                         fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || slot0?.fontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                         fontSize: `${Math.max(7, Math.round(effectivePreviewFontSize * tbOverflowScale))}px`,
                         textAlign: effectiveHeadlineAlign,
+                        textShadow: card.headlineShadowEnabled === false ? 'none' : undefined,
+                        WebkitTextStroke: card.headlineOutlineEnabled ? '1.2px rgba(0, 0, 0, 0.85)' : undefined,
                       }}
                     >
                       {renderFormattedHeadline(resolvedHlColor, resolvedHlHighlight)}
@@ -2685,10 +2680,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         style={{
                           textAlign: card.subHeadlineAlignment || card.headlineAlignment || 'center',
                           fontSize: `${Math.max(10, Math.round((card.subHeadlineFontSize ? card.subHeadlineFontSize * previewScale : effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)) * tbOverflowScale))}px`,
+                          lineHeight: card.subHeadlineLineGap ? `${1.3 + card.subHeadlineLineGap * 0.04}` : undefined,
                           backgroundColor: card.subHeadlineBoxStyle === 'light' ? 'rgba(255, 255, 255, 0.85)' : card.subHeadlineBoxStyle === 'dark' ? 'rgba(15, 23, 42, 0.78)' : undefined,
                           borderRadius: card.subHeadlineBoxStyle && card.subHeadlineBoxStyle !== 'clean' ? `${Math.round(8 * previewScale)}px` : undefined,
                           padding: card.subHeadlineBoxStyle && card.subHeadlineBoxStyle !== 'clean' ? `${Math.round(6 * previewScale)}px ${Math.round(10 * previewScale)}px` : undefined,
-                          color: card.subHeadlineBoxStyle === 'light' ? '#0F172A' : card.subHeadlineBoxStyle === 'dark' ? '#FFFFFF' : (isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A')),
+                          color: card.subHeadlineColor || (card.subHeadlineBoxStyle === 'light' ? '#0F172A' : card.subHeadlineBoxStyle === 'dark' ? '#FFFFFF' : (isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A'))),
+                          textShadow: card.subHeadlineShadowEnabled === false ? 'none' : '0 1px 4px rgba(0,0,0,0.45)',
+                          WebkitTextStroke: card.subHeadlineOutlineEnabled ? '0.8px rgba(0,0,0,0.8)' : undefined,
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                         }}
                       >
@@ -2823,11 +2821,14 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       }}
                     >
                       <span
-                        className="font-bold leading-snug drop-shadow-sm overflow-visible"
+                        className={`font-bold overflow-visible ${card.subHeadlineShadowEnabled === false ? '' : 'drop-shadow-sm'}`}
                         style={{
-                          fontSize: `${Math.max(11, Math.round((card.subHeadlineFontSize || 26) * previewScale))}px`,
+                          fontSize: `${Math.max(11, Math.round((card.subHeadlineFontSize || df.statementOptions?.subheadlineFontSize || 26) * previewScale))}px`,
+                          lineHeight: card.subHeadlineLineGap ? `${1.3 + card.subHeadlineLineGap * 0.04}` : '1.35',
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
-                          color: subBoxStyle === 'light' ? '#0F172A' : subBoxStyle === 'dark' ? '#FFFFFF' : (isLightBg ? '#1E293B' : '#FFFFFF'),
+                          color: card.subHeadlineColor || (subBoxStyle === 'light' ? '#0F172A' : subBoxStyle === 'dark' ? '#FFFFFF' : (isLightBg ? '#1E293B' : '#FFFFFF')),
+                          textShadow: card.subHeadlineShadowEnabled === false ? 'none' : undefined,
+                          WebkitTextStroke: card.subHeadlineOutlineEnabled ? '0.8px rgba(0,0,0,0.8)' : undefined,
                         }}
                       >
                         {subTextVal}

@@ -135,6 +135,13 @@ export interface NewsCardData {
   subHeadlineAlignment?: 'left' | 'center' | 'right';
   headlineBoxStyle?: 'clean' | 'light' | 'dark';
   subHeadlineBoxStyle?: 'clean' | 'light' | 'dark';
+  headlineShadowEnabled?: boolean;
+  headlineOutlineEnabled?: boolean;
+  subHeadlineColor?: string;
+  subHeadlineLineGap?: number;
+  subHeadlineShadowEnabled?: boolean;
+  subHeadlineOutlineEnabled?: boolean;
+  suvicharBgOpacity?: number;
   subHeadlineFontSize?: number;
   speakerFontFamily?: string;
   subheadlineOptions?: string[];

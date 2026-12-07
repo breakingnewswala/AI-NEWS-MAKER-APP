@@ -1135,6 +1135,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   const [subheadlineRect, setSubheadlineRect] = useState<NormalizedRect>(
     initialFrame?.statementOptions?.subheadlineRect || { x: 8, y: 38, width: 84, height: 11 }
   );
+  const [subheadlineFontSize, setSubheadlineFontSize] = useState<number>(
+    initialFrame?.statementOptions?.subheadlineFontSize || 26
+  );
   const [pngOverlayRect, setPngOverlayRect] = useState<NormalizedRect>(() => {
     const saved = initialFrame?.layers?.find((l) => l.id === 'layer_png_overlay')?.rect;
     if (saved) return saved;
@@ -3694,6 +3697,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
         cutoutPosition: statementCutoutPos,
         speakerBoxRect,
         subheadlineRect,
+        subheadlineFontSize,
         allowBackgroundSwitch: true,
         topEdgeBlend: newsFrameCategory === 'bayanbazi' || isStatementFrame,
       },
@@ -4104,19 +4108,28 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                   if (nextCat === 'suvichar') {
                                     setPrimaryBackgroundHex('#FFF8EB');
                                     setStatementBgColor('#FFF8EB');
-                                    setCuratedBgId('suvichar_bg_sunrise_gold');
+                                    setCuratedBgId('suvichar_bg_sunrise_meadow_default');
                                     setSubheadlineRect({ x: 8, y: 68, width: 84, height: 11 });
+                                    setSubheadlineFontSize(26);
                                     setTextSlots((prev) =>
                                       prev.map((ts, idx) =>
                                         idx === 0
-                                          ? { ...ts, textColor: '#0F172A', highlightColor: '#B45309', rect: { x: 8, y: 27, width: 84, height: 32 }, alignment: 'center' }
+                                          ? { ...ts, fontSize: 44, textColor: '#0F172A', highlightColor: '#B45309', rect: { x: 8, y: 27, width: 84, height: 32 }, alignment: 'center' }
                                           : ts
                                       )
                                     );
                                     setFullStoryCalloutConfig((prev) => ({
                                       ...prev,
-                                      calloutLibraryType: 'suvichar',
-                                      rect: prev.rect || { x: 10, y: 18, width: 80, height: 5 },
+                                      enabled: false,
+                                      calloutVisibilityPolicy: 'disabled',
+                                    }));
+                                    setRibbonConfig((prev) => ({
+                                      ...prev,
+                                      enabled: true,
+                                      ribbonLibraryType: 'suvichar',
+                                      ribbonId: suvicharCalloutLibrary[0]?.id || 'suvichar_callout_suvichar',
+                                      customRibbonUrl: suvicharCalloutLibrary[0]?.url || prev.customRibbonUrl,
+                                      rect: { x: 15, y: 18, width: 70, height: 6 },
                                     }));
                                   }
                                 } else {
@@ -4992,33 +5005,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
               </div>
               )}
 
-              {/* Breaking News Ribbon (Photo Mode ONLY — Removed from Video Frame Generator) */}
+              {/* Breaking / Suvichar Ribbon (Photo Mode ONLY) */}
               {generatorMode !== 'video' && (
               <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-white flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-amber-400" />
-                    ब्रेकिंग न्यूज़ रिबन (Breaking News Ribbon)
+                    रिबन (Breaking / Suvichar Ribbon)
                   </span>
                   <div className="flex items-center gap-2">
-                    {generatorMode === 'video' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const newRib: VideoRibbonLayer = {
-                            id: `ribbon_${Date.now()}`,
-                            name: `रिबन #${videoRibbonLayers.length + 1}`,
-                            type: videoRibbonLayers.length === 0 ? 'breaking' : 'sub_headline',
-                            rect: { x: 0, y: 55 + videoRibbonLayers.length * 7, width: 100, height: 6 },
-                            visible: true,
-                          };
-                          setVideoRibbonLayers([...videoRibbonLayers, newRib]);
-                        }}
-                        className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold cursor-pointer hover:bg-amber-500/30"
-                      >
-                        + अतिरिक्त रिबन जोड़ें
-                      </button>
-                    )}
                     <input
                       type="checkbox"
                       checked={ribbonConfig.enabled}
@@ -5029,24 +5024,70 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 </div>
                 {ribbonConfig.enabled && (
                   <div className="space-y-2 pt-1">
-                    <select
-                      value={ribbonConfig.ribbonId}
-                      onChange={(e) => {
-                        const r = BUILTIN_RIBBONS.find((b) => b.id === e.target.value);
-                        setRibbonConfig({
-                          ...ribbonConfig,
-                          ribbonId: e.target.value,
-                          customRibbonUrl: r?.url || ribbonConfig.customRibbonUrl,
-                        });
-                      }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-white text-[11px]"
-                    >
-                      {BUILTIN_RIBBONS.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: 'breaking' as const, label: '📢 ब्रेकिंग न्यूज़ रिबन' },
+                        { id: 'suvichar' as const, label: '🌅 सुविचार रिबन' },
+                      ].map((opt) => {
+                        const activeRibType = ribbonConfig.ribbonLibraryType || (newsFrameCategory === 'suvichar' ? 'suvichar' : 'breaking');
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              const firstItem = opt.id === 'suvichar' ? suvicharCalloutLibrary[0] : BUILTIN_RIBBONS[0];
+                              setRibbonConfig({
+                                ...ribbonConfig,
+                                ribbonLibraryType: opt.id,
+                                ribbonId: firstItem?.id || ribbonConfig.ribbonId,
+                                customRibbonUrl: firstItem?.url || ribbonConfig.customRibbonUrl,
+                              });
+                            }}
+                            className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                              activeRibType === opt.id
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {(() => {
+                      const activeRibType = ribbonConfig.ribbonLibraryType || (newsFrameCategory === 'suvichar' ? 'suvichar' : 'breaking');
+                      const ribItems = activeRibType === 'suvichar' ? suvicharCalloutLibrary : BUILTIN_RIBBONS;
+                      return (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto p-1.5 bg-slate-900/60 rounded-lg border border-slate-800">
+                          {ribItems.map((r) => {
+                            const isSel = ribbonConfig.ribbonId === r.id || ribbonConfig.customRibbonUrl === r.url;
+                            return (
+                              <button
+                                key={r.id}
+                                type="button"
+                                onClick={() =>
+                                  setRibbonConfig({
+                                    ...ribbonConfig,
+                                    enabled: true,
+                                    ribbonLibraryType: activeRibType,
+                                    ribbonId: r.id,
+                                    customRibbonUrl: r.url || ribbonConfig.customRibbonUrl,
+                                  })
+                                }
+                                className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 transition cursor-pointer ${
+                                  isSel
+                                    ? 'border-amber-400 bg-amber-500/20 ring-1 ring-amber-400'
+                                    : 'border-slate-800 bg-slate-950 hover:border-slate-700'
+                                }`}
+                              >
+                                <img src={r.url} alt={r.name} className="h-6 max-w-full object-contain" />
+                                <span className="text-[9px] font-bold text-slate-200 truncate w-full text-center">{r.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                     {generatorMode === 'video' && videoRibbonLayers.length > 0 && (
                       <div className="space-y-1.5 pt-2 border-t border-slate-800">
                         <span className="text-[10px] text-amber-300 font-bold block">सक्रिय अतिरिक्त रिबन लेयर्स:</span>
@@ -7339,6 +7380,63 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                         />
                       </div>
                     </div>
+
+                    {/* Default Font Size Controls for Headline & Subheadline Layers */}
+                    {activeLayer.type === 'text' && activeLayer.id !== 'layer_speaker_box' && (
+                      <div className="p-2.5 bg-slate-900 border border-cyan-500/30 rounded-lg space-y-1.5">
+                        {activeLayer.id === 'layer_subheadline' ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-cyan-300">डिफ़ॉल्ट सब-हेडलाइन फ़ॉन्ट साइज (px):</span>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="range"
+                                min={14}
+                                max={64}
+                                value={subheadlineFontSize}
+                                onChange={(e) => setSubheadlineFontSize(Number(e.target.value) || 26)}
+                                className="w-24 accent-cyan-400 cursor-pointer"
+                              />
+                              <input
+                                type="number"
+                                min={14}
+                                max={64}
+                                value={subheadlineFontSize}
+                                onChange={(e) => setSubheadlineFontSize(Math.max(14, Math.min(64, Number(e.target.value) || 26)))}
+                                className="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-white font-mono font-bold text-center"
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-amber-300">डिफ़ॉल्ट हेडलाइन फ़ॉन्ट साइज (px):</span>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="range"
+                                min={18}
+                                max={100}
+                                value={textSlots[0]?.fontSize || 48}
+                                onChange={(e) => {
+                                  const fs = Number(e.target.value) || 48;
+                                  setTextSlots((prev) => prev.map((ts, i) => (i === 0 ? { ...ts, fontSize: fs } : ts)));
+                                }}
+                                className="w-24 accent-amber-400 cursor-pointer"
+                              />
+                              <input
+                                type="number"
+                                min={18}
+                                max={100}
+                                value={textSlots[0]?.fontSize || 48}
+                                onChange={(e) => {
+                                  const fs = Math.max(18, Math.min(100, Number(e.target.value) || 48));
+                                  setTextSlots((prev) => prev.map((ts, i) => (i === 0 ? { ...ts, fontSize: fs } : ts)));
+                                }}
+                                className="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-white font-mono font-bold text-center"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Center Alignment Buttons */}
                     <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">

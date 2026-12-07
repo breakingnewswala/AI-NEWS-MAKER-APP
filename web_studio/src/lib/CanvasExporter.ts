@@ -1896,7 +1896,12 @@ async function drawAuthoritativeDynamicFrameCanvas(
     try {
       const stmtBgImg = await loadImage(getSafeImageUrl(effectiveStmtBgUrl));
       if (stmtBgImg && stmtBgImg.naturalWidth > 1) {
+        ctx.save();
+        if (isSuvicharFrame) {
+          ctx.globalAlpha = Math.max(0.05, Math.min(1, card.suvicharBgOpacity ?? 0.35));
+        }
         drawImageCover(ctx, stmtBgImg, 0, 0, width, height, 0.5, 0.5, 1, canvasFilterStr);
+        ctx.restore();
       }
     } catch (e) {
       console.warn('Statement background image load error:', e);
@@ -2604,22 +2609,15 @@ async function drawAuthoritativeDynamicFrameCanvas(
     }
   }
 
-  // 5. FULL STORY CALLOUT
-  const hasSuvicharCalloutExp = isSuvicharFrame && Boolean(
-    df.fullStoryCalloutConfig?.enabled &&
-    (df.fullStoryCalloutConfig?.calloutLibraryType === 'suvichar' ||
-      (df.fullStoryCalloutConfig?.selectedCalloutUrls && df.fullStoryCalloutConfig.selectedCalloutUrls.length > 0) ||
-      df.fullStoryCalloutConfig?.manualCalloutAsset ||
-      df.fullStoryCalloutConfig?.calloutAssetId)
-  );
+  // 5. FULL STORY CALLOUT (Disabled on Suvichar — Suvichar uses Ribbon instead)
   const isCalloutEnabled = Boolean(
-    df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
-    hasSuvicharCalloutExp ||
-    (!isSuvicharFrame &&
-      df.fullStoryCalloutConfig?.enabled !== false &&
-      (df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
-      df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
-      card.showCallout !== false)
+    !isSuvicharFrame && (
+      df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
+      (df.fullStoryCalloutConfig?.enabled !== false &&
+        (df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
+        df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
+        card.showCallout !== false)
+    )
   );
   if (isCalloutEnabled) {
     const multiCalloutUrlsExp = (df.fullStoryCalloutConfig?.selectedCalloutUrls || []).filter(Boolean);
@@ -2943,7 +2941,11 @@ async function drawAuthoritativeDynamicFrameCanvas(
 
     ctx.font = `900 ${layout.fontSize}px "${fontFam}", "Noto Sans Devanagari", sans-serif`;
     ctx.textBaseline = 'middle';
-    if (!isBlack) {
+    if (card.headlineShadowEnabled === false) {
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+    } else if (!isBlack) {
       ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
       ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 3;
@@ -2978,6 +2980,11 @@ async function drawAuthoritativeDynamicFrameCanvas(
       line.forEach((token, tIdx) => {
         ctx.fillStyle = token.isHighlight ? highlightColor : textColor;
         ctx.textAlign = 'left';
+        if (card.headlineOutlineEnabled) {
+          ctx.lineWidth = Math.max(2, Math.round(layout.fontSize * 0.06));
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+          ctx.strokeText(token.text, curX, lineY);
+        }
         ctx.fillText(token.text, curX, lineY);
         curX += tokenWidths[tIdx] + spaceWidth;
       });
@@ -3019,19 +3026,19 @@ async function drawAuthoritativeDynamicFrameCanvas(
       ctx.rect(sx, sy, sw, sh);
       ctx.clip();
       const subAlign = (card.subHeadlineAlignment || card.headlineAlignment || 'center') as CanvasTextAlign;
-      const subFontSizePx = Math.round((card.subHeadlineFontSize || 28) * (width / 1080));
-      ctx.fillStyle = subBoxStyleExp === 'light'
+      const subFontSizePx = Math.round((card.subHeadlineFontSize || df.statementOptions?.subheadlineFontSize || 26) * (width / 1080));
+      ctx.fillStyle = card.subHeadlineColor || (subBoxStyleExp === 'light'
         ? '#0F172A'
         : subBoxStyleExp === 'dark'
         ? '#FFFFFF'
         : isLightStmtBg
         ? (isTextBreakingFrame ? '#0F172A' : '#1E293B')
-        : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A');
+        : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A'));
       ctx.font = `700 ${subFontSizePx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
       ctx.textAlign = subAlign;
       ctx.textBaseline = 'middle';
-      ctx.shadowColor = isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = 4;
+      ctx.shadowColor = card.subHeadlineShadowEnabled === false ? 'transparent' : (isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)');
+      ctx.shadowBlur = card.subHeadlineShadowEnabled === false ? 0 : 4;
 
       // Wrap into up to 2 balanced lines
       const words = subText.split(/\s+/);
@@ -3048,12 +3055,18 @@ async function drawAuthoritativeDynamicFrameCanvas(
         }
       }
       if (curLine && subLines.length < 2) subLines.push(curLine);
-      const subLineH = Math.round(subFontSizePx * 1.32);
+      const subLineH = Math.round(subFontSizePx * 1.32) + Math.round((card.subHeadlineLineGap ?? 0) * (width / 1080));
       const blockH = subLines.length * subLineH;
       const firstLineY = sr ? sy + sh / 2 - blockH / 2 + subLineH / 2 : sy + subLineH / 2;
       const subDrawX = subAlign === 'left' ? sx + 12 : subAlign === 'right' ? sx + sw - 12 : sx + sw / 2;
       subLines.forEach((lineStr, lIdx) => {
-        ctx.fillText(lineStr, subDrawX, firstLineY + lIdx * subLineH, sw - 24);
+        const ly = firstLineY + lIdx * subLineH;
+        if (card.subHeadlineOutlineEnabled) {
+          ctx.lineWidth = Math.max(1.5, Math.round(subFontSizePx * 0.06));
+          ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+          ctx.strokeText(lineStr, subDrawX, ly, sw - 24);
+        }
+        ctx.fillText(lineStr, subDrawX, ly, sw - 24);
       });
       ctx.restore();
     }
