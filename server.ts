@@ -11456,7 +11456,9 @@ function generateNewsSitemapXml(baseUrl = "https://www.ainewsmaker.online"): str
         seenUrls.add(articleUrl);
 
         const pubIso = p.timestamp ? new Date(p.timestamp).toISOString() : new Date().toISOString();
-        const safeTitle = (p.title || p.approvedHeadline || "ताज़ा समाचार")
+        const rawTitleCheck = String(p.title || p.approvedHeadline || "");
+        if (/चंद्रयान|chandrayaan/i.test(rawTitleCheck)) continue;
+        const safeTitle = (rawTitleCheck || "ताज़ा समाचार")
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")

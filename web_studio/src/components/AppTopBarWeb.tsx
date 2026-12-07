@@ -281,9 +281,8 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
             >
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-tr from-amber-400 via-red-500 to-amber-400 p-[1.5px] shadow-md shadow-red-950/20 group-hover:scale-105 transition-transform flex items-center justify-center overflow-hidden ring-2 ring-amber-400/30">
                 <picture>
-                  <source srcSet="/assets/ai_news_maker_logo.webp" type="image/webp" />
                   <img
-                    src="/assets/ai_news_maker_logo.png"
+                    src="/assets/ai_news_maker_logo.png?v=3"
                     alt="AI NEWS MAKER Logo"
                     width="40"
                     height="40"

@@ -23950,7 +23950,9 @@ function generateNewsSitemapXml(baseUrl = "https://www.ainewsmaker.online") {
         if (seenUrls.has(articleUrl)) continue;
         seenUrls.add(articleUrl);
         const pubIso = p.timestamp ? new Date(p.timestamp).toISOString() : (/* @__PURE__ */ new Date()).toISOString();
-        const safeTitle = (p.title || p.approvedHeadline || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+        const rawTitleCheck = String(p.title || p.approvedHeadline || "");
+        if (/चंद्रयान|chandrayaan/i.test(rawTitleCheck)) continue;
+        const safeTitle = (rawTitleCheck || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
         let rawImg = p.imageUrl || p.thumbnailUrl || p.customThumbnailUrl || p.approvedGraphicUrl || p.image;
         if (rawImg && rawImg.startsWith("/")) {
           rawImg = `${cleanBase}${rawImg}`;

@@ -78,7 +78,7 @@ export const BrandedNewsLoadingModal: React.FC<BrandedNewsLoadingModalProps> = (
   title,
   durationSeconds,
   subtitles,
-  subtitleIntervalMs = 3500,
+  subtitleIntervalMs = 3000,
   onComplete,
   onCancel,
   error = null,
@@ -239,9 +239,9 @@ export const BrandedNewsLoadingModal: React.FC<BrandedNewsLoadingModalProps> = (
 
         {/* Part 6.1 & 6.2: Prominent Original Transparent PNG Logo & Single Subtitle "संपादकीय न्यूज़रूम डेस्क" */}
         <div className="flex flex-col items-center justify-center gap-2.5 pt-1">
-          <div className="w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center drop-shadow-[0_6px_20px_rgba(56,189,248,0.28)]">
+          <div className="w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center rounded-full overflow-hidden drop-shadow-[0_6px_22px_rgba(56,189,248,0.32)]">
             <img
-              src="/assets/ai_news_maker_logo.png"
+              src="/assets/ai_news_maker_logo.png?v=3"
               alt="AI News Maker Logo"
               className="w-full h-full object-contain"
               onError={(e) => {
