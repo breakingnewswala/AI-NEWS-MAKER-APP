@@ -2242,20 +2242,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <>
                 {visibleFrames.map((f, idx) => {
                   const isSelected = (card.frameDesign || 'graphic_001') === f.id;
-                  const rawDfForLock = (f as any).rawDynamicFrame || dynamicFramesRaw.find((d) => d.id === f.id);
                   const cfgForLock = getTemplateConfig(f.id);
-                  const normCatForLock = normalizeToCanonicalCategory(cfgForLock.category || f.categoryLabel || '');
-                  const isNewsTypeLocked =
-                    (card.newsType === 'bayanbazi' && !(rawDfForLock?.newsFrameCategory === 'bayanbazi' || rawDfForLock?.isStatementFrame || normCatForLock === 'बयानबाजी')) ||
-                    (card.newsType === 'text_breaking' && !(rawDfForLock?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking' || normCatForLock === 'Text Breaking')) ||
-                    (card.newsType === 'package_frame' && !(rawDfForLock?.newsFrameCategory === 'package_frame' || normCatForLock === 'Package Frames')) ||
-                    (card.newsType === 'suvichar' && !(rawDfForLock?.newsFrameCategory === 'suvichar' || normCatForLock === 'Suvichar' || f.id === 'jacket-morning')) ||
-                    (card.newsType === 'health' && !(rawDfForLock?.newsFrameCategory === 'health' || normCatForLock === 'Health')) ||
-                    (card.newsType === 'bollywood' && !(rawDfForLock?.newsFrameCategory === 'bollywood' || normCatForLock === 'Bollywood'));
                   const isPlanAllowed = isTemplateAvailableForUserPlan(f.id, effectiveTier, effectiveAdmin);
                   const isUnlocked = effectiveAdmin || isPlanAllowed || unlockedFrameIds.includes(f.id);
                   const showLockedDivider = idx === eligibleFrames.length && lockedFrames.length > 0;
-                  const cfg = getTemplateConfig(f.id);
+                  const cfg = cfgForLock;
                   const planDisplay = cfg.allowedPlans.includes('BASIC')
                     ? { name: 'BASIC', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' }
                     : cfg.allowedPlans.includes('ADVANCED')
@@ -2276,25 +2267,37 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     )}
                     <div
                       onClick={() => {
-                        if (isNewsTypeLocked) {
-                          (window as any).showAppToast?.('🔒 यह खबर केवल अपनी निर्धारित श्रेणी (जैसे पैकेज फ्रेम / बयानबाजी) की फ्रेम पर ही लागू होगी! अन्य फ्रेम्स बंद हैं।');
+                        if (!isUnlocked) {
+                          (window as any).showAppToast?.(`🔒 यह फ्रेम केवल ${planDisplay.name} प्लान (या उच्चतर) के लिए उपलब्ध है। कृपया अपना प्लान अपग्रेड करें या सिक्कों से अनलॉक करें।`);
                           return;
                         }
                         const rawMatchPre = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const isPackageCat = rawMatchPre?.newsFrameCategory === 'package_frame' || rawMatchPre?.designCategory === 'Package Frames' || rawMatchPre?.designCategory === 'Package Frame' || String(f.category || '').includes('Package');
-                        if (isPackageCat && !effectiveAdmin && effectiveTier === 'basic') {
-                          (window as any).showAppToast?.('🔒 पैकेज न्यूज़ फॉर्मेट बेसिक प्लान में उपलब्ध नहीं है। कृपया एडवांस/प्रो/VIP प्लान चुनें।');
-                          return;
-                        }
                         const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
+                        const normCat = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || '');
                         const isBayanbaziCat = Boolean(
                           match?.isStatementFrame ||
                           match?.newsFrameCategory === 'bayanbazi' ||
-                          normCatForLock === 'बयानबाजी'
+                          normCat === 'बयानबाजी'
                         );
+                        const resolvedNextNewsType: NewsCardData['newsType'] =
+                          isBayanbaziCat
+                            ? 'bayanbazi'
+                            : isPackageCat
+                            ? 'package_frame'
+                            : match?.newsFrameCategory === 'text_breaking' || normCat === 'Text Breaking' || f.id === 'jacket-text-breaking'
+                            ? 'text_breaking'
+                            : match?.newsFrameCategory === 'suvichar' || normCat === 'Suvichar' || f.id === 'jacket-morning'
+                            ? 'suvichar'
+                            : match?.newsFrameCategory === 'health' || normCat === 'Health'
+                            ? 'health'
+                            : match?.newsFrameCategory === 'bollywood' || normCat === 'Bollywood'
+                            ? 'bollywood'
+                            : 'image_breaking';
                         const updates: any = {
                           frameDesign: f.id,
+                          newsType: resolvedNextNewsType,
                           customDynamicFrame: match ? match : null,
                           aspectRatio: (match?.aspectRatio as any) || f.aspectRatio || card.aspectRatio || '4:5',
                           customFrameOverlayPng: undefined,
@@ -2436,13 +2439,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         onChange(updates);
                       }}
                       className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2 transition-all relative overflow-hidden select-none ${
-                        isNewsTypeLocked
-                          ? 'border-neutral-800/50 bg-neutral-950/30 text-neutral-500 opacity-40 cursor-not-allowed'
+                        !isUnlocked
+                          ? 'border-neutral-800/60 bg-neutral-950/35 text-neutral-500 opacity-55 cursor-not-allowed'
                           : isSelected
                           ? 'border-yellow-400 bg-yellow-500/15 text-white shadow-lg ring-2 ring-yellow-400/40 cursor-pointer'
-                          : isUnlocked
-                          ? 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60 cursor-pointer'
-                          : 'border-neutral-800/80 bg-neutral-950/40 text-neutral-400 hover:border-amber-500/40 cursor-pointer'
+                          : 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60 cursor-pointer'
                       }`}
                     >
                       {/* Top Badge Row */}
@@ -2655,15 +2656,36 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     <div
                       key={`fav_${f.id}`}
                       onClick={() => {
+                        if (!isUnlocked) {
+                          (window as any).showAppToast?.(`🔒 यह फ्रेम केवल ${planDisplay.name} प्लान (या उच्चतर) के लिए उपलब्ध है। कृपया अपना प्लान अपग्रेड करें या सिक्कों से अनलॉक करें।`);
+                          return;
+                        }
                         const rawMatch = f.rawDynamicFrame || (!isBasicNewsTheme(f.id) ? (dynamicFramesRaw.find((d) => d.id === f.id || d.name === f.name) || getDynamicFrameById(f.id)) : undefined);
                         const match = rawMatch ? normalizeDynamicFrame(rawMatch) : undefined;
+                        const normCat = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || '');
+                        const isPackageCat = match?.newsFrameCategory === 'package_frame' || match?.designCategory === 'Package Frames' || match?.designCategory === 'Package Frame' || String(f.category || '').includes('Package');
                         const isBayanbaziCat = Boolean(
                           match?.isStatementFrame ||
                           match?.newsFrameCategory === 'bayanbazi' ||
-                          normCatForLock === 'बयानबाजी'
+                          normCat === 'बयानबाजी'
                         );
+                        const resolvedNextNewsType: NewsCardData['newsType'] =
+                          isBayanbaziCat
+                            ? 'bayanbazi'
+                            : isPackageCat
+                            ? 'package_frame'
+                            : match?.newsFrameCategory === 'text_breaking' || normCat === 'Text Breaking' || f.id === 'jacket-text-breaking'
+                            ? 'text_breaking'
+                            : match?.newsFrameCategory === 'suvichar' || normCat === 'Suvichar' || f.id === 'jacket-morning'
+                            ? 'suvichar'
+                            : match?.newsFrameCategory === 'health' || normCat === 'Health'
+                            ? 'health'
+                            : match?.newsFrameCategory === 'bollywood' || normCat === 'Bollywood'
+                            ? 'bollywood'
+                            : 'image_breaking';
                         const updates: any = {
                           frameDesign: f.id,
+                          newsType: resolvedNextNewsType,
                           customDynamicFrame: match ? match : null,
                           aspectRatio: (match?.aspectRatio as any) || f.aspectRatio || card.aspectRatio || '4:5',
                           customFrameOverlayPng: undefined,
@@ -2787,13 +2809,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         onChange(updates);
                       }}
                       className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2 transition-all relative overflow-hidden select-none ${
-                        isNewsTypeLocked
-                          ? 'border-neutral-800/50 bg-neutral-950/30 text-neutral-500 opacity-40 cursor-not-allowed'
+                        !isUnlocked
+                          ? 'border-neutral-800/60 bg-neutral-950/35 text-neutral-500 opacity-55 cursor-not-allowed'
                           : isSelected
                           ? 'border-yellow-400 bg-yellow-500/15 text-white shadow-lg ring-2 ring-yellow-400/40 cursor-pointer'
-                          : isUnlocked
-                          ? 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60 cursor-pointer'
-                          : 'border-neutral-800/80 bg-neutral-950/40 text-neutral-400 hover:border-amber-500/40 cursor-pointer'
+                          : 'border-neutral-800 bg-neutral-950/70 hover:border-neutral-700 text-neutral-300 hover:bg-neutral-900/60 cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
