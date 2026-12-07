@@ -56,6 +56,8 @@ export interface VideoFeedItem {
   channel: string;
   views: string;
   videoUrl: string;
+  sourceUrl?: string;
+  sourcePlatform?: 'x' | 'instagram' | 'facebook' | 'direct';
   thumbnailUrl?: string;
   category: string;
   categories?: string[]; // Multiple categories supported

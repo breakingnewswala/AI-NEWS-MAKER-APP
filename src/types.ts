@@ -138,6 +138,8 @@ export interface NewsCardData {
   headlineShadowEnabled?: boolean;
   headlineOutlineEnabled?: boolean;
   subHeadlineColor?: string;
+  subHeadlineFontFamily?: string;
+  subHeadlineHighlightColor?: string;
   subHeadlineLineGap?: number;
   subHeadlineShadowEnabled?: boolean;
   subHeadlineOutlineEnabled?: boolean;

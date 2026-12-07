@@ -9064,6 +9064,8 @@ interface StoredVideoItem {
   title: string;
   caption?: string;
   videoUrl: string;
+  sourceUrl?: string;
+  sourcePlatform?: 'x' | 'instagram' | 'facebook' | 'direct';
   thumbnailUrl?: string;
   aspectRatio?: '9:16' | '16:9' | '1:1' | '4:5' | '4:3';
   createdAt?: number;
@@ -9473,6 +9475,8 @@ app.post("/api/admin/videos/upload", requireAdminMiddleware, async (req, res) =>
       channel: videoData.channel || "एडमिन वायरल डेस्क",
       views: videoData.views || "1K देखा गया",
       videoUrl: rawVidUrl,
+      sourceUrl: videoData.sourceUrl ? String(videoData.sourceUrl).trim() : undefined,
+      sourcePlatform: videoData.sourcePlatform ? String(videoData.sourcePlatform).trim() as any : undefined,
       thumbnailUrl: finalThumbnailUrl,
       category: Array.isArray(videoData.categories) && videoData.categories.length > 0
         ? String(videoData.categories[0]).trim()
@@ -20743,7 +20747,309 @@ app.post("/api/admin/videos/upload-thumbnail", requireAdminMiddleware, async (re
   }
 });
 
-// POST /api/upload-font - Upload custom font strictly for VIP-Dash (and Admin) users
+// Helper: Decode escaped JSON/HTML URLs from social media responses
+function unescapeSocialMediaUrl(raw: string): string {
+  if (!raw) return "";
+  return raw
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u0025/gi, "%")
+    .replace(/\\u003d/gi, "=")
+    .replace(/\\\//g, "/")
+    .replace(/&amp;/g, "&")
+    .trim();
+}
+
+// Helper: Resolve public X (Twitter), Instagram, Facebook, or direct MP4 URL without storing video on server
+async function resolveSocialVideoUrl(rawInputUrl: string): Promise<{
+  success: boolean;
+  platform: 'x' | 'instagram' | 'facebook' | 'direct';
+  videoUrl?: string;
+  thumbnailUrl?: string;
+  durationSeconds?: number;
+  title?: string;
+  sourceUrl: string;
+  error?: string;
+}> {
+  const inputUrl = String(rawInputUrl || "").trim();
+  const ssrf = isSafePublicUrl(inputUrl);
+  if (!ssrf.safe || !ssrf.parsedUrl) {
+    return { success: false, platform: 'direct', sourceUrl: inputUrl, error: ssrf.error || "अमान्य या असुरक्षित URL" };
+  }
+
+  const host = ssrf.parsedUrl.hostname.toLowerCase();
+  const pathLower = ssrf.parsedUrl.pathname.toLowerCase();
+  const browserUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+  // 1. Direct MP4 / CDN URL
+  if (
+    /\.(mp4|webm|mov|m4v)(\?|$)/i.test(pathLower) ||
+    host.includes("video.twimg.com") ||
+    host.includes("fbcdn.net") ||
+    host.includes("cdninstagram.com")
+  ) {
+    return {
+      success: true,
+      platform: 'direct',
+      videoUrl: inputUrl,
+      sourceUrl: inputUrl,
+    };
+  }
+
+  // 2. X / Twitter (x.com, twitter.com, fxtwitter.com, vxtwitter.com)
+  if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com") || host.includes("fxtwitter.com") || host.includes("vxtwitter.com")) {
+    const statusMatch = ssrf.parsedUrl.pathname.match(/\/status\/(\d+)/);
+    if (!statusMatch) {
+      return { success: false, platform: 'x', sourceUrl: inputUrl, error: "X / Twitter पोस्ट URL में /status/<id> नहीं मिला।" };
+    }
+    const tweetId = statusMatch[1];
+
+    // Try FxTwitter API
+    try {
+      const fxResp = await fetch(`https://api.fxtwitter.com/status/${tweetId}`, {
+        headers: { "User-Agent": browserUA, "Accept": "application/json" },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (fxResp.ok) {
+        const fxJson: any = await fxResp.json();
+        const videos = fxJson?.tweet?.media?.videos || [];
+        if (videos.length > 0 && videos[0]?.url) {
+          const v = videos[0];
+          let bestUrl = v.url;
+          if (Array.isArray(v.variants) && v.variants.length > 0) {
+            const mp4s = v.variants.filter((vr: any) => String(vr?.content_type || vr?.type || "").includes("mp4") && vr?.url);
+            mp4s.sort((a: any, b: any) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+            if (mp4s[0]?.url) bestUrl = mp4s[0].url;
+          }
+          return {
+            success: true,
+            platform: 'x',
+            videoUrl: bestUrl,
+            thumbnailUrl: v.thumbnail_url || fxJson?.tweet?.media?.photos?.[0]?.url || undefined,
+            durationSeconds: v.duration ? Math.round(Number(v.duration)) : undefined,
+            title: fxJson?.tweet?.text ? String(fxJson.tweet.text).slice(0, 110) : undefined,
+            sourceUrl: inputUrl,
+          };
+        }
+      }
+    } catch {}
+
+    // Try VxTwitter API fallback
+    try {
+      const vxResp = await fetch(`https://api.vxtwitter.com/status/${tweetId}`, {
+        headers: { "User-Agent": browserUA, "Accept": "application/json" },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (vxResp.ok) {
+        const vxJson: any = await vxResp.json();
+        const mediaList = Array.isArray(vxJson?.media_extended) ? vxJson.media_extended : [];
+        const vidMedia = mediaList.find((m: any) => m?.type === "video" && m?.url);
+        if (vidMedia?.url) {
+          return {
+            success: true,
+            platform: 'x',
+            videoUrl: vidMedia.url,
+            thumbnailUrl: vidMedia.thumbnail_url || undefined,
+            durationSeconds: vidMedia.duration_millis ? Math.round(Number(vidMedia.duration_millis) / 1000) : undefined,
+            title: vxJson?.text ? String(vxJson.text).slice(0, 110) : undefined,
+            sourceUrl: inputUrl,
+          };
+        }
+      }
+    } catch {}
+
+    // Try Twitter Syndication API fallback
+    try {
+      const synResp = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&token=x`, {
+        headers: { "User-Agent": browserUA, "Accept": "application/json" },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (synResp.ok) {
+        const synJson: any = await synResp.json();
+        const variants = Array.isArray(synJson?.video?.variants) ? synJson.video.variants : [];
+        const mp4s = variants.filter((vr: any) => String(vr?.type || "").includes("mp4") && vr?.src);
+        mp4s.sort((a: any, b: any) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+        const directMp4 = mp4s[0]?.src || synJson?.mediaDetails?.[0]?.video_info?.variants?.filter((v: any) => v.content_type === "video/mp4")?.sort((a: any, b: any) => (b.bitrate || 0) - (a.bitrate || 0))?.[0]?.url;
+        if (directMp4) {
+          return {
+            success: true,
+            platform: 'x',
+            videoUrl: directMp4,
+            thumbnailUrl: synJson?.video?.poster || synJson?.mediaDetails?.[0]?.media_url_https || undefined,
+            durationSeconds: synJson?.video?.durationMs ? Math.round(Number(synJson.video.durationMs) / 1000) : undefined,
+            title: synJson?.text ? String(synJson.text).slice(0, 110) : undefined,
+            sourceUrl: inputUrl,
+          };
+        }
+      }
+    } catch {}
+
+    return { success: false, platform: 'x', sourceUrl: inputUrl, error: "X (Twitter) पोस्ट से वीडियो MP4 नहीं मिल सका (संभवतः पोस्ट प्राइवेट है या इसमें वीडियो नहीं है)।" };
+  }
+
+  // 3. Instagram (instagram.com/reel/..., /p/..., /tv/...)
+  if (host === "instagram.com" || host.endsWith(".instagram.com") || host === "instagr.am") {
+    const igMatch = ssrf.parsedUrl.pathname.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/);
+    const shortcode = igMatch?.[1];
+    const candidatePages = shortcode
+      ? [
+          `https://www.instagram.com/reel/${shortcode}/embed/captioned/`,
+          `https://www.instagram.com/p/${shortcode}/embed/captioned/`,
+          `https://www.instagram.com/p/${shortcode}/`,
+        ]
+      : [inputUrl];
+
+    for (const pageUrl of candidatePages) {
+      try {
+        const igResp = await fetch(pageUrl, {
+          headers: {
+            "User-Agent": browserUA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!igResp.ok) continue;
+        const html = await igResp.text();
+        const vidMatch =
+          html.match(/"video_url"\s*:\s*"([^"]+)"/) ||
+          html.match(/<meta[^>]+property=["']og:video(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i) ||
+          html.match(/<video[^>]+src=["']([^"']+)["']/i);
+        if (vidMatch?.[1]) {
+          const cleanVideoUrl = unescapeSocialMediaUrl(vidMatch[1]);
+          if (cleanVideoUrl.startsWith("http")) {
+            const thumbMatch =
+              html.match(/"display_url"\s*:\s*"([^"]+)"/) ||
+              html.match(/"thumbnail_src"\s*:\s*"([^"]+)"/) ||
+              html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i);
+            const titleMatch = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
+            return {
+              success: true,
+              platform: 'instagram',
+              videoUrl: cleanVideoUrl,
+              thumbnailUrl: thumbMatch?.[1] ? unescapeSocialMediaUrl(thumbMatch[1]) : undefined,
+              title: titleMatch?.[1] ? unescapeSocialMediaUrl(titleMatch[1]).slice(0, 110) : undefined,
+              sourceUrl: inputUrl,
+            };
+          }
+        }
+      } catch {}
+    }
+
+    return {
+      success: false,
+      platform: 'instagram',
+      sourceUrl: inputUrl,
+      error: "Instagram रील/वीडियो प्राइवेट है या Instagram ने सर्वर अनुरोध ब्लॉक किया है। कृपया पब्लिक रील लिंक या डायरेक्ट MP4 URL का उपयोग करें।",
+    };
+  }
+
+  // 4. Facebook (facebook.com/watch, /reel/, /share/, fb.watch)
+  if (host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch" || host === "fb.com") {
+    try {
+      const fbResp = await fetch(inputUrl, {
+        headers: {
+          "User-Agent": browserUA,
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+          "Sec-Fetch-Site": "none",
+          "Sec-Fetch-Mode": "navigate",
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(12000),
+      });
+      if (fbResp.ok) {
+        const html = await fbResp.text();
+        const vidMatch =
+          html.match(/"playable_url_quality_hd"\s*:\s*"([^"]+)"/) ||
+          html.match(/"browser_native_hd_url"\s*:\s*"([^"]+)"/) ||
+          html.match(/"hd_src(?:_no_ratelimit)?"\s*:\s*"([^"]+)"/) ||
+          html.match(/"playable_url"\s*:\s*"([^"]+)"/) ||
+          html.match(/"browser_native_sd_url"\s*:\s*"([^"]+)"/) ||
+          html.match(/"sd_src(?:_no_ratelimit)?"\s*:\s*"([^"]+)"/) ||
+          html.match(/<meta[^>]+property=["']og:video(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i);
+        if (vidMatch?.[1]) {
+          const cleanVideoUrl = unescapeSocialMediaUrl(vidMatch[1]);
+          if (cleanVideoUrl.startsWith("http")) {
+            const thumbMatch =
+              html.match(/"preferred_thumbnail"\s*:\s*\{\s*"image"\s*:\s*\{\s*"uri"\s*:\s*"([^"]+)"/) ||
+              html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i);
+            const titleMatch = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
+            return {
+              success: true,
+              platform: 'facebook',
+              videoUrl: cleanVideoUrl,
+              thumbnailUrl: thumbMatch?.[1] ? unescapeSocialMediaUrl(thumbMatch[1]) : undefined,
+              title: titleMatch?.[1] ? unescapeSocialMediaUrl(titleMatch[1]).slice(0, 110) : undefined,
+              sourceUrl: inputUrl,
+            };
+          }
+        }
+      }
+    } catch {}
+
+    return {
+      success: false,
+      platform: 'facebook',
+      sourceUrl: inputUrl,
+      error: "Facebook वीडियो पब्लिक नहीं है या लॉगिन आवश्यक है। कृपया पब्लिक रील/वीडियो लिंक या डायरेक्ट MP4 URL का उपयोग करें।",
+    };
+  }
+
+  return {
+    success: false,
+    platform: 'direct',
+    sourceUrl: inputUrl,
+    error: "केवल X (Twitter), Instagram, Facebook पब्लिक वीडियो लिंक या डायरेक्ट .mp4 लिंक ही समर्थित हैं।",
+  };
+}
+
+// 6b. POST /api/admin/videos/resolve-social-url - Extracts direct MP4 & thumbnail from X/Instagram/Facebook URL (0 MB stored)
+app.post("/api/admin/videos/resolve-social-url", requireAdminMiddleware, async (req, res) => {
+  try {
+    if (!isAuthorizedAdmin(req)) {
+      return res.status(403).json({ error: "अनधिकृत: केवल अधिकृत व्यवस्थापक ही इसका उपयोग कर सकते हैं।" });
+    }
+    const rawUrl = String(req.body?.url || "").trim();
+    if (!rawUrl) {
+      return res.status(400).json({ error: "कृपया वैध वीडियो URL दर्ज करें।" });
+    }
+    const result = await resolveSocialVideoUrl(rawUrl);
+    if (!result.success || !result.videoUrl) {
+      return res.status(422).json({ success: false, platform: result.platform, error: result.error || "वीडियो लिंक एक्सट्रैक्ट नहीं हो सका।" });
+    }
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
+  }
+});
+
+// 6c. POST /api/videos/refresh-social-url - Self-heals expired social CDN links for an existing published video
+app.post("/api/videos/refresh-social-url", async (req, res) => {
+  try {
+    const videoId = String(req.body?.videoId || "").trim();
+    if (!videoId) {
+      return res.status(400).json({ success: false, error: "Missing videoId" });
+    }
+    const allVideos = loadVideosDatabase();
+    const idx = allVideos.findIndex((v) => v.id === videoId);
+    if (idx === -1 || !allVideos[idx].sourceUrl) {
+      return res.status(404).json({ success: false, error: "Source URL not available for refresh" });
+    }
+    const result = await resolveSocialVideoUrl(allVideos[idx].sourceUrl!);
+    if (!result.success || !result.videoUrl) {
+      return res.status(422).json({ success: false, error: result.error || "Refresh failed" });
+    }
+    allVideos[idx].videoUrl = result.videoUrl;
+    if (result.thumbnailUrl && (!allVideos[idx].thumbnailUrl || allVideos[idx].thumbnailUrl.includes("unsplash.com"))) {
+      allVideos[idx].thumbnailUrl = result.thumbnailUrl;
+    }
+    saveVideosDatabase(allVideos);
+    return res.json({ success: true, videoUrl: result.videoUrl, thumbnailUrl: allVideos[idx].thumbnailUrl });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
+  }
+});
 app.post("/api/upload-font", requireAuthMiddleware, async (req, res) => {
   try {
     const authUser = (req as any).user;
@@ -21990,7 +22296,7 @@ app.get("/api/proxy-video", proxyRateLimiter, async (req, res) => {
     }
 
     const fetchHeaders: Record<string, string> = {
-      "User-Agent": "Mozilla/5.0 (compatible; AINewsMakerVideoProxy/1.0)",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     };
     if (req.headers.range) {
       fetchHeaders["Range"] = String(req.headers.range);

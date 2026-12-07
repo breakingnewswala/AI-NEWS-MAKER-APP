@@ -450,12 +450,18 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   }, [card.customDynamicFrame, card.frameDesign, dynamicFramesRaw]);
 
   const frameHasSubheadline = React.useMemo(() => {
-    if (!currentDynamicFrame) return true;
+    if (!currentDynamicFrame) {
+      return (
+        card.newsType === 'bayanbazi' ||
+        card.newsType === 'suvichar' ||
+        card.newsType === 'text_breaking'
+      );
+    }
     return Boolean(
       currentDynamicFrame.statementOptions?.subheadlineRect ||
       currentDynamicFrame.layers?.some((l) => l.id === 'layer_subheadline' && l.visible !== false)
     );
-  }, [currentDynamicFrame]);
+  }, [currentDynamicFrame, card.newsType]);
 
   const getBgAutoContrastPatch = (bg?: { name?: string; url?: string; color?: string; theme?: string; bgTheme?: string }) => {
     if (!bg) {
@@ -2377,15 +2383,18 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                             resolvedLocBg,
                             match?.headerConfig?.locationTextColor
                           );
-                          if (match?.ribbonConfig?.enabled) {
-                            updates.showBreakingRibbon = true;
-                          }
+                          updates.showBreakingRibbon = Boolean(match?.ribbonConfig?.enabled);
+                          updates.customBreakingRibbonPng = match?.ribbonConfig?.enabled
+                            ? (match?.ribbonConfig?.customRibbonUrl || undefined)
+                            : undefined;
                           if (match?.headerConfig?.showLocation !== undefined) {
                             updates.showLocation = match.headerConfig.showLocation !== false;
                           }
                           updates.isTestMode = false;
                         } else {
                           // Basic News Themes (graphic_001..022)
+                          updates.showBreakingRibbon = false;
+                          updates.customBreakingRibbonPng = undefined;
                           const basicTheme = getBasicNewsTheme(f.id);
                           const isLight = Boolean(basicTheme?.isLightPlate || f.id === 'graphic_004' || f.id === 'graphic_010' || f.id === 'graphic_014' || f.id === 'graphic_016' || f.id === 'graphic_020');
                           updates.headlineTextColor = basicTheme?.headlineTextColor || (isLight ? '#0B132B' : '#FFFFFF');
@@ -2741,15 +2750,18 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                             resolvedLocBg,
                             match?.headerConfig?.locationTextColor
                           );
-                          if (match?.ribbonConfig?.enabled) {
-                            updates.showBreakingRibbon = true;
-                          }
+                          updates.showBreakingRibbon = Boolean(match?.ribbonConfig?.enabled);
+                          updates.customBreakingRibbonPng = match?.ribbonConfig?.enabled
+                            ? (match?.ribbonConfig?.customRibbonUrl || undefined)
+                            : undefined;
                           if (match?.headerConfig?.showLocation !== undefined) {
                             updates.showLocation = match.headerConfig.showLocation !== false;
                           }
                           updates.isTestMode = false;
                         } else {
                           // Basic News Themes (graphic_001..022)
+                          updates.showBreakingRibbon = false;
+                          updates.customBreakingRibbonPng = undefined;
                           const basicTheme = getBasicNewsTheme(f.id);
                           const isLight = Boolean(basicTheme?.isLightPlate || f.id === 'graphic_004' || f.id === 'graphic_010' || f.id === 'graphic_014' || f.id === 'graphic_016' || f.id === 'graphic_020');
                           updates.headlineTextColor = basicTheme?.headlineTextColor || (isLight ? '#0B132B' : '#FFFFFF');
@@ -2937,110 +2949,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
         ) : (
         <div className="space-y-2">
-        {(card.newsType === 'suvichar' || currentDynamicFrame?.newsFrameCategory === 'suvichar') && card.frameDesign !== 'jacket-morning' && (
-          <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2.5">
-            <div className="text-xs font-black text-amber-300 flex items-center justify-between">
-              <span>🌅 सुविचार स्टूडियो (केवल लोगो + फुटर व बैकग्राउंड)</span>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30">
-                टेक्स्ट फिक्स • साइज/फॉन्ट/रंग/बैकग्राउंड बदलें
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] font-bold text-slate-300 block mb-1">सॉफ्ट बैकग्राउंड बदलें (Suvichar Background Library):</span>
-              <div className="flex items-center gap-2 flex-wrap mb-2">
-                {[
-                  { label: 'क्रीम', hex: '#F4ECE1' },
-                  { label: 'सॉफ्ट लाइट', hex: '#F1F5F9' },
-                  { label: 'प्रातः गोल्ड', hex: '#FEF3C7' },
-                  { label: 'पीस ब्लू', hex: '#E0F2FE' },
-                ].map((bg) => (
-                  <button
-                    key={bg.hex}
-                    type="button"
-                    onClick={() => onChange({ statementBackgroundColor: bg.hex, statementBackgroundImageUrl: undefined })}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
-                      !card.statementBackgroundImageUrl && card.statementBackgroundColor === bg.hex
-                        ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
-                        : 'border-slate-700 text-slate-300 bg-slate-900'
-                    }`}
-                  >
-                    <span className="w-3 h-3 rounded-full border border-white/30" style={{ backgroundColor: bg.hex }} />
-                    {bg.label}
-                  </button>
-                ))}
-              </div>
-              {bgLibraryItems.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {bgLibraryItems.map((item) => {
-                    const isSel = card.statementBackgroundImageUrl === item.url;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() =>
-                          onChange({
-                            statementBackgroundImageUrl: item.url,
-                            statementBackgroundColor: undefined,
-                            ...getBgAutoContrastPatch({ name: item.name, url: item.url, theme: item.theme, bgTheme: (item as any).bgTheme }),
-                          })
-                        }
-                        className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
-                          isSel ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700'
-                        }`}
-                        title={item.name}
-                      >
-                        <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
-                <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>कस्टम बैकग्राउंड अपलोड करें</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      const r = new FileReader();
-                      r.onload = (ev) => {
-                        if (ev.target?.result) {
-                          onChange({ statementBackgroundImageUrl: String(ev.target.result), statementBackgroundColor: undefined });
-                        }
-                      };
-                      r.readAsDataURL(f);
-                    }}
-                  />
-                </label>
-                <div className="flex items-center gap-2 flex-1 min-w-[160px] max-w-xs">
-                  <span className="text-[10px] font-bold text-amber-200 whitespace-nowrap">
-                    ओपेसिटी: {Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}%
-                  </span>
-                  <input
-                    type="range"
-                    min={10}
-                    max={100}
-                    step={5}
-                    value={Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}
-                    onChange={(e) => onChange({ suvicharBgOpacity: Number(e.target.value) / 100 })}
-                    className="flex-1 accent-amber-400 cursor-pointer"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-        {(card.newsType === 'text_breaking' || currentDynamicFrame?.newsFrameCategory === 'text_breaking') && (
+        {(card.newsType === 'text_breaking' || currentDynamicFrame?.newsFrameCategory === 'text_breaking') && ((Array.isArray(card.headlineOptions) && card.headlineOptions.length > 0) || (Array.isArray(card.subheadlineOptions) && card.subheadlineOptions.length > 0)) && (
           <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/40 space-y-2.5">
             <div className="text-xs font-black text-red-300 flex items-center justify-between">
-              <span>⚡ टेक्स्ट ब्रेकिंग नियंत्रण (Breaking Studio)</span>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-red-500/20 text-red-200 border border-red-500/30">
-                रिबन व मल्टी-बैकग्राउंड सक्रिय
-              </span>
+              <span>⚡ टेक्स्ट ब्रेकिंग AI विकल्प (चुनें)</span>
             </div>
             {Array.isArray(card.headlineOptions) && card.headlineOptions.length > 0 && (
               <div className="space-y-1">
@@ -3084,240 +2996,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </div>
               </div>
             )}
-            <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-0.5">ब्रेकिंग विवरण / सब-हेडलाइन (वैकल्पिक — हेडलाइन के नीचे):</label>
-              <textarea
-                value={card.subHeadline || ''}
-                onChange={(e) => onChange({ subHeadline: e.target.value })}
-                placeholder="विस्तृत ब्रेकिंग विवरण लिखें या खाली छोड़ें..."
-                rows={2}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-              />
-            </div>
-            <div>
-              <span className="text-[10px] font-bold text-slate-300 block mb-1">बैकग्राउंड रंग बदलें (Change Background):</span>
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onChange(getBgAutoContrastPatch())}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
-                    !card.statementBackgroundImageUrl && !card.statementBackgroundColor
-                      ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
-                      : 'border-slate-700 text-slate-300 bg-slate-900'
-                  }`}
-                >
-                  डिफ़ॉल्ट (फ्रेम मूल)
-                </button>
-                {[
-                  { label: 'लाइट', hex: '#F1F5F9', theme: 'light' },
-                  { label: 'क्रीम', hex: '#F4ECE1', theme: 'light' },
-                  { label: 'ब्रेकिंग रेड', hex: '#991B1B', theme: 'dark' },
-                  { label: 'डार्क', hex: '#0F172A', theme: 'dark' },
-                  { label: 'नीला', hex: '#1E3A8A', theme: 'dark' },
-                ].map((bg) => (
-                  <button
-                    key={bg.hex}
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        statementBackgroundColor: bg.hex,
-                        statementBackgroundImageUrl: undefined,
-                        ...getBgAutoContrastPatch({ color: bg.hex, theme: bg.theme }),
-                      })
-                    }
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1.5 cursor-pointer ${
-                      !card.statementBackgroundImageUrl && card.statementBackgroundColor === bg.hex
-                        ? 'border-amber-400 ring-1 ring-amber-400 text-white bg-slate-800'
-                        : 'border-slate-700 text-slate-300 bg-slate-900'
-                    }`}
-                  >
-                    <span className="w-3 h-3 rounded-full border border-white/30" style={{ backgroundColor: bg.hex }} />
-                    {bg.label}
-                  </button>
-                ))}
-              </div>
-              {bgLibraryItems.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-red-500/20 flex items-center gap-2 overflow-x-auto pb-1">
-                  {bgLibraryItems.slice(0, 12).map((item) => {
-                    const isSel = card.statementBackgroundImageUrl === item.url;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() =>
-                          onChange({
-                            statementBackgroundImageUrl: item.url,
-                            statementBackgroundColor: undefined,
-                            ...getBgAutoContrastPatch({ name: item.name, url: item.url, theme: item.theme, bgTheme: (item as any).bgTheme }),
-                          })
-                        }
-                        className={`w-10 h-10 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
-                          isSel ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700'
-                        }`}
-                        title={item.name}
-                      >
-                        <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
-                <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>कस्टम बैकग्राउंड अपलोड करें</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      const r = new FileReader();
-                      r.onload = (ev) => {
-                        if (ev.target?.result) {
-                          onChange({ statementBackgroundImageUrl: String(ev.target.result), statementBackgroundColor: undefined });
-                        }
-                      };
-                      r.readAsDataURL(f);
-                    }}
-                  />
-                </label>
-                <div className="flex items-center gap-2 flex-1 min-w-[160px] max-w-xs">
-                  <span className="text-[10px] font-bold text-amber-200 whitespace-nowrap">
-                    ओपेसिटी: {Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}%
-                  </span>
-                  <input
-                    type="range"
-                    min={10}
-                    max={100}
-                    step={5}
-                    value={Math.round((card.suvicharBgOpacity ?? 0.35) * 100)}
-                    onChange={(e) => onChange({ suvicharBgOpacity: Number(e.target.value) / 100 })}
-                    className="flex-1 accent-amber-400 cursor-pointer"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-        {(card.newsType === 'package_frame' || currentDynamicFrame?.newsFrameCategory === 'package_frame') &&
-          !(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
-          <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/40 space-y-2">
-            <div className="text-xs font-black text-amber-300 flex items-center justify-between">
-              <span>पैकेज फ्रेम नियंत्रण (Package Frame Header)</span>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30">
-                केवल पैकेज फ्रेम्स सक्रिय
-              </span>
-            </div>
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-0.5">
-                <label className="text-[10px] font-bold text-slate-300 block">सब-हेडलाइन (Subheadline — हेडर में हेडलाइन के नीचे):</label>
-                {!frameHasSubheadline && (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-bold">
-                    इस फ्रेम में सब-हेडलाइन नहीं है
-                  </span>
-                )}
-              </div>
-              <input
-                type="text"
-                disabled={!frameHasSubheadline}
-                value={frameHasSubheadline ? (card.subHeadline || '') : ''}
-                onChange={(e) => onChange({ subHeadline: e.target.value })}
-                placeholder={frameHasSubheadline ? 'संदर्भ / सब-हेडलाइन लिखें...' : 'इस फ्रेम में सब-हेडलाइन नहीं है'}
-                className={`w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white ${
-                  !frameHasSubheadline ? 'opacity-50 cursor-not-allowed' : ''
-                }`}
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <div>
-                <span className="text-[10px] font-bold text-slate-300 block mb-1">वक्ता नाम व उपनाम फ़ॉन्ट:</span>
-                <select
-                  value={card.speakerFontFamily || 'Noto Sans Devanagari'}
-                  onChange={(e) => onChange({ speakerFontFamily: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white cursor-pointer"
-                >
-                  <option value="Noto Sans Devanagari">Noto Sans Devanagari (साफ़)</option>
-                  <option value="Baloo 2">Baloo 2 (बोल्ड)</option>
-                  <option value="Khand">Khand (हेडलाइन)</option>
-                  <option value="Hind">Hind (समाचार)</option>
-                  <option value="Poppins">Poppins (मॉडर्न)</option>
-                  <option value="Tiro Devanagari Hindi">Tiro Devanagari (क्लासिक)</option>
-                  <option value="Kalam">Kalam (हस्तलेख)</option>
-                </select>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold text-slate-300 block mb-1">टेक्स्ट अलाइनमेंट (हेडलाइन व सब-हेडलाइन):</span>
-                <div className="grid grid-cols-3 gap-1">
-                  {([
-                    { id: 'left', label: 'लेफ्ट' },
-                    { id: 'center', label: 'सेंटर' },
-                    { id: 'right', label: 'राइट' },
-                  ] as const).map((al) => (
-                    <button
-                      key={al.id}
-                      type="button"
-                      onClick={() => onChange({ headlineAlignment: al.id, subHeadlineAlignment: al.id })}
-                      className={`py-1.5 px-2 rounded-lg text-[10px] font-black border cursor-pointer transition ${
-                        (card.headlineAlignment || 'center') === al.id
-                          ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
-                      }`}
-                    >
-                      {al.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="pt-1 border-t border-amber-500/20 space-y-1.5">
-              <span className="text-[10px] font-bold text-amber-200 block">🎨 बैकग्राउंड लाइब्रेरी (Package Frame Background):</span>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                <button
-                  type="button"
-                  onClick={() => onChange(getBgAutoContrastPatch())}
-                  className={`relative w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
-                    !card.statementBackgroundImageUrl && !card.statementBackgroundColor
-                      ? 'border-amber-400 ring-2 ring-amber-400/50'
-                      : 'border-slate-700 hover:border-slate-500'
-                  }`}
-                  title="डिफ़ॉल्ट (फ्रेम मूल)"
-                >
-                  <img
-                    src="/assets/default_crimson_pattern_bg.jpg"
-                    alt="डिफ़ॉल्ट"
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute inset-x-0 bottom-0 bg-black/75 text-[8px] font-black text-white text-center py-0.5 leading-none">
-                    डिफ़ॉल्ट
-                  </span>
-                </button>
-                {bgLibraryItems
-                  .filter((bg) => !Array.isArray(bg.targetModes) || bg.targetModes.length === 0 || bg.targetModes.includes('package_frame'))
-                  .map((bg) => (
-                  <button
-                    key={bg.id}
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        statementBackgroundImageUrl: bg.url,
-                        statementBackgroundColor: undefined,
-                        ...getBgAutoContrastPatch({ name: bg.name, url: bg.url, theme: bg.theme, bgTheme: (bg as any).bgTheme }),
-                      })
-                    }
-                    className={`w-10 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition ${
-                      card.statementBackgroundImageUrl === bg.url
-                        ? 'border-amber-400 ring-2 ring-amber-400/50'
-                        : 'border-slate-700 hover:border-slate-500'
-                    }`}
-                    title={bg.name}
-                  >
-                    <img src={bg.url} alt={bg.name} className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
         )}
         {(card.newsType === 'bayanbazi' || currentDynamicFrame?.isStatementFrame || currentDynamicFrame?.newsFrameCategory === 'bayanbazi') && (
@@ -4025,6 +3703,20 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             <div className="text-[11px] font-black text-yellow-400 uppercase tracking-wider border-b border-neutral-800 pb-1">
               हेडलाइन सेटिंग्स (Headline)
             </div>
+            {/* Headline Font Picker inside Column 1 */}
+            <div>
+              <span className="text-[11px] text-neutral-300 font-semibold block mb-1">हेडलाइन फ़ॉन्ट:</span>
+              <select
+                value={card.headlineFontFamily || 'Baloo 2'}
+                onChange={(e) => onChange({ headlineFontFamily: e.target.value })}
+                className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold cursor-pointer"
+              >
+                {HEADLINE_FONTS.map((f) => (
+                  <option key={f.id} value={f.id}>{f.label}</option>
+                ))}
+              </select>
+            </div>
+
             {/* Headline Font Size */}
             <div className="space-y-1">
               <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
@@ -4176,6 +3868,63 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </div>
               </div>
             </div>
+            {/* Headline Text Color & Highlight Color inside Column 1 */}
+            <div className="pt-1 border-t border-neutral-800/80 space-y-2">
+              <div>
+                <span className="text-[10px] text-neutral-400 font-semibold block mb-1">हेडलाइन कलर (Text Color):</span>
+                <div className="flex items-center gap-1 flex-wrap">
+                  {[
+                    { label: 'सफेद', color: '#FFFFFF' },
+                    { label: 'काला', color: '#0F172A' },
+                    { label: 'पीला', color: '#FACC15' },
+                    { label: 'लाल', color: '#DC2626' },
+                    { label: 'आसमानी', color: '#38BDF8' },
+                  ].map((tc) => {
+                    const isSel = (card.headlineTextColor || '#FFFFFF').toUpperCase() === tc.color.toUpperCase();
+                    return (
+                      <button
+                        key={tc.color}
+                        type="button"
+                        onClick={() => onChange({ headlineTextColor: tc.color, textColor: tc.color })}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer flex items-center gap-1 ${
+                          isSel ? 'ring-1 ring-amber-400 border-white' : 'border-neutral-700 opacity-90'
+                        }`}
+                        style={{ backgroundColor: tc.color, color: tc.color === '#FFFFFF' || tc.color === '#FACC15' || tc.color === '#38BDF8' ? '#0F172A' : '#FFFFFF' }}
+                      >
+                        <span>{tc.label}</span>
+                      </button>
+                    );
+                  })}
+                  <input
+                    type="color"
+                    value={card.headlineTextColor || '#FFFFFF'}
+                    onChange={(e) => onChange({ headlineTextColor: e.target.value, textColor: e.target.value })}
+                    className="w-6 h-5 rounded border border-neutral-700 bg-transparent cursor-pointer"
+                    title="कस्टम हेडलाइन कलर"
+                  />
+                </div>
+              </div>
+              <div>
+                <span className="text-[10px] text-neutral-400 font-semibold block mb-1">हेडलाइन हाइलाइट रंग:</span>
+                <div className="flex items-center gap-1 flex-wrap">
+                  {HIGHLIGHT_COLOR_PRESETS.slice(0, 6).map((hc) => {
+                    const isSel = (card.highlightColor || '#FFE600').toUpperCase() === hc.color.toUpperCase();
+                    return (
+                      <button
+                        key={hc.color}
+                        type="button"
+                        onClick={() => onChange({ highlightColor: hc.color })}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${
+                          isSel ? 'ring-1 ring-yellow-400' : 'border-neutral-700 opacity-90'
+                        } ${hc.bg} ${hc.text}`}
+                      >
+                        {hc.label.split(' ')[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Column 2: Subheadline Controls (Hidden completely when frame has no Subheadline) */}
@@ -4183,6 +3932,19 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             <div className="space-y-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-neutral-800 sm:pl-3">
               <div className="text-[11px] font-black text-cyan-400 uppercase tracking-wider border-b border-neutral-800 pb-1">
                 सब-हेडलाइन सेटिंग्स (Subheadline)
+              </div>
+              {/* Subheadline Font Picker inside Column 2 */}
+              <div>
+                <span className="text-[11px] text-neutral-300 font-semibold block mb-1">सब-हेडलाइन फ़ॉन्ट:</span>
+                <select
+                  value={card.subHeadlineFontFamily || card.headlineFontFamily || 'Noto Sans Devanagari'}
+                  onChange={(e) => onChange({ subHeadlineFontFamily: e.target.value })}
+                  className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold cursor-pointer"
+                >
+                  {HEADLINE_FONTS.map((f) => (
+                    <option key={f.id} value={f.id}>{f.label}</option>
+                  ))}
+                </select>
               </div>
               {/* Subheadline Font Size */}
               <div className="space-y-1">
@@ -4336,40 +4098,61 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 </div>
               </div>
 
-              {/* Subheadline Text Color */}
-              <div className="pt-1 border-t border-neutral-800/80">
-                <span className="text-[10px] text-neutral-400 font-semibold block mb-1">सब-हेडलाइन कलर:</span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {[
-                    { hex: '', label: 'Auto' },
-                    { hex: '#FFFFFF', label: 'सफेद' },
-                    { hex: '#0F172A', label: 'काला' },
-                    { hex: '#B91C1C', label: 'लाल' },
-                    { hex: '#FDE68A', label: 'गोल्ड' },
-                    { hex: '#1E293B', label: 'स्लेट' },
-                  ].map((c) => {
-                    const isSel = (card.subHeadlineColor || '') === c.hex;
-                    return (
-                      <button
-                        key={c.label}
-                        type="button"
-                        onClick={() => onChange({ subHeadlineColor: c.hex || undefined })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border flex items-center gap-1 cursor-pointer ${
-                          isSel ? 'border-cyan-400 bg-cyan-500/20 text-white' : 'border-neutral-800 bg-neutral-900 text-neutral-300'
-                        }`}
-                      >
-                        {c.hex && <span className="w-2.5 h-2.5 rounded-full border border-white/40" style={{ backgroundColor: c.hex }} />}
-                        <span>{c.label}</span>
-                      </button>
-                    );
-                  })}
-                  <input
-                    type="color"
-                    value={card.subHeadlineColor || '#1E293B'}
-                    onChange={(e) => onChange({ subHeadlineColor: e.target.value })}
-                    className="w-6 h-5 rounded border border-neutral-700 bg-neutral-900 cursor-pointer"
-                    title="कस्टम कलर चुनें"
-                  />
+              {/* Subheadline Text Color & Highlight Color inside Column 2 */}
+              <div className="pt-1 border-t border-neutral-800/80 space-y-2">
+                <div>
+                  <span className="text-[10px] text-neutral-400 font-semibold block mb-1">सब-हेडलाइन कलर:</span>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {[
+                      { hex: '', label: 'Auto' },
+                      { hex: '#FFFFFF', label: 'सफेद' },
+                      { hex: '#0F172A', label: 'काला' },
+                      { hex: '#B91C1C', label: 'लाल' },
+                      { hex: '#FDE68A', label: 'गोल्ड' },
+                    ].map((c) => {
+                      const isSel = (card.subHeadlineColor || '') === c.hex;
+                      return (
+                        <button
+                          key={c.label}
+                          type="button"
+                          onClick={() => onChange({ subHeadlineColor: c.hex || undefined })}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold border flex items-center gap-1 cursor-pointer ${
+                            isSel ? 'border-cyan-400 bg-cyan-500/20 text-white' : 'border-neutral-800 bg-neutral-900 text-neutral-300'
+                          }`}
+                        >
+                          {c.hex && <span className="w-2.5 h-2.5 rounded-full border border-white/40" style={{ backgroundColor: c.hex }} />}
+                          <span>{c.label}</span>
+                        </button>
+                      );
+                    })}
+                    <input
+                      type="color"
+                      value={card.subHeadlineColor || '#1E293B'}
+                      onChange={(e) => onChange({ subHeadlineColor: e.target.value })}
+                      className="w-6 h-5 rounded border border-neutral-700 bg-neutral-900 cursor-pointer"
+                      title="कस्टम सब-हेडलाइन कलर"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[10px] text-neutral-400 font-semibold block mb-1">सब-हेडलाइन हाइलाइट रंग:</span>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {HIGHLIGHT_COLOR_PRESETS.slice(0, 6).map((hc) => {
+                      const isSel = (card.subHeadlineHighlightColor || '#FFE600').toUpperCase() === hc.color.toUpperCase();
+                      return (
+                        <button
+                          key={hc.color}
+                          type="button"
+                          onClick={() => onChange({ subHeadlineHighlightColor: hc.color })}
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${
+                            isSel ? 'ring-1 ring-cyan-400' : 'border-neutral-700 opacity-90'
+                          } ${hc.bg} ${hc.text}`}
+                        >
+                          {hc.label.split(' ')[0]}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -4409,91 +4192,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           </div>
 
-          {/* Headline Text Color Picker */}
-          <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-neutral-900/90 rounded-lg border border-neutral-800">
-            <span className="text-[11px] text-neutral-300 font-semibold flex items-center gap-1">
-              <Palette className="w-3.5 h-3.5 text-cyan-400" />
-              <span>टेक्स्ट कलर (Text Color):</span>
-            </span>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {[
-                { label: 'सफेद', color: '#FFFFFF' },
-                { label: 'काला', color: '#0F172A' },
-                { label: 'नेवी', color: '#1E293B' },
-                { label: 'पीला', color: '#FACC15' },
-                { label: 'लाल', color: '#DC2626' },
-                { label: 'आसमानी', color: '#38BDF8' },
-              ].map((tc) => {
-                const isSel = (card.headlineTextColor || '#FFFFFF').toUpperCase() === tc.color.toUpperCase();
-                return (
-                  <button
-                    key={tc.color}
-                    type="button"
-                    onClick={() => onChange({ headlineTextColor: tc.color, textColor: tc.color })}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
-                      isSel ? 'ring-2 ring-cyan-400 font-black scale-105 shadow-sm border-white' : 'border-neutral-700 opacity-90'
-                    }`}
-                    style={{ backgroundColor: tc.color, color: tc.color === '#FFFFFF' || tc.color === '#FACC15' || tc.color === '#38BDF8' ? '#0F172A' : '#FFFFFF' }}
-                  >
-                    <span>{tc.label}</span>
-                    {isSel && <span>✓</span>}
-                  </button>
-                );
-              })}
-              <input
-                type="color"
-                value={card.headlineTextColor || '#FFFFFF'}
-                onChange={(e) => onChange({ headlineTextColor: e.target.value, textColor: e.target.value })}
-                className="w-6 h-6 rounded border border-neutral-700 bg-transparent cursor-pointer"
-                title="कस्टम टेक्स्ट कलर चुनें"
-              />
-            </div>
-          </div>
-
-          {/* Highlight Color Picker */}
-          {effectiveTier === 'basic' && !effectiveAdmin ? (
+          {/* Highlight Color / Basic Tier Notice */}
+          {effectiveTier === 'basic' && !effectiveAdmin && (
             <div className="p-2.5 bg-neutral-900/90 rounded-lg border border-neutral-800 text-[11px] text-amber-300 flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
               <span>🔒 हेडलाइन कीवर्ड हाइलाइट केवल एडवांस, प्रो और वीआईपी डेस्क में उपलब्ध है।</span>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-neutral-900/90 rounded-lg border border-neutral-800">
-              <span className="text-[11px] text-neutral-300 font-semibold flex items-center gap-1">
-                <Palette className="w-3.5 h-3.5 text-yellow-400" />
-                <span>हाइलाइट रंग:</span>
-              </span>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {HIGHLIGHT_COLOR_PRESETS.map((hc) => {
-                  const isSel = (card.highlightColor || '#FFE600').toUpperCase() === hc.color.toUpperCase();
-                  return (
-                    <button
-                      key={hc.color}
-                      type="button"
-                      onClick={() => onChange({ highlightColor: hc.color })}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
-                        isSel ? 'ring-2 ring-yellow-400 font-black scale-105 shadow-sm' : 'border-neutral-700 opacity-90'
-                      } ${hc.bg} ${hc.text}`}
-                    >
-                      <span>{hc.label}</span>
-                      {isSel && <span>✓</span>}
-                    </button>
-                  );
-                })}
-                {/* Pro & VIP Desk: Set as Primary Highlight Color button */}
-                {(effectiveAdmin || effectiveTier === 'professional' || effectiveTier === 'ultra') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      localStorage.setItem('primary_highlight_color', card.highlightColor || '#FFE600');
-                      alert(`प्राथमिक हाइलाइट रंग (${card.highlightColor || '#FFE600'}) सेव हो गया है।`);
-                    }}
-                    className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-bold hover:bg-amber-500/30 cursor-pointer"
-                    title="इस रंग को अपना डिफ़ॉल्ट हाइलाइट रंग बनाएं"
-                  >
-                    ★ प्राथमिक बनाएं
-                  </button>
-                )}
-              </div>
             </div>
           )}
 
@@ -5005,9 +4708,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   </button>
                 ))}
               </div>
-              {bgLibraryItems.length > 0 && (
+              {(() => {
+                const suvicharBgItems = bgLibraryItems.filter(
+                  (item) => !Array.isArray(item.targetModes) || item.targetModes.length === 0 || item.targetModes.includes('suvichar')
+                );
+                return suvicharBgItems.length > 0 && (
                 <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {bgLibraryItems.map((item) => {
+                  {suvicharBgItems.map((item) => {
                     const isSel = card.statementBackgroundImageUrl === item.url;
                     return (
                       <button
@@ -5030,7 +4737,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     );
                   })}
                 </div>
-              )}
+              );
+              })()}
               <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
                 <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
@@ -5172,9 +4880,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   </button>
                 ))}
               </div>
-              {bgLibraryItems.length > 0 && (
+              {(() => {
+                const tbBgItems = bgLibraryItems.filter(
+                  (item) => !Array.isArray(item.targetModes) || item.targetModes.length === 0 || item.targetModes.includes('text_breaking') || item.targetModes.includes('news')
+                );
+                return tbBgItems.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-red-500/20 flex items-center gap-2 overflow-x-auto pb-1">
-                  {bgLibraryItems.slice(0, 12).map((item) => {
+                  {tbBgItems.slice(0, 12).map((item) => {
                     const isSel = card.statementBackgroundImageUrl === item.url;
                     return (
                       <button
@@ -5197,7 +4909,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     );
                   })}
                 </div>
-              )}
+              );
+              })()}
               <div className="pt-2 mt-2 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
                 <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
@@ -7328,6 +7041,15 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           )}
 
+          {!(
+            card.showLocation === false ||
+            card.newsType === 'suvichar' ||
+            currentDynamicFrame?.newsFrameCategory === 'suvichar' ||
+            currentDynamicFrame?.designCategory === 'Suvichar' ||
+            (currentDynamicFrame as any)?.locationConfig?.enabled === false ||
+            currentDynamicFrame?.headerConfig?.showLocation === false
+          ) && (
+            <>
           {/* Location Badge Size (छोटा/बड़ा) & Text Size Controls */}
           <div className="pt-2 border-t border-neutral-800 space-y-2.5">
             <div className="p-2.5 bg-neutral-950/80 rounded-xl border border-neutral-800 space-y-2">
@@ -7533,6 +7255,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
             );
           })()}
+            </>
+          )}
 
           <p className="text-[10px] text-neutral-400">
             * लोकेशन OFF करने पर चैनल लोगो या कोई फिक्स्ड एलिमेंट अपनी जगह से नहीं हिलेगा (दाएं कोने पर सुरक्षित रहेगा)।

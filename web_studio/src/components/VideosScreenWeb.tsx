@@ -670,6 +670,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   // 7-Step Admin Upload Form State
   const [adminVideoFile, setAdminVideoFile] = useState<File | null>(null);
   const [adminVideoUrl, setAdminVideoUrl] = useState('');
+  const [adminSocialSourceUrl, setAdminSocialSourceUrl] = useState('');
+  const [adminSourcePlatform, setAdminSourcePlatform] = useState<'x' | 'instagram' | 'facebook' | 'direct' | undefined>(undefined);
+  const [isResolvingSocialUrl, setIsResolvingSocialUrl] = useState(false);
+  const [socialResolveStatus, setSocialResolveStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [adminIsDoubleVideo, setAdminIsDoubleVideo] = useState(false);
   const [adminVideo1SourceRatio, setAdminVideo1SourceRatio] = useState<'16:9' | '9:16' | '4:5' | '1:1' | '4:3'>('16:9');
   const [adminVideo2SourceRatio, setAdminVideo2SourceRatio] = useState<'16:9' | '9:16' | '4:5' | '1:1' | '4:3'>('16:9');
@@ -709,6 +713,77 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       return list.filter((c) => c !== id);
     }
     return [...list, id];
+  };
+
+  const isSocialVideoLink = (u: string): boolean =>
+    /^https?:\/\/(?:www\.|m\.|mobile\.|web\.)?(?:x\.com|twitter\.com|fxtwitter\.com|vxtwitter\.com|instagram\.com|instagr\.am|facebook\.com|fb\.watch|fb\.com)\//i.test(u.trim());
+
+  const handleResolveAdminSocialUrl = async (rawUrlInput?: string) => {
+    if (adminIsDoubleVideo) return; // Strictly Single Video Mode only
+    const targetUrl = String(rawUrlInput ?? adminVideoUrl).trim();
+    if (!targetUrl || !targetUrl.startsWith('http')) {
+      setSocialResolveStatus({ type: 'error', text: 'कृपया वैध https:// X, Instagram, Facebook या MP4 URL दर्ज करें।' });
+      return;
+    }
+
+    setIsResolvingSocialUrl(true);
+    setSocialResolveStatus({ type: 'info', text: 'URL से सीधा MP4 स्ट्रीम और थंबनेल निकाला जा रहा है (0 MB स्टोरेज)...' });
+    try {
+      const baseUrl = getApiBaseUrl();
+      const adminHeaders = await getAdminAuthHeadersAsync();
+      const resp = await fetch(`${baseUrl}/api/admin/videos/resolve-social-url`, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: targetUrl }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.success || !data?.videoUrl) {
+        throw new Error(data?.error || 'वीडियो लिंक एक्सट्रैक्ट नहीं हो सका।');
+      }
+
+      setAdminVideoUrl(data.videoUrl);
+      setAdminSocialSourceUrl(data.sourceUrl || targetUrl);
+      setAdminSourcePlatform(data.platform || 'direct');
+      if (data.thumbnailUrl && !adminThumbnailUrl.trim()) {
+        setAdminThumbnailUrl(data.thumbnailUrl);
+      }
+      if (data.durationSeconds && Number(data.durationSeconds) > 0) {
+        setAdminDuration(Math.round(Number(data.durationSeconds)));
+      }
+      if (data.title && !adminTitle.trim()) {
+        setAdminTitle(String(data.title).slice(0, 120));
+      }
+
+      // Probe video metadata in browser without downloading full file
+      try {
+        const probeVid = document.createElement('video');
+        probeVid.preload = 'metadata';
+        probeVid.muted = true;
+        probeVid.src = data.videoUrl;
+        probeVid.onloadedmetadata = () => {
+          if (probeVid.duration && isFinite(probeVid.duration) && probeVid.duration > 0) {
+            setAdminDuration(Math.round(probeVid.duration));
+          }
+          if (probeVid.videoWidth > 0 && probeVid.videoHeight > 0) {
+            setAdminSourceDimensions({ width: probeVid.videoWidth, height: probeVid.videoHeight });
+          }
+          probeVid.src = '';
+        };
+      } catch {}
+
+      const pLabel = data.platform === 'x' ? 'X (Twitter)' : data.platform === 'instagram' ? 'Instagram' : data.platform === 'facebook' ? 'Facebook' : 'Direct MP4';
+      setSocialResolveStatus({
+        type: 'success',
+        text: `✓ ${pLabel} वीडियो तैयार है! सर्वर स्टोरेज: 0 MB (सीधे CDN स्ट्रीम)।`,
+      });
+    } catch (err: any) {
+      setSocialResolveStatus({
+        type: 'error',
+        text: err?.message || 'URL से वीडियो लोड करने में त्रुटि।',
+      });
+    } finally {
+      setIsResolvingSocialUrl(false);
+    }
   };
 
   const formatVideoUploadTime = (ts?: number | string): string => {
@@ -1236,6 +1311,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       channel: adminChannel || currentUser?.channelName || 'एडमिन वायरल डेस्क',
       views: '1K देखा गया',
       videoUrl: adminVideoUrl.trim(),
+      sourceUrl: !adminIsDoubleVideo && adminSocialSourceUrl ? adminSocialSourceUrl : undefined,
+      sourcePlatform: !adminIsDoubleVideo && adminSourcePlatform ? adminSourcePlatform : undefined,
       isDoubleVideo: adminIsDoubleVideo,
       secondaryVideoUrl: adminIsDoubleVideo ? (adminSecondaryVideoUrl.trim() || adminSecondaryVideoUrls[0]) : undefined,
       secondaryVideoUrls: adminIsDoubleVideo
@@ -1309,6 +1386,9 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       setAdminShowLocation(false);
       setAdminHeadlines(['', '', '', '']);
       setAdminVideoUrl('');
+      setAdminSocialSourceUrl('');
+      setAdminSourcePlatform(undefined);
+      setSocialResolveStatus(null);
       setAdminSecondaryVideoUrl('');
       setAdminSecondaryVideoFile(null);
       setAdminSecondaryDuration(0);
@@ -1541,7 +1621,24 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                       }).catch(() => {});
                     } catch {}
                   }}
-                  onError={() => {
+                  onError={async (e) => {
+                    const el = e.currentTarget;
+                    if (vid.sourceUrl && el.dataset.refreshedOnce !== '1') {
+                      el.dataset.refreshedOnce = '1';
+                      try {
+                        const resp = await fetch(`${getApiBaseUrl()}/api/videos/refresh-social-url`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ videoId: vid.id }),
+                        });
+                        const data = await resp.json();
+                        if (resp.ok && data?.success && data?.videoUrl) {
+                          el.src = data.videoUrl;
+                          el.play().catch(() => {});
+                          return;
+                        }
+                      } catch {}
+                    }
                     setVideoPlaybackError(true);
                     setActiveVideo(vid);
                   }}
@@ -2456,17 +2553,65 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   </label>
 
                   <div className="flex flex-col justify-between p-3 bg-slate-900/40 rounded-xl border border-slate-800">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-bold text-slate-400 block">
-                        या वीडियो वेब लिंक (MP4 URL) दर्ज करें:
-                      </span>
-                      <input
-                        type="text"
-                        value={adminVideoUrl.startsWith('data:') ? '' : adminVideoUrl}
-                        onChange={(e) => setAdminVideoUrl(e.target.value)}
-                        placeholder="https://example.com/video.mp4"
-                        className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-hidden"
-                      />
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold text-slate-300 block">
+                          {adminIsDoubleVideo
+                            ? 'या वीडियो वेब लिंक (MP4 URL) दर्ज करें:'
+                            : 'या X / Instagram / Facebook / MP4 URL दर्ज करें:'}
+                        </span>
+                        {!adminIsDoubleVideo && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            0 MB स्टोरेज • Single Video
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={adminVideoUrl.startsWith('data:') ? '' : adminVideoUrl}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setAdminVideoUrl(val);
+                            setSocialResolveStatus(null);
+                            if (!adminIsDoubleVideo && isSocialVideoLink(val)) {
+                              setAdminSocialSourceUrl(val.trim());
+                            }
+                          }}
+                          onPaste={(e) => {
+                            if (adminIsDoubleVideo) return;
+                            const pasted = e.clipboardData?.getData('text')?.trim();
+                            if (pasted && isSocialVideoLink(pasted)) {
+                              setTimeout(() => handleResolveAdminSocialUrl(pasted), 60);
+                            }
+                          }}
+                          placeholder={adminIsDoubleVideo ? 'https://example.com/video.mp4' : 'https://x.com/... या instagram.com/reel/... या fb.watch/...'}
+                          className="flex-1 p-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-hidden"
+                        />
+                        {!adminIsDoubleVideo && (
+                          <button
+                            type="button"
+                            disabled={isResolvingSocialUrl || !adminVideoUrl.trim()}
+                            onClick={() => handleResolveAdminSocialUrl()}
+                            className="px-2.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-[11px] shrink-0 cursor-pointer flex items-center gap-1"
+                          >
+                            {isResolvingSocialUrl ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>🔗 लोड करें</span>}
+                          </button>
+                        )}
+                      </div>
+                      {!adminIsDoubleVideo && socialResolveStatus && (
+                        <p
+                          className={`text-[10px] font-semibold leading-snug ${
+                            socialResolveStatus.type === 'success'
+                              ? 'text-emerald-400'
+                              : socialResolveStatus.type === 'error'
+                              ? 'text-red-400'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          {socialResolveStatus.text}
+                        </p>
+                      )}
                     </div>
                     {isUploadingVideo && (
                       <div className="pt-2">
@@ -3275,7 +3420,26 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                       }).catch(() => {});
                     } catch {}
                   }}
-                  onError={() => setVideoPlaybackError(true)}
+                  onError={async (e) => {
+                    const el = e.currentTarget;
+                    if (activeVideo.sourceUrl && el.dataset.refreshedOnce !== '1') {
+                      el.dataset.refreshedOnce = '1';
+                      try {
+                        const resp = await fetch(`${getApiBaseUrl()}/api/videos/refresh-social-url`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ videoId: activeVideo.id }),
+                        });
+                        const data = await resp.json();
+                        if (resp.ok && data?.success && data?.videoUrl) {
+                          el.src = data.videoUrl;
+                          el.play().catch(() => {});
+                          return;
+                        }
+                      } catch {}
+                    }
+                    setVideoPlaybackError(true);
+                  }}
                   onLoadedData={() => setVideoPlaybackError(false)}
                 />
               </div>

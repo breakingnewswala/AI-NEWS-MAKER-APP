@@ -243,10 +243,6 @@ const DynamicLocationBadgePreview: React.FC<{
     >
       {badgeAsset && !imgError ? (
         <div className="relative flex items-center justify-center h-full w-full overflow-hidden" style={{ borderRadius }}>
-          <div
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            style={{ borderRadius, backgroundColor: fallbackBg }}
-          />
           <canvas
             ref={canvasRef}
             width={Math.round(dynamicBw || 400)}
@@ -2297,16 +2293,19 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
               })()}
 
-              {/* Breaking News Ribbon (Never auto-show when df.ribbonConfig.enabled === false unless user uploaded customBreakingRibbonPng) */}
-              {(!(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi')
-                ? ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng)))
-                : Boolean(df.ribbonConfig?.enabled && card.showBreakingRibbon !== false)) && (() => {
+              {/* Breaking News Ribbon (Strictly gated by df.ribbonConfig?.enabled so ribbons never leak across templates) */}
+              {Boolean(df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) && (() => {
                 const isTextBreakingRibbon = Boolean(
                   df.newsFrameCategory === 'text_breaking' ||
                   df.designCategory === 'Text Breaking' ||
                   card.newsType === 'text_breaking'
                 );
-                const baseRibbonY = df.ribbonConfig?.rect?.y ?? 60;
+                const isSuvicharRibbon = Boolean(
+                  df.newsFrameCategory === 'suvichar' ||
+                  df.designCategory === 'Suvichar' ||
+                  card.newsType === 'suvichar'
+                );
+                const baseRibbonY = df.ribbonConfig?.rect?.y ?? (isSuvicharRibbon ? 18 : 60);
                 const ribbonH = df.ribbonConfig?.rect?.height ?? 8;
                 let effectiveRibbonY = baseRibbonY;
                 if (isTextBreakingRibbon) {
@@ -2456,7 +2455,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   if (!calloutUrl && multiCalloutUrls.length === 0 && !effectiveCalloutText) return null;
 
                   const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
-                  const calloutRawH = df.fullStoryCalloutConfig?.rect?.height ?? 3.5;
+                  const calloutRawH = Math.min(df.fullStoryCalloutConfig?.rect?.height ?? 3.5, 4.2);
                   const footerH = df.footerConfig?.rect?.height ?? 8;
                   const maxBottomY = 100 - footerH - 0.5;
                   const calloutY = Math.min(calloutRawY, maxBottomY - calloutRawH);
@@ -2473,7 +2472,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         maxWidth: '92%',
                         width: isImageMode ? `${df.fullStoryCalloutConfig?.rect?.width ?? 80}%` : 'auto',
                         height: `${calloutRawH}%`,
-                        transform: `rotate(${df.fullStoryCalloutConfig?.rotation || 0}deg) scale(${card.calloutScale ?? 0.90})`,
+                        transform: `rotate(${df.fullStoryCalloutConfig?.rotation || 0}deg) scale(${card.calloutScale ?? 0.82})`,
                         transformOrigin: 'center center',
                       }}
                     >
@@ -2687,7 +2686,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                           color: card.subHeadlineColor || (card.subHeadlineBoxStyle === 'light' ? '#0F172A' : card.subHeadlineBoxStyle === 'dark' ? '#FFFFFF' : (isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A'))),
                           textShadow: card.subHeadlineShadowEnabled === false ? 'none' : '0 1px 4px rgba(0,0,0,0.45)',
                           WebkitTextStroke: card.subHeadlineOutlineEnabled ? '0.8px rgba(0,0,0,0.8)' : undefined,
-                          fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
+                          fontFamily: `"${card.subHeadlineFontFamily || card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                         }}
                       >
                         {effectiveSubText}
@@ -2825,7 +2824,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         style={{
                           fontSize: `${Math.max(11, Math.round((card.subHeadlineFontSize || df.statementOptions?.subheadlineFontSize || 26) * previewScale))}px`,
                           lineHeight: card.subHeadlineLineGap ? `${1.3 + card.subHeadlineLineGap * 0.04}` : '1.35',
-                          fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
+                          fontFamily: `"${card.subHeadlineFontFamily || card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                           color: card.subHeadlineColor || (subBoxStyle === 'light' ? '#0F172A' : subBoxStyle === 'dark' ? '#FFFFFF' : (isLightBg ? '#1E293B' : '#FFFFFF')),
                           textShadow: card.subHeadlineShadowEnabled === false ? 'none' : undefined,
                           WebkitTextStroke: card.subHeadlineOutlineEnabled ? '0.8px rgba(0,0,0,0.8)' : undefined,

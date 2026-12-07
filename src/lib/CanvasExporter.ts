@@ -2566,10 +2566,11 @@ async function drawAuthoritativeDynamicFrameCanvas(
     ctx.restore();
   }
 
-  // 4.6 BREAKING NEWS RIBBON (100% Preview-to-Export Parity; never auto-show when disabled unless user uploaded customBreakingRibbonPng)
-  if ((df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) || (!df.ribbonConfig?.enabled && card.showBreakingRibbon === true && Boolean(card.customBreakingRibbonPng))) {
+  // 4.6 BREAKING NEWS RIBBON (100% Preview-to-Export Parity; strictly gated by df.ribbonConfig?.enabled)
+  if (df.ribbonConfig?.enabled && card.showBreakingRibbon !== false) {
     const ribbonUrl = card.customBreakingRibbonPng || df.ribbonConfig?.customRibbonUrl || '/assets/breaking_news_ribbon.svg';
-    const rRect = df.ribbonConfig?.rect || { x: 15, y: 60, width: 70, height: 8 };
+    const isSuvicharRibbonExp = Boolean(df.newsFrameCategory === 'suvichar' || df.designCategory === 'Suvichar' || card.newsType === 'suvichar');
+    const rRect = df.ribbonConfig?.rect || { x: 15, y: isSuvicharRibbonExp ? 18 : 60, width: 70, height: 8 };
     let effectiveRibYPct = rRect.y;
     if (isTextBreakingFrame) {
       const safeBottom = df.fullStoryCalloutConfig?.enabled ? Math.min(82, (df.fullStoryCalloutConfig?.rect?.y ?? 85) - 1.5) : 82;
@@ -2636,7 +2637,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
     // If neither custom asset nor callout text is configured, do not force-draw any fallback callout
     if (calloutAsset || multiCalloutUrlsExp.length > 0 || calloutText) {
       const cRectRaw = df.fullStoryCalloutConfig?.rect || { x: 10, y: 85, width: 80, height: 3.5 };
-      const calloutH = cRectRaw.height || 3.5;
+      const calloutH = Math.min(cRectRaw.height || 3.5, 4.2);
       const footerH = df.footerConfig?.rect?.height ?? 8;
       const maxBottomY = 100 - footerH - 0.5;
       const calloutY = Math.min(cRectRaw.y ?? 85, maxBottomY - calloutH);
@@ -2646,7 +2647,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
       const cw = (cRect.width / 100) * width;
       const ch = (cRect.height / 100) * height;
       const cRot = df.fullStoryCalloutConfig.rotation || 0;
-      const userScale = Math.max(0.6, Math.min(2.0, card.calloutScale ?? 0.90));
+      const userScale = Math.max(0.6, Math.min(2.0, card.calloutScale ?? 0.82));
 
       ctx.save();
       ctx.translate(cx + cw / 2, cy + ch / 2);
@@ -3034,7 +3035,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
         : isLightStmtBg
         ? (isTextBreakingFrame ? '#0F172A' : '#1E293B')
         : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A'));
-      ctx.font = `700 ${subFontSizePx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
+      ctx.font = `700 ${subFontSizePx}px "${card.subHeadlineFontFamily || card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
       ctx.textAlign = subAlign;
       ctx.textBaseline = 'middle';
       ctx.shadowColor = card.subHeadlineShadowEnabled === false ? 'transparent' : (isLightStmtBg ? 'transparent' : 'rgba(0,0,0,0.45)');
@@ -3169,7 +3170,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
       : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A');
     const subFontPx = Math.round((card.subHeadlineFontSize || (isTextBreakingFrame ? 29 : 32)) * (width / 1080));
     const subAlign = (card.subHeadlineAlignment || 'center') as CanvasTextAlign;
-    ctx.font = `700 ${subFontPx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
+    ctx.font = `700 ${subFontPx}px "${card.subHeadlineFontFamily || card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
     ctx.textAlign = subAlign;
     ctx.textBaseline = 'top';
     const maxW = Math.max(120, hw - 28);
