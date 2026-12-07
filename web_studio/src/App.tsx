@@ -94,6 +94,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { CoinQuotaPackModal } from './components/CoinQuotaPackModal';
 const VideoStudioWeb = lazyWithRetry(() => import('./components/VideoStudioWeb').then((m) => ({ default: m.VideoStudioWeb })), 'VideoStudioWeb');
 const RemotionTestStudio = lazyWithRetry(() => import('./components/RemotionTestStudio').then((m) => ({ default: m.RemotionTestStudio })), 'RemotionTestStudio');
 import { FRAME_OPTIONS } from './lib/HeaderDesigns';
@@ -2629,6 +2630,7 @@ export default function App() {
   const [blockRequestId, setBlockRequestId] = useState('');
 
   const [showPackagePurchaseModal, setShowPackagePurchaseModal] = useState<boolean>(false);
+  const [graphicQuotaModal, setGraphicQuotaModal] = useState<{ open: boolean; message: string; formatOverride?: 'png' | 'jpeg' } | null>(null);
   const [packageModalOptions, setPackageModalOptions] = useState<{ minRequiredTier?: string; hideCurrentAndLower?: boolean }>({});
   const [unlockedStudioFrameIds, setUnlockedStudioFrameIds] = useState<string[]>([]);
 
@@ -3632,7 +3634,13 @@ export default function App() {
         const data = await verifyRes.json();
         showToast(`⚠️ ${data.error || 'ट्रायल समाप्त हो चुका है। कृपया प्लान चुनें।'}`);
         if (verifyRes.status === 403) {
-          if (data.trialExpired || data.requiresUpgrade) {
+          if (data.quotaExceeded || data.canBuyGraphicPack) {
+            setGraphicQuotaModal({
+              open: true,
+              message: data.error || 'आपकी आज की ग्राफ़िक डाउनलोड सीमा समाप्त हो चुकी है।',
+              formatOverride,
+            });
+          } else if (data.trialExpired || data.requiresUpgrade) {
             setShowPackagePurchaseModal(true);
           } else {
             setCurrentTab('profile');
@@ -7170,6 +7178,26 @@ export default function App() {
             const updated = getUserSubscription();
             setUserSubscription(updated);
           } catch {}
+        }}
+      />
+
+      {/* Graphic / Combo Coin Quota Pack Modal when daily graphic limit is exhausted */}
+      <CoinQuotaPackModal
+        isOpen={Boolean(graphicQuotaModal?.open)}
+        onClose={() => setGraphicQuotaModal(null)}
+        userEmail={currentUser?.email}
+        userId={currentUser?.userId}
+        trialEndsAt={userSubscription?.trialEndsAt}
+        defaultFocus="graphic"
+        limitMessage={graphicQuotaModal?.message}
+        onPackPurchased={() => {
+          const fmtOv = graphicQuotaModal?.formatOverride;
+          setGraphicQuotaModal(null);
+          handleDownload(fmtOv);
+        }}
+        onOpenUpgradeOrCoins={() => {
+          setGraphicQuotaModal(null);
+          setShowPackagePurchaseModal(true);
         }}
       />
 

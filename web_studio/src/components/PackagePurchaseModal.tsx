@@ -13,6 +13,7 @@ import {
 } from '../lib/userPlanManager';
 import { getDailyVideoLimitForPlan } from '../lib/aiCoreRules';
 import { CashfreePaymentModal } from './CashfreePaymentModal';
+import { CoinQuotaPackModal } from './CoinQuotaPackModal';
 
 const TIER_ORDER: Record<string, number> = {
   basic: 1,
@@ -59,6 +60,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
   const [couponMsg, setCouponMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [isApplyingCoupon, setIsApplyingCoupon] = useState<boolean>(false);
   const [cashfreeModalPlan, setCashfreeModalPlan] = useState<PlanFeatureDetail | null>(null);
+  const [showCoinQuotaModal, setShowCoinQuotaModal] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -408,6 +410,25 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
             </div>
           )}
 
+          {/* Coin-Based Extra Graphic, Video & Combo Packs Banner */}
+          <div className="p-4 rounded-xl bg-gradient-to-r from-amber-950/50 via-slate-900 to-indigo-950/50 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                <span>🪙 कॉइंस से अतिरिक्त ग्राफ़िक, वीडियो व कॉम्बो पैक अनलॉक करें</span>
+              </h4>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                कॉम्बो: 249 कॉइंस (10 ग्राफ़िक + 3 वीडियो) या 399 कॉइंस (25 ग्राफ़िक + 7 वीडियो) • अलग पैक: 99/199 कॉइंस से (बिलिंग साइकिल तक वैध)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCoinQuotaModal(true)}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs shrink-0 cursor-pointer shadow"
+            >
+              कॉइन पैक देखें / अनलॉक करें
+            </button>
+          </div>
+
           {/* Secure Guarantee */}
           <div className="flex items-center justify-center gap-2 text-xs text-slate-500 pt-1">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -431,6 +452,15 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
           }}
         />
       )}
+
+      <CoinQuotaPackModal
+        isOpen={showCoinQuotaModal}
+        onClose={() => setShowCoinQuotaModal(false)}
+        userEmail={currentUser?.email}
+        userId={currentUser?.userId}
+        trialEndsAt={subscription?.trialEndsAt}
+        defaultFocus="combo"
+      />
     </div>
   );
 };

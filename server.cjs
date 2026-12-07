@@ -43007,6 +43007,38 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
       });
     }
     if (userEntry.count >= videoRule.limit) {
+      const masterUsers = loadUsersMasterDatabase();
+      const matchedIdx = masterUsers.findIndex(
+        (u) => cleanEmail && u.email && u.email.toLowerCase().trim() === cleanEmail || cleanUserId && (u.userId === cleanUserId || u.uid === cleanUserId)
+      );
+      const matchedUser = matchedIdx >= 0 ? masterUsers[matchedIdx] : null;
+      const activeVideoPacks = (matchedUser?.videoPacks || []).filter(
+        (p) => Number(p?.expiresAt || 0) > Date.now() && Number(p?.videosRemaining || 0) > 0
+      );
+      if (activeVideoPacks.length > 0) {
+        activeVideoPacks.sort((a, b) => a.expiresAt - b.expiresAt);
+        const activePack = activeVideoPacks[0];
+        activePack.videosRemaining = Math.max(0, Number(activePack.videosRemaining || 0) - 1);
+        if (matchedIdx >= 0) {
+          masterUsers[matchedIdx].videoPacks = matchedUser.videoPacks;
+          saveUsersMasterDatabase(masterUsers);
+          syncUserToProfiles(masterUsers[matchedIdx]);
+        }
+        if (cleanReqId) userEntry.processedRequestIds.push(cleanReqId);
+        if (cleanVideoId) userEntry.processedVideoIds.push(cleanVideoId);
+        userEntry.updatedAt = Date.now();
+        saveDailyVideoCreationsDatabase(db);
+        const totalVideoRemaining = activeVideoPacks.reduce((s, p) => s + Number(p.videosRemaining || 0), 0);
+        return res.json({
+          success: true,
+          usedVideoPack: true,
+          videosRemaining: totalVideoRemaining,
+          packExpiresAt: activePack.expiresAt,
+          limit: videoRule.limit,
+          usedToday: userEntry.count,
+          remainingToday: totalVideoRemaining
+        });
+      }
       if (useCoins === true) {
         const rDb = loadRewardsDatabase();
         const walletKey = cleanEmail || cleanUserId;
@@ -43070,13 +43102,14 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
       return res.status(403).json({
         success: false,
         exhausted: true,
+        canBuyQuotaPack: true,
         extraExportCoinCost: EXTRA_VIDEO_COIN_COST,
         limit: videoRule.limit,
         displayLimit: videoRule.displayLimit,
         isUnlimitedDisplay: videoRule.isUnlimitedDisplay,
         usedToday: userEntry.count,
         remainingToday: 0,
-        error: `\u0906\u091C \u0915\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u0928\u093F\u0930\u094D\u092E\u093E\u0923 \u0926\u0948\u0928\u093F\u0915 \u0938\u0940\u092E\u093E (${videoRule.limit}/${videoRule.limit}) \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u0940 \u0939\u0948\u0964 \u0906\u092A ${EXTRA_VIDEO_COIN_COST} \u0915\u0949\u0907\u0928\u094D\u0938 \u0938\u0947 \u090F\u0915\u094D\u0938\u092A\u094B\u0930\u094D\u091F \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902 \u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964`
+        error: `\u0906\u091C \u0915\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u0928\u093F\u0930\u094D\u092E\u093E\u0923 \u0926\u0948\u0928\u093F\u0915 \u0938\u0940\u092E\u093E (${videoRule.limit}/${videoRule.limit}) \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u0940 \u0939\u0948\u0964 \u0915\u0949\u0907\u0928\u094D\u0938 \u0938\u0947 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0948\u0915 \u092F\u093E \u0915\u0949\u092E\u094D\u092C\u094B \u092A\u0948\u0915 \u0905\u0928\u0932\u0949\u0915 \u0915\u0930\u0947\u0902\u0964`
       });
     }
     userEntry.count += 1;
@@ -43106,6 +43139,183 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+var EXTRA_QUOTA_COIN_PACKS = {
+  graphic_10: { id: "graphic_10", title: "10 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u092A\u0948\u0915", category: "graphic", coins: 99, graphics: 10, videos: 0 },
+  graphic_25: { id: "graphic_25", title: "25 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u092A\u0948\u0915", category: "graphic", coins: 199, graphics: 25, videos: 0 },
+  video_3: { id: "video_3", title: "3 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0948\u0915", category: "video", coins: 99, graphics: 0, videos: 3 },
+  video_7: { id: "video_7", title: "7 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0948\u0915", category: "video", coins: 199, graphics: 0, videos: 7 },
+  combo_10_3: { id: "combo_10_3", title: "\u0915\u0949\u092E\u094D\u092C\u094B \u092A\u0948\u0915 (10 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 + 3 \u0935\u0940\u0921\u093F\u092F\u094B)", category: "combo", coins: 249, graphics: 10, videos: 3 },
+  combo_25_7: { id: "combo_25_7", title: "\u092E\u0947\u0917\u093E \u0915\u0949\u092E\u094D\u092C\u094B \u092A\u0948\u0915 (25 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 + 7 \u0935\u0940\u0921\u093F\u092F\u094B)", category: "combo", coins: 399, graphics: 25, videos: 7 }
+};
+function resolveUserBillingCycleExpiry(userObj, fallbackTrialEndsAt) {
+  const candidates = [
+    userObj?.planExpiresAt,
+    userObj?.subscriptionExpiresAt,
+    userObj?.expiryDate,
+    userObj?.billingCycleEndsAt,
+    userObj?.trialEndsAt,
+    fallbackTrialEndsAt
+  ];
+  const now = Date.now();
+  for (const c of candidates) {
+    if (!c) continue;
+    const ms = typeof c === "number" ? c : Date.parse(String(c));
+    if (!isNaN(ms) && ms > now) {
+      return ms;
+    }
+  }
+  return now + 30 * 24 * 60 * 60 * 1e3;
+}
+app.get("/api/user/quota-packs-status", async (req, res) => {
+  try {
+    const cleanEmail = String(req.query.email || "").toLowerCase().trim();
+    const cleanUserId = String(req.query.userId || "").trim();
+    const userKey = cleanEmail || cleanUserId;
+    if (!userKey) return res.status(400).json({ success: false, error: "User identity required" });
+    const rDb = loadRewardsDatabase();
+    const coinBalance = Number(rDb.wallets[userKey]?.coinBalance || 0);
+    const masterUsers = loadUsersMasterDatabase();
+    const matchedUser = masterUsers.find(
+      (u) => cleanEmail && u.email && u.email.toLowerCase().trim() === cleanEmail || cleanUserId && (u.userId === cleanUserId || u.uid === cleanUserId)
+    );
+    const now = Date.now();
+    const activeGraphics = (matchedUser?.graphicPacks || []).filter((p) => Number(p?.expiresAt || 0) > now && Number(p?.graphicsRemaining || 0) > 0);
+    const activeVideos = (matchedUser?.videoPacks || []).filter((p) => Number(p?.expiresAt || 0) > now && Number(p?.videosRemaining || 0) > 0);
+    const extraGraphicsRemaining = activeGraphics.reduce((s, p) => s + Number(p.graphicsRemaining || 0), 0);
+    const extraVideosRemaining = activeVideos.reduce((s, p) => s + Number(p.videosRemaining || 0), 0);
+    const billingExpiresAt = resolveUserBillingCycleExpiry(matchedUser);
+    return res.json({
+      success: true,
+      coinBalance,
+      billingExpiresAt,
+      extraGraphicsRemaining,
+      extraVideosRemaining
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/user/buy-quota-pack-coins", async (req, res) => {
+  try {
+    const { email, userEmail, userId, packId, trialEndsAt } = req.body || {};
+    const cleanEmail = String(email || userEmail || "").toLowerCase().trim();
+    const cleanUserId = String(userId || "").trim();
+    const walletKey = cleanEmail || cleanUserId;
+    const pack = EXTRA_QUOTA_COIN_PACKS[String(packId || "").trim()];
+    if (!walletKey) {
+      return res.status(400).json({ success: false, error: "\u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E \u092A\u0939\u091A\u093E\u0928 (Email/ID) \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964" });
+    }
+    if (!pack) {
+      return res.status(400).json({ success: false, error: "\u0905\u092E\u093E\u0928\u094D\u092F \u0915\u094B\u091F\u093E \u092A\u0948\u0915 \u091A\u0941\u0928\u093E \u0917\u092F\u093E \u0939\u0948\u0964" });
+    }
+    const rDb = loadRewardsDatabase();
+    if (!rDb.wallets[walletKey]) {
+      rDb.wallets[walletKey] = {
+        userId: cleanUserId || walletKey,
+        userEmail: cleanEmail,
+        coinBalance: 0,
+        totalEarned: 0,
+        totalSpent: 0,
+        updatedAt: Date.now()
+      };
+    }
+    const currentBalance = Number(rDb.wallets[walletKey].coinBalance || 0);
+    if (currentBalance < pack.coins) {
+      return res.status(400).json({
+        success: false,
+        insufficientCoins: true,
+        requiredCoins: pack.coins,
+        availableCoins: currentBalance,
+        error: `\u0905\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0915\u0949\u0907\u0928 \u092C\u0948\u0932\u0947\u0902\u0938! \u0907\u0938 \u092A\u0948\u0915 \u0915\u0947 \u0932\u093F\u090F ${pack.coins} \u0915\u0949\u0907\u0928\u094D\u0938 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0902, \u091C\u092C\u0915\u093F \u0906\u092A\u0915\u0947 \u0935\u0949\u0932\u0947\u091F \u092E\u0947\u0902 ${currentBalance} \u0915\u0949\u0907\u0928\u094D\u0938 \u0939\u0948\u0902\u0964`
+      });
+    }
+    const masterUsers = loadUsersMasterDatabase();
+    let mIdx = masterUsers.findIndex(
+      (u) => cleanEmail && u.email && u.email.toLowerCase().trim() === cleanEmail || cleanUserId && (u.userId === cleanUserId || u.uid === cleanUserId)
+    );
+    if (mIdx === -1 && cleanEmail) {
+      masterUsers.push({
+        id: cleanUserId || `u_${Date.now()}`,
+        email: cleanEmail,
+        graphicPacks: [],
+        videoPacks: [],
+        createdAt: Date.now()
+      });
+      mIdx = masterUsers.length - 1;
+    }
+    const matchedUser = mIdx >= 0 ? masterUsers[mIdx] : null;
+    const expiresAt = resolveUserBillingCycleExpiry(matchedUser, trialEndsAt);
+    const now = Date.now();
+    const purchaseId = `qpack_${pack.id}_${now}_${Math.random().toString(36).slice(2, 6)}`;
+    rDb.wallets[walletKey].coinBalance = currentBalance - pack.coins;
+    rDb.wallets[walletKey].totalSpent = Number(rDb.wallets[walletKey].totalSpent || 0) + pack.coins;
+    rDb.wallets[walletKey].updatedAt = now;
+    const txId = `tx-qpack-${now}-${Math.random().toString(36).slice(2, 6)}`;
+    rDb.transactions.unshift({
+      id: txId,
+      transactionId: txId,
+      userId: cleanUserId || walletKey,
+      userEmail: cleanEmail,
+      newsItemId: pack.id,
+      newsTitle: pack.title,
+      description: `${pack.title} \u0905\u0928\u0932\u0949\u0915 (-${pack.coins} \u0915\u0949\u0907\u0928\u094D\u0938, \u092C\u093F\u0932\u093F\u0902\u0917 \u0938\u093E\u0907\u0915\u093F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924\u093F \u0924\u0915 \u0935\u0948\u0927)`,
+      transactionType: "debit",
+      type: "debit",
+      coinAmount: -pack.coins,
+      amount: -pack.coins,
+      balanceAfter: rDb.wallets[walletKey].coinBalance,
+      status: "completed",
+      createdAt: now,
+      createdBy: "system"
+    });
+    saveRewardsDatabase(rDb);
+    if (matchedUser) {
+      if (!Array.isArray(matchedUser.graphicPacks)) matchedUser.graphicPacks = [];
+      if (!Array.isArray(matchedUser.videoPacks)) matchedUser.videoPacks = [];
+      if (pack.graphics > 0) {
+        matchedUser.graphicPacks.push({
+          id: `${purchaseId}_g`,
+          packId: pack.id,
+          category: pack.category,
+          graphicsAdded: pack.graphics,
+          graphicsRemaining: pack.graphics,
+          coinsPaid: pack.coins,
+          purchasedAt: now,
+          expiresAt
+        });
+      }
+      if (pack.videos > 0) {
+        matchedUser.videoPacks.push({
+          id: `${purchaseId}_v`,
+          packId: pack.id,
+          category: pack.category,
+          videosAdded: pack.videos,
+          videosRemaining: pack.videos,
+          coinsPaid: pack.coins,
+          purchasedAt: now,
+          expiresAt
+        });
+      }
+      masterUsers[mIdx] = matchedUser;
+      saveUsersMasterDatabase(masterUsers);
+      syncUserToProfiles(matchedUser);
+    }
+    const totalExtraGraphicsRemaining = (matchedUser?.graphicPacks || []).filter((p) => Number(p?.expiresAt || 0) > now && Number(p?.graphicsRemaining || 0) > 0).reduce((s, p) => s + Number(p.graphicsRemaining || 0), 0);
+    const totalExtraVideosRemaining = (matchedUser?.videoPacks || []).filter((p) => Number(p?.expiresAt || 0) > now && Number(p?.videosRemaining || 0) > 0).reduce((s, p) => s + Number(p.videosRemaining || 0), 0);
+    return res.json({
+      success: true,
+      pack,
+      coinBalance: rDb.wallets[walletKey].coinBalance,
+      coinsDeducted: pack.coins,
+      expiresAt,
+      totalExtraGraphicsRemaining,
+      totalExtraVideosRemaining,
+      message: `\u2713 ${pack.title} \u0938\u092B\u0932\u0924\u093E\u092A\u0942\u0930\u094D\u0935\u0915 \u0905\u0928\u0932\u0949\u0915 \u0939\u094B \u0917\u092F\u093E \u0939\u0948!`
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
   }
 });
 app.get("/api/user/video-creation-quota", async (req, res) => {
