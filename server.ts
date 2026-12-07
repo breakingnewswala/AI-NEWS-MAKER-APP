@@ -35547,13 +35547,18 @@ function verifyDownloadToken(token: string, userKey: string): boolean {
 app.get("/api/user-download-status", async (req, res) => {
   try {
     const email = (req.query.email || "").toString().toLowerCase().trim();
+    const createdAtHint = req.query.createdAt ? Number(req.query.createdAt) : undefined;
+    const trialEndsAtHint = req.query.trialEndsAt ? Number(req.query.trialEndsAt) : undefined;
     if (!email) {
       return res.json({ allowed: true, maxAllowed: 10, dailyQuota: 10, downloadsToday: 0, remainingToday: 10, remainingDownloads: 10, unlimited: false });
     }
     if (isProtectedAdminAccount(email)) {
       return res.json({ allowed: true, plan: "admin", planName: "MASTER ADMIN", role: "admin", maxAllowed: 99999, dailyQuota: 99999, downloadsToday: 0, remainingToday: 99999, remainingDownloads: 99999, unlimited: true });
     }
-    const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(email);
+    const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(email, "", {
+      createdAt: createdAtHint,
+      trialEndsAt: trialEndsAtHint,
+    });
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
       tier = "ultra";
@@ -36017,6 +36022,36 @@ app.post("/api/complete-download-export", async (req, res) => {
     const userKey = cleanEmail || req.ip || "anon";
     const reqId = downloadRequestId || `req_${userKey}_${cardId || Date.now()}_${dateStr}`;
     const cardIdStr = cardId ? String(cardId) : "";
+    const sourceNewsIdStr = req.body?.sourceNewsId ? String(req.body.sourceNewsId).trim() : "";
+
+    // Prevent double-deduction when consume-graphic-creation-quota already deducted 1 credit for this post/card today
+    try {
+      const creationsDb = loadDailyGraphicCreationsDatabase();
+      const createdPostIds = creationsDb[dateStr]?.[userKey]?.processedPostIds || [];
+      if (
+        (sourceNewsIdStr && createdPostIds.includes(sourceNewsIdStr)) ||
+        (cardIdStr && createdPostIds.includes(cardIdStr))
+      ) {
+        const currentCount = Math.max(
+          creationsDb[dateStr]?.[userKey]?.count || 0,
+          dailyDownloadsTracker.get(userKey)?.date === dateStr ? dailyDownloadsTracker.get(userKey)!.count : 0
+        );
+        if (downloadToken) {
+          consumedDownloadTokens.add(downloadToken);
+          activeDownloadTokens.delete(downloadToken);
+        }
+        return res.json({
+          success: true,
+          quotaDeducted: 0,
+          idempotent: true,
+          downloadsToday: currentCount,
+          remainingToday: Math.max(0, maxAllowed - currentCount),
+          maxAllowed,
+          plan: tier,
+          dateStr,
+        });
+      }
+    } catch {}
 
     const tokenInfo = downloadToken ? {
       token: downloadToken,

@@ -10766,7 +10766,7 @@ _\u0915\u0949\u0907\u0928\u094D\u0938 \u0915\u093E \u0909\u092A\u092F\u094B\u091
       };
       otpVerificationCache.set(verificationId, otpDoc);
       if (centralDb2?.useFirestore) {
-        await centralDb2.writeDoc("whatsapp_otp_verifications", verificationId, otpDoc).catch((err) => {
+        centralDb2.writeDoc("whatsapp_otp_verifications", verificationId, otpDoc).catch((err) => {
           console.warn("[WhatsApp:OTP] Firestore write warning:", err.message);
         });
       }
@@ -43670,13 +43670,18 @@ function generateDownloadToken(userKey, dateStr, downloadRequestId, cardId = "")
 app.get("/api/user-download-status", async (req, res) => {
   try {
     const email = (req.query.email || "").toString().toLowerCase().trim();
+    const createdAtHint = req.query.createdAt ? Number(req.query.createdAt) : void 0;
+    const trialEndsAtHint = req.query.trialEndsAt ? Number(req.query.trialEndsAt) : void 0;
     if (!email) {
       return res.json({ allowed: true, maxAllowed: 10, dailyQuota: 10, downloadsToday: 0, remainingToday: 10, remainingDownloads: 10, unlimited: false });
     }
     if (isProtectedAdminAccount(email)) {
       return res.json({ allowed: true, plan: "admin", planName: "MASTER ADMIN", role: "admin", maxAllowed: 99999, dailyQuota: 99999, downloadsToday: 0, remainingToday: 99999, remainingDownloads: 99999, unlimited: true });
     }
-    const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(email);
+    const { targetUser: matchedUser, trialFields } = await resolveUserAndTrialStatus(email, "", {
+      createdAt: createdAtHint,
+      trialEndsAt: trialEndsAtHint
+    });
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (trialFields && trialFields.isTrialActive && tier === "basic") {
       tier = "ultra";
@@ -44080,6 +44085,32 @@ app.post("/api/complete-download-export", async (req, res) => {
     const userKey = cleanEmail || req.ip || "anon";
     const reqId = downloadRequestId || `req_${userKey}_${cardId || Date.now()}_${dateStr}`;
     const cardIdStr = cardId ? String(cardId) : "";
+    const sourceNewsIdStr = req.body?.sourceNewsId ? String(req.body.sourceNewsId).trim() : "";
+    try {
+      const creationsDb = loadDailyGraphicCreationsDatabase();
+      const createdPostIds = creationsDb[dateStr]?.[userKey]?.processedPostIds || [];
+      if (sourceNewsIdStr && createdPostIds.includes(sourceNewsIdStr) || cardIdStr && createdPostIds.includes(cardIdStr)) {
+        const currentCount = Math.max(
+          creationsDb[dateStr]?.[userKey]?.count || 0,
+          dailyDownloadsTracker.get(userKey)?.date === dateStr ? dailyDownloadsTracker.get(userKey).count : 0
+        );
+        if (downloadToken) {
+          consumedDownloadTokens.add(downloadToken);
+          activeDownloadTokens.delete(downloadToken);
+        }
+        return res.json({
+          success: true,
+          quotaDeducted: 0,
+          idempotent: true,
+          downloadsToday: currentCount,
+          remainingToday: Math.max(0, maxAllowed - currentCount),
+          maxAllowed,
+          plan: tier,
+          dateStr
+        });
+      }
+    } catch {
+    }
     const tokenInfo = downloadToken ? {
       token: downloadToken,
       userKey: cleanEmail,

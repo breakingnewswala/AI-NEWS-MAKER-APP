@@ -1320,7 +1320,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const fetchDownloadStatus = async () => {
     if (!currentUser?.email) return;
     try {
-      const res = await fetch(getApiUrl(`/api/user-download-status?email=${encodeURIComponent(currentUser.email)}`));
+      const sub = getUserSubscription(currentUser.email);
+      const qs = new URLSearchParams({
+        email: currentUser.email,
+        ...(sub.trialStartedAt || (currentUser as any)?.createdAt ? { createdAt: String(sub.trialStartedAt || (currentUser as any)?.createdAt) } : {}),
+        ...(sub.trialEndsAt ? { trialEndsAt: String(sub.trialEndsAt) } : {}),
+      });
+      const res = await fetch(getApiUrl(`/api/user-download-status?${qs.toString()}`));
       if (res.ok) {
         const rawData = await res.json();
         const data = sanitizeDailyDownloadStatus(rawData, currentUser.email) || rawData;
@@ -4564,7 +4570,14 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                                 loading="lazy"
                                 referrerPolicy="no-referrer"
                                 onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
+                                  const imgEl = e.currentTarget;
+                                  const raw = post.imageUrl || '';
+                                  if (raw.startsWith('http') && !imgEl.src.includes('/api/proxy-image') && imgEl.dataset.proxied !== '1') {
+                                    imgEl.dataset.proxied = '1';
+                                    imgEl.src = getApiUrl(`/api/proxy-image?url=${encodeURIComponent(raw)}`);
+                                    return;
+                                  }
+                                  imgEl.style.display = 'none';
                                 }}
                               />
                             )}
@@ -4607,7 +4620,14 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             loading="lazy"
                             referrerPolicy="no-referrer"
                             onError={(e) => {
-                              e.currentTarget.style.display = 'none';
+                              const imgEl = e.currentTarget;
+                              const raw = post.imageUrl || '';
+                              if (raw.startsWith('http') && !imgEl.src.includes('/api/proxy-image') && imgEl.dataset.proxied !== '1') {
+                                imgEl.dataset.proxied = '1';
+                                imgEl.src = getApiUrl(`/api/proxy-image?url=${encodeURIComponent(raw)}`);
+                                return;
+                              }
+                              imgEl.style.display = 'none';
                             }}
                           />
                         )}

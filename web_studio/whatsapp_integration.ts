@@ -4721,7 +4721,7 @@ _कॉइन्स का उपयोग नए प्रीमियम ट�
       otpVerificationCache.set(verificationId, otpDoc);
 
       if (centralDb?.useFirestore) {
-        await centralDb.writeDoc("whatsapp_otp_verifications", verificationId, otpDoc).catch((err: any) => {
+        centralDb.writeDoc("whatsapp_otp_verifications", verificationId, otpDoc).catch((err: any) => {
           console.warn("[WhatsApp:OTP] Firestore write warning:", err.message);
         });
       }

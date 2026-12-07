@@ -861,12 +861,11 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     }
   }, [currentUser]);
 
-  // Clean website input by stripping protocol and www
+  // Clean website input by stripping protocol and www (without trimming mid-typing on mobile)
   const handleWebsiteChange = (val: string) => {
     const cleaned = val
       .replace(/^https?:\/\//i, '')
-      .replace(/^www\./i, '')
-      .trim();
+      .replace(/^www\./i, '');
     setWebsiteUrl(cleaned);
   };
 
@@ -1967,15 +1966,14 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     img.src = detailChannelLogoUrl;
   };
 
-  // Channel Name Linguistic Input Handlers (Hindi = Devanagari only, English = Latin A-Z only)
+  // Channel Name Linguistic Input Handlers (allow Android Gboard Hindi transliteration composition while typing)
   const handleChannelNameHiChange = (val: string) => {
     if (/[a-zA-Z]/.test(val)) {
-      setScriptWarningHi('⚠️ हिन्दी फ़ील्ड में केवल देवनागरी (हिन्दी) शब्द ही स्वीकार होंगे।');
+      setScriptWarningHi('⚠️ कृपया स्पेस दबाकर हिन्दी (देवनागरी) में बदलें — फ़ाइनल सेव में केवल हिन्दी मान्य होगी।');
     } else {
       setScriptWarningHi('');
     }
-    const filtered = val.replace(/[a-zA-Z]/g, '');
-    setDetailChannelNameHi(filtered);
+    setDetailChannelNameHi(val);
   };
 
   const handleChannelNameEnChange = (val: string) => {
@@ -1984,8 +1982,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     } else {
       setScriptWarningEn('');
     }
-    const filtered = val.replace(/[\u0900-\u097F]/g, '');
-    setDetailChannelNameEn(filtered);
+    setDetailChannelNameEn(val.replace(/[\u0900-\u097F]/g, ''));
   };
 
   // Step 2 Save Validation: Validates all details and opens the Confirmation Modal
@@ -3019,7 +3016,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                 {/* Form Container */}
                 <form
                   onSubmit={handleCompleteSetupSubmit}
-                  className="bg-slate-900/95 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl space-y-3"
+                  className="bg-slate-900/95 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl space-y-3 pb-24 sm:pb-5 relative z-10 touch-manipulation"
                 >
               {setupWizardStep === 1 ? (
                 <div className="space-y-3.5 animate-in fade-in duration-200">
@@ -3462,11 +3459,13 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         </label>
                         <input
                           type="text"
+                          inputMode="text"
+                          autoComplete="organization"
                           required={accountType === 'channel'}
                           value={detailChannelNameHi}
                           onChange={(e) => handleChannelNameHiChange(e.target.value)}
                           placeholder={accountType === 'channel' ? 'यहाँ अपने चैनल का नाम हिन्दी में लिखें (उदा. सच तक न्यूज़)' : 'यदि किसी न्यूज़ चैनल से जुड़े हैं (वैकल्पिक)'}
-                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-['Noto_Sans_Devanagari'] font-bold"
+                          className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-['Noto_Sans_Devanagari'] font-bold relative z-10 touch-manipulation"
                         />
                         {scriptWarningHi && (
                           <p className="text-[11px] text-red-400 font-bold mt-1 flex items-center gap-1 animate-in fade-in">
@@ -3482,11 +3481,13 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                         </label>
                         <input
                           type="text"
+                          inputMode="text"
+                          autoComplete="organization"
                           required={accountType === 'channel'}
                           value={detailChannelNameEn}
                           onChange={(e) => handleChannelNameEnChange(e.target.value)}
                           placeholder={accountType === 'channel' ? 'यहाँ अपने चैनल का नाम English में लिखें (उदा. Sach Tak News)' : 'चैनल / संस्था का नाम English में (वैकल्पिक)'}
-                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-mono font-bold"
+                          className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-mono font-bold relative z-10 touch-manipulation"
                         />
                         {scriptWarningEn && (
                           <p className="text-[11px] text-red-400 font-bold mt-1 flex items-center gap-1 animate-in fade-in">
@@ -3744,9 +3745,16 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   ].map((soc) => {
                     const isChecked = (socialIcons as any)[soc.key];
                     return (
-                      <label
+                      <button
                         key={soc.key}
-                        className={`flex items-center gap-2 p-2.5 min-h-[42px] rounded-xl border cursor-pointer transition select-none ${
+                        type="button"
+                        onClick={() => {
+                          setSocialIcons((prev) => ({
+                            ...prev,
+                            [soc.key]: !isChecked,
+                          }));
+                        }}
+                        className={`flex items-center gap-2 p-2.5 min-h-[44px] rounded-xl border cursor-pointer transition select-none touch-manipulation relative z-10 ${
                           isChecked
                             ? 'bg-slate-900 border-amber-400/80 text-white'
                             : 'bg-slate-950 border-slate-800 text-slate-500'
@@ -3754,19 +3762,14 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       >
                         <input
                           type="checkbox"
+                          readOnly
                           checked={isChecked}
-                          onChange={(e) => {
-                            setSocialIcons((prev) => ({
-                              ...prev,
-                              [soc.key]: e.target.checked,
-                            }));
-                          }}
-                          className="accent-amber-400 rounded w-4 h-4 shrink-0"
+                          className="accent-amber-400 rounded w-4 h-4 shrink-0 pointer-events-none"
                         />
                         <span className={`text-xs font-bold truncate ${isChecked ? soc.color : ''}`}>
                           {soc.label}
                         </span>
-                      </label>
+                      </button>
                     );
                   })}
                 </div>
@@ -3791,18 +3794,21 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     <span className="absolute left-3 top-2.5 text-amber-400 font-bold text-sm">@</span>
                     <input
                       type="text"
+                      inputMode="text"
+                      autoCapitalize="none"
+                      autoCorrect="off"
                       required
-                      readOnly={Boolean(initialProfile?.username)}
+                      readOnly={Boolean((currentUser as any)?.setupCompleted && initialProfile?.username)}
                       value={username}
                       onChange={(e) => {
-                        if (!initialProfile?.username) {
+                        if (!(currentUser as any)?.setupCompleted || !initialProfile?.username) {
                           setIsUsernameCustomized(true);
                           setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''));
                         }
                       }}
                       placeholder="यहाँ अपना सोशल मीडिया यूज़रनेम दर्ज करें (उदा. yourchannel)"
-                      className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs sm:text-sm font-mono placeholder:text-slate-500/80 placeholder:font-normal ${
-                        initialProfile?.username
+                      className={`w-full pl-8 pr-3 py-2.5 border rounded-xl text-xs sm:text-sm font-mono placeholder:text-slate-500/80 placeholder:font-normal relative z-10 touch-manipulation ${
+                        (currentUser as any)?.setupCompleted && initialProfile?.username
                           ? 'bg-slate-900/60 border-slate-800 text-slate-300 cursor-not-allowed'
                           : 'bg-slate-900 border-slate-700 text-white focus:border-amber-400 focus:outline-hidden'
                       }`}
@@ -3851,10 +3857,13 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   </div>
                   <input
                     type="text"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     value={websiteUrl}
                     onChange={(e) => handleWebsiteChange(e.target.value)}
                     placeholder="यहाँ अपना वेबसाइट एड्रेस दर्ज करें (उदा. yourchannel.com)"
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden font-mono placeholder:text-slate-500/80 placeholder:font-normal"
+                    className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden font-mono placeholder:text-slate-500/80 placeholder:font-normal relative z-10 touch-manipulation"
                   />
                 </div>
               </div>
@@ -3912,7 +3921,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               )}
 
               {/* Step 2 Action Submit Buttons */}
-              <div className="pt-2 sticky bottom-0 bg-slate-900/95 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+              <div className="pt-2 static sm:sticky sm:bottom-0 bg-slate-900/95 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 z-20">
                 <button
                   type="button"
                   onClick={() => {

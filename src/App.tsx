@@ -3721,6 +3721,7 @@ export default function App() {
             downloadRequestId,
             exportSuccess: true,
             cardId: card?.id,
+            sourceNewsId: (card as any)?.sourceNewsId,
             isBonus: isBonusCard,
           }),
         });
