@@ -7366,20 +7366,61 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       )}
 
       <div className="w-full flex flex-col lg:flex-row items-start gap-4 sm:gap-6 pb-28 lg:pb-0">
-        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Pinned on Mobile Headline Step 3) */}
+        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Frozen 1-7 Pills + Headline Preview on Mobile Step 3) */}
         <aside
-          className={`w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] flex flex-col gap-3 lg:overflow-y-auto ${
+          className={`w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] flex flex-col gap-2 lg:overflow-y-auto ${
             isMobile && isReadyToUseMode && quickStep === 3
-              ? 'sticky top-0 z-30 bg-[#070D1E] pb-1.5 border-b border-slate-800/80'
+              ? 'sticky top-0 z-40 bg-[#070D1E] pb-1.5 border-b border-slate-800/80'
               : 'z-20'
           }`}
         >
+          {/* Compact 1-7 Step Pills Frozen at Very Top on Mobile Step 3 (no extra title/swipe hint) */}
+          {isMobile && isReadyToUseMode && quickStep === 3 && (
+            <div className="bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl px-2 py-1.5 shadow-lg">
+              <div className="flex items-center gap-1.5 w-full text-[11px] font-bold overflow-x-auto no-scrollbar scroll-smooth">
+                {[
+                  { step: 1, label: 'वीडियो व फ्रेम्स', icon: Film },
+                  { step: 2, label: 'संगीत व ऑडियो', icon: Music },
+                  { step: 3, label: 'हेडलाइन', icon: Type },
+                  { step: 4, label: 'लोकेशन', icon: MapPin },
+                  { step: 5, label: 'लोगो व ब्रांडिंग', icon: Sparkles },
+                  { step: 6, label: 'वॉटरमार्क', icon: Shield },
+                  { step: 7, label: 'डाउनलोड व कैप्शन', icon: Download },
+                ].map((s) => {
+                  const isActive = quickStep === s.step;
+                  const IconComp = s.icon;
+                  return (
+                    <button
+                      key={s.step}
+                      type="button"
+                      onClick={() => setQuickStep(s.step)}
+                      className={`shrink-0 px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer select-none whitespace-nowrap ${
+                        isActive
+                          ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white font-black shadow ring-1 ring-white/30'
+                          : 'bg-slate-800/70 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                        isActive ? 'bg-white text-red-600' : 'bg-amber-400 text-neutral-950'
+                      }`}>
+                        {s.step}
+                      </span>
+                      <IconComp className="w-3 h-3 shrink-0" />
+                      <span>{s.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div
             className={`w-full bg-black rounded-2xl border border-neutral-800 shadow-2xl flex flex-col items-center ${
-              isMobile && isReadyToUseMode && quickStep === 3 ? 'p-2 max-h-[38vh] overflow-hidden' : 'p-3 sm:p-4'
+              isMobile && isReadyToUseMode && quickStep === 3 ? 'p-1.5' : 'p-3 sm:p-4'
             }`}
           >
-            {/* Top Status: Clean Preview Header (hides template/reset clutter on Mobile Step 7 Download/Export) */}
+            {/* Top Status: Hidden on Mobile Step 3 so Headline Preview sits cleanly at top */}
+            {!(isMobile && isReadyToUseMode && quickStep === 3) && (
             <div className="w-full flex items-center justify-between mb-2 px-1 gap-1">
               <div className="flex items-center gap-1.5 text-xs text-neutral-300 font-bold shrink-0">
                 <span className={`w-2.5 h-2.5 rounded-full shadow-sm ${isExporting ? 'bg-amber-400 animate-pulse' : 'bg-red-600'}`} />
@@ -7420,8 +7461,34 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 </span>
               </div>
             </div>
+            )}
 
-            {/* Video Preview Container with Jacket Overlay */}
+            {/* Video Preview Container with Jacket Overlay (On Mobile Step 3: crop-focus on Headline Space — Top for Single Window, Center for Two Window) */}
+            {(() => {
+              const isMobileHeadlineFocus = Boolean(isMobile && isReadyToUseMode && quickStep === 3);
+              const isDoubleActiveFrame = Boolean(
+                activeDynamicFrame?.videoConfig?.isDoubleVideo ||
+                (activeDynamicFrame as any)?.isDoubleVideo ||
+                selectedFrameId.includes('double')
+              );
+              const dynHeadlineY = Number(
+                (activeDynamicFrame as any)?.headlineRect?.y ??
+                (activeDynamicFrame as any)?.textLayers?.[0]?.y ??
+                (isDoubleActiveFrame ? 45 : 8)
+              );
+              const headlineAlignClass = isDoubleActiveFrame || (dynHeadlineY >= 30 && dynHeadlineY < 70)
+                ? 'items-center'
+                : dynHeadlineY >= 70
+                ? 'items-end'
+                : 'items-start';
+              return (
+            <div
+              className={
+                isMobileHeadlineFocus
+                  ? `w-full h-[185px] overflow-hidden rounded-xl flex justify-center ${headlineAlignClass}`
+                  : 'w-full'
+              }
+            >
             <div
               ref={liveCanvasFrameRef}
               className={`relative w-full ${aspectClass} rounded-2xl overflow-hidden shadow-2xl bg-black border border-neutral-800 flex items-center justify-center group select-none`}
@@ -8601,8 +8668,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 );
               })()}
             </div>
+            </div>
+              );
+            })()}
 
-            {/* Quick Playback Bar Underneath Canvas (Part 3: Only Play, Time & Audio controls) */}
+            {/* Quick Playback Bar Underneath Canvas (Hidden on Mobile Step 3 so frozen Headline preview stays compact) */}
+            {!(isMobile && isReadyToUseMode && quickStep === 3) && (
             <div className="w-full mt-2.5 flex items-center justify-between px-1 text-xs text-neutral-400">
               <button
                 type="button"
@@ -8628,6 +8699,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 {isMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
               </button>
             </div>
+            )}
 
             {/* Progress / Status / Error Indicator with Visible Cancel Control (Section 10) */}
             {isExporting && (
@@ -8738,6 +8810,23 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             ? '🚀 फुल HD वीडियो डाउनलोड करें (1080p)'
                             : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
                         </span>
+                      </button>
+                    )}
+
+                    {quickStep === 7 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (quickVideoValidation.isValid) {
+                            setIsCaptionModalOpen(true);
+                          } else {
+                            showToast('कृपया पहले वीडियो के सभी आवश्यक चरण पूरे करें');
+                          }
+                        }}
+                        className="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-sm rounded-xl shadow-lg cursor-pointer transition active:scale-95 flex items-center justify-center gap-2"
+                      >
+                        <Share2 className="w-4 h-4 shrink-0" />
+                        <span>📋 कैप्शन देखें व कॉपी करें</span>
                       </button>
                     )}
 
@@ -8876,8 +8965,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             /* UNIFIED QUICK VIDEO WORKFLOW (Web & Mobile - 7 Steps)        */
             /* ============================================================ */
             <div className="w-full flex flex-col gap-3 sm:gap-4">
-              {/* Stepper Header Card (Frozen at top on mobile, top-14 on desktop) */}
-              <div className="sticky top-0 lg:top-14 z-30 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl">
+              {/* Stepper Header Card (Hidden on Mobile Step 3 since compact 1-7 pills are frozen above Headline Preview) */}
+              <div className={`${isMobile && isReadyToUseMode && quickStep === 3 ? 'hidden' : 'sticky top-0 lg:top-14 z-30'} bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl`}>
                 <div className="flex flex-col gap-1 pb-2 mb-2 border-b border-slate-800 px-1">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
@@ -11697,7 +11786,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         }}
       />
 
-      {/* Frozen Bottom Navigation Bar on Mobile (directly above footer menu fixed at bottom-16) (R2) */}
+      {/* Frozen Bottom Navigation Bar on Mobile (Hidden on Step 7 where Download & Caption buttons are already shown cleanly) */}
+      {!(isMobile && quickStep === 7) && (
       <div className="fixed bottom-16 left-0 right-0 z-40 bg-slate-950/98 backdrop-blur-md border-t border-slate-800 shadow-2xl px-3 py-2.5 sm:py-3 lg:hidden">
         <div className="max-w-md mx-auto flex items-center justify-between gap-2">
           <button
@@ -11736,6 +11826,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 };
