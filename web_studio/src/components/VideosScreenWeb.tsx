@@ -691,6 +691,86 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [adminRatio, setAdminRatio] = useState<'9:16' | '1:1' | '4:5' | '4:3'>('9:16');
   const [adminTitle, setAdminTitle] = useState('');
   const [adminCaption, setAdminCaption] = useState('');
+  const [chatGptPasteText, setChatGptPasteText] = useState('');
+
+  const parseAndFillChatGptMatter = (inputRaw: string) => {
+    if (!inputRaw.trim()) return;
+    const lines = inputRaw.split(/\r?\n/).map((l) => l.trim());
+    const getSection = (headerRegex: RegExp, stopRegex: RegExp) => {
+      const startIdx = lines.findIndex((l) => headerRegex.test(l));
+      if (startIdx === -1) return '';
+      const collected: string[] = [];
+      for (let i = startIdx + 1; i < lines.length; i++) {
+        if (stopRegex.test(lines[i])) break;
+        if (lines[i]) collected.push(lines[i]);
+      }
+      return collected.join('\n').trim();
+    };
+    let titleVal = getSection(/मुख्य\s*हेडलाइन|वीडियो\s*शीर्षक|^Title\s*[:\-]?/i, /वीडियो\s*कैप्शन|डिस्क्रिप्शन|लोकेशन|Location|चार\s*हेडलाइन्स|Headline\s*1/i);
+    let capVal = getSection(/वीडियो\s*कैप्शन|डिस्क्रिप्शन|^Caption\s*[:\-]?/i, /लोकेशन|Location|चार\s*हेडलाइन्स|Headline\s*1/i);
+    let locVal = getSection(/^लोकेशन\b|^स्थान\b|^Location\s*[:\-]?/i, /चार\s*हेडलाइन्स|Headline\s*1/i);
+    const extractH = (n: number) => {
+      const idx = lines.findIndex((l) => new RegExp(`^(?:Headline|हेडलाइन)\\s*${n}\\b`, 'i').test(l));
+      if (idx === -1) return '';
+      const inlineAfterColon = lines[idx].replace(new RegExp(`^(?:Headline|हेडलाइन)\\s*${n}\\s*[:\\-\\.]?\\s*`, 'i'), '').trim();
+      if (inlineAfterColon) return inlineAfterColon.slice(0, 100);
+      for (let i = idx + 1; i < lines.length; i++) {
+        if (/^(?:Headline|हेडलाइन)\s*\d/i.test(lines[i])) break;
+        if (lines[i]) return lines[i].slice(0, 100);
+      }
+      return '';
+    };
+    let h1 = extractH(1);
+    let h2 = extractH(2);
+    let h3 = extractH(3);
+    let h4 = extractH(4);
+
+    if (!titleVal && !capVal && !h1) {
+      const blocks = inputRaw
+        .trim()
+        .split(/\r?\n\s*\r?\n+/)
+        .map((b) => b.trim())
+        .filter(Boolean);
+      if (blocks.length >= 1) titleVal = blocks[0].replace(/\r?\n/g, ' ').trim();
+      if (blocks.length >= 2) capVal = blocks[1];
+      if (blocks.length >= 3) {
+        const b2Lines = blocks[2].split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (blocks.length >= 4 && b2Lines.length === 1 && b2Lines[0].length <= 55 && !b2Lines[0].includes('#')) {
+          locVal = b2Lines[0].replace(/^(?:लोकेशन|स्थान|Location)\s*[:\-]\s*/i, '').trim();
+          const hLines = blocks.slice(3).join('\n').split(/\r?\n/).map((l) => l.replace(/^(?:\d+[\.\)]\s*|[-•]\s*)/, '').trim()).filter(Boolean);
+          h1 = hLines[0] || '';
+          h2 = hLines[1] || '';
+          h3 = hLines[2] || '';
+          h4 = hLines[3] || '';
+        } else {
+          const hLines = blocks.slice(2).join('\n').split(/\r?\n/).map((l) => l.replace(/^(?:\d+[\.\)]\s*|[-•]\s*)/, '').trim()).filter(Boolean);
+          if (hLines.length >= 2) {
+            h1 = hLines[0] || '';
+            h2 = hLines[1] || '';
+            h3 = hLines[2] || '';
+            h4 = hLines[3] || '';
+          } else if (b2Lines.length === 1 && b2Lines[0].length <= 55) {
+            locVal = b2Lines[0];
+          }
+        }
+      }
+    }
+
+    if (titleVal) setAdminTitle(titleVal.slice(0, 120));
+    if (capVal) setAdminCaption(capVal);
+    if (locVal) {
+      setAdminLocation(locVal.slice(0, 60));
+      setAdminShowLocation(true);
+    }
+    if (h1 || h2 || h3 || h4) {
+      setAdminHeadlines((prev) => [
+        (h1 || prev[0] || '').slice(0, 100),
+        (h2 || prev[1] || '').slice(0, 100),
+        (h3 || prev[2] || '').slice(0, 100),
+        (h4 || prev[3] || '').slice(0, 100),
+      ]);
+    }
+  };
   const [adminLocation, setAdminLocation] = useState('');
   const [adminShowLocation, setAdminShowLocation] = useState(false);
   const [adminThumbnailUrl, setAdminThumbnailUrl] = useState('');
@@ -1623,6 +1703,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   }}
                   onError={async (e) => {
                     const el = e.currentTarget;
+                    if (vid.videoUrl && vid.videoUrl.startsWith('http') && !vid.videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                      el.dataset.proxiedOnce = '1';
+                      el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(vid.videoUrl)}`);
+                      el.play().catch(() => {});
+                      return;
+                    }
                     if (vid.sourceUrl && el.dataset.refreshedOnce !== '1') {
                       el.dataset.refreshedOnce = '1';
                       try {
@@ -1633,7 +1719,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                         });
                         const data = await resp.json();
                         if (resp.ok && data?.success && data?.videoUrl) {
-                          el.src = data.videoUrl;
+                          el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(data.videoUrl)}`);
                           el.play().catch(() => {});
                           return;
                         }
@@ -2794,52 +2880,47 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               <div className="p-3.5 bg-emerald-950/25 rounded-xl border border-emerald-500/40 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-black text-emerald-300">
-                    📋 ChatGPT मैटर पेस्ट करें (1-Click में Title, Caption व 4 Headlines भरें):
+                    📋 ChatGPT मैटर पेस्ट करें (1-Click में Title, Caption, Location व 4 Headlines भरें):
                   </span>
-                  <span className="text-[10px] text-emerald-200/80">Single / Double दोनों वीडियो के लिए</span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          let txt = '';
+                          if ((window as any).AndroidBridge?.getClipboardText) {
+                            txt = (window as any).AndroidBridge.getClipboardText();
+                          }
+                          if (!txt && navigator.clipboard?.readText) {
+                            txt = await navigator.clipboard.readText();
+                          }
+                          if (txt && txt.trim()) {
+                            setChatGptPasteText(txt);
+                            parseAndFillChatGptMatter(txt);
+                          }
+                        } catch {}
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer"
+                    >
+                      📋 पेस्ट करें व भरें
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => parseAndFillChatGptMatter(chatGptPasteText)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer"
+                    >
+                      ✨ सभी बॉक्स भरें
+                    </button>
+                  </div>
                 </div>
                 <textarea
                   rows={3}
-                  placeholder="ChatGPT से कॉपी किया गया पूरा टेक्स्ट यहाँ पेस्ट करें (मुख्य हेडलाइन, वीडियो कैप्शन, Headline 1..4)..."
+                  value={chatGptPasteText}
+                  placeholder="ChatGPT से कॉपी किया गया पूरा टेक्स्ट यहाँ पेस्ट करें (शीर्षक, कैप्शन, लोकेशन और 4 हेडलाइंस स्पेस के साथ)..."
                   onChange={(e) => {
                     const raw = e.target.value;
-                    if (!raw.trim()) return;
-                    const lines = raw.split(/\r?\n/).map((l) => l.trim());
-                    const getSection = (headerRegex: RegExp, stopRegex: RegExp) => {
-                      const startIdx = lines.findIndex((l) => headerRegex.test(l));
-                      if (startIdx === -1) return '';
-                      const collected: string[] = [];
-                      for (let i = startIdx + 1; i < lines.length; i++) {
-                        if (stopRegex.test(lines[i])) break;
-                        if (lines[i]) collected.push(lines[i]);
-                      }
-                      return collected.join('\n').trim();
-                    };
-                    const titleVal = getSection(/मुख्य\s*हेडलाइन/i, /वीडियो\s*कैप्शन|डिस्क्रिप्शन|चार\s*हेडलाइन्स|Headline\s*1/i);
-                    const capVal = getSection(/वीडियो\s*कैप्शन|डिस्क्रिप्शन/i, /चार\s*हेडलाइन्स|Headline\s*1/i);
-                    const extractH = (n: number) => {
-                      const idx = lines.findIndex((l) => new RegExp(`^Headline\\s*${n}\\b`, 'i').test(l));
-                      if (idx === -1) return '';
-                      for (let i = idx + 1; i < lines.length; i++) {
-                        if (/^Headline\s*\d/i.test(lines[i])) break;
-                        if (lines[i]) return lines[i].slice(0, 100);
-                      }
-                      return '';
-                    };
-                    const h1 = extractH(1);
-                    const h2 = extractH(2);
-                    const h3 = extractH(3);
-                    const h4 = extractH(4);
-                    if (titleVal) setAdminTitle(titleVal.slice(0, 120));
-                    if (capVal) setAdminDescription(capVal);
-                    if (h1 || h2 || h3 || h4) {
-                      setAdminHeadlines((prev) => [
-                        h1 || prev[0] || '',
-                        h2 || prev[1] || '',
-                        h3 || prev[2] || '',
-                        h4 || prev[3] || '',
-                      ]);
-                    }
+                    setChatGptPasteText(raw);
+                    parseAndFillChatGptMatter(raw);
                   }}
                   className="w-full p-2.5 bg-slate-950 border border-emerald-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-hidden"
                 />
@@ -3422,6 +3503,12 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   }}
                   onError={async (e) => {
                     const el = e.currentTarget;
+                    if (activeVideo.videoUrl && activeVideo.videoUrl.startsWith('http') && !activeVideo.videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                      el.dataset.proxiedOnce = '1';
+                      el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(activeVideo.videoUrl)}`);
+                      el.play().catch(() => {});
+                      return;
+                    }
                     if (activeVideo.sourceUrl && el.dataset.refreshedOnce !== '1') {
                       el.dataset.refreshedOnce = '1';
                       try {
@@ -3432,7 +3519,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                         });
                         const data = await resp.json();
                         if (resp.ok && data?.success && data?.videoUrl) {
-                          el.src = data.videoUrl;
+                          el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(data.videoUrl)}`);
                           el.play().catch(() => {});
                           return;
                         }

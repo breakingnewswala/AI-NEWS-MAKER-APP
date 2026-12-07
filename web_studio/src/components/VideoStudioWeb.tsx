@@ -2605,6 +2605,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   // Completed Download State for Fallback Direct Click (Part G.21)
   const [completedDownloadUrl, setCompletedDownloadUrl] = useState<string | null>(null);
   const [completedDownloadFilename, setCompletedDownloadFilename] = useState<string | null>(null);
+  const [videoQuotaLimitModal, setVideoQuotaLimitModal] = useState<{ open: boolean; message: string; coinCost: number; isTrialExpired?: boolean } | null>(null);
+  const [isPayingVideoCoins, setIsPayingVideoCoins] = useState(false);
+  const skipNextVideoQuotaCheckRef = useRef(false);
   const [completedFileSizeLabel, setCompletedFileSizeLabel] = useState<string>('');
   const completedBlobRef = useRef<Blob | null>(null);
   const [isVideoSuccessModalOpen, setIsVideoSuccessModalOpen] = useState<boolean>(false);
@@ -5787,8 +5790,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       return;
     }
 
-    // Daily Video Creation Quota Enforcement (Basic: 3, Advanced: 7, Pro: 15, VIP: 30)
-    if (currentUser?.email) {
+    // Daily Video Creation Quota Enforcement (Basic: 3, Advanced: 7, Pro: 15, VIP: 30; + 199 coin fallback)
+    if (currentUser?.email && !skipNextVideoQuotaCheckRef.current) {
       try {
         const requestId = `req_vid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         const targetVidId = initialVideo?.id || `vid_${activeHeadline.slice(0, 30).replace(/\s+/g, '_')}`;
@@ -5804,10 +5807,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         });
         const quotaData = await quotaRes.json();
         if (quotaRes.status === 403 || quotaData.exhausted || quotaData.trialExpired) {
-          showToast(quotaData.error || 'आज की वीडियो निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।');
-          if (quotaData.trialExpired && typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
-          }
+          setVideoQuotaLimitModal({
+            open: true,
+            message: quotaData.error || 'आज की वीडियो निर्माण दैनिक सीमा समाप्त हो चुकी है।',
+            coinCost: Number(quotaData.extraExportCoinCost || 199),
+            isTrialExpired: Boolean(quotaData.trialExpired),
+          });
           return;
         }
         if (quotaData && quotaData.success) {
@@ -5817,6 +5822,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         console.warn('Video quota consumption check failed, proceeding safely:', e);
       }
     }
+    skipNextVideoQuotaCheckRef.current = false;
 
     const currentExportId = `export_${Date.now()}`;
     activeExportIdRef.current = currentExportId;
@@ -11504,6 +11510,89 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs cursor-pointer shadow-lg shadow-red-600/30 transition active:scale-95"
               >
                 हाँ, रीसेट करें
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Daily Video Quota Exhausted / 199 Coins Fallback Modal */}
+      {videoQuotaLimitModal?.open && (
+        <div className="fixed inset-0 z-[140] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-amber-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-amber-300">
+                  ⚠️ डेली वीडियो लिमिट समाप्त हो गई है
+                </h3>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                  {videoQuotaLimitModal.message}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVideoQuotaLimitModal(null)}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2.5 pt-1">
+              {!videoQuotaLimitModal.isTrialExpired && (
+                <button
+                  type="button"
+                  disabled={isPayingVideoCoins}
+                  onClick={async () => {
+                    if (!currentUser?.email) return;
+                    setIsPayingVideoCoins(true);
+                    try {
+                      const resp = await fetch(getApiUrl('/api/user/consume-video-creation-quota'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          email: currentUser.email,
+                          userId: currentUser.userId,
+                          requestId: `req_vid_coin_${Date.now()}`,
+                          videoId: initialVideo?.id || `vid_coin_${Date.now()}`,
+                          useCoins: true,
+                        }),
+                      });
+                      const data = await resp.json();
+                      if (!resp.ok || !data?.success) {
+                        showToast(data?.error || 'कॉइन्स से एक्सपोर्ट करने में त्रुटि।');
+                        if (data?.insufficientCoins && typeof window !== 'undefined') {
+                          window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                        }
+                        return;
+                      }
+                      window.dispatchEvent(new CustomEvent('ai_news_video_quota_updated', { detail: data }));
+                      window.dispatchEvent(new CustomEvent('ai_news_wallet_updated', { detail: { coinBalance: data.coinBalance } }));
+                      showToast(`✓ ${videoQuotaLimitModal.coinCost} कॉइन्स उपयोग किए गए! वीडियो एक्सपोर्ट शुरू हो रहा है...`);
+                      setVideoQuotaLimitModal(null);
+                      skipNextVideoQuotaCheckRef.current = true;
+                      handleDownloadVideo(false);
+                    } catch {
+                      showToast('कॉइन्स काटने में नेटवर्क त्रुटि।');
+                    } finally {
+                      setIsPayingVideoCoins(false);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg cursor-pointer disabled:opacity-50"
+                >
+                  {isPayingVideoCoins ? 'प्रोसेस हो रहा है...' : `🪙 ${videoQuotaLimitModal.coinCost} कॉइंस से एक्सपोर्ट करें`}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setVideoQuotaLimitModal(null);
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                  }
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm cursor-pointer"
+              >
+                👑 पैकेज अपग्रेड / कॉइंस खरीदें
               </button>
             </div>
           </div>

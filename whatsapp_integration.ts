@@ -3122,25 +3122,39 @@ export function registerWhatsAppIntegration(
       return { reply: null, reason: "gemini_model_missing", errorCategory: "CONFIG_MISSING" };
     }
 
-    const { context: knowledge, errorCategory: kbErr } = await getKnowledgeContext();
-    if (kbErr || !knowledge) {
-      return { reply: null, reason: kbErr === "KNOWLEDGE_BASE_EMPTY" ? "knowledge_gap" : "kb_read_error", errorCategory: kbErr || "KNOWLEDGE_BASE_EMPTY" };
-    }
+    const { context: fetchedKnowledge } = await getKnowledgeContext();
+    const knowledge = (fetchedKnowledge && fetchedKnowledge.trim().length > 10)
+      ? fetchedKnowledge
+      : [
+          "प्लेटफ़ॉर्म: AI News Maker (Breaking News Wala) — स्मार्ट डिजिटल न्यूज़ स्टूडियो।",
+          "सुविधाएँ: 7-चरणों में HD न्यूज़ ग्राफिक कार्ड निर्माण, वीडियो एवं रील्स स्टूडियो, ऑटो ब्रेकिंग न्यूज़ टिकर, और सोशल मीडिया कैप्शन।",
+          "सपोर्ट: किसी भी तकनीकी, बिलिंग या खाता समस्या के लिए support.ainewsmaker@gmail.com पर ईमेल करें या सहायता डेस्क पेज का उपयोग करें।",
+        ].join("\n");
 
-    console.log(`[WhatsApp:Gemini] Gemini API request started with model: ${model}`);
+    const candidateModels = Array.from(new Set([model, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean)));
     try {
       const ai = new GoogleGenAI({ apiKey });
-      const response = await ai.models.generateContent({
-        model,
-        contents: [
-          "आप BREAKING NEWS WALA / AI NEWS MAKER के ग्राहक सहायता सहायक हैं। केवल नीचे दिए गए आधिकारिक ज्ञान-आधार से उत्तर दें। कोई तथ्य, मूल्य, सुविधा, स्थिति, समय-सीमा या नीति न गढ़ें। यदि उत्तर ज्ञान-आधार में नहीं है, तो बिल्कुल HUMAN_HANDOFF लिखें। उत्तर शुद्ध, सरल हिंदी में 2-5 वाक्यों का हो। पासवर्ड, OTP, भुगतान कार्ड, API token या गोपनीय जानकारी कभी न माँगें। ग्राहक की ओर से भुगतान, रिफंड, खाता परिवर्तन या कोई संवेदनशील कार्रवाई स्वयं न करें।",
-          "आधिकारिक ज्ञान-आधार:\n" + knowledge,
-          "ग्राहक का संदेश:\n" + userMessage,
-        ].join("\n\n"),
-      });
-
-      console.log("[WhatsApp:Gemini] Gemini API response received");
-      const answer = String(response.text || "").trim();
+      let answer = "";
+      let lastModelErr: any = null;
+      for (const m of candidateModels) {
+        try {
+          console.log(`[WhatsApp:Gemini] Gemini API request started with model: ${m}`);
+          const response = await ai.models.generateContent({
+            model: m,
+            contents: [
+              "आप BREAKING NEWS WALA / AI NEWS MAKER के ग्राहक सहायता सहायक हैं। नीचे दिए गए आधिकारिक ज्ञान-आधार से सरल, विनम्र हिंदी में 2-4 वाक्यों का उत्तर दें। यदि ग्राहक किसी विशिष्ट खाता/बिलिंग समस्या के लिए मानव सहायता मांगे, तो बिल्कुल HUMAN_HANDOFF लिखें। पासवर्ड, OTP या भुगतान कार्ड विवरण कभी न माँगें।",
+              "आधिकारिक ज्ञान-आधार:\n" + knowledge,
+              "ग्राहक का संदेश:\n" + userMessage,
+            ].join("\n\n"),
+          });
+          answer = String(response.text || "").trim();
+          if (answer) break;
+        } catch (mErr: any) {
+          lastModelErr = mErr;
+          console.warn(`[WhatsApp:Gemini] Model ${m} failed, trying fallback:`, mErr?.message || mErr);
+        }
+      }
+      if (!answer && lastModelErr) throw lastModelErr;
       if (!answer) {
         console.warn("[WhatsApp:Gemini] GEMINI_EMPTY_RESPONSE: Model returned empty text");
         return { reply: null, reason: "gemini_empty_response", errorCategory: "GEMINI_EMPTY_RESPONSE" };
@@ -5604,6 +5618,45 @@ AI News Maker परिवार में आपका हार्दिक �
       };
 
       return res.json({ success: true, conversation });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: String(err?.message || err) });
+    }
+  });
+
+  /**
+   * DELETE /api/admin/whatsapp/conversations/:id
+   * Deletes a conversation and its messages from cache and Firestore.
+   */
+  app.delete("/api/admin/whatsapp/conversations/:id", requireAdmin, async (req: any, res: any) => {
+    try {
+      const convId = String(req.params.id || "").trim();
+      if (!convId) return res.status(400).json({ success: false, error: "Missing conversation ID" });
+
+      conversationCache.delete(convId);
+      for (const [mId, msg] of messageCache.entries()) {
+        if (msg?.conversationId === convId) {
+          messageCache.delete(mId);
+        }
+      }
+
+      if (centralDb?.deleteDoc) {
+        await centralDb.deleteDoc("whatsapp_conversations", convId).catch(() => {});
+      }
+      if (centralDb?.listDocs && centralDb?.deleteDoc) {
+        try {
+          const listRes = await centralDb.listDocs("whatsapp_messages", 400);
+          if (listRes?.success && Array.isArray(listRes.documents)) {
+            for (const doc of listRes.documents) {
+              if (doc.conversationId === convId) {
+                const docId = doc.id || doc.docId || doc.messageId;
+                if (docId) await centralDb.deleteDoc("whatsapp_messages", String(docId)).catch(() => {});
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return res.json({ success: true, deletedId: convId });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: String(err?.message || err) });
     }

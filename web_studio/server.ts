@@ -29661,7 +29661,15 @@ ${(primarySourceHeadline || parsedData.headline || "")}\n${factSentences.slice(0
         }
       }
 
-      // Mandatory Fact-Sheet Regeneration for any remaining invalid or duplicate options
+      // Strict Core Rule Check: If Gemini failed to produce any valid headline at all, fail explicitly instead of faking headlines
+      if (!Array.isArray(parsedData.headlineOptions) || parsedData.headlineOptions.length === 0) {
+        return res.status(502).json({
+          success: false,
+          error: "AI से वैध 5 हेडलाइन विकल्प जनरेट नहीं हो सके। कृपया पुनः प्रयास करें।",
+        });
+      }
+
+      // Mandatory Fact-Sheet Regeneration only for missing/invalid slots (without synthetic prefixes)
       if (!validationReport.valid) {
         for (let i = 0; i < 5; i++) {
           const optRes = validationReport.results[i];
@@ -34621,7 +34629,8 @@ function getDailyVideoLimitForTier(tier = "basic"): { limit: number; displayLimi
 
 app.post("/api/user/consume-video-creation-quota", async (req, res) => {
   try {
-    const { email, userEmail, userId, requestId, videoId, newsId, id, createdAt, trialEndsAt } = req.body || {};
+    const { email, userEmail, userId, requestId, videoId, newsId, id, createdAt, trialEndsAt, useCoins } = req.body || {};
+    const EXTRA_VIDEO_COIN_COST = 199;
     const cleanEmail = (email || userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (userId || "").toString().trim();
     const userKey = cleanEmail || cleanUserId;
@@ -34714,15 +34723,76 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
     }
 
     if (userEntry.count >= videoRule.limit) {
+      if (useCoins === true) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || cleanUserId;
+        if (!rDb.wallets[walletKey]) {
+          rDb.wallets[walletKey] = {
+            userId: cleanUserId || walletKey,
+            userEmail: cleanEmail,
+            coinBalance: 0,
+            totalEarned: 0,
+            totalSpent: 0,
+            updatedAt: Date.now(),
+          };
+        }
+        const currentBalance = Number(rDb.wallets[walletKey].coinBalance || 0);
+        if (currentBalance < EXTRA_VIDEO_COIN_COST) {
+          return res.status(400).json({
+            success: false,
+            insufficientCoins: true,
+            extraExportCoinCost: EXTRA_VIDEO_COIN_COST,
+            availableCoins: currentBalance,
+            error: `दैनिक सीमा समाप्त हो चुकी है। अतिरिक्त वीडियो एक्सपोर्ट के लिए ${EXTRA_VIDEO_COIN_COST} कॉइन्स आवश्यक हैं (उपलब्ध: ${currentBalance} कॉइन्स)। कृपया कॉइंस रिचार्ज करें या पैकेज अपग्रेड करें।`,
+          });
+        }
+        rDb.wallets[walletKey].coinBalance = currentBalance - EXTRA_VIDEO_COIN_COST;
+        rDb.wallets[walletKey].totalSpent = Number(rDb.wallets[walletKey].totalSpent || 0) + EXTRA_VIDEO_COIN_COST;
+        rDb.wallets[walletKey].updatedAt = Date.now();
+        const txId = `tx-vid-extra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        rDb.transactions.unshift({
+          id: txId,
+          transactionId: txId,
+          userId: cleanUserId || walletKey,
+          userEmail: cleanEmail,
+          newsItemId: cleanVideoId || cleanReqId || 'video_export',
+          newsTitle: 'अतिरिक्त वीडियो एक्सपोर्ट',
+          description: `दैनिक सीमा के बाद वीडियो एक्सपोर्ट (-${EXTRA_VIDEO_COIN_COST} कॉइन्स)`,
+          transactionType: "debit",
+          type: "debit",
+          coinAmount: -EXTRA_VIDEO_COIN_COST,
+          amount: -EXTRA_VIDEO_COIN_COST,
+          balanceAfter: rDb.wallets[walletKey].coinBalance,
+          status: "completed",
+          createdAt: Date.now(),
+          createdBy: "system",
+        });
+        saveRewardsDatabase(rDb);
+        userEntry.count += 1;
+        if (cleanReqId) userEntry.processedRequestIds.push(cleanReqId);
+        if (cleanVideoId) userEntry.processedVideoIds.push(cleanVideoId);
+        userEntry.updatedAt = Date.now();
+        saveDailyVideoCreationsDatabase(db);
+        return res.json({
+          success: true,
+          paidWithCoins: true,
+          coinsDeducted: EXTRA_VIDEO_COIN_COST,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          limit: videoRule.limit,
+          usedToday: userEntry.count,
+          remainingToday: 0,
+        });
+      }
       return res.status(403).json({
         success: false,
         exhausted: true,
+        extraExportCoinCost: EXTRA_VIDEO_COIN_COST,
         limit: videoRule.limit,
         displayLimit: videoRule.displayLimit,
         isUnlimitedDisplay: videoRule.isUnlimitedDisplay,
         usedToday: userEntry.count,
         remainingToday: 0,
-        error: `आज की वीडियो निर्माण दैनिक सीमा (${videoRule.limit}/${videoRule.limit}) समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।`,
+        error: `आज की वीडियो निर्माण दैनिक सीमा (${videoRule.limit}/${videoRule.limit}) समाप्त हो चुकी है। आप ${EXTRA_VIDEO_COIN_COST} कॉइन्स से एक्सपोर्ट कर सकते हैं या पैकेज अपग्रेड कर सकते हैं।`,
       });
     }
 

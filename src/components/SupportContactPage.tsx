@@ -209,9 +209,6 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
                   <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2 flex-wrap">
                     <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span>डायरेक्ट WhatsApp क्विक सपोर्ट</span>
-                    <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 font-mono text-xs sm:text-sm font-black tracking-wide">
-                      {APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber}
-                    </span>
                   </h2>
                   <p className="text-[11px] sm:text-xs text-slate-300">
                     आपका संदेश सीधे Master Admin के न्यूज़ रूम और प्रायोरिटी सपोर्ट चैट रूम पर पहुँचेगा।
@@ -236,7 +233,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
               <div className="space-y-0.5">
                 <div className="font-black text-amber-300 flex items-center gap-1.5">
                   <Crown className="w-3.5 h-3.5" />
-                  <span>PRO व VIP DESK डायरेक्ट WhatsApp सपोर्ट ({APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber})</span>
+                  <span>PRO व VIP DESK डायरेक्ट WhatsApp सपोर्ट</span>
                 </div>
                 <p className="text-[11px] text-slate-400">
                   डायरेक्ट लाइव WhatsApp चैट सपोर्ट केवल PRO और VIP DESK मेंबर्स के लिए है। OTP व सिस्टम नोटिफिकेशन {APP_SUPPORT_CONFIG.notificationWhatsAppNumber} से आते हैं।

@@ -212,24 +212,24 @@ export const AdminVipSupportBubble: React.FC<AdminVipSupportBubbleProps> = ({
 
   return (
     <>
-      {/* Floating Master Admin VIP Quick-Chat Bubble */}
+      {/* Floating Normal WhatsApp Support Quick-Chat Bubble */}
       <button
         type="button"
         onClick={() => {
           setIsOpen((prev) => !prev);
           if (!isOpen) fetchSupportSummary(false);
         }}
-        aria-label="VIP व PRO WhatsApp सपोर्ट क्विक चैट खोलें"
+        aria-label="WhatsApp सपोर्ट चैट खोलें"
         className={`fixed ${activeTab === 'studio' ? 'bottom-32' : 'bottom-20'} sm:bottom-5 right-3 sm:right-5 z-[90] flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-full shadow-2xl border transition-all active:scale-95 cursor-pointer ${
           unreadCount > 0
-            ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-amber-500 text-white border-amber-300/70 ring-4 ring-emerald-500/25'
+            ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 text-white border-emerald-300/70 ring-4 ring-emerald-500/25'
             : 'bg-slate-900/95 hover:bg-slate-800 text-emerald-300 border-emerald-500/50 backdrop-blur-md'
         }`}
       >
         <div className="relative flex items-center justify-center">
-          <Crown className={`w-4 h-4 ${unreadCount > 0 ? 'text-amber-200 animate-bounce' : 'text-amber-400'}`} />
+          <MessageSquare className={`w-4 h-4 ${unreadCount > 0 ? 'text-white animate-bounce' : 'text-emerald-400'}`} />
         </div>
-        <span className="text-xs font-black tracking-tight">VIP सपोर्ट</span>
+        <span className="text-xs font-black tracking-tight">सपोर्ट</span>
         {unreadCount > 0 && (
           <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center shadow animate-pulse">
             {unreadCount}

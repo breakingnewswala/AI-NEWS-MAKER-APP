@@ -262,9 +262,12 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
 
   const [headlineOptions, setHeadlineOptions] = useState<string[]>(() => {
     const s = getSavedAiSession();
-    const sourceOpts = (s?.headlineOptions && s.headlineOptions.length > 0)
+    const rawSourceOpts = (s?.headlineOptions && s.headlineOptions.length > 0)
       ? s.headlineOptions
       : (card.headlineOptions && card.headlineOptions.length > 0 ? card.headlineOptions : null);
+    const sourceOpts = rawSourceOpts
+      ? rawSourceOpts.filter((h: string) => h && !h.includes('कृपया स्टेप 3') && !h.includes('अपनी मुख्य खबर का शीर्षक'))
+      : null;
 
     if (sourceOpts && sourceOpts.length >= 5) {
       return sourceOpts.slice(0, 5);
@@ -990,23 +993,28 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
       } catch {}
 
       let opts: string[] = [];
+      const isPlaceholderLine = (txt: string) =>
+        !txt || txt.includes('कृपया स्टेप 3') || txt.includes('अपनी मुख्य खबर का शीर्षक');
       if (Array.isArray(res.headlineOptions) && res.headlineOptions.length > 0) {
         res.headlineOptions.forEach((h: string) => {
           const cleanH = cleanHeadlineText(h);
-          if (cleanH && !opts.includes(cleanH)) opts.push(cleanH);
+          if (!isPlaceholderLine(cleanH) && !opts.includes(cleanH)) opts.push(cleanH);
         });
       }
       if (res.headline) {
         const cleanMain = cleanHeadlineText(res.headline);
-        if (cleanMain && !opts.includes(cleanMain)) {
+        if (!isPlaceholderLine(cleanMain) && !opts.includes(cleanMain)) {
           if (!opts.some((o) => calculateHeadlineSimilarity(o, cleanMain) >= 0.65)) {
             opts.unshift(cleanMain);
           }
         }
       }
 
-      if (opts.length === 0 && res.headline) {
+      if (opts.length === 0 && res.headline && !isPlaceholderLine(res.headline)) {
         opts.push(cleanHeadlineText(res.headline));
+      }
+      if (opts.length === 0) {
+        throw new Error('AI से वैध हेडलाइन जनरेट नहीं हो सकी। कृपया पुनः प्रयास करें।');
       }
 
       const baseTitle = cleanHeadlineText(opts[0] || res.headline || extraData?.title || 'ताज़ा समाचार');

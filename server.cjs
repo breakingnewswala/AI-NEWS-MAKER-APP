@@ -9252,23 +9252,36 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
       console.warn("[WhatsApp:Gemini] CONFIG_MISSING: WHATSAPP_GEMINI_MODEL is not configured");
       return { reply: null, reason: "gemini_model_missing", errorCategory: "CONFIG_MISSING" };
     }
-    const { context: knowledge, errorCategory: kbErr } = await getKnowledgeContext();
-    if (kbErr || !knowledge) {
-      return { reply: null, reason: kbErr === "KNOWLEDGE_BASE_EMPTY" ? "knowledge_gap" : "kb_read_error", errorCategory: kbErr || "KNOWLEDGE_BASE_EMPTY" };
-    }
-    console.log(`[WhatsApp:Gemini] Gemini API request started with model: ${model}`);
+    const { context: fetchedKnowledge } = await getKnowledgeContext();
+    const knowledge = fetchedKnowledge && fetchedKnowledge.trim().length > 10 ? fetchedKnowledge : [
+      "\u092A\u094D\u0932\u0947\u091F\u092B\u093C\u0949\u0930\u094D\u092E: AI News Maker (Breaking News Wala) \u2014 \u0938\u094D\u092E\u093E\u0930\u094D\u091F \u0921\u093F\u091C\u093F\u091F\u0932 \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B\u0964",
+      "\u0938\u0941\u0935\u093F\u0927\u093E\u090F\u0901: 7-\u091A\u0930\u0923\u094B\u0902 \u092E\u0947\u0902 HD \u0928\u094D\u092F\u0942\u091C\u093C \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0915\u093E\u0930\u094D\u0921 \u0928\u093F\u0930\u094D\u092E\u093E\u0923, \u0935\u0940\u0921\u093F\u092F\u094B \u090F\u0935\u0902 \u0930\u0940\u0932\u094D\u0938 \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B, \u0911\u091F\u094B \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u091F\u093F\u0915\u0930, \u0914\u0930 \u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u0915\u0948\u092A\u094D\u0936\u0928\u0964",
+      "\u0938\u092A\u094B\u0930\u094D\u091F: \u0915\u093F\u0938\u0940 \u092D\u0940 \u0924\u0915\u0928\u0940\u0915\u0940, \u092C\u093F\u0932\u093F\u0902\u0917 \u092F\u093E \u0916\u093E\u0924\u093E \u0938\u092E\u0938\u094D\u092F\u093E \u0915\u0947 \u0932\u093F\u090F support.ainewsmaker@gmail.com \u092A\u0930 \u0908\u092E\u0947\u0932 \u0915\u0930\u0947\u0902 \u092F\u093E \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u092A\u0947\u091C \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930\u0947\u0902\u0964"
+    ].join("\n");
+    const candidateModels = Array.from(new Set([model, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean)));
     try {
       const ai = new import_genai.GoogleGenAI({ apiKey });
-      const response = await ai.models.generateContent({
-        model,
-        contents: [
-          "\u0906\u092A BREAKING NEWS WALA / AI NEWS MAKER \u0915\u0947 \u0917\u094D\u0930\u093E\u0939\u0915 \u0938\u0939\u093E\u092F\u0924\u093E \u0938\u0939\u093E\u092F\u0915 \u0939\u0948\u0902\u0964 \u0915\u0947\u0935\u0932 \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u091C\u094D\u091E\u093E\u0928-\u0906\u0927\u093E\u0930 \u0938\u0947 \u0909\u0924\u094D\u0924\u0930 \u0926\u0947\u0902\u0964 \u0915\u094B\u0908 \u0924\u0925\u094D\u092F, \u092E\u0942\u0932\u094D\u092F, \u0938\u0941\u0935\u093F\u0927\u093E, \u0938\u094D\u0925\u093F\u0924\u093F, \u0938\u092E\u092F-\u0938\u0940\u092E\u093E \u092F\u093E \u0928\u0940\u0924\u093F \u0928 \u0917\u0922\u093C\u0947\u0902\u0964 \u092F\u0926\u093F \u0909\u0924\u094D\u0924\u0930 \u091C\u094D\u091E\u093E\u0928-\u0906\u0927\u093E\u0930 \u092E\u0947\u0902 \u0928\u0939\u0940\u0902 \u0939\u0948, \u0924\u094B \u092C\u093F\u0932\u094D\u0915\u0941\u0932 HUMAN_HANDOFF \u0932\u093F\u0916\u0947\u0902\u0964 \u0909\u0924\u094D\u0924\u0930 \u0936\u0941\u0926\u094D\u0927, \u0938\u0930\u0932 \u0939\u093F\u0902\u0926\u0940 \u092E\u0947\u0902 2-5 \u0935\u093E\u0915\u094D\u092F\u094B\u0902 \u0915\u093E \u0939\u094B\u0964 \u092A\u093E\u0938\u0935\u0930\u094D\u0921, OTP, \u092D\u0941\u0917\u0924\u093E\u0928 \u0915\u093E\u0930\u094D\u0921, API token \u092F\u093E \u0917\u094B\u092A\u0928\u0940\u092F \u091C\u093E\u0928\u0915\u093E\u0930\u0940 \u0915\u092D\u0940 \u0928 \u092E\u093E\u0901\u0917\u0947\u0902\u0964 \u0917\u094D\u0930\u093E\u0939\u0915 \u0915\u0940 \u0913\u0930 \u0938\u0947 \u092D\u0941\u0917\u0924\u093E\u0928, \u0930\u093F\u092B\u0902\u0921, \u0916\u093E\u0924\u093E \u092A\u0930\u093F\u0935\u0930\u094D\u0924\u0928 \u092F\u093E \u0915\u094B\u0908 \u0938\u0902\u0935\u0947\u0926\u0928\u0936\u0940\u0932 \u0915\u093E\u0930\u094D\u0930\u0935\u093E\u0908 \u0938\u094D\u0935\u092F\u0902 \u0928 \u0915\u0930\u0947\u0902\u0964",
-          "\u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u091C\u094D\u091E\u093E\u0928-\u0906\u0927\u093E\u0930:\n" + knowledge,
-          "\u0917\u094D\u0930\u093E\u0939\u0915 \u0915\u093E \u0938\u0902\u0926\u0947\u0936:\n" + userMessage
-        ].join("\n\n")
-      });
-      console.log("[WhatsApp:Gemini] Gemini API response received");
-      const answer = String(response.text || "").trim();
+      let answer = "";
+      let lastModelErr = null;
+      for (const m of candidateModels) {
+        try {
+          console.log(`[WhatsApp:Gemini] Gemini API request started with model: ${m}`);
+          const response = await ai.models.generateContent({
+            model: m,
+            contents: [
+              "\u0906\u092A BREAKING NEWS WALA / AI NEWS MAKER \u0915\u0947 \u0917\u094D\u0930\u093E\u0939\u0915 \u0938\u0939\u093E\u092F\u0924\u093E \u0938\u0939\u093E\u092F\u0915 \u0939\u0948\u0902\u0964 \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u091C\u094D\u091E\u093E\u0928-\u0906\u0927\u093E\u0930 \u0938\u0947 \u0938\u0930\u0932, \u0935\u093F\u0928\u092E\u094D\u0930 \u0939\u093F\u0902\u0926\u0940 \u092E\u0947\u0902 2-4 \u0935\u093E\u0915\u094D\u092F\u094B\u0902 \u0915\u093E \u0909\u0924\u094D\u0924\u0930 \u0926\u0947\u0902\u0964 \u092F\u0926\u093F \u0917\u094D\u0930\u093E\u0939\u0915 \u0915\u093F\u0938\u0940 \u0935\u093F\u0936\u093F\u0937\u094D\u091F \u0916\u093E\u0924\u093E/\u092C\u093F\u0932\u093F\u0902\u0917 \u0938\u092E\u0938\u094D\u092F\u093E \u0915\u0947 \u0932\u093F\u090F \u092E\u093E\u0928\u0935 \u0938\u0939\u093E\u092F\u0924\u093E \u092E\u093E\u0902\u0917\u0947, \u0924\u094B \u092C\u093F\u0932\u094D\u0915\u0941\u0932 HUMAN_HANDOFF \u0932\u093F\u0916\u0947\u0902\u0964 \u092A\u093E\u0938\u0935\u0930\u094D\u0921, OTP \u092F\u093E \u092D\u0941\u0917\u0924\u093E\u0928 \u0915\u093E\u0930\u094D\u0921 \u0935\u093F\u0935\u0930\u0923 \u0915\u092D\u0940 \u0928 \u092E\u093E\u0901\u0917\u0947\u0902\u0964",
+              "\u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u091C\u094D\u091E\u093E\u0928-\u0906\u0927\u093E\u0930:\n" + knowledge,
+              "\u0917\u094D\u0930\u093E\u0939\u0915 \u0915\u093E \u0938\u0902\u0926\u0947\u0936:\n" + userMessage
+            ].join("\n\n")
+          });
+          answer = String(response.text || "").trim();
+          if (answer) break;
+        } catch (mErr) {
+          lastModelErr = mErr;
+          console.warn(`[WhatsApp:Gemini] Model ${m} failed, trying fallback:`, mErr?.message || mErr);
+        }
+      }
+      if (!answer && lastModelErr) throw lastModelErr;
       if (!answer) {
         console.warn("[WhatsApp:Gemini] GEMINI_EMPTY_RESPONSE: Model returned empty text");
         return { reply: null, reason: "gemini_empty_response", errorCategory: "GEMINI_EMPTY_RESPONSE" };
@@ -11538,6 +11551,40 @@ _\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915
         customer
       };
       return res.json({ success: true, conversation });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: String(err?.message || err) });
+    }
+  });
+  app2.delete("/api/admin/whatsapp/conversations/:id", requireAdmin, async (req, res) => {
+    try {
+      const convId = String(req.params.id || "").trim();
+      if (!convId) return res.status(400).json({ success: false, error: "Missing conversation ID" });
+      conversationCache.delete(convId);
+      for (const [mId, msg] of messageCache.entries()) {
+        if (msg?.conversationId === convId) {
+          messageCache.delete(mId);
+        }
+      }
+      if (centralDb2?.deleteDoc) {
+        await centralDb2.deleteDoc("whatsapp_conversations", convId).catch(() => {
+        });
+      }
+      if (centralDb2?.listDocs && centralDb2?.deleteDoc) {
+        try {
+          const listRes = await centralDb2.listDocs("whatsapp_messages", 400);
+          if (listRes?.success && Array.isArray(listRes.documents)) {
+            for (const doc of listRes.documents) {
+              if (doc.conversationId === convId) {
+                const docId = doc.id || doc.docId || doc.messageId;
+                if (docId) await centralDb2.deleteDoc("whatsapp_messages", String(docId)).catch(() => {
+                });
+              }
+            }
+          }
+        } catch {
+        }
+      }
+      return res.json({ success: true, deletedId: convId });
     } catch (err) {
       return res.status(500).json({ success: false, error: String(err?.message || err) });
     }
@@ -38649,6 +38696,12 @@ ${factSentences.slice(0, 5).join("\n")}
           console.warn("[News AI] Bounded retry for headline bounds notice:", retryErr?.message?.slice(0, 80));
         }
       }
+      if (!Array.isArray(parsedData.headlineOptions) || parsedData.headlineOptions.length === 0) {
+        return res.status(502).json({
+          success: false,
+          error: "AI \u0938\u0947 \u0935\u0948\u0927 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0935\u093F\u0915\u0932\u094D\u092A \u091C\u0928\u0930\u0947\u091F \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0947\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964"
+        });
+      }
       if (!validationReport.valid) {
         for (let i = 0; i < 5; i++) {
           const optRes = validationReport.results[i];
@@ -42874,7 +42927,8 @@ function getDailyVideoLimitForTier(tier = "basic") {
 }
 app.post("/api/user/consume-video-creation-quota", async (req, res) => {
   try {
-    const { email, userEmail, userId, requestId, videoId, newsId, id, createdAt, trialEndsAt } = req.body || {};
+    const { email, userEmail, userId, requestId, videoId, newsId, id, createdAt, trialEndsAt, useCoins } = req.body || {};
+    const EXTRA_VIDEO_COIN_COST = 199;
     const cleanEmail = (email || userEmail || "").toString().toLowerCase().trim();
     const cleanUserId = (userId || "").toString().trim();
     const userKey = cleanEmail || cleanUserId;
@@ -42953,15 +43007,76 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
       });
     }
     if (userEntry.count >= videoRule.limit) {
+      if (useCoins === true) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || cleanUserId;
+        if (!rDb.wallets[walletKey]) {
+          rDb.wallets[walletKey] = {
+            userId: cleanUserId || walletKey,
+            userEmail: cleanEmail,
+            coinBalance: 0,
+            totalEarned: 0,
+            totalSpent: 0,
+            updatedAt: Date.now()
+          };
+        }
+        const currentBalance = Number(rDb.wallets[walletKey].coinBalance || 0);
+        if (currentBalance < EXTRA_VIDEO_COIN_COST) {
+          return res.status(400).json({
+            success: false,
+            insufficientCoins: true,
+            extraExportCoinCost: EXTRA_VIDEO_COIN_COST,
+            availableCoins: currentBalance,
+            error: `\u0926\u0948\u0928\u093F\u0915 \u0938\u0940\u092E\u093E \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u0940 \u0939\u0948\u0964 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u090F\u0915\u094D\u0938\u092A\u094B\u0930\u094D\u091F \u0915\u0947 \u0932\u093F\u090F ${EXTRA_VIDEO_COIN_COST} \u0915\u0949\u0907\u0928\u094D\u0938 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0902 (\u0909\u092A\u0932\u092C\u094D\u0927: ${currentBalance} \u0915\u0949\u0907\u0928\u094D\u0938)\u0964 \u0915\u0943\u092A\u092F\u093E \u0915\u0949\u0907\u0902\u0938 \u0930\u093F\u091A\u093E\u0930\u094D\u091C \u0915\u0930\u0947\u0902 \u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964`
+          });
+        }
+        rDb.wallets[walletKey].coinBalance = currentBalance - EXTRA_VIDEO_COIN_COST;
+        rDb.wallets[walletKey].totalSpent = Number(rDb.wallets[walletKey].totalSpent || 0) + EXTRA_VIDEO_COIN_COST;
+        rDb.wallets[walletKey].updatedAt = Date.now();
+        const txId = `tx-vid-extra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        rDb.transactions.unshift({
+          id: txId,
+          transactionId: txId,
+          userId: cleanUserId || walletKey,
+          userEmail: cleanEmail,
+          newsItemId: cleanVideoId || cleanReqId || "video_export",
+          newsTitle: "\u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u090F\u0915\u094D\u0938\u092A\u094B\u0930\u094D\u091F",
+          description: `\u0926\u0948\u0928\u093F\u0915 \u0938\u0940\u092E\u093E \u0915\u0947 \u092C\u093E\u0926 \u0935\u0940\u0921\u093F\u092F\u094B \u090F\u0915\u094D\u0938\u092A\u094B\u0930\u094D\u091F (-${EXTRA_VIDEO_COIN_COST} \u0915\u0949\u0907\u0928\u094D\u0938)`,
+          transactionType: "debit",
+          type: "debit",
+          coinAmount: -EXTRA_VIDEO_COIN_COST,
+          amount: -EXTRA_VIDEO_COIN_COST,
+          balanceAfter: rDb.wallets[walletKey].coinBalance,
+          status: "completed",
+          createdAt: Date.now(),
+          createdBy: "system"
+        });
+        saveRewardsDatabase(rDb);
+        userEntry.count += 1;
+        if (cleanReqId) userEntry.processedRequestIds.push(cleanReqId);
+        if (cleanVideoId) userEntry.processedVideoIds.push(cleanVideoId);
+        userEntry.updatedAt = Date.now();
+        saveDailyVideoCreationsDatabase(db);
+        return res.json({
+          success: true,
+          paidWithCoins: true,
+          coinsDeducted: EXTRA_VIDEO_COIN_COST,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          limit: videoRule.limit,
+          usedToday: userEntry.count,
+          remainingToday: 0
+        });
+      }
       return res.status(403).json({
         success: false,
         exhausted: true,
+        extraExportCoinCost: EXTRA_VIDEO_COIN_COST,
         limit: videoRule.limit,
         displayLimit: videoRule.displayLimit,
         isUnlimitedDisplay: videoRule.isUnlimitedDisplay,
         usedToday: userEntry.count,
         remainingToday: 0,
-        error: `\u0906\u091C \u0915\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u0928\u093F\u0930\u094D\u092E\u093E\u0923 \u0926\u0948\u0928\u093F\u0915 \u0938\u0940\u092E\u093E (${videoRule.limit}/${videoRule.limit}) \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0915\u0932 \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902 \u092F\u093E \u092A\u094D\u0932\u093E\u0928 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964`
+        error: `\u0906\u091C \u0915\u0940 \u0935\u0940\u0921\u093F\u092F\u094B \u0928\u093F\u0930\u094D\u092E\u093E\u0923 \u0926\u0948\u0928\u093F\u0915 \u0938\u0940\u092E\u093E (${videoRule.limit}/${videoRule.limit}) \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u0940 \u0939\u0948\u0964 \u0906\u092A ${EXTRA_VIDEO_COIN_COST} \u0915\u0949\u0907\u0928\u094D\u0938 \u0938\u0947 \u090F\u0915\u094D\u0938\u092A\u094B\u0930\u094D\u091F \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902 \u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964`
       });
     }
     userEntry.count += 1;
