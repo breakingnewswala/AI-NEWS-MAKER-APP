@@ -14760,6 +14760,7 @@ try {
   }
 }
 var app = (0, import_express.default)();
+app.disable("x-powered-by");
 app.use((0, import_compression.default)({ threshold: 512, level: 6 }));
 app.set("trust proxy", true);
 var PORT = parseInt(process.env.PORT || "8080", 10);
@@ -31939,7 +31940,7 @@ app.post("/api/admin/videos/upload-file", requireAdminMiddleware, async (req, re
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.post("/api/video/convert-to-mp4", async (req, res) => {
+app.post("/api/video/convert-to-mp4", apiRateLimiter(12, 6e4), async (req, res) => {
   let inPath = "";
   let outPath = "";
   try {
@@ -31951,7 +31952,8 @@ app.post("/api/video/convert-to-mp4", async (req, res) => {
     if (!ffmpegBin) {
       return res.status(503).json({ error: "FFmpeg \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964" });
     }
-    const ext = String(req.query.ext || "webm").replace(/[^a-z0-9]/gi, "").toLowerCase() || "webm";
+    const rawExt = String(req.query.ext || "webm").replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const ext = ["webm", "mp4", "mov", "mkv", "ogg"].includes(rawExt) ? rawExt : "webm";
     const uid = `${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}`;
     inPath = import_path2.default.join(import_os.default.tmpdir(), `anm_in_${uid}.${ext}`);
     outPath = import_path2.default.join(import_os.default.tmpdir(), `anm_out_${uid}.mp4`);
@@ -33329,7 +33331,8 @@ app.get("/api/proxy-video", proxyRateLimiter, async (req, res) => {
       const localPath = import_path2.default.join(process.cwd(), "public", safeRel);
       const resolvedUploads = import_path2.default.resolve(publicUploadsDir);
       const resolvedTarget = import_path2.default.resolve(localPath);
-      if (resolvedTarget.startsWith(resolvedUploads) && import_fs2.default.existsSync(resolvedTarget)) {
+      if (resolvedTarget.startsWith(resolvedUploads + import_path2.default.sep) && import_fs2.default.existsSync(resolvedTarget)) {
+        res.removeHeader("Content-Type");
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
         res.setHeader("Accept-Ranges", "bytes");

@@ -118,6 +118,7 @@ try {
 }
 
 export const app = express();
+app.disable("x-powered-by");
 app.use(compression({ threshold: 512, level: 6 }));
 app.set("trust proxy", true);
 const PORT = parseInt(process.env.PORT || "8080", 10);
@@ -20832,7 +20833,7 @@ app.post("/api/admin/videos/upload-file", requireAdminMiddleware, async (req, re
 });
 
 // 5b. POST /api/video/convert-to-mp4 - Transcode mobile WebM / VFR MediaRecorder output to universal H.264 AAC MP4
-app.post("/api/video/convert-to-mp4", async (req, res) => {
+app.post("/api/video/convert-to-mp4", apiRateLimiter(12, 60000), async (req, res) => {
   let inPath = "";
   let outPath = "";
   try {
@@ -20849,7 +20850,8 @@ app.post("/api/video/convert-to-mp4", async (req, res) => {
     if (!ffmpegBin) {
       return res.status(503).json({ error: "FFmpeg उपलब्ध नहीं है।" });
     }
-    const ext = String(req.query.ext || "webm").replace(/[^a-z0-9]/gi, "").toLowerCase() || "webm";
+    const rawExt = String(req.query.ext || "webm").replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const ext = ["webm", "mp4", "mov", "mkv", "ogg"].includes(rawExt) ? rawExt : "webm";
     const uid = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
     inPath = path.join(os.tmpdir(), `anm_in_${uid}.${ext}`);
     outPath = path.join(os.tmpdir(), `anm_out_${uid}.mp4`);
@@ -22490,7 +22492,8 @@ app.get("/api/proxy-video", proxyRateLimiter, async (req, res) => {
       const localPath = path.join(process.cwd(), "public", safeRel);
       const resolvedUploads = path.resolve(publicUploadsDir);
       const resolvedTarget = path.resolve(localPath);
-      if (resolvedTarget.startsWith(resolvedUploads) && fs.existsSync(resolvedTarget)) {
+      if (resolvedTarget.startsWith(resolvedUploads + path.sep) && fs.existsSync(resolvedTarget)) {
+        res.removeHeader("Content-Type");
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
         res.setHeader("Accept-Ranges", "bytes");

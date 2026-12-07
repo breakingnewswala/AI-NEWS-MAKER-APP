@@ -59,6 +59,13 @@ service cloud.firestore {
       return isAdmin() || incoming().tier == null || incoming().tier == 'free' || incoming().tier == 'basic';
     }
 
+    function isAllowedInitialLock() {
+      return isAdmin() || (
+        (!('isLocked' in incoming()) || incoming().isLocked == false) &&
+        (!('isMobileLocked' in incoming()) || incoming().isMobileLocked == false)
+      );
+    }
+
     function isValidNewsPost(data) {
       return data.keys().hasAll(['id', 'title', 'summary', 'timestamp'])
         && data.keys().hasOnly([
@@ -85,14 +92,29 @@ service cloud.firestore {
              'avatarUrl', 'photoUrl', 'isLocked', 'isMobileLocked', 'createdAt', 'lastLoginAt', 'updatedAt'
            ])
         && (data.uid == request.auth.uid || isAdmin())
-        && data.email is string && data.email.size() <= 200;
+        && data.email is string && data.email.size() <= 200
+        && (!('name' in data) || (data.name is string && data.name.size() <= 150))
+        && (!('channelName' in data) || (data.channelName is string && data.channelName.size() <= 150))
+        && (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 32));
     }
 
     function isValidDraft(data) {
       return data.keys().hasAll(['id', 'userId', 'updatedAt'])
         && data.keys().hasOnly(['id', 'userId', 'headline', 'summary', 'cardData', 'updatedAt'])
         && data.userId == request.auth.uid
-        && data.id is string && data.id.size() <= 128;
+        && data.id is string && data.id.size() <= 128
+        && (!('headline' in data) || (data.headline is string && data.headline.size() <= 500))
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 3000));
+    }
+
+    function isValidSupportRequest(data) {
+      return data.keys().hasAll(['userId', 'message'])
+        && data.keys().hasOnly(['id', 'userId', 'userEmail', 'userName', 'subject', 'message', 'category', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 200))
+        && (!('subject' in data) || (data.subject is string && data.subject.size() <= 200))
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 5000
+        && (!('status' in data) || data.status == 'open' || isAdmin());
     }
 
     // Collection Rules
@@ -132,16 +154,20 @@ service cloud.firestore {
       allow create: if (isOwner(userId) || isAdmin())
                     && isValidUserProfile(incoming())
                     && isAllowedInitialRole()
-                    && isAllowedInitialTier();
+                    && isAllowedInitialTier()
+                    && isAllowedInitialLock();
       allow update: if (isOwner(userId) || isAdmin())
                     && isValidUserProfile(incoming())
                     && isUnchangedOrAdmin('role')
-                    && isUnchangedOrAdmin('tier');
+                    && isUnchangedOrAdmin('tier')
+                    && isUnchangedOrAdmin('isLocked')
+                    && isUnchangedOrAdmin('isMobileLocked');
       allow delete: if isAdmin();
 
       // Nested Drafts subcollection
       match /drafts/{draftId} {
-        allow read, write: if isOwner(userId) && isValidId(draftId);
+        allow read, delete: if isOwner(userId) && isValidId(draftId);
+        allow create, update: if isOwner(userId) && isValidId(draftId) && isValidDraft(incoming());
       }
     }
 
@@ -152,7 +178,7 @@ service cloud.firestore {
         resource.data.userEmail == request.auth.token.email ||
         isAdmin()
       );
-      allow create: if isSignedIn() && isValidId(inquiryId);
+      allow create: if isSignedIn() && isValidId(inquiryId) && isValidSupportRequest(incoming());
       allow update: if isSignedIn() && isAdmin();
       allow delete: if isAdmin();
     }

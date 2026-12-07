@@ -210,7 +210,6 @@ export interface NewsCardData {
   extractedArticlePhotos?: string[];
 
   // Template specific attributes
-  speakerName?: string; // For jacket-quote (बयान देने वाले का नाम)
   speakerTitle?: string; // For jacket-quote (पद / पदवी)
   breakingUrgencyBadge?: string; // For jacket-breaking-red (e.g. ⚡ सुपर ब्रेकिंग)
   investigationCaseNumber?: string; // For jacket-investigation (e.g. पड़ताल / एक्सक्लूसिव)

@@ -2814,7 +2814,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                   AI NEWS MAKER APP
                 </h4>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">
-                  Android & PWA
+                  एंड्रॉयड और PWA
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">
@@ -2831,7 +2831,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
               className="flex-1 md:flex-initial justify-center px-2 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-slate-950 font-black text-[11px] sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>PWA Install</span>
+              <span>PWA इंस्टॉल</span>
             </button>
 
             {/* Google Play Store Button */}
@@ -2843,7 +2843,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                 className="flex-1 md:flex-initial justify-center px-2 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-[11px] sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 whitespace-nowrap"
               >
                 <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>Google Play Store</span>
+                <span>गूगल प्ले स्टोर</span>
               </a>
             )}
 
@@ -2870,7 +2870,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
           <div className="pt-3 border-t border-slate-800/80 bg-slate-950/80 rounded-xl p-4 space-y-3 animate-in fade-in duration-150">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <label className="text-xs font-black text-amber-300 flex items-center gap-2">
-                <span>Google Play Store App Link</span>
+                <span>गूगल प्ले स्टोर ऐप लिंक</span>
                 <span className="text-[10px] text-slate-400 font-normal">(केवल मास्टर एडमिन)</span>
               </label>
               {playStoreSaveMsg && (

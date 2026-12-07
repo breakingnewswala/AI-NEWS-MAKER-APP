@@ -427,7 +427,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
             onClick={() => onNavigateToTab?.('terms')}
             className="hover:text-amber-300 underline cursor-pointer"
           >
-            Terms & Conditions
+            नियम एवं शर्तें (Terms & Conditions)
           </button>
           <span>•</span>
           <button
@@ -435,7 +435,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
             onClick={() => onNavigateToTab?.('privacy')}
             className="hover:text-amber-300 underline cursor-pointer"
           >
-            Privacy Policy
+            गोपनीयता नीति (Privacy Policy)
           </button>
           <span>•</span>
           <button
@@ -443,7 +443,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
             onClick={() => onNavigateToTab?.('delete-account')}
             className="hover:text-amber-300 underline cursor-pointer"
           >
-            Account Deletion
+            खाता हटाएं (Account Deletion)
           </button>
         </div>
       </div>

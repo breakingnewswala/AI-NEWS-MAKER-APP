@@ -919,6 +919,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       'Special Frame': 'स्पेशल फ्रेम',
       'Special Frames': 'स्पेशल फ्रेम',
       'Bonus Frame': 'बोनस फ्रेम',
+      'TEST_FRAMES': 'टेस्ट फ्रेम्स',
     };
     return map[catName] || catName;
   };
@@ -941,7 +942,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           const c = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || 'Regular Frame');
           return c === 'Custom Frames';
         }).length;
-        return { id: catName, label: 'My Frames', badge: `${savedCount + customDynamicCount + favCount + 1}` };
+        return { id: catName, label: getFrameCategoryHindiLabel('My Frames'), badge: `${savedCount + customDynamicCount + favCount + 1}` };
       }
       const count = currentFrameOptions.filter((f) => {
         const cfg = getTemplateConfig(f.id);
@@ -951,12 +952,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         const c = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || 'Regular Frame');
         return c === normCatName;
       }).length;
-      return { id: catName, label: catName, badge: `${count}` };
+      return { id: catName, label: getFrameCategoryHindiLabel(catName), badge: `${count}` };
     });
 
     if (isMaster || isAdmin) {
       const testCount = currentFrameOptions.filter((f) => f.categoryLabel === 'TEST_FRAMES' || (f as any).isTestFrame).length;
-      list.unshift({ id: 'TEST_FRAMES', label: 'TEST_FRAMES', badge: `${testCount}` });
+      list.unshift({ id: 'TEST_FRAMES', label: getFrameCategoryHindiLabel('TEST_FRAMES'), badge: `${testCount}` });
     }
     return list;
   }, [currentFrameOptions, savedCustomFramesList, favoriteFrameIds, isMaster, isAdmin]);
@@ -1713,48 +1714,48 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           {[
             {
               id: 'breaking-3d-en',
-              title: '3D BOLD RED (English)',
-              subtitle: 'BREAKING NEWS (सैंपल 3D)',
+              title: '3D बोल्ड लाल (अंग्रेज़ी)',
+              subtitle: 'ब्रेकिंग न्यूज़ (अंग्रेज़ी 3D)',
             },
             {
               id: 'breaking-3d-hi',
-              title: '3D BOLD RED (Hindi)',
+              title: '3D बोल्ड लाल (हिंदी)',
               subtitle: 'ब्रेकिंग न्यूज़ (हिंदी 3D)',
             },
             {
               id: 'breaking-flat-red',
-              title: 'Flat Bold Red (कम 3D)',
-              subtitle: 'BREAKING NEWS (Clean)',
+              title: 'फ्लैट बोल्ड लाल (साफ़)',
+              subtitle: 'ब्रेकिंग न्यूज़ (सादा)',
             },
             {
               id: 'breaking-solid-bar',
-              title: 'Solid TV Red Bar',
+              title: 'सॉलिड टीवी लाल पट्टी',
               subtitle: 'लाल टीवी प्लेट बार',
             },
             {
               id: 'breaking-simple-hi',
-              title: 'Simple Hindi Bold',
+              title: 'सरल हिंदी बोल्ड',
               subtitle: 'ब्रेकिंग न्यूज़ (साफ़ हिंदी)',
             },
             {
               id: 'breaking-ribbon',
-              title: 'Glossy 3D Ribbon',
-              subtitle: '★ BREAKING NEWS ★',
+              title: 'ग्लॉसी 3D रिबन',
+              subtitle: '★ ब्रेकिंग न्यूज़ ★',
             },
             {
               id: 'breaking-gold',
-              title: '⚡ Gold & Red',
-              subtitle: 'BIG BREAKING / बड़ी ख़बर',
+              title: '⚡ गोल्ड व लाल',
+              subtitle: 'बड़ी ख़बर / बिग ब्रेकिंग',
             },
             {
               id: 'breaking-duotone',
-              title: 'Duotone Red/Black',
-              subtitle: 'BREAKING / NEWS',
+              title: 'डुओटोन लाल/काला',
+              subtitle: 'ब्रेकिंग / न्यूज़',
             },
             {
               id: 'breaking-exclusive',
-              title: 'Exclusive Gold Pill',
-              subtitle: 'EXCLUSIVE + BOLD RED',
+              title: 'एक्सक्लूसिव गोल्ड पिल',
+              subtitle: 'एक्सक्लूसिव + बोल्ड लाल',
             },
           ].map((st) => {
             const isSelected = (card.textBreakingStyle || 'breaking-3d-en') === st.id;
@@ -2195,7 +2196,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               <span>मास्टर निर्देश सक्रिय — सभी पुराने टेम्पलेट्स डिलीट किए गए</span>
             </div>
             <p className="text-xs text-neutral-300 leading-relaxed">
-              सिस्टम पूरी तरह से रीसेट हो चुका है। जैसे ही आप <strong>Graphic 1, Graphic 2, Graphic 3...</strong> सैंपल इमेजेज प्रदान करेंगे, उनके अनुसार सटीक लेआउट (Headline, Photo, Logo, Location, Footer) अपनी संबंधित कैटेगरी में लोड हो जाएंगे।
+              सिस्टम पूरी तरह से रीसेट हो चुका है। जैसे ही आप <strong>ग्राफ़िक 1, ग्राफ़िक 2, ग्राफ़िक 3...</strong> सैंपल इमेजेज प्रदान करेंगे, उनके अनुसार सटीक लेआउट (हेडलाइन, फोटो, लोगो, लोकेशन, फ़ुटर) अपनी संबंधित कैटेगरी में लोड हो जाएंगे।
             </p>
           </div>
         ) : (
@@ -2464,7 +2465,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           </button>
                           {canUseCustomHF && (activeHeaderPng || activeFooterPng) && (
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                              Custom H/F
+                              कस्टम हेडर/फुटर
                             </span>
                           )}
                           <span
@@ -3847,8 +3848,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <span className="text-[10px] text-neutral-400 font-semibold block mb-1">शैडो (Shadow):</span>
                 <div className="grid grid-cols-2 gap-1">
                   {[
-                    { val: true, label: 'ON' },
-                    { val: false, label: 'OFF' },
+                    { val: true, label: 'चालू' },
+                    { val: false, label: 'बंद' },
                   ].map((opt) => (
                     <button
                       key={String(opt.val)}
@@ -3869,8 +3870,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <span className="text-[10px] text-neutral-400 font-semibold block mb-1">आउटर लाइन (Outline):</span>
                 <div className="grid grid-cols-2 gap-1">
                   {[
-                    { val: true, label: 'ON' },
-                    { val: false, label: 'OFF' },
+                    { val: true, label: 'चालू' },
+                    { val: false, label: 'बंद' },
                   ].map((opt) => (
                     <button
                       key={String(opt.val)}
@@ -4076,8 +4077,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <span className="text-[10px] text-neutral-400 font-semibold block mb-1">शैडो (Shadow):</span>
                   <div className="grid grid-cols-2 gap-1">
                     {[
-                      { val: true, label: 'ON' },
-                      { val: false, label: 'OFF' },
+                      { val: true, label: 'चालू' },
+                      { val: false, label: 'बंद' },
                     ].map((opt) => (
                       <button
                         key={String(opt.val)}
@@ -4098,8 +4099,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <span className="text-[10px] text-neutral-400 font-semibold block mb-1">आउटर लाइन (Outline):</span>
                   <div className="grid grid-cols-2 gap-1">
                     {[
-                      { val: true, label: 'ON' },
-                      { val: false, label: 'OFF' },
+                      { val: true, label: 'चालू' },
+                      { val: false, label: 'बंद' },
                     ].map((opt) => (
                       <button
                         key={String(opt.val)}
@@ -4124,7 +4125,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   <span className="text-[10px] text-neutral-400 font-semibold block mb-1">सब-हेडलाइन कलर:</span>
                   <div className="flex items-center gap-1 flex-wrap">
                     {[
-                      { hex: '', label: 'Auto' },
+                      { hex: '', label: 'ऑटो' },
                       { hex: '#FFFFFF', label: 'सफेद' },
                       { hex: '#0F172A', label: 'काला' },
                       { hex: '#B91C1C', label: 'लाल' },

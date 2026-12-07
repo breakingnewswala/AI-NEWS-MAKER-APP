@@ -1,5 +1,5 @@
 // Service Worker for Progressive Web App (PWA) & Web Push Notifications
-const CACHE_NAME = 'news-graphic-studio-v2026-11-09-v1';
+const CACHE_NAME = 'news-graphic-studio-v2026-12-08-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -20,9 +20,54 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Pass through requests naturally with network first, fallback to cache
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return;
+  }
+
+  // Bypass cross-origin, API, and dynamic upload requests
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
+
+  // Cache-first for immutable hashed Vite bundles under /assets/
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const networkResp = await fetch(req);
+          if (networkResp && networkResp.ok) {
+            cache.put(req, networkResp.clone()).catch(() => {});
+          }
+          return networkResp;
+        } catch {
+          return Response.error();
+        }
+      })
+    );
+    return;
+  }
+
+  // Network-first with cache fallback for HTML / same-origin static files
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(req)
+      .then((networkResp) => {
+        if (networkResp && networkResp.ok && req.mode !== 'navigate') {
+          const copy = networkResp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return networkResp;
+      })
+      .catch(async () => {
+        const cached = await caches.match(req);
+        return cached || Response.error();
+      })
   );
 });
 

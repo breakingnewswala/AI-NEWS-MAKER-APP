@@ -9123,8 +9123,7 @@ function triggerGraphicWelcomeReward() {
         } catch (fallbackErr) {
           console.warn('Direct fallback failed:', fallbackErr);
         }
-        triggerGraphicWelcomeReward();
-        resolve(true);
+        reject(new Error('ग्राफ़िक इमेज तैयार करने में त्रुटि आई। कृपया फ़ोटो पुनः लोड कर डाउनलोड करें।'));
       }
     } catch (err) {
       console.error('downloadCanvas error:', err);

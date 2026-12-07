@@ -10349,7 +10349,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
                 <div className="space-y-1.5">
                   <span className="px-3 py-1 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black rounded-full uppercase tracking-wider inline-block">
-                    Coming Soon · जल्द आ रहा है
+                    जल्द आ रहा है
                   </span>
                   <h3 className="text-xl sm:text-2xl font-black text-white">
                     एडवांस्ड वीडियो स्टूडियो मोड
@@ -10357,7 +10357,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  <strong className="text-amber-300">Studio Mode</strong> में आप अपनी पूरी खबर, मल्टीपल वीडियो क्लिप्स, टाइमलाइन व एडवांस्ड वीडियो एडिटिंग एक ही जगह आसानी से कर सकेंगे।
+                  <strong className="text-amber-300">स्टूडियो मोड</strong> में आप अपनी पूरी खबर, मल्टीपल वीडियो क्लिप्स, टाइमलाइन व एडवांस्ड वीडियो एडिटिंग एक ही जगह आसानी से कर सकेंगे।
                 </p>
 
                 <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl text-[11px] text-slate-400 leading-relaxed">

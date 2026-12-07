@@ -361,7 +361,7 @@ export const AccountDeletionPage: React.FC<AccountDeletionPageProps> = ({
             onClick={() => onNavigateToTab?.('terms')}
             className="hover:text-amber-300 underline cursor-pointer"
           >
-            Terms & Conditions
+            नियम एवं शर्तें (Terms & Conditions)
           </button>
           <span>•</span>
           <button
@@ -369,7 +369,7 @@ export const AccountDeletionPage: React.FC<AccountDeletionPageProps> = ({
             onClick={() => onNavigateToTab?.('privacy')}
             className="hover:text-amber-300 underline cursor-pointer"
           >
-            Privacy Policy
+            गोपनीयता नीति (Privacy Policy)
           </button>
           <span>•</span>
           <button
@@ -377,7 +377,7 @@ export const AccountDeletionPage: React.FC<AccountDeletionPageProps> = ({
             onClick={() => onNavigateToTab?.('support')}
             className="hover:text-amber-300 underline cursor-pointer"
           >
-            Support / Contact Us
+            सहायता / संपर्क करें
           </button>
         </div>
       </div>

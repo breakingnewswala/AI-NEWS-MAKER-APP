@@ -4035,11 +4035,11 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
             <div className="w-full flex items-center gap-2 overflow-x-auto pb-1">
               {[
                 { id: 'ALL', label: 'सभी श्रेणियां (All Users)', count: planUsers.filter(u => !isSyntheticTestAccount(u)).length, color: 'from-slate-700 to-slate-800' },
-                { id: 'BASIC', label: '1. Basic Users', count: planUsers.filter(u => !isSyntheticTestAccount(u) && (u.tier || 'basic').toLowerCase() === 'basic').length, color: 'from-amber-600 to-amber-700' },
-                { id: 'ADVANCED', label: '2. Advanced Users', count: planUsers.filter(u => !isSyntheticTestAccount(u) && (u.tier || '').toLowerCase() === 'advanced').length, color: 'from-blue-600 to-blue-700' },
-                { id: 'PRO', label: '3. Pro Users', count: planUsers.filter(u => !isSyntheticTestAccount(u) && ['pro', 'professional'].includes((u.tier || '').toLowerCase())).length, color: 'from-purple-600 to-purple-700' },
-                { id: 'VIP', label: '4. VIP Desk Users', count: planUsers.filter(u => !isSyntheticTestAccount(u) && ['vip', 'ultra'].includes((u.tier || '').toLowerCase())).length, color: 'from-emerald-600 to-emerald-700' },
-                { id: 'TEST', label: '5. Test Users', count: planUsers.filter(u => isSyntheticTestAccount(u)).length, color: 'from-rose-600 to-rose-700' },
+                { id: 'BASIC', label: '1. बेसिक यूज़र्स', count: planUsers.filter(u => !isSyntheticTestAccount(u) && (u.tier || 'basic').toLowerCase() === 'basic').length, color: 'from-amber-600 to-amber-700' },
+                { id: 'ADVANCED', label: '2. एडवांस यूज़र्स', count: planUsers.filter(u => !isSyntheticTestAccount(u) && (u.tier || '').toLowerCase() === 'advanced').length, color: 'from-blue-600 to-blue-700' },
+                { id: 'PRO', label: '3. प्रो यूज़र्स', count: planUsers.filter(u => !isSyntheticTestAccount(u) && ['pro', 'professional'].includes((u.tier || '').toLowerCase())).length, color: 'from-purple-600 to-purple-700' },
+                { id: 'VIP', label: '4. VIP डेस्क यूज़र्स', count: planUsers.filter(u => !isSyntheticTestAccount(u) && ['vip', 'ultra'].includes((u.tier || '').toLowerCase())).length, color: 'from-emerald-600 to-emerald-700' },
+                { id: 'TEST', label: '5. टेस्ट यूज़र्स', count: planUsers.filter(u => isSyntheticTestAccount(u)).length, color: 'from-rose-600 to-rose-700' },
               ].map((cat) => {
                 const isActive = userTierCategory === cat.id;
                 return (

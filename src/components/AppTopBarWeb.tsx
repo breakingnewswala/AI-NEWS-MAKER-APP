@@ -21,7 +21,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 const AppGuideModal = React.lazy(() => import('./AppGuideModal').then((m) => ({ default: m.AppGuideModal })));
-import { CoinRechargeModal } from './CoinRechargeModal';
+const CoinRechargeModal = React.lazy(() => import('./CoinRechargeModal').then((m) => ({ default: m.CoinRechargeModal })));
 import { ReporterUser } from './LoginModal';
 import { ThemeToggle } from './ThemeToggle';
 import {
@@ -281,6 +281,7 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
             >
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-tr from-amber-400 via-red-500 to-amber-400 p-[1.5px] shadow-md shadow-red-950/20 group-hover:scale-105 transition-transform flex items-center justify-center overflow-hidden ring-2 ring-amber-400/30">
                 <picture>
+                  <source srcSet="/assets/ai_news_maker_logo.webp" type="image/webp" />
                   <img
                     src="/assets/ai_news_maker_logo.png?v=3"
                     alt="AI NEWS MAKER Logo"
@@ -748,13 +749,17 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
       </header>
 
       {/* Dedicated Coin Wallet & Recharge Modal (Mounted outside sticky backdrop-blur header) */}
-      <CoinRechargeModal
-        isOpen={isCoinRechargeModalOpen}
-        onClose={() => setIsCoinRechargeModalOpen(false)}
-        currentUserEmail={currentUser?.email}
-        currentUserId={(currentUser as any)?.userId || (currentUser as any)?.uid}
-        onBalanceUpdated={(newBal) => setWalletBalance(newBal)}
-      />
+      {isCoinRechargeModalOpen && (
+        <React.Suspense fallback={null}>
+          <CoinRechargeModal
+            isOpen={isCoinRechargeModalOpen}
+            onClose={() => setIsCoinRechargeModalOpen(false)}
+            currentUserEmail={currentUser?.email}
+            currentUserId={(currentUser as any)?.userId || (currentUser as any)?.uid}
+            onBalanceUpdated={(newBal) => setWalletBalance(newBal)}
+          />
+        </React.Suspense>
+      )}
     </>
   );
 };

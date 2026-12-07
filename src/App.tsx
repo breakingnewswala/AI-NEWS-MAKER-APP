@@ -94,14 +94,14 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CoinQuotaPackModal } from './components/CoinQuotaPackModal';
+const CoinQuotaPackModal = lazyWithRetry(() => import('./components/CoinQuotaPackModal').then((m) => ({ default: m.CoinQuotaPackModal })), 'CoinQuotaPackModal');
 const VideoStudioWeb = lazyWithRetry(() => import('./components/VideoStudioWeb').then((m) => ({ default: m.VideoStudioWeb })), 'VideoStudioWeb');
 const RemotionTestStudio = lazyWithRetry(() => import('./components/RemotionTestStudio').then((m) => ({ default: m.RemotionTestStudio })), 'RemotionTestStudio');
 import { FRAME_OPTIONS } from './lib/HeaderDesigns';
 import type { AutoFillNewsData } from './components/InlineAiNewsTools';
 import { AppTopBarWeb } from './components/AppTopBarWeb';
 import { AppBottomBarWeb } from './components/AppBottomBarWeb';
-import { HomeScreenWeb } from './components/HomeScreenWeb';
+const HomeScreenWeb = lazyWithRetry(() => import('./components/HomeScreenWeb').then((m) => ({ default: m.HomeScreenWeb })), 'HomeScreenWeb');
 const VideosScreenWeb = lazyWithRetry(() => import('./components/VideosScreenWeb').then((m) => ({ default: m.VideosScreenWeb })), 'VideosScreenWeb');
 const ProfileScreenWeb = lazyWithRetry(() => import('./components/ProfileScreenWeb').then((m) => ({ default: m.ProfileScreenWeb })), 'ProfileScreenWeb');
 const NewsroomScreenWeb = lazyWithRetry(() => import('./components/NewsroomScreenWeb').then((m) => ({ default: m.NewsroomScreenWeb })), 'NewsroomScreenWeb');
@@ -111,7 +111,7 @@ const PrivacyPolicyPage = lazyWithRetry(() => import('./components/PrivacyPolicy
 const AccountDeletionPage = lazyWithRetry(() => import('./components/AccountDeletionPage').then((m) => ({ default: m.AccountDeletionPage })), 'AccountDeletionPage');
 const SupportContactPage = lazyWithRetry(() => import('./components/SupportContactPage').then((m) => ({ default: m.SupportContactPage })), 'SupportContactPage');
 const RefundCancellationPolicyPage = lazyWithRetry(() => import('./components/RefundCancellationPolicyPage').then((m) => ({ default: m.RefundCancellationPolicyPage })), 'RefundCancellationPolicyPage');
-import { AppFooterWeb } from './components/AppFooterWeb';
+const AppFooterWeb = lazyWithRetry(() => import('./components/AppFooterWeb').then((m) => ({ default: m.AppFooterWeb })), 'AppFooterWeb');
 const GraphicStudioGuideModal = lazyWithRetry(() => import('./components/GraphicStudioGuideModal').then((m) => ({ default: m.GraphicStudioGuideModal })), 'GraphicStudioGuideModal');
 const PackagePurchaseModal = lazyWithRetry(() => import('./components/PackagePurchaseModal').then((m) => ({ default: m.PackagePurchaseModal })), 'PackagePurchaseModal');
 const AdminVipSupportBubble = lazyWithRetry(() => import('./components/AdminVipSupportBubble').then((m) => ({ default: m.AdminVipSupportBubble })), 'AdminVipSupportBubble');
@@ -916,49 +916,49 @@ export default function App() {
       };
     }
 
-    let pageName = 'Studio';
+    let pageName = 'स्टूडियो';
     let description = '';
     let canonical = `${base}/${tab}`;
 
     switch (tab) {
       case 'studio':
       case 'generator':
-        pageName = 'Studio'; // title: 'Studio'
+        pageName = 'स्टूडियो';
         description = 'एआई फोटो फ्रेम जनरेटर — 4:5 व 9:16 पोर्ट्रेट फ्रेम, कस्टमाइज़ेबल हेडलाइन, लोगो और स्मार्ट लोकेशन बैज।';
         canonical = `${base}/studio`;
         break;
       case 'videos':
-        pageName = 'Video & Reels'; // title: 'Video & Reels'
+        pageName = 'वीडियो और रील्स';
         description = 'एआई वीडियो न्यूज़ स्टूडियो — प्रोफेशनल वीडियो हेडलाइंस, लोअर-थर्ड्स, ब्रेकिंग न्यूज़ वीडियो रील्स और ऑडियो मिक्सर।';
         canonical = `${base}/videos`;
         break;
       case 'newsroom':
-        pageName = 'Newsroom'; // title: 'Newsroom'
+        pageName = 'न्यूज़ रूम';
         description = 'लाइव डिजिटल न्यूज़ रूम — प्रमाणित संपादकीय समाचार, ताज़ा सुर्खियाँ और मल्टी-सोर्स आरएसएस फ़ीड।';
         canonical = `${base}/newsroom`;
         break;
       case 'epaper':
-        pageName = 'E-Paper';
+        pageName = 'ई-पेपर';
         description = 'डिजिटल ई-पेपर न्यूज़ डेस्क — समाचार पत्र शैली में तैयार करें डिजिटल ई-पेपर पेज।';
         canonical = `${base}/epaper`;
         break;
       case 'admin':
-        pageName = 'Admin';
+        pageName = 'एडमिन पैनल';
         description = 'मास्टर एडमिन कंट्रोल पैनल — टेम्प्लेट, फ्रेम मॉडरेशन और चैनल प्रबंधन।';
         canonical = `${base}/admin`;
         break;
       case 'profile':
-        pageName = 'Profile'; // title: 'Profile'
+        pageName = 'प्रोफ़ाइल';
         description = 'एआई न्यूज़ मेकर सब्सक्रिप्शन प्लांस, कॉइन्स वॉलेट और रिपोर्टर प्रोफ़ाइल सेटिंग्स।';
         canonical = `${base}/profile`;
         break;
       case 'terms':
-        pageName = 'Terms & Conditions';
+        pageName = 'नियम एवं शर्तें';
         description = 'एआई न्यूज़ मेकर नियम और शर्तें — आधिकारिक सेवा दिशा-निर्देश और उपयोग नीति।';
         canonical = `${base}/terms`;
         break;
       case 'privacy':
-        pageName = 'Privacy Policy';
+        pageName = 'गोपनीयता नीति';
         description = 'एआई न्यूज़ मेकर गोपनीयता नीति — यूज़र डेटा सुरक्षा व गोपनीयता संरक्षण मानक।';
         canonical = `${base}/privacy`;
         break;
@@ -5800,29 +5800,31 @@ export default function App() {
               </div>
             </div>
           )}
-          <HomeScreenWeb
-          posts={posts}
-          feedStatus={feedStatus}
-          onRetryNews={fetchLiveNews}
-          currentUser={currentUser}
-          onOpenStudioWithNews={handleOpenStudioWithNews}
-          onOpenAddPostModal={() => {
-            setCommandModalInitialTab('manual');
-            setIsCommandModalOpen(true);
-          }}
-          onToggleHighlightNews={handleToggleHighlightNews}
-          onEditNews={handleEditNews}
-          onDeleteNews={handleDeleteNews}
-          onRefreshLiveNews={async () => {
-            await fetchLiveNews();
-          }}
-          isSyncingNews={isSyncingNews}
-          onOpenAdminLogin={() => {
-            setLoginModalMode('admin');
-            setIsLoginModalOpen(true);
-          }}
-          onNavigateToTab={navigateToTab}
-        />
+          <Suspense fallback={<div className="p-12 text-center text-slate-400 font-bold flex items-center justify-center min-h-[360px]"><Loader2 className="w-7 h-7 animate-spin text-amber-500 mr-3" /> होम फ़ीड लोड हो रहा है...</div>}>
+            <HomeScreenWeb
+              posts={posts}
+              feedStatus={feedStatus}
+              onRetryNews={fetchLiveNews}
+              currentUser={currentUser}
+              onOpenStudioWithNews={handleOpenStudioWithNews}
+              onOpenAddPostModal={() => {
+                setCommandModalInitialTab('manual');
+                setIsCommandModalOpen(true);
+              }}
+              onToggleHighlightNews={handleToggleHighlightNews}
+              onEditNews={handleEditNews}
+              onDeleteNews={handleDeleteNews}
+              onRefreshLiveNews={async () => {
+                await fetchLiveNews();
+              }}
+              isSyncingNews={isSyncingNews}
+              onOpenAdminLogin={() => {
+                setLoginModalMode('admin');
+                setIsLoginModalOpen(true);
+              }}
+              onNavigateToTab={navigateToTab}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -6250,7 +6252,7 @@ export default function App() {
                 </div>
 
                 {/* Single Fixed Bottom Step Navigation Strip (Directly above AppBottomBarWeb, Part 3.11-3.12 & Part 4) */}
-                <div className="fixed bottom-16 left-0 right-0 z-40 bg-slate-950/98 backdrop-blur-md border-t border-slate-800 shadow-2xl px-3 py-2.5 sm:py-3">
+                <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 bg-slate-950/98 backdrop-blur-md border-t border-slate-800 shadow-2xl px-3 py-2.5 sm:py-3">
                   <div className="flex items-center justify-between gap-2 max-w-md sm:max-w-xl md:max-w-3xl mx-auto">
                     {/* 1. पिछला चरण (Neutral dark/grey button) */}
                     <button
@@ -6843,20 +6845,24 @@ export default function App() {
 
       {/* Website Footer — Shared on Home, Video & Reels, and Drafts (Excluded from full 12-features showcase on Newsroom) */}
       {(currentTab === 'home' || currentTab === 'videos' || currentTab === 'drafts') && (
-        <AppFooterWeb
-          onNavigateToTab={navigateToTab}
-          onOpenPlans={() => navigateToTab('profile')}
-          hideFeaturesShowcase={currentTab === 'drafts'}
-        />
+        <Suspense fallback={null}>
+          <AppFooterWeb
+            onNavigateToTab={navigateToTab}
+            onOpenPlans={() => navigateToTab('profile')}
+            hideFeaturesShowcase={currentTab === 'drafts'}
+          />
+        </Suspense>
       )}
 
       {/* Newsroom Compact Footer: Keeps AI News Maker Brand, Support Inbox & 2-Row Copyright only (Hides 12-Features Showcase) */}
       {currentTab === 'newsroom' && (
-        <AppFooterWeb
-          onNavigateToTab={navigateToTab}
-          onOpenPlans={() => navigateToTab('profile')}
-          hideFeaturesShowcase={true}
-        />
+        <Suspense fallback={null}>
+          <AppFooterWeb
+            onNavigateToTab={navigateToTab}
+            onOpenPlans={() => navigateToTab('profile')}
+            hideFeaturesShowcase={true}
+          />
+        </Suspense>
       )}
 
       {/* Persistent Bottom Bar - 1:1 identical across web browser and Android APK */}
@@ -7197,24 +7203,28 @@ export default function App() {
       />
 
       {/* Graphic / Combo Coin Quota Pack Modal when daily graphic limit is exhausted */}
-      <CoinQuotaPackModal
-        isOpen={Boolean(graphicQuotaModal?.open)}
-        onClose={() => setGraphicQuotaModal(null)}
-        userEmail={currentUser?.email}
-        userId={currentUser?.userId}
-        trialEndsAt={userSubscription?.trialEndsAt}
-        defaultFocus="graphic"
-        limitMessage={graphicQuotaModal?.message}
-        onPackPurchased={() => {
-          const fmtOv = graphicQuotaModal?.formatOverride;
-          setGraphicQuotaModal(null);
-          handleDownload(fmtOv);
-        }}
-        onOpenUpgradeOrCoins={() => {
-          setGraphicQuotaModal(null);
-          setShowPackagePurchaseModal(true);
-        }}
-      />
+      {graphicQuotaModal?.open && (
+        <Suspense fallback={null}>
+          <CoinQuotaPackModal
+            isOpen={Boolean(graphicQuotaModal?.open)}
+            onClose={() => setGraphicQuotaModal(null)}
+            userEmail={currentUser?.email}
+            userId={currentUser?.userId}
+            trialEndsAt={userSubscription?.trialEndsAt}
+            defaultFocus="graphic"
+            limitMessage={graphicQuotaModal?.message}
+            onPackPurchased={() => {
+              const fmtOv = graphicQuotaModal?.formatOverride;
+              setGraphicQuotaModal(null);
+              handleDownload(fmtOv);
+            }}
+            onOpenUpgradeOrCoins={() => {
+              setGraphicQuotaModal(null);
+              setShowPackagePurchaseModal(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Master Admin Floating VIP & PRO WhatsApp Support Bubble (+91 9907530001) */}
       {isAdminUser && (

@@ -3955,7 +3955,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           {canModerate && (post.status === 'pre_published' || (post as any).status === 'PRE_PUBLISHED' || Boolean((post as any).isPrePublished)) && (
                             <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/60 text-[10px] font-black rounded-md flex items-center gap-1 shadow-md backdrop-blur-sm shrink-0">
                               <CheckCircle2 className="w-2.5 h-2.5 text-amber-400" />
-                              <span>PRE-PUBLISHED</span>
+                              <span>प्री-पब्लिश्ड</span>
                             </span>
                           )}
                         </div>
@@ -4207,11 +4207,11 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           type="button"
                           disabled={true}
                           className="flex-1 py-1 px-1.5 bg-slate-800/80 text-slate-400 font-bold text-[10.5px] rounded-lg border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 shadow-sm"
-                          title="सोशल मीडिया स्टोरी बनाएँ — Coming Soon"
+                          title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
                         >
                           <Film className="w-3 h-3 text-slate-400 shrink-0" />
                           <span className="truncate">सोशल मीडिया स्टोरी बनाएँ</span>
-                          <span className="text-[8.5px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">Coming Soon</span>
+                          <span className="text-[8.5px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">जल्द आ रहा है</span>
                         </button>
                       )}
                     </div>
@@ -4544,7 +4544,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           onChange={() => toggleSelectNews(post.id)}
                           className="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer"
                         />
-                        <span>Select</span>
+                        <span>चुनें</span>
                       </label>
                     </div>
                   )}
@@ -5223,11 +5223,11 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           type="button"
                           disabled={true}
                           className="flex-1 py-1 px-2 bg-slate-800/80 text-slate-400 font-bold text-[10.5px] rounded-lg border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 shadow-sm"
-                          title="सोशल मीडिया स्टोरी बनाएँ — Coming Soon"
+                          title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
                         >
                           <Film className="w-3 h-3 text-slate-400 shrink-0" />
                           <span>सोशल मीडिया स्टोरी बनाएँ</span>
-                          <span className="text-[8.5px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">Coming Soon</span>
+                          <span className="text-[8.5px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">जल्द आ रहा है</span>
                         </button>
                       )}
                     </div>
@@ -7799,7 +7799,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     <div className="grid grid-cols-3 gap-2">
                       {[
                         { id: 'none' as const, label: '🚫 कोई नहीं (OFF)' },
-                        { id: 'ai' as const, label: '✨ AI GENERATED' },
+                        { id: 'ai' as const, label: '✨ AI जनरेटेड' },
                         { id: 'representative' as const, label: '📷 प्रतीकात्मक फोटो' },
                       ].map((t) => (
                         <button
@@ -8948,7 +8948,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { id: 'NONE' as const, label: 'कोई नहीं / सामान्य', desc: 'मूल स्रोत फोटो' },
-                    { id: 'AI_GENERATED' as const, label: 'AI GENERATED', desc: 'एआई जनरेटेड फोटो' },
+                    { id: 'AI_GENERATED' as const, label: 'AI जनरेटेड', desc: 'एआई जनरेटेड फोटो' },
                     { id: 'SYMBOLIC' as const, label: 'प्रतीकात्मक फोटो', desc: 'सांकेतिक फोटो' },
                   ].map((tag) => (
                     <button

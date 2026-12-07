@@ -190,6 +190,21 @@ targets.forEach((target) => {
       }
     });
 
+    // For web deployment targets (public/, dist/), normalize relative ./ paths in index.html to root-relative /
+    // so SPA sub-routes (/studio, /videos, /newsroom, /profile) never 404 on manifest.json, favicons, or assets.
+    // Android WebView target (app/src/main/assets/news_studio) keeps ./ for file:///android_asset/ compatibility.
+    if (!target.includes('assets')) {
+      const targetIndexHtml = path.join(target, 'index.html');
+      if (fs.existsSync(targetIndexHtml)) {
+        try {
+          let html = fs.readFileSync(targetIndexHtml, 'utf8');
+          html = html
+            .replace(/(href|src)="\.\/(manifest\.json|favicon[^"]*\.png|apple-touch-icon\.png|assets\/)/g, '$1="/$2');
+          fs.writeFileSync(targetIndexHtml, html, 'utf8');
+        } catch {}
+      }
+    }
+
     // Explicitly copy app-release.apk to target root if it exists
     const rootApk = path.resolve(rootDir, 'app-release.apk');
     if (fs.existsSync(rootApk) && !target.includes('assets')) {

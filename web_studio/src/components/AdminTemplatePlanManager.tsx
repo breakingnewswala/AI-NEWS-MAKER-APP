@@ -34,7 +34,6 @@ import {
   Instagram,
   Twitter,
 } from 'lucide-react';
-import aiNewsMakerLogo from '../assets/ai_news_maker_logo.png';
 import {
   GraphicPlanCategory,
   getAllTemplateConfigs,
@@ -1205,8 +1204,8 @@ export const AdminTemplatePlanManager: React.FC<AdminTemplatePlanManagerProps> =
                           }}
                         >
                           <img
-                            src={aiNewsMakerLogo || '/assets/ai_news_maker_logo.png'}
-                            alt="Logo"
+                            src="/assets/ai_news_maker_logo.png"
+                            alt="AI News Maker लोगो"
                             className="max-w-full max-h-full object-contain drop-shadow"
                             onError={(e) => {
                               const target = e.currentTarget as HTMLImageElement;

@@ -3008,7 +3008,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   />
                 ) : (
                   <span className="text-white font-black text-lg sm:text-xl md:text-2xl tracking-tighter drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] font-['Poppins'] pointer-events-none">
-                    Your Logo
+                    आपका लोगो
                   </span>
                 )}
               </div>

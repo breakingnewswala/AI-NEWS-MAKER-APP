@@ -3464,7 +3464,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         className="px-5 py-2.5 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 hover:from-amber-300 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition active:scale-95"
                       >
                         <Check className="w-4 h-4 text-slate-950 stroke-[3]" />
-                        <span>Submit Request</span>
+                        <span>अनुरोध भेजें</span>
                       </button>
                     </div>
                   </div>
@@ -4920,8 +4920,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                       <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 text-xs text-slate-300 space-y-1.5">
                         <div className="font-semibold text-amber-300">सब-यूज़र लाभ:</div>
                         <ul className="list-disc pl-5 space-y-1 text-slate-400">
-                          <li><span className="text-white font-bold">Pro Plan:</span> 1 सब-यूज़र (1 अतिरिक्त रिपोर्टर लॉगिन)</li>
-                          <li><span className="text-white font-bold">VIP Desk:</span> 3 सब-यूज़र (3 अतिरिक्त रिपोर्टर लॉगिन)</li>
+                          <li><span className="text-white font-bold">प्रो प्लान:</span> 1 सब-यूज़र (1 अतिरिक्त रिपोर्टर लॉगिन)</li>
+                          <li><span className="text-white font-bold">VIP डेस्क:</span> 3 सब-यूज़र (3 अतिरिक्त रिपोर्टर लॉगिन)</li>
                           <li>सब-यूज़र आपके चैनल प्रोफ़ाइल और ब्रांडिंग के साथ सीधे काम कर सकते हैं।</li>
                         </ul>
                       </div>

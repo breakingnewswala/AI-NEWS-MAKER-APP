@@ -500,7 +500,7 @@ export const NewsCommandModal: React.FC<NewsCommandModalProps> = ({
                 <h2 className="font-bold text-white text-base sm:text-lg flex items-center gap-2">
                   <span>AI न्यूज़ बनाएं</span>
                   <span className="text-xs bg-yellow-400 text-neutral-950 px-1.5 py-0.5 rounded font-black">
-                    Create News
+                    समाचार बनाएं
                   </span>
                 </h2>
                 <button
@@ -903,7 +903,7 @@ export const NewsCommandModal: React.FC<NewsCommandModalProps> = ({
                     <span className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
                       <span>📸 वेबसाइट से प्राप्त फोटो (Web Scraping):</span>
                       <span className="text-[10px] bg-green-950 text-green-400 border border-green-800/60 px-1.5 py-0.2 rounded font-bold">
-                        Auto Picked
+                        ऑटो चयनित
                       </span>
                     </span>
                     <button
