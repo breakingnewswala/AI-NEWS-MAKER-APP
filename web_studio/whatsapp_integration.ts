@@ -228,6 +228,54 @@ export const DEFAULT_SEEDED_TEMPLATES: Record<string, any> = {
     last_updated_time: 1731300000000,
     createdAt: 1731300000000,
   },
+  news_alert: {
+    id: "2050761042251766",
+    name: "news_alert",
+    category: "MARKETING",
+    language: "hi",
+    status: "APPROVED",
+    components: [
+      {
+        type: "HEADER",
+        format: "IMAGE",
+        example: { header_handle: ["https://ainewsmaker.online/og-image.jpg"] },
+      },
+      {
+        type: "BODY",
+        text: "📰 {{1}}\n\nयहाँ संबंधित खबर का संक्षिप्त विवरण दिखाई देगा।\n\n*अन्य प्रमुख खबरें:*\n\n1. {{2}}\n2. {{3}}\n3. {{4}}\n4. {{5}}\n5. {{6}}\n\nपूरी खबर पढ़ने के लिए नीचे दिए गए बटन पर क्लिक करें।\n\n*समाचार अपडेट बंद करने के लिए STOP लिखें।*",
+        example: {
+          body_text: [[
+            "मध्य प्रदेश में नए जिलों के गठन की तैयारी तेज़",
+            "जबलपुर में पुलिस ने अपहरणकर्ताओं को पकड़ा",
+            "मुख्यमंत्री ने पशुपालकों के सम्मान की घोषणा की",
+            "ओरछा में रामराजा मंदिर की मरम्मत की मांग तेज़",
+            "प्रदेश में प्रशासनिक सीमाओं के पुनर्गठन की तैयारी",
+            "प्रदेश के कई जिलों में मौसम बदलने के आसार",
+          ]],
+        },
+      },
+      {
+        type: "FOOTER",
+        text: "AI NEWS MAKER | खबर देखने से खबर बनाने तक सिर्फ दो मिनट",
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          {
+            type: "QUICK_REPLY",
+            text: "इस खबर की फोटो न्यूज़ बनाएं!",
+          },
+          {
+            type: "URL",
+            text: "खबर पढ़ें",
+            url: "https://ainewsmaker.online",
+          },
+        ],
+      },
+    ],
+    last_updated_time: 1731300000000,
+    createdAt: 1731300000000,
+  },
   breaking_news_alert: {
     id: "tpl_breaking_news_alert",
     name: "breaking_news_alert",
@@ -2124,7 +2172,7 @@ export function registerWhatsAppIntegration(
   };
 
   const resolveOutboundChannelConfig = async (sendOpts?: { phoneNumberId?: string; channelType?: string }) => {
-    const mainPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+    const mainPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
     const mainToken = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const requestedChannel = String(sendOpts?.channelType || "").trim();
@@ -2463,7 +2511,7 @@ export function registerWhatsAppIntegration(
 
   const uploadWhatsAppMedia = async (fileBuffer: Buffer, mimeType: string = "image/jpeg", filename: string = "graphic.jpg") => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
 
     if (!token) throw new Error("WHATSAPP_ACCESS_TOKEN is not configured");
@@ -2498,7 +2546,7 @@ export function registerWhatsAppIntegration(
 
   const sendWhatsAppImage = async (to: string, imageUrl: string, caption?: string) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
 
@@ -2549,21 +2597,78 @@ export function registerWhatsAppIntegration(
       studioUrl?: string;
       isBreaking?: boolean;
       customMessage?: string;
+      relatedHeadlines?: string[];
     }
   ) => {
-    const newsTemplate = (process.env.WHATSAPP_NEWS_TEMPLATE || "").trim();
+    const newsTemplate = (process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert").trim();
     const newsTemplateLang = (process.env.WHATSAPP_NEWS_TEMPLATE_LANG || "hi").trim();
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
 
-    const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "" } = options;
+    const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [] } = options;
     const resolvedUrl = studioUrl || (newsId ? `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://ainewsmaker.online/studio");
+    const resolvedHeaderImage = (imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")))
+      ? imageUrl
+      : "https://ainewsmaker.online/og-image.jpg";
 
-    // 1. If Meta-Approved News Template is configured, dispatch official interactive URL Button Template message
+    if (centralDb?.writeDoc && to) {
+      centralDb.writeDoc("whatsapp_news_sessions", sha256(normalizeToWaId(to)), {
+        waId: normalizeToWaId(to),
+        newsId,
+        headline,
+        studioUrl: resolvedUrl,
+        updatedAt: Date.now(),
+      }).catch(() => {});
+    }
+
+    let top5Headlines: string[] = Array.isArray(relatedHeadlines) ? relatedHeadlines.filter((h) => h && h.trim()).slice(0, 5) : [];
+    if (top5Headlines.length < 5) {
+      try {
+        const newsDbPath = path.join(process.cwd(), "news_database.json");
+        if (fs.existsSync(newsDbPath)) {
+          const rawNews = JSON.parse(fs.readFileSync(newsDbPath, "utf-8"));
+          const items = Array.isArray(rawNews) ? rawNews : (rawNews?.news || rawNews?.posts || []);
+          for (const item of items) {
+            if (top5Headlines.length >= 5) break;
+            const t = String(item?.title || "").trim();
+            if (t && t !== headline.trim() && !top5Headlines.includes(t)) {
+              top5Headlines.push(t.slice(0, 95));
+            }
+          }
+        }
+      } catch {}
+    }
+    const fallbackNewsLines = [
+      "ताज़ा राष्ट्रीय और प्रादेशिक समाचार अपडेट",
+      "ब्रेकिंग न्यूज़ और लाइव बुलेटिन",
+      "प्रमुख राजनीतिक व सामाजिक खबरें",
+      "व्यापार, शिक्षा और रोज़गार से जुड़े मुख्य अपडेट",
+      "AI News Maker पर 2 मिनट में फोटो न्यूज़ बनाएं",
+    ];
+    while (top5Headlines.length < 5) {
+      top5Headlines.push(fallbackNewsLines[top5Headlines.length]);
+    }
+
+    // 1. If Meta-Approved News Template is configured, dispatch official template message
     if (newsTemplate && token && phoneNumberId) {
       try {
+        const isSixVarNewsAlert = newsTemplate === "news_alert";
+        const bodyParams = isSixVarNewsAlert
+          ? [
+              { type: "text", text: (headline || "ताज़ा समाचार अपडेट").slice(0, 140) },
+              { type: "text", text: top5Headlines[0].slice(0, 100) },
+              { type: "text", text: top5Headlines[1].slice(0, 100) },
+              { type: "text", text: top5Headlines[2].slice(0, 100) },
+              { type: "text", text: top5Headlines[3].slice(0, 100) },
+              { type: "text", text: top5Headlines[4].slice(0, 100) },
+            ]
+          : [
+              { type: "text", text: (headline || "").slice(0, 120) },
+              { type: "text", text: (summary || headline || "").slice(0, 500) },
+            ];
+
         const templatePayload: any = {
           messaging_product: "whatsapp",
           recipient_type: "individual",
@@ -2573,27 +2678,24 @@ export function registerWhatsAppIntegration(
             name: newsTemplate,
             language: { code: newsTemplateLang },
             components: [
-              ...(imageUrl ? [{
-                type: "header",
-                parameters: [{ type: "image", image: { link: imageUrl } }]
-              }] : []),
               {
-                type: "body",
-                parameters: [
-                  { type: "text", text: (headline || "").slice(0, 120) },
-                  { type: "text", text: (summary || headline || "").slice(0, 500) }
-                ]
+                type: "header",
+                parameters: [{ type: "image", image: { link: resolvedHeaderImage } }],
               },
               {
-                type: "button",
-                sub_type: "url",
-                index: "0",
-                parameters: [
-                  { type: "text", text: newsId ? `?newsId=${encodeURIComponent(newsId)}` : "" }
-                ]
-              }
-            ]
-          }
+                type: "body",
+                parameters: bodyParams,
+              },
+              ...(!isSixVarNewsAlert
+                ? [{
+                    type: "button",
+                    sub_type: "url",
+                    index: "0",
+                    parameters: [{ type: "text", text: newsId ? `?newsId=${encodeURIComponent(newsId)}` : "" }],
+                  }]
+                : []),
+            ],
+          },
         };
 
         if (process.env.NODE_ENV === "test" || token.startsWith("test_")) {
@@ -2648,10 +2750,10 @@ export function registerWhatsAppIntegration(
 
   const sendWhatsAppOtpMessage = async (to: string, otpCode: string, validityMinutes: number = 5) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
-    const templateName = (process.env.WHATSAPP_OTP_TEMPLATE || "profile_otp").trim();
-    const templateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "en_US").trim();
+    const templateName = (process.env.WHATSAPP_OTP_TEMPLATE || "otp_alert").trim();
+    const templateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "hi").trim();
     const maskedTo = maskWaId(to);
 
     const fallbackTextMessage = `🔐 *AI NEWS MAKER - WhatsApp सत्यापन OTP*\n\nआपका 6-अंकों का वेरिफिकेशन कोड है: *${otpCode}*\n\nयह कोड ${validityMinutes} मिनट के लिए वैध है। सुरक्षा कारणों से यह OTP किसी के साथ साझा न करें।\n\n— AI News Maker (ainewsmaker.online)`;
@@ -2661,9 +2763,9 @@ export function registerWhatsAppIntegration(
       return await sendWhatsAppText(to, fallbackTextMessage);
     }
 
-    // Attempt sending via Meta Authentication Templates (supports Body-only, Copy-code button, URL button)
-    const candidateTemplates = Array.from(new Set([templateName, "profile_otp", "auth_otp", "otp_verification", "verification_code"])).filter(Boolean);
-    const candidateLangs = Array.from(new Set([templateLang, "en_US", "en", "hi"])).filter(Boolean);
+    // Attempt sending via Meta Authentication Templates (supports otp_alert, profile_otp, etc.)
+    const candidateTemplates = Array.from(new Set([templateName, "otp_alert", "profile_otp", "auth_otp", "otp_verification", "verification_code"])).filter(Boolean);
+    const candidateLangs = Array.from(new Set([templateLang, "hi", "en_US", "en"])).filter(Boolean);
 
     let lastError: any = null;
 
@@ -3078,7 +3180,7 @@ export function registerWhatsAppIntegration(
     const inboundProfileName = String(channelMeta.contactName || "").trim();
     const isVipSupportChannel = isSupportChannelMetadata(inboundPhoneNumberId, inboundDisplayPhone);
     const channelType: "vip_support" | "main" = isVipSupportChannel ? "vip_support" : "main";
-    const resolvedChannelPhoneId = inboundPhoneNumberId || (isVipSupportChannel ? (await resolveSupportPhoneNumberId()) : (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim());
+    const resolvedChannelPhoneId = inboundPhoneNumberId || (isVipSupportChannel ? (await resolveSupportPhoneNumberId()) : (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim());
     const channelDisplayNumber = isVipSupportChannel
       ? getSupportDisplayNumber()
       : (process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+1 555-706-1955").trim();
@@ -3167,6 +3269,40 @@ export function registerWhatsAppIntegration(
       phoneNumberId: resolvedChannelPhoneId,
       channelType,
     };
+
+    if (textBody.includes("इस खबर की फोटो न्यूज़ बनाएं") || textBody.includes("फोटो न्यूज़ बनाएं")) {
+      let targetStudioUrl = "https://ainewsmaker.online/studio";
+      let targetHeadline = "";
+      try {
+        if (centralDb?.readDoc) {
+          const sess = await centralDb.readDoc("whatsapp_news_sessions", sha256(waId));
+          if (sess?.success && sess.data?.studioUrl) {
+            targetStudioUrl = sess.data.studioUrl;
+            targetHeadline = sess.data.headline || "";
+          }
+        }
+      } catch {}
+      const studioReply = `✨ *फोटो न्यूज़ स्टूडियो लिंक तैयार है!*\n\n${targetHeadline ? `📰 *खबर:* ${targetHeadline}\n\n` : ""}सीधे ऐप या वेबसाइट पर ग्राफिक बनाने के लिए नीचे दिए गए लिंक पर क्लिक करें:\n👉 ${targetStudioUrl}`;
+      const sent = await sendWhatsAppText(waId, studioReply, outboundChannelOpts);
+      const outMsgId = String(sent?.messages?.[0]?.id || `out-news-${messageId}`);
+      await requireWrite("whatsapp_messages", sha256(outMsgId), {
+        messageId: outMsgId,
+        metaMessageId: outMsgId,
+        conversationId,
+        waId,
+        channelType,
+        channelDisplayNumber,
+        direction: "outbound",
+        senderType: "bot",
+        senderName: "AI News Studio Redirect",
+        type: "text",
+        text: studioReply,
+        timestamp: Date.now(),
+        status: "sent",
+        createdAt: Date.now(),
+      }).catch(() => {});
+      return;
+    }
 
     if (textBody.toUpperCase() === "STOP" || textBody.toUpperCase() === "UNSUBSCRIBE") {
       console.log(`[WhatsApp:Inbound] STOP/UNSUBSCRIBE received from ${maskedWa}`);
@@ -6261,12 +6397,12 @@ AI News Maker परिवार में आपका हार्दिक �
 
   app.get("/api/whatsapp/diagnostic", async (req: any, res: any) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
-    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
-    const officialSenderNumber = (process.env.WHATSAPP_PHONE_NUMBER || process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955").trim();
+    const officialSenderNumber = (process.env.WHATSAPP_PHONE_NUMBER || process.env.WHATSAPP_DISPLAY_NUMBER || "+91 99075 30001").trim();
     const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1136242015583003").trim();
-    const otpTemplate = (process.env.WHATSAPP_OTP_TEMPLATE || "profile_otp").trim();
-    const otpTemplateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "en_US").trim();
+    const otpTemplate = (process.env.WHATSAPP_OTP_TEMPLATE || "otp_alert").trim();
+    const otpTemplateLang = (process.env.WHATSAPP_OTP_TEMPLATE_LANG || "hi").trim();
     const hasAppSecret = Boolean((process.env.META_APP_SECRET || "").trim());
     const hasVerifyToken = Boolean((process.env.META_WEBHOOK_VERIFY_TOKEN || "").trim());
     const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || "").trim());
@@ -7064,6 +7200,95 @@ AI News Maker परिवार में आपका हार्दिक �
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || "Failed to sync templates" });
     }
+  });
+
+  /**
+   * GET /api/admin/whatsapp/channel-status
+   * Live Meta Graph API diagnostic for +91 99075 30001 (1428023400397744), OTP & news_alert templates.
+   */
+  app.get("/api/admin/whatsapp/channel-status", requireAdmin, async (_req: any, res: any) => {
+    const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1428023400397744").trim();
+    const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1136242015583003").trim();
+    const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+    const newsTemplate = (process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert").trim();
+    const otpTemplate = (process.env.WHATSAPP_OTP_TEMPLATE || "profile_otp").trim();
+
+    const result: any = {
+      success: true,
+      phoneNumberId,
+      wabaId,
+      displayNumber: (process.env.WHATSAPP_DISPLAY_NUMBER || "+91 99075 30001").trim(),
+      newsTemplate,
+      otpTemplate,
+      hasAccessToken: Boolean(token),
+      phoneStatus: null as any,
+      templatesStatus: {} as Record<string, any>,
+      actionNeeded: [] as string[],
+    };
+
+    if (!token) {
+      result.actionNeeded.push("WHATSAPP_ACCESS_TOKEN सर्वर एनवायरनमेंट में सेट नहीं है।");
+      return res.json(result);
+    }
+
+    if (token.startsWith("test_") || process.env.NODE_ENV === "test") {
+      result.phoneStatus = { ok: true, display_phone_number: "+91 99075 30001", verified_name: "AI NEWS MAKER by BREAKING NEWS WALA", status: "CONNECTED (TEST)" };
+      result.templatesStatus = { [newsTemplate]: "APPROVED", [otpTemplate]: "APPROVED" };
+      return res.json(result);
+    }
+
+    try {
+      const pResp = await fetch(
+        `https://graph.facebook.com/${version}/${phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,status,name_status`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const pData = await pResp.json().catch(() => ({}));
+      if (pResp.ok) {
+        result.phoneStatus = { ok: true, ...pData };
+        if (pData.status && pData.status !== "CONNECTED") {
+          result.actionNeeded.push(`WhatsApp नंबर का स्टेटस '${pData.status}' है — Meta WhatsApp Manager में नंबर रजिस्टर/कनेक्ट करें।`);
+        }
+      } else {
+        result.phoneStatus = { ok: false, status: pResp.status, error: pData?.error?.message || "Graph API Error", code: pData?.error?.code };
+        result.actionNeeded.push(`Meta API त्रुटि (${pData?.error?.code || pResp.status}): ${pData?.error?.message || "टोकन या परमिशन जांचें"}`);
+      }
+
+      const tResp = await fetch(
+        `https://graph.facebook.com/${version}/${wabaId}/message_templates?limit=50`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const tData = await tResp.json().catch(() => ({}));
+      if (tResp.ok && Array.isArray(tData?.data)) {
+        for (const tpl of tData.data) {
+          if (tpl?.name) {
+            result.templatesStatus[tpl.name] = tpl.status;
+          }
+        }
+        if (!result.templatesStatus[newsTemplate]) {
+          result.actionNeeded.push(`टेम्प्लेट '${newsTemplate}' WABA (${wabaId}) में नहीं मिला।`);
+        }
+        if (!result.templatesStatus[otpTemplate]) {
+          result.actionNeeded.push(`OTP टेम्प्लेट '${otpTemplate}' WABA (${wabaId}) में नहीं मिला।`);
+        }
+      }
+
+      if (centralDb?.writeDoc) {
+        centralDb.writeDoc("whatsapp_settings", "production_channel_status", {
+          phoneNumberId,
+          wabaId,
+          displayNumber: result.phoneStatus?.display_phone_number || result.displayNumber,
+          verifiedName: result.phoneStatus?.verified_name || "AI NEWS MAKER by BREAKING NEWS WALA",
+          phoneStatus: result.phoneStatus?.status || "UNKNOWN",
+          templatesStatus: result.templatesStatus,
+          checkedAt: Date.now(),
+        }).catch(() => {});
+      }
+    } catch (err: any) {
+      result.actionNeeded.push(`नेटवर्क/API त्रुटि: ${err?.message || "Unknown error"}`);
+    }
+
+    return res.json(result);
   });
 
   /**

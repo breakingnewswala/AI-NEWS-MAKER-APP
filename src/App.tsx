@@ -4323,6 +4323,7 @@ export default function App() {
         const bayanHeadline = post.newsType === 'bayanbazi'
           ? ((post.statementQuotes && post.statementQuotes[0]) || post.title || initialHeadline)
           : initialHeadline;
+        const isSuvicharPost = effectiveNewsType === 'suvichar' || post.newsType === 'suvichar';
 
         setCard((prev) => {
           const nextCard: NewsCardData = {

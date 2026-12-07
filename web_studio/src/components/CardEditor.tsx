@@ -408,6 +408,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   const [bgLibraryItems, setBgLibraryItems] = React.useState<AssetLibraryItem[]>([]);
   const [personCutoutItems, setPersonCutoutItems] = React.useState<AssetLibraryItem[]>([]);
   const [selectedStudioPersonCat, setSelectedStudioPersonCat] = React.useState<string>('all');
+  const [showPackageAssetLibrary, setShowPackageAssetLibrary] = React.useState<boolean>(() => Boolean(card.speakerName));
+  const [packageAssetLibType, setPackageAssetLibType] = React.useState<'leader_cutout' | 'celebrity_cutout'>(() =>
+    card.newsType === 'bollywood' ? 'celebrity_cutout' : 'leader_cutout'
+  );
   React.useEffect(() => {
     fetchAssetLibraries('suvichar_background').then((items) => {
       if (Array.isArray(items)) setBgLibraryItems(items.filter((it) => it.enabled !== false));
@@ -4078,6 +4082,64 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
             </div>
 
+            {/* Headline & Subheadline Background Box Style (Clean / Light Box / Dark Box) */}
+            <div className="pt-2 border-t border-neutral-800/80 space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <span className="text-[11px] text-neutral-300 font-semibold block mb-1">हेडलाइन बैकग्राउंड बॉक्स:</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { id: 'clean' as const, label: 'क्लीन' },
+                      { id: 'light' as const, label: 'लाइट बॉक्स' },
+                      { id: 'dark' as const, label: 'डार्क बॉक्स' },
+                    ].map((opt) => {
+                      const activeBox = card.headlineBoxStyle || 'clean';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onChange({ headlineBoxStyle: opt.id })}
+                          className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                            activeBox === opt.id
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                              : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[11px] text-neutral-300 font-semibold block mb-1">सब-हेडलाइन बैकग्राउंड बॉक्स:</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { id: 'clean' as const, label: 'क्लीन' },
+                      { id: 'light' as const, label: 'लाइट बॉक्स' },
+                      { id: 'dark' as const, label: 'डार्क बॉक्स' },
+                    ].map((opt) => {
+                      const activeBox = card.subHeadlineBoxStyle || 'clean';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onChange({ subHeadlineBoxStyle: opt.id })}
+                          className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                            activeBox === opt.id
+                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                              : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Headline Line Gap Control (Photo News Studio) */}
             <div className="pt-2 border-t border-neutral-800/80 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-neutral-300 font-semibold">
@@ -5288,18 +5350,26 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               </div>
             )}
 
-            {/* Leader / Celebrity PNG Cutout Library Quick-Picker */}
+            {/* Leader / Celebrity PNG Cutout Library Quick-Picker (Default OFF in Package; Pro/VIP/Master Admin Only) */}
             {(card.newsType === 'bayanbazi' || card.newsType === 'bollywood' || card.newsType === 'package_frame' || currentDynamicFrame?.newsFrameCategory === 'bayanbazi' || currentDynamicFrame?.newsFrameCategory === 'bollywood' || currentDynamicFrame?.isStatementFrame || Boolean(card.speakerName)) && personCutoutItems.length > 0 && (() => {
+              const isPackageCtx = card.newsType === 'package_frame' || currentDynamicFrame?.newsFrameCategory === 'package_frame' || currentDynamicFrame?.designCategory === 'Package Frames' || currentDynamicFrame?.designCategory === 'Package Frame';
               const isBollywoodCtx = card.newsType === 'bollywood' || currentDynamicFrame?.newsFrameCategory === 'bollywood';
-              const targetType = isBollywoodCtx ? 'celebrity_cutout' : 'leader_cutout';
+              const canUsePackageAssetLibrary = effectiveAdmin || effectiveTier === 'pro' || effectiveTier === 'vip';
+              const isLibraryOpen = isPackageCtx
+                ? (Boolean(card.speakerName) || (canUsePackageAssetLibrary && showPackageAssetLibrary))
+                : true;
+              const targetType = isPackageCtx
+                ? packageAssetLibType
+                : (isBollywoodCtx ? 'celebrity_cutout' : 'leader_cutout');
               const matchingCutouts = personCutoutItems.filter((it) => it.type === targetType);
-              if (matchingCutouts.length === 0) return null;
               const personNames = Array.from(new Set(matchingCutouts.map((it) => (it.category || 'general').trim()).filter((c) => c && c !== 'general')));
               const speakerLower = (card.speakerName || '').trim().toLowerCase();
               const autoSpeakerCat = speakerLower
                 ? personNames.find((p) => p.toLowerCase().includes(speakerLower) || speakerLower.includes(p.toLowerCase()))
                 : undefined;
-              const activePersonFilter = selectedStudioPersonCat !== 'all' ? selectedStudioPersonCat : (autoSpeakerCat || 'all');
+              const activePersonFilter = selectedStudioPersonCat !== 'all' && personNames.includes(selectedStudioPersonCat)
+                ? selectedStudioPersonCat
+                : (autoSpeakerCat || 'all');
               const activeFilterLower = activePersonFilter.trim().toLowerCase();
               const displayedCutouts = matchingCutouts.filter((it) =>
                 activePersonFilter === 'all' ||
@@ -5310,57 +5380,124 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 <div className="p-3 rounded-xl bg-sky-950/25 border border-sky-500/40 space-y-2 mb-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-black text-sky-300">
-                      {isBollywoodCtx ? '🌟 सेलिब्रिटी लाइब्रेरी (PNG कटआउट चुनें):' : `🎙️ एसेट / लीडर लाइब्रेरी (${displayedCutouts.length} फोटो):`}
+                      {isPackageCtx
+                        ? '🎙️ लीडर / सेलिब्रिटी लाइब्रेरी (Package Library)'
+                        : isBollywoodCtx
+                        ? '🌟 सेलिब्रिटी लाइब्रेरी (PNG कटआउट चुनें):'
+                        : `🎙️ एसेट / लीडर लाइब्रेरी (${displayedCutouts.length} फोटो):`}
                     </span>
-                    <select
-                      value={activePersonFilter}
-                      onChange={(e) => setSelectedStudioPersonCat(e.target.value)}
-                      className="px-2.5 py-1 bg-slate-950 border border-sky-500/40 rounded-lg text-[11px] font-bold text-white cursor-pointer"
-                    >
-                      <option value="all">सभी ({matchingCutouts.length})</option>
-                      {personNames.map((p) => (
-                        <option key={p} value={p}>{p}</option>
-                      ))}
-                    </select>
+                    {isPackageCtx && (
+                      <button
+                        type="button"
+                        disabled={!canUsePackageAssetLibrary}
+                        onClick={() => {
+                          if (!canUsePackageAssetLibrary) return;
+                          setShowPackageAssetLibrary((prev) => !prev);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-black border flex items-center gap-1 transition ${
+                          !canUsePackageAssetLibrary
+                            ? 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
+                            : isLibraryOpen
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 cursor-pointer'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-sky-400 cursor-pointer'
+                        }`}
+                      >
+                        {!canUsePackageAssetLibrary && <Lock className="w-2.5 h-2.5" />}
+                        <span>{!canUsePackageAssetLibrary ? 'OFF (PRO/VIP)' : isLibraryOpen ? 'ON (चालू)' : 'OFF (बंद)'}</span>
+                      </button>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {(displayedCutouts.length > 0 ? displayedCutouts : matchingCutouts)
-                      .map((it) => (
-                        <button
-                          key={it.id}
-                          type="button"
-                          onClick={() => {
-                            const catKey = (it.category || '').trim();
-                            const siblingWithDesig = catKey && catKey !== 'general'
-                              ? matchingCutouts.find((sib) =>
-                                  (sib.category || '').trim().toLowerCase() === catKey.toLowerCase() &&
-                                  Boolean((sib as any).designation || (sib as any).description)
-                                )
-                              : undefined;
-                            const leaderDesig =
-                              (it as any).designation ||
-                              (it as any).description ||
-                              (siblingWithDesig as any)?.designation ||
-                              (siblingWithDesig as any)?.description ||
-                              '';
-                            onChange({
-                              photoUrl: it.url,
-                              images: { ...card.images, main: it.url },
-                              imagePositions: { ...(card.imagePositions || {}), main: { x: 50, y: 50, zoom: 1 } },
-                              ...(catKey && catKey !== 'general' ? { speakerName: catKey } : {}),
-                              ...(leaderDesig ? { speakerDesignation: String(leaderDesig).trim() } : {}),
-                            });
-                          }}
-                          className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition flex flex-col items-center bg-slate-900 ${
-                            card.images?.main === it.url ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-sky-500/40 hover:border-amber-400'
-                          }`}
-                          title={`${it.name}${it.category ? ` (${it.category})` : ''}`}
-                        >
-                          <img src={it.url} alt={it.name} className="w-full h-11 object-contain" />
-                          <span className="text-[8px] text-slate-300 truncate w-full px-1 text-center">{it.category || it.name}</span>
-                        </button>
-                      ))}
-                  </div>
+
+                  {isLibraryOpen && (
+                    <>
+                      {isPackageCtx && (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {[
+                            { id: 'leader_cutout' as const, label: '🎙️ लीडर लाइब्रेरी' },
+                            { id: 'celebrity_cutout' as const, label: '🌟 सेलिब्रिटी लाइब्रेरी' },
+                          ].map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => {
+                                setPackageAssetLibType(tab.id);
+                                setSelectedStudioPersonCat('all');
+                              }}
+                              className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                packageAssetLibType === tab.id
+                                  ? 'bg-sky-500/25 border-sky-400 text-sky-200'
+                                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {matchingCutouts.length > 0 ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] text-slate-400 font-bold">
+                              नाम चुनें ({displayedCutouts.length} फोटो):
+                            </span>
+                            <select
+                              value={activePersonFilter}
+                              onChange={(e) => setSelectedStudioPersonCat(e.target.value)}
+                              className="px-2.5 py-1 bg-slate-950 border border-sky-500/40 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                            >
+                              <option value="all">सभी ({matchingCutouts.length})</option>
+                              {personNames.map((p) => (
+                                <option key={p} value={p}>{p}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                            {(displayedCutouts.length > 0 ? displayedCutouts : matchingCutouts)
+                              .map((it) => (
+                                <button
+                                  key={it.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const catKey = (it.category || '').trim();
+                                    const siblingWithDesig = catKey && catKey !== 'general'
+                                      ? matchingCutouts.find((sib) =>
+                                          (sib.category || '').trim().toLowerCase() === catKey.toLowerCase() &&
+                                          Boolean((sib as any).designation || (sib as any).description)
+                                        )
+                                      : undefined;
+                                    const leaderDesig =
+                                      (it as any).designation ||
+                                      (it as any).description ||
+                                      (siblingWithDesig as any)?.designation ||
+                                      (siblingWithDesig as any)?.description ||
+                                      '';
+                                    onChange({
+                                      photoUrl: it.url,
+                                      images: { ...card.images, main: it.url },
+                                      imagePositions: { ...(card.imagePositions || {}), main: { x: 50, y: 50, zoom: 1 } },
+                                      ...(catKey && catKey !== 'general' ? { speakerName: catKey } : {}),
+                                      ...(leaderDesig ? { speakerDesignation: String(leaderDesig).trim() } : {}),
+                                    });
+                                  }}
+                                  className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition flex flex-col items-center bg-slate-900 ${
+                                    card.images?.main === it.url ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-sky-500/40 hover:border-amber-400'
+                                  }`}
+                                  title={`${it.name}${it.category ? ` (${it.category})` : ''}`}
+                                >
+                                  <img src={it.url} alt={it.name} className="w-full h-11 object-contain" />
+                                  <span className="text-[8px] text-slate-300 truncate w-full px-1 text-center">{it.category || it.name}</span>
+                                </button>
+                              ))}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="p-2 text-center text-[10px] text-slate-400 bg-slate-900/60 rounded-lg border border-dashed border-slate-700">
+                          इस लाइब्रेरी में अभी कोई PNG कटआउट उपलब्ध नहीं है।
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               );
             })()}
@@ -5387,13 +5524,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       onClick={() => {
                         const existingMain = card.images?.main || card.photoUrl;
                         const promoteToFooter = !card.packageBgPhoto && Boolean(existingMain);
+                        const isSameAsFooterBg = Boolean(existingMain && (promoteToFooter || existingMain === card.packageBgPhoto));
                         onChange({
                           layout: 'package-png',
                           photoLayoutMode: 'single',
                           showCirclePhoto: false,
-                          ...(promoteToFooter
+                          ...(promoteToFooter ? { packageBgPhoto: existingMain } : {}),
+                          ...(isSameAsFooterBg
                             ? {
-                                packageBgPhoto: existingMain,
                                 images: { ...card.images, main: undefined },
                                 photoUrl: '',
                               }
@@ -5426,13 +5564,14 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       onClick={() => {
                         const existingMain = card.images?.main || card.photoUrl;
                         const promoteToFooter = !card.packageBgPhoto && Boolean(existingMain);
+                        const isSameAsFooterBg = Boolean(existingMain && (promoteToFooter || existingMain === card.packageBgPhoto));
                         onChange({
                           layout: 'package-png-circle',
                           photoLayoutMode: 'circle',
                           showCirclePhoto: true,
-                          ...(promoteToFooter
+                          ...(promoteToFooter ? { packageBgPhoto: existingMain } : {}),
+                          ...(isSameAsFooterBg
                             ? {
-                                packageBgPhoto: existingMain,
                                 images: { ...card.images, main: undefined },
                                 photoUrl: '',
                               }
@@ -5480,26 +5619,51 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                           <span className="text-xs font-bold text-cyan-300 block">✨ PNG कटआउट फोटो (सेंटर फ्रेम):</span>
                           <span className="text-[10px] text-slate-400">ट्रांसपेरेंट PNG कटआउट अपलोड करें जो फुटर फोटो के ऊपर मुख्य रूप से दिखेगा।</span>
                         </div>
-                        <label className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs cursor-pointer">
-                          <span>{(card.images?.main || card.photoUrl) ? 'PNG कटआउट बदलें' : '✨ PNG कटआउट अपलोड करें'}</span>
-                          <input
-                            type="file"
-                            accept="image/png,image/*"
-                            className="hidden"
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (!f) return;
-                              const r = new FileReader();
-                              r.onload = (ev) => {
-                                if (ev.target?.result) {
-                                  const dataUrl = String(ev.target.result);
-                                  onChange({ images: { ...card.images, main: dataUrl }, photoUrl: dataUrl });
-                                }
-                              };
-                              r.readAsDataURL(f);
-                            }}
-                          />
-                        </label>
+                        {(() => {
+                          const pngCutoutSrc = (card.images?.main && card.images.main !== card.packageBgPhoto)
+                            ? card.images.main
+                            : (card.photoUrl && card.photoUrl !== card.packageBgPhoto ? card.photoUrl : '');
+                          return (
+                            <div className="flex items-center gap-2">
+                              {pngCutoutSrc && (
+                                <div className="flex items-center gap-1.5">
+                                  <img
+                                    src={pngCutoutSrc}
+                                    alt="PNG Cutout"
+                                    className="w-10 h-10 object-contain rounded-lg border border-cyan-500/40 bg-slate-900/80"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => onChange({ images: { ...card.images, main: undefined }, photoUrl: '' })}
+                                    className="px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-300 text-[10px] font-bold border border-red-500/30 cursor-pointer"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              )}
+                              <label className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs cursor-pointer">
+                                <span>{pngCutoutSrc ? 'PNG कटआउट बदलें' : '✨ PNG कटआउट अपलोड करें'}</span>
+                                <input
+                                  type="file"
+                                  accept="image/png,image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (!f) return;
+                                    const r = new FileReader();
+                                    r.onload = (ev) => {
+                                      if (ev.target?.result) {
+                                        const dataUrl = String(ev.target.result);
+                                        onChange({ images: { ...card.images, main: dataUrl }, photoUrl: dataUrl });
+                                      }
+                                    };
+                                    r.readAsDataURL(f);
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}

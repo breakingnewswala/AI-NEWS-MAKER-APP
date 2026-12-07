@@ -548,6 +548,9 @@ export interface FullStoryCalloutConfig {
   rotation?: number;
   manualCalloutAsset?: string;
   calloutAssetId?: string;
+  calloutLibraryType?: 'breaking' | 'suvichar';
+  selectedCalloutIds?: string[];
+  selectedCalloutUrls?: string[];
   calloutAssetMode?: CalloutAssetMode;
   calloutVisibilityPolicy?: CalloutVisibilityPolicy;
   planCalloutSettings?: PlanBasedCalloutSettings;

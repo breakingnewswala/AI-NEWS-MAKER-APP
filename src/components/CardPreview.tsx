@@ -988,9 +988,12 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
         const defaultSuvicharBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && isSuvicharFrame)
           ? (getDefaultAssetLibrariesFallback('suvichar_background')[0]?.url || undefined)
           : undefined;
+        const effectiveSuvicharSolidHex = isSuvicharFrame && df.statementOptions?.solidBackgroundHex?.toLowerCase() === '#c81e1e'
+          ? undefined
+          : df.statementOptions?.solidBackgroundHex;
         const effectiveBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl || defaultSuvicharBgUrl;
         const bgHex = isStatement
-          ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || (isSuvicharFrame ? '#1E1B4B' : (df.primaryBackgroundHex || '#7F1D1D')))
+          ? (card.statementBackgroundColor || effectiveSuvicharSolidHex || (isSuvicharFrame ? '#FFF8EB' : (df.primaryBackgroundHex || '#7F1D1D')))
           : (df.primaryBackgroundHex || '#0B1329');
         return (
           <div
@@ -2419,14 +2422,22 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
 
               {/* Full Story Callout */}
               {(() => {
-                const isSuvicharCalloutBlocked = Boolean(
+                const isSuvicharCalloutCtx = Boolean(
                   df.newsFrameCategory === 'suvichar' ||
                   df.designCategory === 'Suvichar' ||
                   card.newsType === 'suvichar'
                 );
+                const hasSuvicharCalloutConfigured = isSuvicharCalloutCtx && Boolean(
+                  df.fullStoryCalloutConfig?.enabled &&
+                  (df.fullStoryCalloutConfig?.calloutLibraryType === 'suvichar' ||
+                    (df.fullStoryCalloutConfig?.selectedCalloutUrls && df.fullStoryCalloutConfig.selectedCalloutUrls.length > 0) ||
+                    df.fullStoryCalloutConfig?.manualCalloutAsset ||
+                    df.fullStoryCalloutConfig?.calloutAssetId)
+                );
                 return Boolean(
                   df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
-                  (!isSuvicharCalloutBlocked &&
+                  hasSuvicharCalloutConfigured ||
+                  (!isSuvicharCalloutCtx &&
                     df.fullStoryCalloutConfig?.enabled !== false &&
                     (df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
                     df.fullStoryCalloutConfig?.calloutVisibilityPolicy !== 'disabled' &&
@@ -2434,7 +2445,8 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 );
               })() && (
                 (() => {
-                  let calloutUrl = card.customCalloutAssetUrl || df.calloutAssetUrl || df.fullStoryCalloutConfig?.manualCalloutAsset;
+                  const multiCalloutUrls = (df.fullStoryCalloutConfig?.selectedCalloutUrls || []).filter(Boolean);
+                  let calloutUrl = card.customCalloutAssetUrl || df.calloutAssetUrl || df.fullStoryCalloutConfig?.manualCalloutAsset || multiCalloutUrls[0];
                   if (!calloutUrl) {
                     const calloutId = card.selectedCalloutId || df.fullStoryCalloutConfig?.calloutAssetId || df.calloutAssetId;
                     if (calloutId) {
@@ -2448,18 +2460,19 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     if (defaultItem && defaultItem.url) calloutUrl = defaultItem.url;
                   }
                   const effectiveCalloutText = (card.calloutTag && card.calloutTag.trim()) || (df.fullStoryCalloutConfig.text && df.fullStoryCalloutConfig.text.trim()) || '';
-                  if (!calloutUrl && !effectiveCalloutText) return null;
+                  if (!calloutUrl && multiCalloutUrls.length === 0 && !effectiveCalloutText) return null;
 
                   const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
                   const calloutRawH = df.fullStoryCalloutConfig?.rect?.height ?? 3.5;
                   const footerH = df.footerConfig?.rect?.height ?? 8;
                   const maxBottomY = 100 - footerH - 0.5;
                   const calloutY = Math.min(calloutRawY, maxBottomY - calloutRawH);
-                  const isImageMode = Boolean(calloutUrl && !calloutImgError && df.fullStoryCalloutConfig?.calloutAssetMode !== 'styled_box');
+                  const isImageMode = Boolean((calloutUrl || multiCalloutUrls.length > 0) && !calloutImgError && df.fullStoryCalloutConfig?.calloutAssetMode !== 'styled_box');
+                  const displayUrls = multiCalloutUrls.length > 0 ? multiCalloutUrls : (calloutUrl ? [calloutUrl] : []);
 
                   return (
                     <div
-                      className="absolute pointer-events-auto flex items-center justify-center select-none"
+                      className="absolute pointer-events-auto flex items-center justify-center gap-1.5 flex-wrap select-none"
                       style={{
                         left: `${df.fullStoryCalloutConfig?.rect?.x ?? 10}%`,
                         top: `${calloutY}%`,
@@ -2472,12 +2485,15 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       }}
                     >
                       {isImageMode ? (
-                        <img
-                          src={toSafeSvgDataUrl(calloutUrl) || calloutUrl}
-                          alt="Callout"
-                          className="w-full h-full object-contain"
-                          onError={() => setCalloutImgError(true)}
-                        />
+                        displayUrls.map((cUrl, cIdx) => (
+                          <img
+                            key={`${cUrl}-${cIdx}`}
+                            src={toSafeSvgDataUrl(cUrl) || cUrl}
+                            alt={`Callout ${cIdx + 1}`}
+                            className="h-full max-w-full object-contain"
+                            onError={() => setCalloutImgError(true)}
+                          />
+                        ))
                       ) : (
                         <div
                           className="font-bold px-4 py-1 sm:px-5 sm:py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.5)] flex items-center justify-center text-center gap-2 whitespace-nowrap select-none"
@@ -2524,12 +2540,17 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
               {(() => {
                 const textSlots = df.textSlots && df.textSlots.length > 0 ? df.textSlots : [{ rect: { x: 7, y: 63, width: 86, height: 27 }, alignment: 'center', textColor: '#FFFFFF' }];
                 const slot0 = textSlots[0];
-                const hbBg = slot0?.backgroundColor && slot0.backgroundColor !== 'transparent' ? slot0.backgroundColor : 'transparent';
+                const hlBoxStyle = card.headlineBoxStyle || 'clean';
+                const hbBg = hlBoxStyle === 'light'
+                  ? 'rgba(255, 255, 255, 0.85)'
+                  : hlBoxStyle === 'dark'
+                  ? 'rgba(15, 23, 42, 0.78)'
+                  : (slot0?.backgroundColor && slot0.backgroundColor !== 'transparent' ? slot0.backgroundColor : 'transparent');
                 const hbOpacity = slot0?.backgroundOpacity !== undefined ? slot0.backgroundOpacity : 1;
                 const hbBorderWidth = (slot0?.borderWidth || 0) * previewScale;
                 const hbBorderColor = slot0?.borderColor || '#FACC15';
-                const hbBorderRadius = (slot0?.borderRadius || 0) * previewScale;
-                const hbPadding = (slot0?.padding || 0) * previewScale;
+                const hbBorderRadius = hlBoxStyle !== 'clean' ? Math.max(8 * previewScale, (slot0?.borderRadius || 0) * previewScale) : (slot0?.borderRadius || 0) * previewScale;
+                const hbPadding = hlBoxStyle !== 'clean' ? Math.max(8 * previewScale, (slot0?.padding || 0) * previewScale) : (slot0?.padding || 0) * previewScale;
 
                 // Ensure headline height stops cleanly above callout strip to prevent clipping
                 const isCalloutActive = Boolean(
@@ -2554,8 +2575,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   df.designCategory === 'Suvichar' ||
                   card.newsType === 'suvichar'
                 );
+                const effectiveSubheadlineRect = df.statementOptions?.subheadlineRect || df.layers?.find((l) => l.id === 'layer_subheadline' && l.visible !== false)?.rect;
                 const frameHasSubheadline = Boolean(
-                  df.statementOptions?.subheadlineRect ||
+                  effectiveSubheadlineRect ||
                   df.layers?.some((l) => l.id === 'layer_subheadline' && l.visible !== false)
                 );
                 const calloutRawY = df.fullStoryCalloutConfig?.rect?.y ?? 85;
@@ -2585,9 +2607,10 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 const tbOverflowScale = (isTextBreakingSub && totalTextPctTB > effectiveSlotH)
                   ? Math.max(0.62, effectiveSlotH / totalTextPctTB)
                   : 1;
+                const defaultSuvicharLightFallback = isSuvicharHeader && !card.statementBackgroundImageUrl && !card.statementBackgroundColor && (!df.statementOptions?.solidBackgroundHex || df.statementOptions.solidBackgroundHex.toLowerCase() === '#c81e1e');
                 const pkgBgHex = (
                   card.statementBackgroundColor ||
-                  (!card.statementBackgroundImageUrl && isPackageFrameHeader ? '#7F1D1D' : (!card.statementBackgroundImageUrl ? df.primaryBackgroundHex : '')) ||
+                  (!card.statementBackgroundImageUrl && isPackageFrameHeader ? '#7F1D1D' : (!card.statementBackgroundImageUrl ? (defaultSuvicharLightFallback ? '#FFF8EB' : df.primaryBackgroundHex) : '')) ||
                   ''
                 ).toLowerCase();
                 const bgImgHint = `${card.statementBackgroundImageUrl || ''}`.toLowerCase();
@@ -2595,6 +2618,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   ? getDefaultAssetLibrariesFallback('suvichar_background').find((it) => it.url === card.statementBackgroundImageUrl)
                   : undefined;
                 const isLightPkgBg = Boolean(
+                  defaultSuvicharLightFallback ||
                   (pkgBgHex && (
                     pkgBgHex === '#ffffff' ||
                     pkgBgHex === '#f1f5f9' ||
@@ -2614,15 +2638,15 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   getHexLuminance(df.primaryBackgroundHex || '#0B1329') <= 0.55
                 );
                 const isDefaultDarkPkg = !card.statementBackgroundImageUrl && !card.statementBackgroundColor && isPackageFrameHeader;
-                let resolvedHlColor = card.headlineTextColor || (isLightPkgBg ? '#0F172A' : (isDarkPkgBg ? '#FFFFFF' : (slot0?.textColor || card.textColor || '#FFFFFF')));
+                let resolvedHlColor = card.headlineTextColor || (hlBoxStyle === 'light' ? '#0F172A' : hlBoxStyle === 'dark' ? '#FFFFFF' : (isLightPkgBg ? '#0F172A' : (isDarkPkgBg ? '#FFFFFF' : (slot0?.textColor || card.textColor || '#FFFFFF'))));
                 if (!card.headlineTextColor) {
-                  if (isDarkPkgBg && getHexLuminance(resolvedHlColor) < 0.25) {
+                  if ((hlBoxStyle === 'dark' || (hlBoxStyle === 'clean' && isDarkPkgBg)) && getHexLuminance(resolvedHlColor) < 0.25) {
                     resolvedHlColor = '#FFFFFF';
-                  } else if (isLightPkgBg && getHexLuminance(resolvedHlColor) > 0.55) {
+                  } else if ((hlBoxStyle === 'light' || (hlBoxStyle === 'clean' && isLightPkgBg)) && getHexLuminance(resolvedHlColor) > 0.55) {
                     resolvedHlColor = '#0F172A';
                   }
                 }
-                const resolvedHlHighlight = card.highlightColor || (isLightPkgBg ? '#DC2626' : (isDarkPkgBg ? '#FFE600' : undefined));
+                const resolvedHlHighlight = card.highlightColor || ((hlBoxStyle === 'light' || isLightPkgBg) ? '#DC2626' : (isDarkPkgBg ? '#FFE600' : undefined));
                 const defaultTbSubPlaceholder = (isTextBreakingSub && card.textBreakingMode !== 'headline_only' && !(card.subHeadline || df.statementOptions?.subheadlineText || '').trim())
                   ? 'कृपया स्टेप 3 (सब-हेडलाइन) में जाकर अपनी मुख्य खबर का उपशीर्षक दर्ज करें'
                   : '';
@@ -2655,13 +2679,16 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     >
                       {renderFormattedHeadline(resolvedHlColor, resolvedHlHighlight)}
                     </h1>
-                    {((isPackageFrameHeader && frameHasSubheadline) || isTextBreakingSub || isSuvicharHeader) && !df.statementOptions?.subheadlineRect && effectiveSubText && (card.textBreakingMode !== 'headline_only' || !isTextBreakingSub) && (
+                    {((isPackageFrameHeader && frameHasSubheadline) || isTextBreakingSub || isSuvicharHeader) && !effectiveSubheadlineRect && effectiveSubText && (card.textBreakingMode !== 'headline_only' || !isTextBreakingSub) && (
                       <p
                         className={`font-bold leading-snug w-full mt-2 px-2 overflow-visible ${isTextBreakingSub ? '' : 'line-clamp-2'}`}
                         style={{
                           textAlign: card.subHeadlineAlignment || card.headlineAlignment || 'center',
                           fontSize: `${Math.max(10, Math.round((card.subHeadlineFontSize ? card.subHeadlineFontSize * previewScale : effectivePreviewFontSize * (isTextBreakingSub ? 0.50 : 0.56)) * tbOverflowScale))}px`,
-                          color: isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A'),
+                          backgroundColor: card.subHeadlineBoxStyle === 'light' ? 'rgba(255, 255, 255, 0.85)' : card.subHeadlineBoxStyle === 'dark' ? 'rgba(15, 23, 42, 0.78)' : undefined,
+                          borderRadius: card.subHeadlineBoxStyle && card.subHeadlineBoxStyle !== 'clean' ? `${Math.round(8 * previewScale)}px` : undefined,
+                          padding: card.subHeadlineBoxStyle && card.subHeadlineBoxStyle !== 'clean' ? `${Math.round(6 * previewScale)}px ${Math.round(10 * previewScale)}px` : undefined,
+                          color: card.subHeadlineBoxStyle === 'light' ? '#0F172A' : card.subHeadlineBoxStyle === 'dark' ? '#FFFFFF' : (isLightPkgBg ? (isTextBreakingSub ? '#0F172A' : '#B91C1C') : (isTextBreakingSub ? '#F8FAFC' : '#FDE68A')),
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
                         }}
                       >
@@ -2764,9 +2791,18 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                 df.designCategory === 'Suvichar' ||
                 card.newsType === 'suvichar') && (
                 <>
-                  {df.statementOptions?.subheadlineRect &&
-                    (!(df.newsFrameCategory === 'package_frame' || df.designCategory === 'Package Frames' || df.designCategory === 'Package Frame' || card.newsType === 'package_frame') || df.layers?.every((l) => l.id !== 'layer_subheadline' || l.visible !== false)) &&
-                    (card.subHeadline || ((df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar') ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText) && (
+                  {(() => {
+                    const resolvedSubRect = df.statementOptions?.subheadlineRect || df.layers?.find((l) => l.id === 'layer_subheadline' && l.visible !== false)?.rect;
+                    const isSuvicharSubCtx = df.newsFrameCategory === 'suvichar' || df.designCategory === 'Suvichar' || card.newsType === 'suvichar';
+                    const subTextVal = card.subHeadline || (isSuvicharSubCtx ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText;
+                    if (!resolvedSubRect || !subTextVal) return null;
+                    if ((df.newsFrameCategory === 'package_frame' || df.designCategory === 'Package Frames' || df.designCategory === 'Package Frame' || card.newsType === 'package_frame') && !df.layers?.every((l) => l.id !== 'layer_subheadline' || l.visible !== false)) return null;
+                    const subBoxStyle = card.subHeadlineBoxStyle || 'clean';
+                    const bg = (card.statementBackgroundColor || ((isSuvicharSubCtx && df.statementOptions?.solidBackgroundHex?.toLowerCase() === '#c81e1e') ? '#fff8eb' : df.statementOptions?.solidBackgroundHex) || df.primaryBackgroundHex || (isSuvicharSubCtx ? '#fff8eb' : '')).toLowerCase();
+                    const isLightBg = isSuvicharSubCtx && !card.statementBackgroundColor && !card.statementBackgroundImageUrl
+                      ? true
+                      : (bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' || bg === '#fff8eb' || bg === '#fef3c7');
+                    return (
                     <div
                       className={`absolute flex items-center px-2 pointer-events-none select-none overflow-visible ${
                         (card.subHeadlineAlignment || card.headlineAlignment) === 'left'
@@ -2777,10 +2813,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       }`}
                       style={{
                         zIndex: 25,
-                        left: `${df.statementOptions.subheadlineRect.x}%`,
-                        top: `${df.statementOptions.subheadlineRect.y}%`,
-                        width: `${df.statementOptions.subheadlineRect.width}%`,
-                        minHeight: `${df.statementOptions.subheadlineRect.height}%`,
+                        left: `${resolvedSubRect.x}%`,
+                        top: `${resolvedSubRect.y}%`,
+                        width: `${resolvedSubRect.width}%`,
+                        minHeight: `${resolvedSubRect.height}%`,
+                        backgroundColor: subBoxStyle === 'light' ? 'rgba(255, 255, 255, 0.85)' : subBoxStyle === 'dark' ? 'rgba(15, 23, 42, 0.78)' : undefined,
+                        borderRadius: subBoxStyle !== 'clean' ? `${Math.round(8 * previewScale)}px` : undefined,
+                        padding: subBoxStyle !== 'clean' ? `${Math.round(6 * previewScale)}px ${Math.round(10 * previewScale)}px` : undefined,
                       }}
                     >
                       <span
@@ -2788,16 +2827,14 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         style={{
                           fontSize: `${Math.max(11, Math.round((card.subHeadlineFontSize || 26) * previewScale))}px`,
                           fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`,
-                          color: (() => {
-                            const bg = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '').toLowerCase();
-                            return bg === '#f1f5f9' || bg === '#f4ece1' || bg === '#ffffff' || bg === '#fff8eb' ? '#1E293B' : '#FFFFFF';
-                          })(),
+                          color: subBoxStyle === 'light' ? '#0F172A' : subBoxStyle === 'dark' ? '#FFFFFF' : (isLightBg ? '#1E293B' : '#FFFFFF'),
                         }}
                       >
-                        {card.subHeadline || ((df.newsFrameCategory === 'suvichar' || card.newsType === 'suvichar') ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText}
+                        {subTextVal}
                       </span>
                     </div>
-                  )}
+                    );
+                  })()}
                   {(() => {
                     const isBayanSpeakerAllowed = Boolean(df.isStatementFrame || df.newsFrameCategory === 'bayanbazi' || card.newsType === 'bayanbazi');
                     if (!isBayanSpeakerAllowed) return null;

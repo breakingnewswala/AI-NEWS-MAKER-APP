@@ -104,6 +104,7 @@ import {
   requestAiFrameAnalysis,
   AiFrameAnalysisResult,
   getLocalDynamicFrames,
+  getDefaultAssetLibrariesFallback,
 } from '../lib/dynamicFramesManager';
 import { computeCanonicalHeadlineLayout, normalizeHeadlineText } from '../lib/canonicalLayoutEngine';
 import { drawThemeFooterBar } from '../lib/CanvasExporter';
@@ -914,6 +915,13 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   // Central Asset Libraries for Location Badge & Story Callout (Part 1 & 2: Expandable List UI)
   const [locationBadgeLibrary, setLocationBadgeLibrary] = useState<any[]>(FALLBACK_LOCATION_BADGES);
   const [calloutLibrary, setCalloutLibrary] = useState<any[]>(FALLBACK_CALLOUTS);
+  const [suvicharCalloutLibrary, setSuvicharCalloutLibrary] = useState<any[]>(() =>
+    getDefaultAssetLibrariesFallback('suvichar_callout').map((it) => ({
+      ...it,
+      url: it.url || (it as any).assetUrl || '',
+      assetUrl: (it as any).assetUrl || it.url || '',
+    }))
+  );
   const [customFootersLibrary, setCustomFootersLibrary] = useState<any[]>([]);
   const [footerMode, setFooterMode] = useState<'branding' | 'custom_footer' | 'png_footer'>(
     initialFrame?.footerMode ||
@@ -959,6 +967,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             assetUrl: it.assetUrl || it.url || '',
           }));
 
+          const suvicharCallouts = d.items.filter((it: any) =>
+            it.type === 'suvichar_callout' ||
+            it.category === 'suvichar_callout'
+          ).map((it: any) => ({
+            ...it,
+            url: it.url || it.assetUrl || '',
+            assetUrl: it.assetUrl || it.url || '',
+          }));
+
           const footers = d.items.filter((it: any) =>
             it.type === 'custom_footer'
           );
@@ -966,6 +983,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
           if (badges.length > 0) setLocationBadgeLibrary(badges);
           if (callouts.length > 0) setCalloutLibrary(callouts);
+          if (suvicharCallouts.length > 0) setSuvicharCalloutLibrary(suvicharCallouts);
         }
       })
       .catch((err) => {
@@ -1136,7 +1154,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
     initialFrame?.statementOptions?.backgroundMode || 'solid'
   );
   const [statementBgColor, setStatementBgColor] = useState<string>(
-    initialFrame?.statementOptions?.solidBackgroundHex || '#C81E1E'
+    initialFrame?.statementOptions?.solidBackgroundHex ||
+      (initialFrame?.newsFrameCategory === 'suvichar' || initialFrame?.designCategory === 'Suvichar' ? '#FFF8EB' : '#C81E1E')
   );
   const [curatedBgId, setCuratedBgId] = useState<string>(
     initialFrame?.statementOptions?.curatedBackgroundId || 'bg_crimson_editorial'
@@ -4082,6 +4101,24 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                       ? 'Health'
                                       : 'Bollywood'
                                   );
+                                  if (nextCat === 'suvichar') {
+                                    setPrimaryBackgroundHex('#FFF8EB');
+                                    setStatementBgColor('#FFF8EB');
+                                    setCuratedBgId('suvichar_bg_sunrise_gold');
+                                    setSubheadlineRect({ x: 8, y: 68, width: 84, height: 11 });
+                                    setTextSlots((prev) =>
+                                      prev.map((ts, idx) =>
+                                        idx === 0
+                                          ? { ...ts, textColor: '#0F172A', highlightColor: '#B45309', rect: { x: 8, y: 27, width: 84, height: 32 }, alignment: 'center' }
+                                          : ts
+                                      )
+                                    );
+                                    setFullStoryCalloutConfig((prev) => ({
+                                      ...prev,
+                                      calloutLibraryType: 'suvichar',
+                                      rect: prev.rect || { x: 10, y: 18, width: 80, height: 5 },
+                                    }));
+                                  }
                                 } else {
                                   setIsStatementFrame(false);
                                 }
@@ -5077,72 +5114,126 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           </select>
                         </div>
 
-                        {/* Approved Callout PNG Library Picker (Part 1 & 2: Expandable List UI) */}
+                        {/* Approved Callout PNG Library Picker (Breaking vs Suvichar + Multi-Select) */}
                         <div className="space-y-1.5 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setIsCalloutListExpanded(!isCalloutListExpanded)}
-                            className="w-full flex items-center justify-between p-2 rounded-lg bg-slate-900 hover:bg-slate-800/80 border border-slate-800 transition cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2">
-                              <span className="text-[11px] font-bold text-slate-200">
-                                केंद्रीय स्वीकृत कॉलआउट लाइब्रेरी से चुनें ({calloutLibrary.length})
-                              </span>
-                              {(manualCalloutAssetUrl || fullStoryCalloutConfig.manualCalloutAsset) && (
-                                <span className="text-[9px] px-1.5 py-0.5 bg-amber-500/20 text-amber-300 rounded font-semibold truncate max-w-[140px]">
-                                  ✓ {calloutLibrary.find(c => (c.url || c.assetUrl) === (manualCalloutAssetUrl || fullStoryCalloutConfig.manualCalloutAsset))?.name || 'चयनित'}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-slate-400">
-                              {isCalloutListExpanded ? <ChevronUp className="w-4 h-4 text-amber-400" /> : <ChevronDown className="w-4 h-4" />}
-                            </div>
-                          </button>
+                          <div className="grid grid-cols-2 gap-1.5 mb-1.5">
+                            {[
+                              { id: 'breaking' as const, label: '📢 ब्रेकिंग न्यूज़ कॉलआउट' },
+                              { id: 'suvichar' as const, label: '🌅 सुविचार कॉलआउट' },
+                            ].map((opt) => {
+                              const activeType = fullStoryCalloutConfig.calloutLibraryType || (newsFrameCategory === 'suvichar' ? 'suvichar' : 'breaking');
+                              const isSel = activeType === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setFullStoryCalloutConfig((prev) => ({
+                                      ...prev,
+                                      calloutLibraryType: opt.id,
+                                    }))
+                                  }
+                                  className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                                    isSel
+                                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                      : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {(() => {
+                            const activeCalloutType = fullStoryCalloutConfig.calloutLibraryType || (newsFrameCategory === 'suvichar' ? 'suvichar' : 'breaking');
+                            const activeList = activeCalloutType === 'suvichar' ? suvicharCalloutLibrary : calloutLibrary;
+                            const selectedIds = fullStoryCalloutConfig.selectedCalloutIds || (fullStoryCalloutConfig.calloutAssetId ? [fullStoryCalloutConfig.calloutAssetId] : []);
+                            const selectedUrls = fullStoryCalloutConfig.selectedCalloutUrls || (fullStoryCalloutConfig.manualCalloutAsset ? [fullStoryCalloutConfig.manualCalloutAsset] : []);
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setIsCalloutListExpanded(!isCalloutListExpanded)}
+                                  className="w-full flex items-center justify-between p-2 rounded-lg bg-slate-900 hover:bg-slate-800/80 border border-slate-800 transition cursor-pointer"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[11px] font-bold text-slate-200">
+                                      {activeCalloutType === 'suvichar' ? 'सुविचार कॉलआउट लाइब्रेरी' : 'केंद्रीय स्वीकृत कॉलआउट लाइब्रेरी'} ({activeList.length})
+                                    </span>
+                                    {selectedIds.length > 0 && (
+                                      <span className="text-[9px] px-1.5 py-0.5 bg-amber-500/20 text-amber-300 rounded font-semibold truncate max-w-[140px]">
+                                        ✓ {selectedIds.length} चयनित
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-slate-400">
+                                    {isCalloutListExpanded ? <ChevronUp className="w-4 h-4 text-amber-400" /> : <ChevronDown className="w-4 h-4" />}
+                                  </div>
+                                </button>
 
-                          {isCalloutListExpanded && (
-                            <>
-                              {calloutLibrary.length > 0 ? (
-                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto p-2 bg-slate-900/60 rounded-xl border border-slate-800">
-                                  {calloutLibrary.map((item) => {
-                                    const assetUrl = item.url || item.assetUrl;
-                                    const isSelected = manualCalloutAssetUrl === assetUrl || fullStoryCalloutConfig.manualCalloutAsset === assetUrl || fullStoryCalloutConfig.calloutAssetId === item.id;
-                                    return (
-                                      <button
-                                        key={item.id}
-                                        type="button"
-                                        onClick={() => {
-                                          setManualCalloutAssetUrl(assetUrl);
-                                          setFullStoryCalloutConfig({
-                                            ...fullStoryCalloutConfig,
-                                            enabled: true,
-                                            calloutAssetId: item.id,
-                                            manualCalloutAsset: assetUrl,
-                                            calloutAssetMode: 'static_image',
-                                          });
-                                        }}
-                                        className={`p-2 rounded-lg border flex flex-col items-center gap-1.5 transition cursor-pointer text-left ${
-                                          isSelected
-                                            ? 'border-amber-400 bg-amber-500/20 ring-1 ring-amber-400'
-                                            : 'border-slate-800 bg-slate-900 hover:border-slate-700'
-                                        }`}
-                                      >
-                                        <div className="w-full h-10 flex items-center justify-center bg-slate-950/80 rounded overflow-hidden p-1">
-                                          <img src={assetUrl} alt={item.name} className="max-h-full max-w-full object-contain" />
-                                        </div>
-                                        <span className="text-[10px] font-bold text-slate-200 truncate w-full text-center">
-                                          {item.name}
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <div className="p-3 text-center text-[10px] text-slate-400 bg-slate-900/40 rounded-xl border border-dashed border-slate-800">
-                                  इस श्रेणी में अभी कोई स्वीकृत डिज़ाइन उपलब्ध नहीं है।
-                                </div>
-                              )}
-                            </>
-                          )}
+                                {isCalloutListExpanded && (
+                                  <>
+                                    {activeList.length > 0 ? (
+                                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto p-2 bg-slate-900/60 rounded-xl border border-slate-800">
+                                        {activeList.map((item) => {
+                                          const assetUrl = item.url || item.assetUrl;
+                                          const isSelected =
+                                            selectedIds.includes(item.id) ||
+                                            selectedUrls.includes(assetUrl) ||
+                                            manualCalloutAssetUrl === assetUrl ||
+                                            fullStoryCalloutConfig.manualCalloutAsset === assetUrl ||
+                                            fullStoryCalloutConfig.calloutAssetId === item.id;
+                                          return (
+                                            <button
+                                              key={item.id}
+                                              type="button"
+                                              onClick={() => {
+                                                const nextIds = selectedIds.includes(item.id)
+                                                  ? selectedIds.filter((id) => id !== item.id)
+                                                  : [...selectedIds, item.id];
+                                                const nextUrls = selectedUrls.includes(assetUrl)
+                                                  ? selectedUrls.filter((u) => u !== assetUrl)
+                                                  : [...selectedUrls, assetUrl];
+                                                const primaryId = nextIds[0] || '';
+                                                const primaryUrl = nextUrls[0] || '';
+                                                setManualCalloutAssetUrl(primaryUrl);
+                                                setFullStoryCalloutConfig({
+                                                  ...fullStoryCalloutConfig,
+                                                  enabled: true,
+                                                  calloutLibraryType: activeCalloutType,
+                                                  calloutAssetId: primaryId,
+                                                  manualCalloutAsset: primaryUrl,
+                                                  selectedCalloutIds: nextIds,
+                                                  selectedCalloutUrls: nextUrls,
+                                                  calloutAssetMode: 'static_image',
+                                                });
+                                              }}
+                                              className={`p-2 rounded-lg border flex flex-col items-center gap-1.5 transition cursor-pointer text-left ${
+                                                isSelected
+                                                  ? 'border-amber-400 bg-amber-500/20 ring-1 ring-amber-400'
+                                                  : 'border-slate-800 bg-slate-900 hover:border-slate-700'
+                                              }`}
+                                            >
+                                              <div className="w-full h-10 flex items-center justify-center bg-slate-950/80 rounded overflow-hidden p-1">
+                                                <img src={assetUrl} alt={item.name} className="max-h-full max-w-full object-contain" />
+                                              </div>
+                                              <span className="text-[10px] font-bold text-slate-200 truncate w-full text-center">
+                                                {item.name}
+                                              </span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : (
+                                      <div className="p-3 text-center text-[10px] text-slate-400 bg-slate-900/40 rounded-xl border border-dashed border-slate-800">
+                                        इस श्रेणी में अभी कोई स्वीकृत डिज़ाइन उपलब्ध नहीं है।
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                     )}
@@ -6512,6 +6603,63 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                               <input type="range" min={0.2} max={1} step={0.1} value={dl.opacity ?? 0.9} onChange={(e) => setDividerLines((prev) => prev.map((it) => it.id === dl.id ? { ...it, opacity: Number(e.target.value) } : it))} className="w-full mt-1.5 accent-cyan-400" />
                             </label>
                           </div>
+                          <div className="pt-1.5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[10px] text-slate-400 font-bold">सेंटर अलाइन:</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDividerLines((prev) =>
+                                    prev.map((it) =>
+                                      it.id === dl.id
+                                        ? { ...it, rect: { ...it.rect, x: Number(((100 - (it.rect.width || 80)) / 2).toFixed(1)) } }
+                                        : it
+                                    )
+                                  )
+                                }
+                                className="px-2 py-0.5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200 cursor-pointer"
+                              >
+                                हॉरिजॉन्टल
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDividerLines((prev) =>
+                                    prev.map((it) =>
+                                      it.id === dl.id
+                                        ? { ...it, rect: { ...it.rect, y: Number(((100 - (it.rect.height || 0.45)) / 2).toFixed(1)) } }
+                                        : it
+                                    )
+                                  )
+                                }
+                                className="px-2 py-0.5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200 cursor-pointer"
+                              >
+                                वर्टिकल
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDividerLines((prev) =>
+                                    prev.map((it) =>
+                                      it.id === dl.id
+                                        ? {
+                                            ...it,
+                                            rect: {
+                                              ...it.rect,
+                                              x: Number(((100 - (it.rect.width || 80)) / 2).toFixed(1)),
+                                              y: Number(((100 - (it.rect.height || 0.45)) / 2).toFixed(1)),
+                                            },
+                                          }
+                                        : it
+                                    )
+                                  )
+                                }
+                                className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 text-[10px] font-bold cursor-pointer"
+                              >
+                                दोनों सेंटर
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -6763,11 +6911,81 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                           </div>
                         </div>
 
-                        <div className="p-2 bg-slate-950/80 rounded border border-amber-500/30 text-[10px] text-amber-300">
-                          <span className="font-bold block mb-0.5">✓ स्वीकृत रिबन कॉलआउट बैज (Ribbon Asset):</span>
-                          <span className="text-slate-400 text-[9px] block">
-                            स्टेप 3 में चयनित कॉलआउट रिबन बैज का प्रामाणिक रूप रेंडर होगा। प्रो/वीआईपी यूजर लाइव स्टूडियो में बैज बदल सकेंगे।
-                          </span>
+                        <div className="p-2 bg-slate-950/80 rounded border border-amber-500/30 space-y-2 text-[10px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-amber-300">कॉलआउट प्रकार (Breaking / Suvichar):</span>
+                            <div className="flex items-center gap-1">
+                              {[
+                                { id: 'breaking' as const, label: 'ब्रेकिंग न्यूज़' },
+                                { id: 'suvichar' as const, label: 'सुविचार' },
+                              ].map((opt) => {
+                                const activeType = fullStoryCalloutConfig.calloutLibraryType || (newsFrameCategory === 'suvichar' ? 'suvichar' : 'breaking');
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setFullStoryCalloutConfig((prev) => ({ ...prev, calloutLibraryType: opt.id }))}
+                                    className={`px-2 py-0.5 rounded font-bold border cursor-pointer ${
+                                      activeType === opt.id
+                                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          {(() => {
+                            const activeType = fullStoryCalloutConfig.calloutLibraryType || (newsFrameCategory === 'suvichar' ? 'suvichar' : 'breaking');
+                            const activeList = activeType === 'suvichar' ? suvicharCalloutLibrary : calloutLibrary;
+                            const selectedIds = fullStoryCalloutConfig.selectedCalloutIds || (fullStoryCalloutConfig.calloutAssetId ? [fullStoryCalloutConfig.calloutAssetId] : []);
+                            const selectedUrls = fullStoryCalloutConfig.selectedCalloutUrls || (fullStoryCalloutConfig.manualCalloutAsset ? [fullStoryCalloutConfig.manualCalloutAsset] : []);
+                            return (
+                              <div className="grid grid-cols-2 gap-1.5 max-h-32 overflow-y-auto pt-1">
+                                {activeList.map((item) => {
+                                  const assetUrl = item.url || item.assetUrl;
+                                  const isSel = selectedIds.includes(item.id) || selectedUrls.includes(assetUrl);
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      onClick={() => {
+                                        const nextIds = selectedIds.includes(item.id)
+                                          ? selectedIds.filter((id) => id !== item.id)
+                                          : [...selectedIds, item.id];
+                                        const nextUrls = selectedUrls.includes(assetUrl)
+                                          ? selectedUrls.filter((u) => u !== assetUrl)
+                                          : [...selectedUrls, assetUrl];
+                                        const primaryId = nextIds[0] || '';
+                                        const primaryUrl = nextUrls[0] || '';
+                                        setManualCalloutAssetUrl(primaryUrl);
+                                        setFullStoryCalloutConfig((prev) => ({
+                                          ...prev,
+                                          enabled: true,
+                                          calloutLibraryType: activeType,
+                                          calloutAssetId: primaryId,
+                                          manualCalloutAsset: primaryUrl,
+                                          selectedCalloutIds: nextIds,
+                                          selectedCalloutUrls: nextUrls,
+                                          calloutAssetMode: 'static_image',
+                                        }));
+                                      }}
+                                      className={`p-1.5 rounded border flex items-center gap-1.5 cursor-pointer text-left ${
+                                        isSel
+                                          ? 'border-amber-400 bg-amber-500/20 text-white'
+                                          : 'border-slate-800 bg-slate-900 text-slate-300'
+                                      }`}
+                                    >
+                                      <img src={assetUrl} alt={item.name} className="w-8 h-5 object-contain shrink-0" />
+                                      <span className="text-[9px] font-bold truncate">{item.name}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {/* Real-Time Size & Position Controls (Area 8) */}
@@ -9269,15 +9487,22 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
 
                     {/* LAYER 8: Full Story Callout (Photo Mode ONLY) */}
                     {generatorMode !== 'video' && fullStoryCalloutConfig.enabled && (() => {
-                      const calloutAsset =
-                        fullStoryCalloutConfig.manualCalloutAsset ||
-                        manualCalloutAssetUrl ||
-                        calloutLibrary.find(c => c.id === fullStoryCalloutConfig.calloutAssetId)?.url ||
-                        calloutLibrary[0]?.url;
+                      const activeCalloutList = (fullStoryCalloutConfig.calloutLibraryType || (newsFrameCategory === 'suvichar' ? 'suvichar' : 'breaking')) === 'suvichar'
+                        ? suvicharCalloutLibrary
+                        : calloutLibrary;
+                      const calloutAssets =
+                        fullStoryCalloutConfig.selectedCalloutUrls && fullStoryCalloutConfig.selectedCalloutUrls.length > 0
+                          ? fullStoryCalloutConfig.selectedCalloutUrls
+                          : [
+                              fullStoryCalloutConfig.manualCalloutAsset ||
+                              manualCalloutAssetUrl ||
+                              activeCalloutList.find(c => c.id === fullStoryCalloutConfig.calloutAssetId)?.url ||
+                              activeCalloutList[0]?.url,
+                            ].filter(Boolean) as string[];
                       const cRot = fullStoryCalloutConfig.rotation ?? 0;
                       return (
                         <div
-                          className="absolute z-18 flex items-center justify-center pointer-events-none"
+                          className="absolute z-18 flex items-center justify-center gap-1.5 flex-wrap pointer-events-none"
                           style={{
                             left: `${fullStoryCalloutConfig.rect?.x ?? 10}%`,
                             top: `${fullStoryCalloutConfig.rect?.y ?? 85}%`,
@@ -9287,15 +9512,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                             transformOrigin: 'center center',
                           }}
                         >
-                          {fullStoryCalloutConfig.calloutAssetMode === 'static_image' && calloutAsset ? (
-                            <img
-                              src={calloutAsset}
-                              alt="Story Callout"
-                              className="max-h-full max-w-full object-contain"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = 'none';
-                              }}
-                            />
+                          {fullStoryCalloutConfig.calloutAssetMode === 'static_image' && calloutAssets.length > 0 ? (
+                            calloutAssets.map((assetSrc, cIdx) => (
+                              <img
+                                key={`${assetSrc}-${cIdx}`}
+                                src={assetSrc}
+                                alt={`Story Callout ${cIdx + 1}`}
+                                className="max-h-full max-w-full object-contain"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                            ))
                           ) : (
                             <div
                               className="text-[8px] font-black px-2 py-0.5 rounded shadow flex items-center gap-1"

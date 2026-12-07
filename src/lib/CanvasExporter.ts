@@ -1874,7 +1874,13 @@ async function drawAuthoritativeDynamicFrameCanvas(
   const defaultCrimsonBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && (isStatementFrame || isTextBreakingFrame || isPackageFrame))
     ? '/assets/default_crimson_pattern_bg.jpg'
     : undefined;
-  const effectiveStmtBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl;
+  const defaultSuvicharBgUrl = (!card.statementBackgroundImageUrl && !card.statementBackgroundColor && isSuvicharFrame)
+    ? (getDefaultAssetLibrariesFallback('suvichar_background')[0]?.url || undefined)
+    : undefined;
+  const effectiveSuvicharSolidHexExp = isSuvicharFrame && df.statementOptions?.solidBackgroundHex?.toLowerCase() === '#c81e1e'
+    ? undefined
+    : df.statementOptions?.solidBackgroundHex;
+  const effectiveStmtBgUrl = card.statementBackgroundImageUrl || defaultCrimsonBgUrl || defaultSuvicharBgUrl;
   const hasCustomBgOverride = isChangeableBgMode && Boolean(
     effectiveStmtBgUrl ||
     (card.statementBackgroundColor && card.statementBackgroundColor !== df.statementOptions?.solidBackgroundHex)
@@ -1882,7 +1888,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
 
   // 0. BASE CANVAS FILL (Supports changeable Bayanbazi / Text Breaking / Suvichar / Package backgrounds)
   ctx.fillStyle = isChangeableBgMode
-    ? (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || (isSuvicharFrame ? '#FFF8EB' : '#7F1D1D'))
+    ? (card.statementBackgroundColor || effectiveSuvicharSolidHexExp || (isSuvicharFrame ? '#FFF8EB' : (df.primaryBackgroundHex || '#7F1D1D')))
     : (df.primaryBackgroundHex || '#0B1329');
   ctx.fillRect(0, 0, width, height);
 
@@ -2599,8 +2605,16 @@ async function drawAuthoritativeDynamicFrameCanvas(
   }
 
   // 5. FULL STORY CALLOUT
+  const hasSuvicharCalloutExp = isSuvicharFrame && Boolean(
+    df.fullStoryCalloutConfig?.enabled &&
+    (df.fullStoryCalloutConfig?.calloutLibraryType === 'suvichar' ||
+      (df.fullStoryCalloutConfig?.selectedCalloutUrls && df.fullStoryCalloutConfig.selectedCalloutUrls.length > 0) ||
+      df.fullStoryCalloutConfig?.manualCalloutAsset ||
+      df.fullStoryCalloutConfig?.calloutAssetId)
+  );
   const isCalloutEnabled = Boolean(
     df.fullStoryCalloutConfig?.calloutVisibilityPolicy === 'forced_on' ||
+    hasSuvicharCalloutExp ||
     (!isSuvicharFrame &&
       df.fullStoryCalloutConfig?.enabled !== false &&
       (df.fullStoryCalloutConfig?.enabled || Boolean(card.customCalloutAssetUrl)) &&
@@ -2608,7 +2622,8 @@ async function drawAuthoritativeDynamicFrameCanvas(
       card.showCallout !== false)
   );
   if (isCalloutEnabled) {
-    let calloutAsset = card.customCalloutAssetUrl || df.calloutAssetUrl || df.fullStoryCalloutConfig?.manualCalloutAsset;
+    const multiCalloutUrlsExp = (df.fullStoryCalloutConfig?.selectedCalloutUrls || []).filter(Boolean);
+    let calloutAsset = card.customCalloutAssetUrl || df.calloutAssetUrl || df.fullStoryCalloutConfig?.manualCalloutAsset || multiCalloutUrlsExp[0];
     if (!calloutAsset) {
       const calloutId = card.selectedCalloutId || df.fullStoryCalloutConfig?.calloutAssetId || df.calloutAssetId;
       if (calloutId) {
@@ -2621,7 +2636,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
     const calloutText = (card.calloutTag && card.calloutTag.trim()) || (df.fullStoryCalloutConfig.text && df.fullStoryCalloutConfig.text.trim()) || '';
 
     // If neither custom asset nor callout text is configured, do not force-draw any fallback callout
-    if (calloutAsset || calloutText) {
+    if (calloutAsset || multiCalloutUrlsExp.length > 0 || calloutText) {
       const cRectRaw = df.fullStoryCalloutConfig?.rect || { x: 10, y: 85, width: 80, height: 3.5 };
       const calloutH = cRectRaw.height || 3.5;
       const footerH = df.footerConfig?.rect?.height ?? 8;
@@ -2645,24 +2660,46 @@ async function drawAuthoritativeDynamicFrameCanvas(
       }
       ctx.translate(-(cx + cw / 2), -(cy + ch / 2));
 
-      let cImg: HTMLImageElement | null = null;
-      if (calloutAsset) {
+      const urlsToDraw = multiCalloutUrlsExp.length > 1 ? multiCalloutUrlsExp : (calloutAsset ? [calloutAsset] : []);
+      const loadedImgs: HTMLImageElement[] = [];
+      for (const u of urlsToDraw) {
         try {
-          cImg = await loadImage(toSafeSvgDataUrl(calloutAsset));
+          const imgEl = await loadImage(toSafeSvgDataUrl(u));
+          if (imgEl && imgEl.naturalWidth > 1 && imgEl.naturalHeight > 1) {
+            loadedImgs.push(imgEl);
+          }
         } catch (e) {
-          console.warn('Callout asset load warning, falling back to vector banner if configured:', e);
+          console.warn('Callout asset load warning:', e);
         }
       }
 
-      if (cImg && cImg.naturalWidth > 1 && cImg.naturalHeight > 1) {
-        const origW = cImg.naturalWidth || cImg.width || 480;
-        const origH = cImg.naturalHeight || cImg.height || 72;
-        const scale = Math.min(cw / origW, ch / origH);
-        const drawW = Math.round(origW * scale);
-        const drawH = Math.round(origH * scale);
-        const drawX = Math.round(cx + (cw - drawW) / 2);
-        const drawY = Math.round(cy + (ch - drawH) / 2);
-        ctx.drawImage(cImg, drawX, drawY, drawW, drawH);
+      if (loadedImgs.length > 1) {
+        const gap = Math.round(12 * (width / 1080));
+        const slotW = (cw - gap * (loadedImgs.length - 1)) / loadedImgs.length;
+        const dims = loadedImgs.map((im) => {
+          const ow = im.naturalWidth || im.width || 320;
+          const oh = im.naturalHeight || im.height || 64;
+          const sc = Math.min(slotW / ow, ch / oh);
+          return { im, w: Math.round(ow * sc), h: Math.round(oh * sc) };
+        });
+        const totalDrawW = dims.reduce((acc, d) => acc + d.w, 0) + gap * (dims.length - 1);
+        let curX = Math.round(cx + (cw - totalDrawW) / 2);
+        for (const d of dims) {
+          const drawY = Math.round(cy + (ch - d.h) / 2);
+          ctx.drawImage(d.im, curX, drawY, d.w, d.h);
+          curX += d.w + gap;
+        }
+      } else {
+        const cImg = loadedImgs[0] || null;
+        if (cImg && cImg.naturalWidth > 1 && cImg.naturalHeight > 1) {
+          const origW = cImg.naturalWidth || cImg.width || 480;
+          const origH = cImg.naturalHeight || cImg.height || 72;
+          const scale = Math.min(cw / origW, ch / origH);
+          const drawW = Math.round(origW * scale);
+          const drawH = Math.round(origH * scale);
+          const drawX = Math.round(cx + (cw - drawW) / 2);
+          const drawY = Math.round(cy + (ch - drawH) / 2);
+          ctx.drawImage(cImg, drawX, drawY, drawW, drawH);
       } else if (calloutText) {
         const cleanCallout = calloutText.replace('🔴', '').trim().replace(/\s*नीचे(?=\s|$)/g, '') || 'पूरी खबर डिस्क्रिप्शन में पढ़ें';
         const fontSize = Math.round((df.fullStoryCalloutConfig?.fontSize || 26) * (width / 1080));
@@ -2708,6 +2745,7 @@ async function drawAuthoritativeDynamicFrameCanvas(
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText(cleanCallout, startX, centerY);
+      }
       }
       ctx.restore();
     }
@@ -2824,20 +2862,26 @@ async function drawAuthoritativeDynamicFrameCanvas(
     isPackageFrame ||
     getHexLuminance(df.primaryBackgroundHex || '#0B1329') <= 0.55
   );
-  const textColor = card.headlineTextColor || (isLightPkgBgExp ? '#0F172A' : (isDarkPkgBgExp ? '#FFFFFF' : ((df as any).quoteTextColor || textSlot.textColor || card.textColor || '#FFFFFF')));
+  const hlBoxStyleExp = card.headlineBoxStyle || 'clean';
+  const textColor = card.headlineTextColor || (hlBoxStyleExp === 'light' ? '#0F172A' : hlBoxStyleExp === 'dark' ? '#FFFFFF' : (isLightPkgBgExp ? '#0F172A' : (isDarkPkgBgExp ? '#FFFFFF' : ((df as any).quoteTextColor || textSlot.textColor || card.textColor || '#FFFFFF'))));
   const isBlack = textColor.toLowerCase() === '#000000' || textColor.toLowerCase() === 'black' || textColor.toLowerCase() === '#0f172a';
 
-  const hasBg = textSlot.backgroundColor && textSlot.backgroundColor !== 'transparent';
+  const hasBoxStyleBg = hlBoxStyleExp === 'light' || hlBoxStyleExp === 'dark';
+  const hasBg = hasBoxStyleBg || (textSlot.backgroundColor && textSlot.backgroundColor !== 'transparent');
   const bgOpacity = textSlot.backgroundOpacity !== undefined ? textSlot.backgroundOpacity : 1;
   const borderWidth = (textSlot.borderWidth || 0) * (width / 1080);
   const borderColor = textSlot.borderColor || '#FACC15';
-  const borderRadius = (textSlot.borderRadius || 0) * (width / 1080);
+  const borderRadius = hasBoxStyleBg ? Math.max(12 * (width / 1080), (textSlot.borderRadius || 0) * (width / 1080)) : (textSlot.borderRadius || 0) * (width / 1080);
 
   if (hasBg || borderWidth > 0) {
     ctx.save();
     if (hasBg) {
       ctx.globalAlpha = bgOpacity;
-      ctx.fillStyle = textSlot.backgroundColor!;
+      ctx.fillStyle = hlBoxStyleExp === 'light'
+        ? 'rgba(255, 255, 255, 0.85)'
+        : hlBoxStyleExp === 'dark'
+        ? 'rgba(15, 23, 42, 0.78)'
+        : textSlot.backgroundColor!;
       ctx.beginPath();
       if (borderRadius > 0 && typeof ctx.roundRect === 'function') {
         ctx.roundRect(hx, hy, hw, hh, borderRadius);
@@ -2944,28 +2988,44 @@ async function drawAuthoritativeDynamicFrameCanvas(
 
   // 6.5 STATEMENT / BAYANBAZI / PACKAGE / TEXT BREAKING / SUVICHAR SUBHEADLINE & SPEAKER BOX
   if (isStatementFrame || isPackageFrame || isTextBreakingFrame || isSuvicharFrame) {
-    const stmtBgLower = (card.statementBackgroundColor || df.statementOptions?.solidBackgroundHex || df.primaryBackgroundHex || '').toLowerCase();
-    const isLightStmtBg = stmtBgLower === '#f1f5f9' || stmtBgLower === '#f4ece1' || stmtBgLower === '#ffffff' || stmtBgLower === '#fff8eb';
+    const stmtBgLower = (card.statementBackgroundColor || ((isSuvicharFrame && df.statementOptions?.solidBackgroundHex?.toLowerCase() === '#c81e1e') ? '#fff8eb' : df.statementOptions?.solidBackgroundHex) || df.primaryBackgroundHex || (isSuvicharFrame ? '#fff8eb' : '')).toLowerCase();
+    const isLightStmtBg = (isSuvicharFrame && !card.statementBackgroundColor && !card.statementBackgroundImageUrl) || stmtBgLower === '#f1f5f9' || stmtBgLower === '#f4ece1' || stmtBgLower === '#ffffff' || stmtBgLower === '#fff8eb' || stmtBgLower === '#fef3c7';
+    const srResolved = df.statementOptions?.subheadlineRect || df.layers?.find((l) => l.id === 'layer_subheadline' && l.visible !== false)?.rect;
     const frameHasSubheadlineExp = Boolean(
-      df.statementOptions?.subheadlineRect ||
+      srResolved ||
       df.layers?.some((l) => l.id === 'layer_subheadline' && l.visible !== false)
     );
 
     const subText = (card.subHeadline || (isSuvicharFrame ? card.morningThoughtQuote : '') || df.statementOptions?.subheadlineText || '').trim();
     if (subText && (isStatementFrame || isTextBreakingFrame || isSuvicharFrame || (isPackageFrame && frameHasSubheadlineExp))) {
-      const sr = df.statementOptions?.subheadlineRect;
+      const sr = srResolved;
       const sx = sr ? (sr.x / 100) * width : hx;
       const sy = sr ? (sr.y / 100) * height : Math.min(height * 0.78, renderedHeadlineBottomY + 14);
       const sw = sr ? (sr.width / 100) * width : hw;
       const sh = sr ? (sr.height / 100) * height : Math.round(height * 0.12);
+      const subBoxStyleExp = card.subHeadlineBoxStyle || 'clean';
       ctx.save();
+      if (subBoxStyleExp === 'light' || subBoxStyleExp === 'dark') {
+        ctx.fillStyle = subBoxStyleExp === 'light' ? 'rgba(255, 255, 255, 0.85)' : 'rgba(15, 23, 42, 0.78)';
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(sx, sy, sw, sh, 10 * (width / 1080));
+        } else {
+          ctx.rect(sx, sy, sw, sh);
+        }
+        ctx.fill();
+      }
       ctx.beginPath();
       ctx.rect(sx, sy, sw, sh);
       ctx.clip();
       const subAlign = (card.subHeadlineAlignment || card.headlineAlignment || 'center') as CanvasTextAlign;
       const subFontSizePx = Math.round((card.subHeadlineFontSize || 28) * (width / 1080));
-      ctx.fillStyle = isLightStmtBg
-        ? (isTextBreakingFrame ? '#0F172A' : '#B91C1C')
+      ctx.fillStyle = subBoxStyleExp === 'light'
+        ? '#0F172A'
+        : subBoxStyleExp === 'dark'
+        ? '#FFFFFF'
+        : isLightStmtBg
+        ? (isTextBreakingFrame ? '#0F172A' : '#1E293B')
         : (isTextBreakingFrame ? '#F8FAFC' : '#FDE68A');
       ctx.font = `700 ${subFontSizePx}px "${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || 'Noto Sans Devanagari'}", "Noto Sans Devanagari", sans-serif`;
       ctx.textAlign = subAlign;

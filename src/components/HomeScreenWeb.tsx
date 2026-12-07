@@ -7349,6 +7349,47 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       <p className="text-[11px] text-slate-300 whitespace-pre-line">{rawSuvicharChatGptPrompt}</p>
                     </div>
                   )}
+                  <div className="p-2.5 rounded-lg bg-slate-950/80 border border-amber-500/30 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <span className="text-xs font-bold text-amber-300 block">
+                          🖼️ सुविचार ग्राफिक / थंबनेल अपलोड (4:5 या Square 1:1):
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          प्रॉम्प्ट कॉपी करके बनाया गया सुविचार ग्राफिक या बैकग्राउंड यहाँ अपलोड करें।
+                        </span>
+                      </div>
+                      <label className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{rawImageUrl ? 'ग्राफिक बदलें' : 'ग्राफिक अपलोड करें'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleRawImageUpload}
+                        />
+                      </label>
+                    </div>
+                    {rawImageUrl && (
+                      <div className="flex items-center gap-3 pt-1">
+                        <img
+                          src={rawImageUrl}
+                          alt="Suvichar Graphic Preview"
+                          className="w-16 h-20 object-cover rounded-lg border border-amber-500/40 bg-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRawImageUrl('');
+                            setRawSuvicharIsUploadedGraphic(false);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-300 text-xs font-bold border border-red-500/30 cursor-pointer"
+                        >
+                          ✕ हटाएं
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 

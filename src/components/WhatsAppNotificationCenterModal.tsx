@@ -69,6 +69,29 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
     message?: string;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [isCheckingChannel, setIsCheckingChannel] = useState<boolean>(false);
+  const [channelStatus, setChannelStatus] = useState<any>(null);
+
+  const handleCheckChannelStatus = async () => {
+    setIsCheckingChannel(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(getApiUrl('/api/admin/whatsapp/channel-status'), {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      setChannelStatus(data);
+    } catch (e: any) {
+      setChannelStatus({
+        success: false,
+        actionNeeded: [e?.message || 'चैनल स्टेटस जांचने में नेटवर्क त्रुटि हुई।'],
+      });
+    } finally {
+      setIsCheckingChannel(false);
+    }
+  };
 
   // Pre-fill from attached article
   useEffect(() => {
@@ -294,7 +317,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                आधिकारिक WhatsApp (+1 555-706-1955) से सत्यापित पाठकों व पत्रकारों को समाचार अलर्ट भेजें
+                आधिकारिक WhatsApp (+91 99075 30001 · news_alert) से सत्यापित पाठकों व पत्रकारों को समाचार अलर्ट भेजें
               </p>
             </div>
           </div>
@@ -309,6 +332,53 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* Production Channel Health Bar (+91 99075 30001) */}
+          <div className="p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="font-bold text-emerald-300">प्रोडक्शन नंबर: +91 99075 30001</span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">ID: 1428023400397744</span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">टेम्प्लेट: news_alert (hi)</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCheckChannelStatus}
+                disabled={isCheckingChannel}
+                className="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isCheckingChannel ? 'जाँच हो रही है...' : '🔄 कनेक्शन जाँचें'}
+              </button>
+            </div>
+            {channelStatus && (
+              <div className="text-[11px] pt-1.5 border-t border-slate-800 space-y-1">
+                <div className="flex flex-wrap gap-3 text-slate-300">
+                  <span>
+                    API स्टेटस:{' '}
+                    <strong className={channelStatus.phoneStatus?.ok ? 'text-emerald-400' : 'text-rose-400'}>
+                      {channelStatus.phoneStatus?.ok
+                        ? `${channelStatus.phoneStatus.status || 'CONNECTED'} (${channelStatus.phoneStatus.display_phone_number || '+91 99075 30001'})`
+                        : (channelStatus.phoneStatus?.error || 'Not Connected')}
+                    </strong>
+                  </span>
+                  <span>
+                    news_alert: <strong className="text-amber-300">{channelStatus.templatesStatus?.news_alert || 'Not Found'}</strong>
+                  </span>
+                  <span>
+                    OTP ({channelStatus.otpTemplate || 'profile_otp'}): <strong className="text-sky-300">{channelStatus.templatesStatus?.[channelStatus.otpTemplate || 'profile_otp'] || 'Not Found'}</strong>
+                  </span>
+                </div>
+                {Array.isArray(channelStatus.actionNeeded) && channelStatus.actionNeeded.length > 0 && (
+                  <div className="text-rose-300 space-y-0.5">
+                    {channelStatus.actionNeeded.map((msg: string, i: number) => (
+                      <div key={i}>⚠️ {msg}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Result Alert */}
           {campaignResult && (
             <div className="p-4 bg-emerald-950/80 border border-emerald-500 rounded-xl space-y-2 animate-in fade-in">

@@ -1722,6 +1722,19 @@ export function getDefaultAssetLibrariesFallback(type?: string): AssetLibraryIte
     "enabled": true,
     "createdAt": 1796580000000,
     "updatedAt": 1796580000000
+  },
+  {
+    "id": "suvichar_bg_sunrise_gold",
+    "name": "Sunrise Spiritual Gold (सूर्योदय स्वर्णिम)",
+    "category": "spiritual",
+    "type": "suvichar_background",
+    "theme": "light",
+    "bgTheme": "light",
+    "targetModes": ["suvichar", "bayanbazi"],
+    "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'><defs><linearGradient id='sg1' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%23FFFBEB'/><stop offset='50%' stop-color='%23FEF3C7'/><stop offset='100%' stop-color='%23FDE68A'/></linearGradient><radialGradient id='sgSun' cx='50%' cy='20%' r='60%'><stop offset='0%' stop-color='%23F59E0B' stop-opacity='0.25'/><stop offset='100%' stop-color='%23F59E0B' stop-opacity='0'/></radialGradient></defs><rect width='1080' height='1350' fill='url(%23sg1)'/><rect width='1080' height='1350' fill='url(%23sgSun)'/><rect x='40' y='40' width='1000' height='1270' rx='28' fill='none' stroke='%23D97706' stroke-width='4' stroke-opacity='0.4'/><rect x='56' y='56' width='968' height='1238' rx='20' fill='none' stroke='%23B45309' stroke-width='1.5' stroke-dasharray='12,8' stroke-opacity='0.5'/><circle cx='540' cy='220' r='120' fill='none' stroke='%23F59E0B' stroke-width='2' stroke-opacity='0.3'/><circle cx='540' cy='220' r='140' fill='none' stroke='%23D97706' stroke-width='1' stroke-opacity='0.2'/></svg>",
+    "enabled": true,
+    "createdAt": 1796580000000,
+    "updatedAt": 1796580000000
   }
 ];
 
