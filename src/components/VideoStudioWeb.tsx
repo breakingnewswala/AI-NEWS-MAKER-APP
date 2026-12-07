@@ -2475,6 +2475,27 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     initialVideoUrl || initialVideo?.videoUrl || ''
   );
 
+  // Proactively proxy external cross-origin HTTP(S) URLs so mobile WebView & Chrome decode frames without black screen
+  const previewVideoSrc = useMemo(() => {
+    const raw = String(videoUrl || '').trim();
+    if (!raw) return '';
+    if (
+      raw.startsWith('blob:') ||
+      raw.startsWith('data:') ||
+      raw.startsWith('/') ||
+      raw.includes('/api/proxy-video')
+    ) {
+      return raw;
+    }
+    if (typeof window !== 'undefined' && raw.startsWith(window.location.origin)) {
+      return raw;
+    }
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return getApiUrl(`/api/proxy-video?url=${encodeURIComponent(raw)}`);
+    }
+    return raw;
+  }, [videoUrl]);
+
   // Source-aware flag: when entering from Video & Reels (Part 8)
   const isFromVideoReels = Boolean(initialVideo || initialVideoUrl);
 
@@ -3468,13 +3489,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
     // Always render ALL 7 Video Frame Categories cleanly in requested priority order after Admin-only Test Frames
     const standardOrder = [
-      { key: 'Regular Frame', label: 'Regular Frame' },
-      { key: 'Clean Frame', label: 'Clean Frame' },
-      { key: 'Three Line Frame', label: 'Three Line Frame' },
-      { key: 'Two Line Frame', label: 'Two Line Frame' },
-      { key: 'Breaking Frame', label: 'Breaking Frame' },
-      { key: 'Viral Frame', label: 'Viral Frame' },
-      { key: 'Two Window Frame', label: 'Two Window Frame' },
+      { key: 'Regular Frame', label: 'रेगुलर फ्रेम' },
+      { key: 'Clean Frame', label: 'क्लीन फ्रेम' },
+      { key: 'Three Line Frame', label: 'थ्री लाइन फ्रेम' },
+      { key: 'Two Line Frame', label: 'टू लाइन फ्रेम' },
+      { key: 'Breaking Frame', label: 'ब्रेकिंग फ्रेम' },
+      { key: 'Viral Frame', label: 'वायरल फ्रेम' },
+      { key: 'Two Window Frame', label: 'टू विंडो फ्रेम' },
     ];
 
     for (const item of standardOrder) {
@@ -4405,13 +4426,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { nameHi: 'काला (Black)', color: '#0F172A' },
-            { nameHi: 'लाल (Red)', color: '#DC2626' },
-            { nameHi: 'सफ़ेद (White)', color: '#FFFFFF' },
-            { nameHi: 'पीला (Yellow)', color: '#FFE600' },
-            { nameHi: 'नीला (Blue)', color: '#1D4ED8' },
-            { nameHi: 'हरा (Green)', color: '#059669' },
-            { nameHi: 'नारंगी (Orange)', color: '#EA580C' },
+            { nameHi: 'काला', color: '#0F172A' },
+            { nameHi: 'लाल', color: '#DC2626' },
+            { nameHi: 'सफ़ेद', color: '#FFFFFF' },
+            { nameHi: 'पीला', color: '#FFE600' },
+            { nameHi: 'नीला', color: '#1D4ED8' },
+            { nameHi: 'हरा', color: '#059669' },
+            { nameHi: 'नारंगी', color: '#EA580C' },
           ].map((preset) => {
             const isSel = headlineTextColor.toUpperCase() === preset.color.toUpperCase();
             return (
@@ -6990,8 +7011,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       }
       rawBlob = null;
 
-      // Zero-copy MP4 header slice validation (only reads first 256KB instead of full 40MB video!)
-      const isMp4 = finalBlob.type.includes('mp4') || finalBlob.type.includes('avc1');
+      // Zero-copy MP4 header slice validation + automatic H.264 MP4 transcode on Mobile WebM/VFR outputs
+      let isMp4 = finalBlob.type.includes('mp4') || finalBlob.type.includes('avc1');
+      if (isMobileExportDevice || !isMp4) {
+        try {
+          setVideoExportProgress(97);
+          setVideoExportStatus('मोबाइल प्लेयर अनुकूल MP4 तैयार हो रहा है...');
+          const rawExt = isMp4 ? 'mp4' : 'webm';
+          const convResp = await fetch(getApiUrl(`/api/video/convert-to-mp4?ext=${rawExt}`), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: finalBlob,
+          });
+          if (convResp.ok) {
+            const mp4Blob = await convResp.blob();
+            if (mp4Blob && mp4Blob.size > 4096) {
+              finalBlob = mp4Blob;
+              isMp4 = true;
+            }
+          }
+        } catch (convErr) {
+          console.warn('[VideoExport] Server MP4 conversion fallback:', convErr);
+        }
+      }
       if (isMp4) {
         const headBytes = await finalBlob.slice(0, Math.min(finalBlob.size, 262144)).arrayBuffer();
         const hasVideo = validateMp4HasVideoStream(headBytes);
@@ -7071,12 +7113,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         }).catch(() => {});
       } catch {}
 
-      // On Desktop, open the full Success Modal; on Mobile, stay cleanly on Step 7 Preview with instant green Save card
+      // On Desktop, open the full Success Modal; on Mobile, open the Caption Popup automatically after download
       if (!isMobileExportDevice) {
         setModalPlayerPlaying(false);
         setModalPlayerTime(0);
         setModalPlayerDuration(totalDuration);
         setIsVideoSuccessModalOpen(true);
+      } else {
+        setTimeout(() => {
+          setIsCaptionModalOpen(true);
+        }, 450);
       }
 
       showToast(`✅ ${ext.toUpperCase()} वीडियो डाउनलोड हो रहा है (${Math.round(totalDuration)}s)!`);
@@ -7181,7 +7227,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             type="button"
             onClick={() => {
               setIsReadyToUseMode(true);
-              showToast('⚡ क्विक वीडियो मोड (Quick Video Mode) सक्रिय');
+              showToast('⚡ त्वरित वीडियो मोड सक्रिय');
             }}
             className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
               isReadyToUseMode
@@ -7189,16 +7235,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
             }`}
           >
-            <span>⚡ Quick Video Mode</span>
+            <span>⚡ त्वरित वीडियो मोड</span>
           </button>
           <button
             type="button"
             onClick={() => {
               setIsReadyToUseMode(false);
               if (isAdminOrMaster) {
-                showToast('🎬 एडमिन स्टूडियो मोड (Studio Mode) सक्रिय');
+                showToast('🎬 एडमिन स्टूडियो मोड सक्रिय');
               } else {
-                showToast('ℹ️ स्टूडियो मोड (Studio Mode) - Coming Soon');
+                showToast('ℹ️ स्टूडियो मोड - जल्द आ रहा है');
               }
             }}
             className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
@@ -7207,14 +7253,14 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
             }`}
           >
-            <span>🎬 Studio Mode</span>
+            <span>🎬 स्टूडियो मोड</span>
             {!isAdminOrMaster ? (
               <span className="text-[9px] bg-amber-400/30 text-amber-300 px-1.5 py-0.5 rounded font-black border border-amber-400/40">
-                Coming Soon
+                जल्द आ रहा है
               </span>
             ) : (
               <span className="text-[9px] bg-purple-500/30 text-purple-300 px-1.5 py-0.5 rounded font-black border border-purple-400/40">
-                Admin
+                एडमिन
               </span>
             )}
           </button>
@@ -7230,7 +7276,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold text-slate-300 flex items-center gap-1.5">
             <Film className="w-3.5 h-3.5 text-amber-400" />
-            <span>आस्पेक्ट रेशियो (Aspect Ratio):</span>
+            <span>आस्पेक्ट रेशियो:</span>
           </span>
           {isRatioLocked && (
             <span className="text-[10px] text-amber-400 font-bold bg-amber-950/80 px-2 py-0.5 rounded border border-amber-500/30">
@@ -7320,9 +7366,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       )}
 
       <div className="w-full flex flex-col lg:flex-row items-start gap-4 sm:gap-6 pb-28 lg:pb-0">
-        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay */}
-        <aside className="w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] z-20 flex flex-col gap-3 lg:overflow-y-auto">
-          <div className="w-full bg-black p-3 sm:p-4 rounded-2xl border border-neutral-800 shadow-2xl flex flex-col items-center">
+        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Pinned on Mobile Headline Step 3) */}
+        <aside
+          className={`w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] flex flex-col gap-3 lg:overflow-y-auto ${
+            isMobile && isReadyToUseMode && quickStep === 3
+              ? 'sticky top-0 z-30 bg-[#070D1E] pb-1.5 border-b border-slate-800/80'
+              : 'z-20'
+          }`}
+        >
+          <div
+            className={`w-full bg-black rounded-2xl border border-neutral-800 shadow-2xl flex flex-col items-center ${
+              isMobile && isReadyToUseMode && quickStep === 3 ? 'p-2 max-h-[38vh] overflow-hidden' : 'p-3 sm:p-4'
+            }`}
+          >
             {/* Top Status: Clean Preview Header (hides template/reset clutter on Mobile Step 7 Download/Export) */}
             <div className="w-full flex items-center justify-between mb-2 px-1 gap-1">
               <div className="flex items-center gap-1.5 text-xs text-neutral-300 font-bold shrink-0">
@@ -7521,9 +7577,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     {videoUrl && videoUrl.trim() ? (
                       <>
                         <video
-                          key={`f1-vid-${videoUrl}`}
+                          key={`f1-vid-${previewVideoSrc}`}
                           ref={videoRef}
-                          src={videoUrl}
+                          src={previewVideoSrc}
+                          poster={initialVideo?.thumbnailUrl || undefined}
                           preload="auto"
                           playsInline
                           loop
@@ -7540,7 +7597,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           onError={(e) => {
                             const el = e.currentTarget;
                             if (el.crossOrigin) el.removeAttribute('crossOrigin');
-                            if (videoUrl && videoUrl.startsWith('http') && !videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                            if (videoUrl && videoUrl.startsWith('http') && !el.src.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
                               el.dataset.proxiedOnce = '1';
                               el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(videoUrl)}`);
                               el.load();
@@ -7623,9 +7680,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     <>
                       {/* Full-Bleed Video in Background */}
                       <video
-                        key={`f2-vid-${videoUrl}`}
+                        key={`f2-vid-${previewVideoSrc}`}
                         ref={videoRef}
-                        src={videoUrl}
+                        src={previewVideoSrc}
+                        poster={initialVideo?.thumbnailUrl || undefined}
                         preload="auto"
                         playsInline
                         loop
@@ -7642,7 +7700,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         onError={(e) => {
                           const el = e.currentTarget;
                           if (el.crossOrigin) el.removeAttribute('crossOrigin');
-                          if (videoUrl && videoUrl.startsWith('http') && !videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                          if (videoUrl && videoUrl.startsWith('http') && !el.src.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
                             el.dataset.proxiedOnce = '1';
                             el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(videoUrl)}`);
                             el.load();
@@ -7832,9 +7890,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       >
                         {videoUrl && videoUrl.trim() ? (
                           <video
-                            key={`dyn-vid-${selectedFrameId}-${videoUrl}`}
+                            key={`dyn-vid-${selectedFrameId}-${previewVideoSrc}`}
                             ref={videoRef}
-                            src={videoUrl}
+                            src={previewVideoSrc}
+                            poster={initialVideo?.thumbnailUrl || undefined}
                             preload="auto"
                             playsInline
                             loop
@@ -8279,9 +8338,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   {videoUrl && videoUrl.trim() ? (
                     <>
                       <video
-                        key={`f2-vid-${videoUrl}`}
+                        key={`f2-vid-${previewVideoSrc}`}
                         ref={videoRef}
-                        src={videoUrl}
+                        src={previewVideoSrc}
+                        poster={initialVideo?.thumbnailUrl || undefined}
                         preload="auto"
                         playsInline
                         loop
@@ -8298,7 +8358,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         onError={(e) => {
                           const el = e.currentTarget;
                           if (el.crossOrigin) el.removeAttribute('crossOrigin');
-                          if (videoUrl && videoUrl.startsWith('http') && !videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                          if (videoUrl && videoUrl.startsWith('http') && !el.src.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
                             el.dataset.proxiedOnce = '1';
                             el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(videoUrl)}`);
                             el.load();
@@ -8648,10 +8708,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         href={completedDownloadUrl}
                         download={completedDownloadFilename || generateVideoDownloadFileName('webm')}
                         onClick={() => showToast('✅ वीडियो आपके डिवाइस में सेव हो रहा है!')}
-                        className="w-full py-3 px-3 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95"
+                        className="w-full py-4 px-4 font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95"
                         title="तैयार वीडियो सेव करें"
                       >
-                        <Download className="w-4 h-4 shrink-0" />
+                        <Download className="w-5 h-5 shrink-0" />
                         <span>{`✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`}</span>
                       </a>
                     ) : (
@@ -8659,7 +8719,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         type="button"
                         onClick={() => handleDownloadVideo(false)}
                         disabled={isExporting || !quickVideoValidation.isValid}
-                        className={`w-full py-3 px-3 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all ${
+                        className={`w-full py-4 px-4 font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all ${
                           completedDownloadUrl
                             ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95'
                             : quickVideoValidation.isValid && !isExporting
@@ -8894,7 +8954,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="flex items-center justify-between pb-1 border-b border-slate-800">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                       <Film className="w-4 h-4 text-amber-400" />
-                      1. वीडियो व फ़्रेम्स डिज़ाइन (Video & Frames)
+                      1. वीडियो व फ़्रेम्स डिज़ाइन
                     </span>
                     <span className="text-xs font-mono font-bold text-slate-300">
                       {isFromVideoReels ? '🔒 ओरिजिनल वीडियो लॉक' : `क्लिप्स: ${clips.length}/3`}
@@ -9438,7 +9498,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="flex items-center justify-between pb-1 border-b border-slate-800">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                       <Type className="w-4 h-4 text-amber-400" />
-                      3. आपकी हेडलाइंस (News Headlines)
+                      3. आपकी हेडलाइंस
                     </span>
                     <span className="text-[10px] text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-bold">
                       अनिवार्य
@@ -9733,7 +9793,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   {/* Logo Controls (Section 12: Uses profile logo, scale, task GIF fallback) */}
                   <div className="space-y-3 pt-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-300">चैनल लोगो (Profile Logo):</span>
+                      <span className="text-xs font-bold text-slate-300">चैनल लोगो:</span>
                       {hasBothLogos && (
                         <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[10px]">
                           <button
@@ -9817,7 +9877,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     }`}>
                       <div>
                         <span className={`text-xs font-black block ${canSwapLogoLocation ? 'text-cyan-300' : 'text-slate-400'}`}>
-                          🔄 लोगो ⇄ लोकेशन स्थान बदलें (Left ↔ Right Swap)
+                          🔄 लोगो ⇄ लोकेशन स्थान बदलें
                         </span>
                         <span className="text-[10px] text-slate-300 block">
                           {!canSwapLogoLocation
@@ -9847,7 +9907,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="pt-3 border-t border-slate-800 space-y-3">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <span className="text-xs font-bold text-slate-300">
-                        फ़ूटर व संपर्क जानकारी (Photo News Studio के कोर नियम के अनुसार):
+                        फ़ूटर व संपर्क जानकारी:
                       </span>
                       <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
                         प्रोफ़ाइल से स्वतः सिंक्रोनाइज़्ड

@@ -14798,6 +14798,7 @@ app.use(import_express.default.json({
 }));
 app.use(import_express.default.urlencoded({ extended: true, limit: "100mb" }));
 app.use("/api/admin/videos/upload-chunk", import_express.default.raw({ type: "application/octet-stream", limit: "24mb" }));
+app.use("/api/video/convert-to-mp4", import_express.default.raw({ type: ["video/*", "application/octet-stream"], limit: "125mb" }));
 app.use((req, res, next) => {
   if (req.path.startsWith("/api/")) {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -31936,6 +31937,76 @@ app.post("/api/admin/videos/upload-file", requireAdminMiddleware, async (req, re
     return res.json({ success: true, ...persisted });
   } catch (err) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/video/convert-to-mp4", async (req, res) => {
+  let inPath = "";
+  let outPath = "";
+  try {
+    const rawBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
+    if (!rawBuf || rawBuf.length < 1024) {
+      return res.status(400).json({ error: "\u0905\u092E\u093E\u0928\u094D\u092F \u0935\u0940\u0921\u093F\u092F\u094B \u0921\u0947\u091F\u093E\u0964" });
+    }
+    const ffmpegBin = typeof import_ffmpeg_static.default === "string" && import_ffmpeg_static.default.length > 0 ? import_ffmpeg_static.default : typeof import_ffmpeg_static.default?.default === "string" ? import_ffmpeg_static.default.default : "";
+    if (!ffmpegBin) {
+      return res.status(503).json({ error: "FFmpeg \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964" });
+    }
+    const ext = String(req.query.ext || "webm").replace(/[^a-z0-9]/gi, "").toLowerCase() || "webm";
+    const uid = `${Date.now()}_${import_crypto2.default.randomBytes(4).toString("hex")}`;
+    inPath = import_path2.default.join(import_os.default.tmpdir(), `anm_in_${uid}.${ext}`);
+    outPath = import_path2.default.join(import_os.default.tmpdir(), `anm_out_${uid}.mp4`);
+    await import_fs2.default.promises.writeFile(inPath, rawBuf);
+    await new Promise((resolve, reject) => {
+      const child = (0, import_child_process.execFile)(
+        ffmpegBin,
+        [
+          "-y",
+          "-fflags",
+          "+genpts",
+          "-i",
+          inPath,
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-crf",
+          "23",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-ac",
+          "2",
+          "-movflags",
+          "+faststart",
+          "-threads",
+          "2",
+          outPath
+        ],
+        { timeout: 18e4, maxBuffer: 8 * 1024 * 1024 },
+        (err) => {
+          if (err) reject(err);
+          else resolve();
+        }
+      );
+      child.on("error", reject);
+    });
+    const outBuf = await import_fs2.default.promises.readFile(outPath);
+    if (!outBuf || outBuf.length < 1024) {
+      return res.status(500).json({ error: "MP4 \u0930\u0942\u092A\u093E\u0902\u0924\u0930\u0923 \u0935\u093F\u092B\u0932 \u0930\u0939\u093E\u0964" });
+    }
+    res.setHeader("Content-Type", "video/mp4");
+    res.setHeader("Content-Length", String(outBuf.length));
+    return res.send(outBuf);
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  } finally {
+    if (inPath) import_fs2.default.promises.unlink(inPath).catch(() => {
+    });
+    if (outPath) import_fs2.default.promises.unlink(outPath).catch(() => {
+    });
   }
 });
 app.post("/api/admin/videos/upload-thumbnail", requireAdminMiddleware, async (req, res) => {

@@ -162,6 +162,7 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true, limit: "100mb" }));
 app.use('/api/admin/videos/upload-chunk', express.raw({ type: 'application/octet-stream', limit: '24mb' }));
+app.use('/api/video/convert-to-mp4', express.raw({ type: ['video/*', 'application/octet-stream'], limit: '125mb' }));
 
 // Ensure all API responses specify UTF-8 charset (Bug A & B)
 app.use((req, res, next) => {
@@ -20827,6 +20828,83 @@ app.post("/api/admin/videos/upload-file", requireAdminMiddleware, async (req, re
     return res.json({ success: true, ...persisted });
   } catch (err: any) {
     return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+// 5b. POST /api/video/convert-to-mp4 - Transcode mobile WebM / VFR MediaRecorder output to universal H.264 AAC MP4
+app.post("/api/video/convert-to-mp4", async (req, res) => {
+  let inPath = "";
+  let outPath = "";
+  try {
+    const rawBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
+    if (!rawBuf || rawBuf.length < 1024) {
+      return res.status(400).json({ error: "अमान्य वीडियो डेटा।" });
+    }
+    const ffmpegBin =
+      typeof ffmpegStatic === "string" && ffmpegStatic.length > 0
+        ? ffmpegStatic
+        : typeof (ffmpegStatic as any)?.default === "string"
+        ? (ffmpegStatic as any).default
+        : "";
+    if (!ffmpegBin) {
+      return res.status(503).json({ error: "FFmpeg उपलब्ध नहीं है।" });
+    }
+    const ext = String(req.query.ext || "webm").replace(/[^a-z0-9]/gi, "").toLowerCase() || "webm";
+    const uid = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    inPath = path.join(os.tmpdir(), `anm_in_${uid}.${ext}`);
+    outPath = path.join(os.tmpdir(), `anm_out_${uid}.mp4`);
+    await fs.promises.writeFile(inPath, rawBuf);
+
+    await new Promise<void>((resolve, reject) => {
+      const child = execFile(
+        ffmpegBin,
+        [
+          "-y",
+          "-fflags",
+          "+genpts",
+          "-i",
+          inPath,
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-crf",
+          "23",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-ac",
+          "2",
+          "-movflags",
+          "+faststart",
+          "-threads",
+          "2",
+          outPath,
+        ],
+        { timeout: 180000, maxBuffer: 8 * 1024 * 1024 },
+        (err) => {
+          if (err) reject(err);
+          else resolve();
+        }
+      );
+      child.on("error", reject);
+    });
+
+    const outBuf = await fs.promises.readFile(outPath);
+    if (!outBuf || outBuf.length < 1024) {
+      return res.status(500).json({ error: "MP4 रूपांतरण विफल रहा।" });
+    }
+    res.setHeader("Content-Type", "video/mp4");
+    res.setHeader("Content-Length", String(outBuf.length));
+    return res.send(outBuf);
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  } finally {
+    if (inPath) fs.promises.unlink(inPath).catch(() => {});
+    if (outPath) fs.promises.unlink(outPath).catch(() => {});
   }
 });
 

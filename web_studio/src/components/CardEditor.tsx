@@ -249,15 +249,15 @@ export const HEADLINE_FONTS = [
 ];
 
 export const HIGHLIGHT_COLOR_PRESETS = [
-  { color: '#FFE600', label: 'पीला (Default)', bg: 'bg-[#FFE600]', text: 'text-neutral-900' },
-  { color: '#EF4444', label: 'लाल (Red)', bg: 'bg-red-500', text: 'text-white' },
-  { color: '#FFFFFF', label: 'सफ़ेद (White)', bg: 'bg-white', text: 'text-neutral-900' },
-  { color: '#06B6D4', label: 'आसमानी (Cyan)', bg: 'bg-cyan-500', text: 'text-white' },
-  { color: '#84CC16', label: 'हरा (Lime)', bg: 'bg-lime-500', text: 'text-neutral-900' },
-  { color: '#F97316', label: 'नारंगी (Orange)', bg: 'bg-orange-500', text: 'text-white' },
-  { color: '#A855F7', label: 'बैंगनी (Purple)', bg: 'bg-purple-500', text: 'text-white' },
-  { color: '#EC4899', label: 'गुलाबी (Pink)', bg: 'bg-pink-500', text: 'text-white' },
-  { color: '#10B981', label: 'पन्ना (Emerald)', bg: 'bg-emerald-500', text: 'text-white' },
+  { color: '#FFE600', label: 'पीला', bg: 'bg-[#FFE600]', text: 'text-neutral-900' },
+  { color: '#EF4444', label: 'लाल', bg: 'bg-red-500', text: 'text-white' },
+  { color: '#FFFFFF', label: 'सफ़ेद', bg: 'bg-white', text: 'text-neutral-900' },
+  { color: '#06B6D4', label: 'आसमानी', bg: 'bg-cyan-500', text: 'text-white' },
+  { color: '#84CC16', label: 'हरा', bg: 'bg-lime-500', text: 'text-neutral-900' },
+  { color: '#F97316', label: 'नारंगी', bg: 'bg-orange-500', text: 'text-white' },
+  { color: '#A855F7', label: 'बैंगनी', bg: 'bg-purple-500', text: 'text-white' },
+  { color: '#EC4899', label: 'गुलाबी', bg: 'bg-pink-500', text: 'text-white' },
+  { color: '#10B981', label: 'पन्ना', bg: 'bg-emerald-500', text: 'text-white' },
 ];
 
 export const FOOTER_BG_PRIMARY_PRESETS = [
