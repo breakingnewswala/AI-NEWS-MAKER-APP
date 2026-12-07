@@ -43142,12 +43142,12 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
   }
 });
 var EXTRA_QUOTA_COIN_PACKS = {
-  graphic_10: { id: "graphic_10", title: "10 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u092A\u0948\u0915", category: "graphic", coins: 99, graphics: 10, videos: 0 },
-  graphic_25: { id: "graphic_25", title: "25 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u092A\u0948\u0915", category: "graphic", coins: 199, graphics: 25, videos: 0 },
-  video_3: { id: "video_3", title: "3 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0948\u0915", category: "video", coins: 99, graphics: 0, videos: 3 },
-  video_7: { id: "video_7", title: "7 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0948\u0915", category: "video", coins: 199, graphics: 0, videos: 7 },
-  combo_10_3: { id: "combo_10_3", title: "\u0915\u0949\u092E\u094D\u092C\u094B \u092A\u0948\u0915 (10 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 + 3 \u0935\u0940\u0921\u093F\u092F\u094B)", category: "combo", coins: 249, graphics: 10, videos: 3 },
-  combo_25_7: { id: "combo_25_7", title: "\u092E\u0947\u0917\u093E \u0915\u0949\u092E\u094D\u092C\u094B \u092A\u0948\u0915 (25 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 + 7 \u0935\u0940\u0921\u093F\u092F\u094B)", category: "combo", coins: 399, graphics: 25, videos: 7 }
+  graphic_10: { id: "graphic_10", title: "10 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u092A\u0948\u0915", category: "graphic", coins: 99, originalCoins: 299, graphics: 10, videos: 0 },
+  graphic_25: { id: "graphic_25", title: "25 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 \u092A\u0948\u0915", category: "graphic", coins: 199, originalCoins: 499, graphics: 25, videos: 0 },
+  video_3: { id: "video_3", title: "3 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0948\u0915", category: "video", coins: 99, originalCoins: 299, graphics: 0, videos: 3 },
+  video_7: { id: "video_7", title: "7 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0935\u0940\u0921\u093F\u092F\u094B \u092A\u0948\u0915", category: "video", coins: 199, originalCoins: 499, graphics: 0, videos: 7 },
+  combo_10_3: { id: "combo_10_3", title: "\u0915\u0949\u092E\u094D\u092C\u094B \u092A\u0948\u0915 (10 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 + 3 \u0935\u0940\u0921\u093F\u092F\u094B)", category: "combo", coins: 149, originalCoins: 499, graphics: 10, videos: 3 },
+  combo_25_7: { id: "combo_25_7", title: "\u092E\u0947\u0917\u093E \u0915\u0949\u092E\u094D\u092C\u094B \u092A\u0948\u0915 (25 \u0917\u094D\u0930\u093E\u092B\u093C\u093F\u0915 + 7 \u0935\u0940\u0921\u093F\u092F\u094B)", category: "combo", coins: 299, originalCoins: 999, graphics: 25, videos: 7 }
 };
 function resolveUserBillingCycleExpiry(userObj, fallbackTrialEndsAt) {
   const candidates = [

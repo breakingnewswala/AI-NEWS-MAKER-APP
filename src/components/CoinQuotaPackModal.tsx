@@ -24,6 +24,7 @@ interface QuotaPackDef {
   subtitle: string;
   category: 'combo' | 'graphic' | 'video';
   coins: number;
+  originalCoins: number;
   graphics: number;
   videos: number;
   badge?: string;
@@ -35,7 +36,8 @@ const QUOTA_PACKS: QuotaPackDef[] = [
     title: 'मेगा कॉम्बो पैक',
     subtitle: '25 अतिरिक्त ग्राफ़िक + 7 अतिरिक्त वीडियो',
     category: 'combo',
-    coins: 399,
+    coins: 299,
+    originalCoins: 999,
     graphics: 25,
     videos: 7,
     badge: 'बेस्ट वैल्यू 🔥',
@@ -45,7 +47,8 @@ const QUOTA_PACKS: QuotaPackDef[] = [
     title: 'स्टार्टर कॉम्बो पैक',
     subtitle: '10 अतिरिक्त ग्राफ़िक + 3 अतिरिक्त वीडियो',
     category: 'combo',
-    coins: 249,
+    coins: 149,
+    originalCoins: 499,
     graphics: 10,
     videos: 3,
     badge: 'लोकप्रिय',
@@ -56,6 +59,7 @@ const QUOTA_PACKS: QuotaPackDef[] = [
     subtitle: '10 अतिरिक्त HD न्यूज़ ग्राफ़िक',
     category: 'graphic',
     coins: 99,
+    originalCoins: 299,
     graphics: 10,
     videos: 0,
   },
@@ -65,6 +69,7 @@ const QUOTA_PACKS: QuotaPackDef[] = [
     subtitle: '25 अतिरिक्त HD न्यूज़ ग्राफ़िक',
     category: 'graphic',
     coins: 199,
+    originalCoins: 499,
     graphics: 25,
     videos: 0,
   },
@@ -74,6 +79,7 @@ const QUOTA_PACKS: QuotaPackDef[] = [
     subtitle: '3 अतिरिक्त वीडियो रील्स एक्सपोर्ट',
     category: 'video',
     coins: 99,
+    originalCoins: 299,
     graphics: 0,
     videos: 3,
   },
@@ -83,6 +89,7 @@ const QUOTA_PACKS: QuotaPackDef[] = [
     subtitle: '7 अतिरिक्त वीडियो रील्स एक्सपोर्ट',
     category: 'video',
     coins: 199,
+    originalCoins: 499,
     graphics: 0,
     videos: 7,
   },
@@ -275,6 +282,17 @@ export const CoinQuotaPackModal: React.FC<CoinQuotaPackModalProps> = ({
                     )}
                   </div>
                   <p className="text-xs font-bold text-emerald-300">{pack.subtitle}</p>
+                  <div className="flex items-center gap-2 pt-1">
+                    <span className="text-xs font-mono text-slate-400 line-through">
+                      {pack.originalCoins} कॉइंस
+                    </span>
+                    <span className="text-base font-black font-mono text-amber-300">
+                      {pack.coins} कॉइंस
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black">
+                      {Math.round(((pack.originalCoins - pack.coins) / pack.originalCoins) * 100)}% बचत
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -287,6 +305,7 @@ export const CoinQuotaPackModal: React.FC<CoinQuotaPackModalProps> = ({
                   ) : (
                     <Coins className="w-4 h-4" />
                   )}
+                  <span className="line-through opacity-70">{pack.originalCoins}</span>
                   <span>{pack.coins} कॉइंस से अनलॉक करें</span>
                 </button>
               </div>
@@ -315,14 +334,30 @@ export const CoinQuotaPackModal: React.FC<CoinQuotaPackModalProps> = ({
                     <span className="truncate">{pack.title}</span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">{pack.subtitle}</p>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="text-[11px] font-mono text-slate-500 line-through">
+                      {pack.originalCoins}
+                    </span>
+                    <span className="text-xs font-black font-mono text-amber-300">
+                      {pack.coins} कॉइंस
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[9.5px] font-black">
+                      {Math.round(((pack.originalCoins - pack.coins) / pack.originalCoins) * 100)}% OFF
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
                   disabled={Boolean(buyingPackId)}
                   onClick={() => handleBuyPack(pack)}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 font-black text-xs shrink-0 cursor-pointer transition disabled:opacity-50"
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 font-black text-xs shrink-0 cursor-pointer transition disabled:opacity-50 flex items-center gap-1"
                 >
-                  {buyingPackId === pack.id ? '...' : `${pack.coins} कॉइंस`}
+                  {buyingPackId === pack.id ? '...' : (
+                    <>
+                      <span className="line-through opacity-60 text-[10px]">{pack.originalCoins}</span>
+                      <span>{pack.coins} कॉइंस</span>
+                    </>
+                  )}
                 </button>
               </div>
             ))}

@@ -34866,14 +34866,14 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
 
 const EXTRA_QUOTA_COIN_PACKS: Record<
   string,
-  { id: string; title: string; category: 'graphic' | 'video' | 'combo'; coins: number; graphics: number; videos: number }
+  { id: string; title: string; category: 'graphic' | 'video' | 'combo'; coins: number; originalCoins: number; graphics: number; videos: number }
 > = {
-  graphic_10: { id: 'graphic_10', title: '10 अतिरिक्त ग्राफ़िक पैक', category: 'graphic', coins: 99, graphics: 10, videos: 0 },
-  graphic_25: { id: 'graphic_25', title: '25 अतिरिक्त ग्राफ़िक पैक', category: 'graphic', coins: 199, graphics: 25, videos: 0 },
-  video_3: { id: 'video_3', title: '3 अतिरिक्त वीडियो पैक', category: 'video', coins: 99, graphics: 0, videos: 3 },
-  video_7: { id: 'video_7', title: '7 अतिरिक्त वीडियो पैक', category: 'video', coins: 199, graphics: 0, videos: 7 },
-  combo_10_3: { id: 'combo_10_3', title: 'कॉम्बो पैक (10 ग्राफ़िक + 3 वीडियो)', category: 'combo', coins: 249, graphics: 10, videos: 3 },
-  combo_25_7: { id: 'combo_25_7', title: 'मेगा कॉम्बो पैक (25 ग्राफ़िक + 7 वीडियो)', category: 'combo', coins: 399, graphics: 25, videos: 7 },
+  graphic_10: { id: 'graphic_10', title: '10 अतिरिक्त ग्राफ़िक पैक', category: 'graphic', coins: 99, originalCoins: 299, graphics: 10, videos: 0 },
+  graphic_25: { id: 'graphic_25', title: '25 अतिरिक्त ग्राफ़िक पैक', category: 'graphic', coins: 199, originalCoins: 499, graphics: 25, videos: 0 },
+  video_3: { id: 'video_3', title: '3 अतिरिक्त वीडियो पैक', category: 'video', coins: 99, originalCoins: 299, graphics: 0, videos: 3 },
+  video_7: { id: 'video_7', title: '7 अतिरिक्त वीडियो पैक', category: 'video', coins: 199, originalCoins: 499, graphics: 0, videos: 7 },
+  combo_10_3: { id: 'combo_10_3', title: 'कॉम्बो पैक (10 ग्राफ़िक + 3 वीडियो)', category: 'combo', coins: 149, originalCoins: 499, graphics: 10, videos: 3 },
+  combo_25_7: { id: 'combo_25_7', title: 'मेगा कॉम्बो पैक (25 ग्राफ़िक + 7 वीडियो)', category: 'combo', coins: 299, originalCoins: 999, graphics: 25, videos: 7 },
 };
 
 function resolveUserBillingCycleExpiry(userObj: any, fallbackTrialEndsAt?: any): number {

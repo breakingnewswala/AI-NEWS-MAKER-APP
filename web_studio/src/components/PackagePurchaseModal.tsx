@@ -417,7 +417,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
                 <span>🪙 कॉइंस से अतिरिक्त ग्राफ़िक, वीडियो व कॉम्बो पैक अनलॉक करें</span>
               </h4>
               <p className="text-[11px] text-slate-300 mt-0.5">
-                कॉम्बो: 249 कॉइंस (10 ग्राफ़िक + 3 वीडियो) या 399 कॉइंस (25 ग्राफ़िक + 7 वीडियो) • अलग पैक: 99/199 कॉइंस से (बिलिंग साइकिल तक वैध)
+                कॉम्बो: 149 कॉइंस <span className="line-through text-slate-500">499</span> (10 ग्राफ़िक + 3 वीडियो) व 299 कॉइंस <span className="line-through text-slate-500">999</span> (25 ग्राफ़िक + 7 वीडियो) • अलग पैक: 99 <span className="line-through text-slate-500">299</span> / 199 <span className="line-through text-slate-500">499</span> कॉइंस से (बिलिंग साइकिल तक वैध)
               </p>
             </div>
             <button
