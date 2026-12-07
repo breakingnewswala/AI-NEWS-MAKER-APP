@@ -109,12 +109,12 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
             className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-800 text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-sm"
           >
             <ArrowLeft className="w-4 h-4 text-amber-400" />
-            <span>Home</span>
+            <span>होम</span>
           </button>
 
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="hidden sm:inline">24x7 सहायता डेस्क • </span>
-            <span className="font-mono text-purple-400">Official Support</span>
+            <span className="font-bold text-purple-300">आधिकारिक सहायता केंद्र</span>
           </div>
         </div>
 
@@ -126,13 +126,13 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
             </div>
             <div>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/40 inline-block mb-1">
-                Help & Contact Desk
+                सहायता व संपर्क डेस्क
               </span>
               <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight">
-                सहायता व संपर्क (Support / Contact Us)
+                सहायता व संपर्क
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                AI News Maker (Breaking News Wala) - तकनीकी सहायता, बिलिंग, खाता प्रबंधन एवं संपादकीय पूछताछ
+                एआई न्यूज़ मेकर (ब्रेकिंग न्यूज़ वाला) - तकनीकी सहायता, बिलिंग, खाता प्रबंधन एवं संपादकीय पूछताछ
               </p>
             </div>
           </div>
@@ -143,7 +143,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
           <div className="p-4 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-md space-y-2">
             <div className="flex items-center gap-2 text-amber-400 font-bold text-xs sm:text-sm">
               <Mail className="w-4 h-4" />
-              <span>आधिकारिक ईमेल व हेल्पलाइन (Email & Phone Support)</span>
+              <span>आधिकारिक ईमेल व हेल्पलाइन</span>
             </div>
             <a
               href={`mailto:${APP_SUPPORT_CONFIG.supportEmail}`}
@@ -151,8 +151,8 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
             >
               {APP_SUPPORT_CONFIG.supportEmail}
             </a>
-            <div className="flex items-center gap-1.5 text-emerald-300 font-mono text-xs sm:text-sm font-bold pt-0.5">
-              <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-mono text-xs sm:text-sm font-black pt-1">
+              <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>सपोर्ट संपर्क: {APP_SUPPORT_CONFIG.supportPhoneFormatted}</span>
             </div>
             <p className="text-[11px] text-slate-400 pt-1">
@@ -163,7 +163,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
           <div className="p-4 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-md space-y-2">
             <div className="flex items-center gap-2 text-blue-400 font-bold text-xs sm:text-sm">
               <Globe className="w-4 h-4" />
-              <span>लाइव वेब पोर्टल (Official Portal)</span>
+              <span>लाइव वेब पोर्टल</span>
             </div>
             <a
               href="https://www.ainewsmaker.online/"
@@ -180,7 +180,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
           </div>
         </div>
 
-        {/* Dedicated PRO & VIP DESK Direct WhatsApp Support (+91 9907530001) */}
+        {/* Dedicated PRO & VIP DESK Direct WhatsApp Support (+1 555-706-1955) */}
         {(() => {
           const sub = getUserSubscription();
           const tier = String(sub?.tier || (currentUser as any)?.tier || '').toLowerCase();
@@ -206,9 +206,12 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
                     <Crown className="w-3.5 h-3.5" />
                     <span>PRO & VIP DESK प्रायोरिटी सहायता</span>
                   </div>
-                  <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-emerald-400" />
-                    <span>डायरेक्ट WhatsApp क्विक सपोर्ट ({APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber})</span>
+                  <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2 flex-wrap">
+                    <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>डायरेक्ट WhatsApp क्विक सपोर्ट</span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 font-mono text-xs sm:text-sm font-black tracking-wide">
+                      {APP_SUPPORT_CONFIG.vipSupportWhatsAppNumber}
+                    </span>
                   </h2>
                   <p className="text-[11px] sm:text-xs text-slate-300">
                     आपका संदेश सीधे Master Admin के न्यूज़ रूम और प्रायोरिटी सपोर्ट चैट रूम पर पहुँचेगा।
@@ -256,33 +259,33 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-xl space-y-5 text-xs sm:text-sm">
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <MessageSquare className="w-5 h-5 text-purple-400" />
-            <span>समस्या रिपोर्ट करने की श्रेणियां (Issue Guidelines)</span>
+            <span>समस्या रिपोर्ट करने की श्रेणियां</span>
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-300">
             <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1">
-              <span className="font-bold text-amber-300 block">🔑 1. लॉगिन व खाता पहुंच (Login / Auth):</span>
+              <span className="font-bold text-amber-300 block">🔑 1. लॉगिन व खाता पहुंच:</span>
               <p className="text-xs text-slate-400">
-                यदि आपको Google Sign-In, OTP या पासवर्ड रीसेट में समस्या आ रही है, तो अपने पंजीकृत ईमेल से अनुरोध भेजें।
+                यदि आपको Google साइन-इन, OTP या पासवर्ड रीसेट में समस्या आ रही है, तो अपने पंजीकृत ईमेल से अनुरोध भेजें।
               </p>
             </div>
 
             <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1">
-              <span className="font-bold text-rose-300 block">🗑️ 2. खाता और डेटा हटाना (Account Deletion):</span>
+              <span className="font-bold text-rose-300 block">🗑️ 2. खाता और डेटा हटाना:</span>
               <p className="text-xs text-slate-400">
-                खाता हटाने के लिए सीधे हमारे <button type="button" onClick={() => onNavigateToTab?.('delete-account')} className="text-rose-400 underline font-bold">खाता हटाने के पेज</button> का उपयोग करें या ईमेल में "Account Deletion" लिखें।
+                खाता हटाने के लिए सीधे हमारे <button type="button" onClick={() => onNavigateToTab?.('delete-account')} className="text-rose-400 underline font-bold">खाता हटाने के पेज</button> का उपयोग करें या ईमेल में "खाता हटाएं" लिखें।
               </p>
             </div>
 
             <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1">
-              <span className="font-bold text-emerald-300 block">💳 3. बिलिंग व प्रोमो कोड (Billing & Recharge):</span>
+              <span className="font-bold text-emerald-300 block">💳 3. बिलिंग व प्रोमो कोड:</span>
               <p className="text-xs text-slate-400">
                 प्लान एक्टिवेशन में देरी या प्रोमो कोड रिडेम्पशन संबंधी समस्याओं के लिए ट्रांजेक्शन संदर्भ साझा करें।
               </p>
             </div>
 
             <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1">
-              <span className="font-bold text-blue-300 block">🛠️ 4. तकनीकी व एक्सपोर्ट (Rendering & Bugs):</span>
+              <span className="font-bold text-blue-300 block">🛠️ 4. तकनीकी व एक्सपोर्ट:</span>
               <p className="text-xs text-slate-400">
                 HD ग्राफिक एक्सपोर्ट, वीडियो टाइमलाइन या फॉन्ट रेंडरिंग संबंधी दिक्कतों के लिए स्क्रीनशॉट संलग्न करें।
               </p>
@@ -293,7 +296,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
           <div className="border-t border-slate-800 pt-5 space-y-4">
             <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
               <Send className="w-4 h-4 text-purple-400" />
-              <span>सीधा सहायता अनुरोध भेजें (Submit Support Request)</span>
+              <span>सीधा सहायता अनुरोध भेजें</span>
             </h3>
 
             {submissionStatus && (
@@ -338,19 +341,19 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
-                    समस्या की श्रेणी (Category)
+                    समस्या की श्रेणी
                   </label>
                   <select
                     value={reportType}
                     onChange={(e) => setReportType(e.target.value)}
                     className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white focus:outline-hidden focus:border-purple-500"
                   >
-                    <option value="general">सामान्य सहायता (General Help)</option>
-                    <option value="login_issue">लॉगिन या खाता पहुंच (Login Issue)</option>
-                    <option value="billing_plans">बिलिंग व प्लान रिचार्ज (Billing & Plans)</option>
-                    <option value="account_deletion">खाता हटाने का अनुरोध (Account Deletion)</option>
-                    <option value="technical_bug">तकनीकी त्रुटि / रेंडरिंग (Technical Bug)</option>
-                    <option value="privacy_inquiry">गोपनीयता व डेटा सुरक्षा (Privacy Inquiry)</option>
+                    <option value="general">सामान्य सहायता</option>
+                    <option value="login_issue">लॉगिन या खाता पहुंच</option>
+                    <option value="billing_plans">बिलिंग व प्लान रिचार्ज</option>
+                    <option value="account_deletion">खाता हटाने का अनुरोध</option>
+                    <option value="technical_bug">तकनीकी त्रुटि / रेंडरिंग</option>
+                    <option value="privacy_inquiry">गोपनीयता व डेटा सुरक्षा</option>
                   </select>
                 </div>
               </div>

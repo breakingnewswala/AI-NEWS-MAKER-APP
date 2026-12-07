@@ -3396,7 +3396,7 @@ function loadNewsDatabase(): StoredNewsPost[] {
         const raw = fs.readFileSync(loc, "utf-8");
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const cleaned = parsed.filter((p: any) => p && p.id && p.id !== '[object Object]' && p.title && !String(p.id).startsWith("live-post-") && !isDummyWirePost(p));
+          const cleaned = parsed.filter((p: any) => p && p.id && p.id !== '[object Object]' && p.title && !String(p.id).startsWith("live-post-") && !String(p.title).includes("धैर्य का सागर जब मौन होता है") && !isDummyWirePost(p));
           if (cleaned.length > 0) {
             diskPosts = cleaned;
             break;
@@ -3418,7 +3418,7 @@ function loadNewsDatabase(): StoredNewsPost[] {
       if (!p || !p.id || p.id === '[object Object]' || !p.title || String(p.id).startsWith("live-post-") || p.id === 'news_1793391037097' || p.id === 'post-1794408875881' || deletedIds.has(p.id)) {
         return false;
       }
-      if (isDummyWirePost(p)) {
+      if (isDummyWirePost(p) || String(p.title).includes("धैर्य का सागर जब मौन होता है")) {
         centralDb.cache.news.delete(p.id);
         centralDb.deleteNewsPost(String(p.id)).catch(() => {});
         return false;

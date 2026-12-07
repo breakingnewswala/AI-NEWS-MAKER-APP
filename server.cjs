@@ -17319,7 +17319,7 @@ function loadNewsDatabase() {
         const raw = import_fs2.default.readFileSync(loc, "utf-8");
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const cleaned = parsed.filter((p) => p && p.id && p.id !== "[object Object]" && p.title && !String(p.id).startsWith("live-post-") && !isDummyWirePost(p));
+          const cleaned = parsed.filter((p) => p && p.id && p.id !== "[object Object]" && p.title && !String(p.id).startsWith("live-post-") && !String(p.title).includes("\u0927\u0948\u0930\u094D\u092F \u0915\u093E \u0938\u093E\u0917\u0930 \u091C\u092C \u092E\u094C\u0928 \u0939\u094B\u0924\u093E \u0939\u0948") && !isDummyWirePost(p));
           if (cleaned.length > 0) {
             diskPosts = cleaned;
             break;
@@ -17341,7 +17341,7 @@ function loadNewsDatabase() {
       if (!p || !p.id || p.id === "[object Object]" || !p.title || String(p.id).startsWith("live-post-") || p.id === "news_1793391037097" || p.id === "post-1794408875881" || deletedIds2.has(p.id)) {
         return false;
       }
-      if (isDummyWirePost(p)) {
+      if (isDummyWirePost(p) || String(p.title).includes("\u0927\u0948\u0930\u094D\u092F \u0915\u093E \u0938\u093E\u0917\u0930 \u091C\u092C \u092E\u094C\u0928 \u0939\u094B\u0924\u093E \u0939\u0948")) {
         centralDb.cache.news.delete(p.id);
         centralDb.deleteNewsPost(String(p.id)).catch(() => {
         });

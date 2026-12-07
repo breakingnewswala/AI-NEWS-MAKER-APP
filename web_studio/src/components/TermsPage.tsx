@@ -189,7 +189,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
                 <a href="mailto:support.ainewsmaker@gmail.com" className="text-amber-400 hover:underline font-mono text-xs font-bold block truncate">
                   support.ainewsmaker@gmail.com
                 </a>
-                <span className="text-emerald-300 font-mono text-xs font-bold block">+91 99075-30001</span>
+                <span className="text-emerald-300 font-mono text-xs font-bold block">+1 555-706-1955</span>
               </div>
               <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-1">
                 <span className="text-xs text-slate-400 font-bold block">आधिकारिक वेब पोर्टल:</span>

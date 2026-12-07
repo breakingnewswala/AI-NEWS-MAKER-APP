@@ -850,7 +850,7 @@ function drawAuthoritativeDynamicVideoFrame(
     const dynLineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * scale));
     const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.96 : 1.04) * fontVisualScale) * scale);
-    const cleanText = (headline || '').replace(/\r\n/g, '\n').trim() || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी';
+    const cleanText = (headline || '').replace(/\r\n/g, '\n').trim() || 'आपकी वीडियो की मुख्य हेडलाइन यहां पर दिखाई देगी';
     const maxBoxW = Math.max(40, headW - 24);
     const maxBoxH = Math.max(24, headH - 12);
     let lines = wrapBalancedHeadlineLines(cleanText, Math.max(8, Math.floor(maxBoxW / (fSize * 0.48))), maxLines);
@@ -7428,7 +7428,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           ? 22
                           : Math.max(16, Math.round(26 - Math.max(0, headlineFontSize - 46) * 0.12));
                         const f1DomLines = wrapBalancedHeadlineLines(
-                          activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                          activeHeadline || 'आपकी वीडियो की मुख्य हेडलाइन यहां पर दिखाई देगी',
                           f1DomMaxChars,
                           3
                         );
@@ -7663,7 +7663,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           const f2HeadCol = headlineTextColor || '#FFFFFF';
                           const f2DomMaxChars = Math.max(16, Math.round(26 - Math.max(0, headlineFontSize - 46) * 0.12));
                           const f2DomLines = wrapBalancedHeadlineLines(
-                            activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                            activeHeadline || 'आपकी वीडियो की मुख्य हेडलाइन यहां पर दिखाई देगी',
                             f2DomMaxChars,
                             2
                           );
@@ -8082,7 +8082,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             const activeHBox = showSafeZone ? hRect : (vConf.headlineRect ? { ...vConf.headlineRect, height: Math.max(Number(vConf.headlineRect.height || 0), maxHeadLines === 3 ? 19.5 : 14.5) } : hRect);
                             const isDefaultPlaceholder = !activeHeadline || !activeHeadline.trim();
                             const displayHeadlineText = isDefaultPlaceholder
-                              ? 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी'
+                              ? 'आपकी वीडियो की मुख्य हेडलाइन यहां पर दिखाई देगी'
                               : activeHeadline;
                             const isCompactMobile = typeof window !== 'undefined' && window.innerWidth < 640;
                             const boxHeightPct = Math.max(maxHeadLines === 3 ? 19.5 : 14.5, Number(activeHBox.height || (maxHeadLines === 3 ? 19.5 : 14.5)));
@@ -8103,7 +8103,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               Math.min(isCompactMobile ? 25 : 34, Math.round(headlineFontSize * rawScale))
                             );
                             if (isDefaultPlaceholder) {
-                              domFontPx = Math.min(Math.max(domFontPx, isCompactMobile ? 16 : 21), isCompactMobile ? 19 : 25);
+                              domFontPx = Math.min(Math.max(domFontPx, isCompactMobile ? 18 : 23), isCompactMobile ? 22 : 28);
                             }
                             const domMaxChars = isDefaultPlaceholder
                               ? (maxHeadLines === 3 ? 21 : 23)
@@ -8301,7 +8301,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           ? 22
                           : Math.max(16, Math.round(26 - Math.max(0, headlineFontSize - 46) * 0.12));
                         const f3DomLines = wrapBalancedHeadlineLines(
-                          activeHeadline || 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                          activeHeadline || 'आपकी वीडियो की मुख्य हेडलाइन यहां पर दिखाई देगी',
                           f3DomMaxChars,
                           3
                         );
@@ -9172,7 +9172,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   </div>
 
                   {/* 3 Clear Options: Original Audio, Background Music, No Music */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {[
                       {
                         id: 'original',
@@ -9185,12 +9185,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         title: '2. बैकग्राउंड संगीत',
                         sub: 'BGM + मूल आवाज़ मिक्स',
                         icon: Music,
-                      },
-                      {
-                        id: 'none',
-                        title: '3. कोई म्यूज़िक नहीं',
-                        sub: 'म्यूट (No Music)',
-                        icon: VolumeX,
                       },
                     ].map((opt) => {
                       const isSel = audioOption === opt.id;
@@ -9217,12 +9211,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 }
                                 setBgmVolume(35); // 35-50% relative to original audio per Section 6
                                 setVideoVolume(100);
-                              } else if (opt.id === 'none') {
-                                setBgmTrack('none');
-                                setBgmVolume(0);
-                                setVideoVolume(0);
-                                newsAudio?.stop?.();
-                                setIsStandaloneBgmPlaying(false);
                               }
                             } catch (audioErr) {
                               console.warn('VideoStudio audio option switch error:', audioErr);
@@ -9323,23 +9311,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 ))}
                               </div>
                             </div>
-                          )}
-                        </div>
-
-                        {/* Custom MP3 Upload */}
-                        <div className="flex items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => audioFileInputRef.current?.click()}
-                            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-lg border border-slate-700 flex items-center gap-1.5"
-                          >
-                            <Upload className="w-3.5 h-3.5 text-amber-400" />
-                            <span>{customAudioTitle ? 'MP3 बदलें' : 'अपना MP3 ट्रैक अपलोड करें'}</span>
-                          </button>
-                          {customAudioTitle && (
-                            <span className="text-xs text-amber-400 truncate max-w-[200px]">
-                              🎵 {customAudioTitle}
-                            </span>
                           )}
                         </div>
 
@@ -10734,29 +10705,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             )}
                           </div>
                         </div>
-
-                        {/* None / Mute Option */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBgmTrack('none');
-                            newsAudio.stop();
-                            setIsStandaloneBgmPlaying(false);
-                            showToast('म्यूज़िक बंद किया गया');
-                          }}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                            bgmTrack === 'none'
-                              ? 'bg-red-950/40 border-red-500 text-white ring-1 ring-red-400/50 shadow-md'
-                              : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                          }`}
-                        >
-                          <VolumeX className="w-5 h-5 text-red-400 shrink-0" />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-red-300">कोई म्यूज़िक नहीं (No BGM)</div>
-                            <div className="text-[10px] text-slate-500">केवल वीडियो की अपनी आवाज़ चलेगी</div>
-                          </div>
-                          {bgmTrack === 'none' && <Check className="w-4 h-4 text-red-400 shrink-0" />}
-                        </button>
                       </div>
                     </div>
 

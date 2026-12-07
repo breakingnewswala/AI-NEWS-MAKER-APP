@@ -3619,17 +3619,27 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                     type="text"
                     value={channelProfile.channelNameHi}
                     readOnly={isLockedForUser}
-                    onChange={(e) =>
-                      !isLockedForUser &&
-                      setChannelProfile((p) => ({ ...p, channelNameHi: e.target.value }))
-                    }
-                    placeholder="AI News Maker App"
+                    onChange={(e) => {
+                      if (isLockedForUser) return;
+                      const raw = e.target.value;
+                      const filtered = raw.replace(/[a-zA-Z]/g, '');
+                      if (/[a-zA-Z]/.test(raw)) {
+                        (window as any).showAppToast?.('⚠️ हिन्दी चैनल नाम बॉक्स में केवल हिन्दी (देवनागरी) अक्षर ही लिखें।');
+                      }
+                      setChannelProfile((p) => ({ ...p, channelNameHi: filtered }));
+                    }}
+                    placeholder="उदा. ब्रेकिंग न्यूज़ वाला"
                     className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold ${
                       isLockedForUser
                         ? 'bg-slate-900/60 border border-slate-800 text-slate-300 cursor-not-allowed select-none'
                         : 'bg-slate-950 border border-slate-700 text-white focus:border-amber-400 focus:outline-hidden'
                     }`}
                   />
+                  {!isLockedForUser && (
+                    <p className="text-[10px] text-amber-300/80 mt-1">
+                      * केवल हिन्दी (देवनागरी) में लिखें (English अक्षर मान्य नहीं)।
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -3646,10 +3656,15 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                     type="text"
                     value={channelProfile.channelNameEn}
                     readOnly={isLockedForUser}
-                    onChange={(e) =>
-                      !isLockedForUser &&
-                      setChannelProfile((p) => ({ ...p, channelNameEn: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      if (isLockedForUser) return;
+                      const raw = e.target.value;
+                      const filtered = raw.replace(/[\u0900-\u097F]/g, '');
+                      if (/[\u0900-\u097F]/.test(raw)) {
+                        (window as any).showAppToast?.('⚠️ English चैनल नाम बॉक्स में केवल English (A-Z) अक्षर ही लिखें।');
+                      }
+                      setChannelProfile((p) => ({ ...p, channelNameEn: filtered }));
+                    }}
                     placeholder="AI News Maker"
                     className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold ${
                       isLockedForUser
@@ -3657,6 +3672,11 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         : 'bg-slate-950 border border-slate-700 text-white focus:border-amber-400 focus:outline-hidden'
                     }`}
                   />
+                  {!isLockedForUser && (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      * केवल English (A-Z) में लिखें (हिन्दी अक्षर मान्य नहीं)।
+                    </p>
+                  )}
                 </div>
               </div>
 

@@ -2839,6 +2839,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
     const retentionLimitMs = (retentionConfig?.durationHours || 72) * 3600 * 1000 || THREE_DAYS_MS;
 
     const baseFiltered = combinedPosts.filter((p) => {
+      if (String(p?.title || '').includes('धैर्य का सागर जब मौन होता है')) {
+        return false;
+      }
       // 0a. Strict Category / Regional Scope Check (manual raw news items bypass RSS regional scope filter)
       if (!isManualRawNewsPost(p) && !isPostMatchingAssignedCategory(p)) {
         return false;
@@ -3011,9 +3014,11 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
       return Boolean(isApproved && isPublished);
     };
 
-    const unremovedFiltered = filteredPosts.filter((p) => !removedHighlightIds.has(p.id));
+    const unremovedFiltered = filteredPosts.filter(
+      (p) => !removedHighlightIds.has(p.id) && !String(p.title || '').includes('धैर्य का सागर जब मौन होता है')
+    );
     const pinnedPosts = unremovedFiltered.filter((p) => (p.isPinned || (p as any).pinned) && isStrictlyApproved(p));
-    const boardPosts = unremovedFiltered.filter((p) => (adminNotificationBoardIds.has(p.id) || p.isHighlighted || p.isExclusive) && isStrictlyApproved(p));
+    const boardPosts = unremovedFiltered.filter((p) => (adminNotificationBoardIds.has(p.id) || p.isHighlighted) && isStrictlyApproved(p));
 
     // Combine Mode A (Pinned) and Mode B (Manually Highlighted by Admin/Master Admin — NO auto-highlight)
     const combinedHighlight = Array.from(new Set([...pinnedPosts, ...boardPosts]));

@@ -71,9 +71,10 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
               <p className="text-xs sm:text-sm md:text-base font-semibold text-slate-400">
                 डिजिटल न्यूज़ चैनलों का AI स्टूडियो
               </p>
-              {/* Line 4: बारह शक्तिशाली सुविधाओं के साथ (larger text, golden gradient highlight) */}
+              {/* Line 4: 12 शक्तिशाली सुविधाओं के साथ (larger text, golden gradient highlight) */}
               <p className="text-base sm:text-lg md:text-xl font-black bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-200 bg-clip-text text-transparent drop-shadow-sm">
-                बारह शक्तिशाली सुविधाओं के साथ
+                <span className="inline-flex items-center px-2 py-0.5 mr-1.5 rounded-md bg-amber-400/20 border border-amber-400/50 text-amber-300 font-mono">12</span>
+                शक्तिशाली सुविधाओं के साथ
               </p>
             </div>
 
@@ -131,18 +132,21 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
                     </div>
 
                     {/* Feature Title */}
-                    <h3 className="text-xs sm:text-sm font-extrabold text-white group-hover:text-amber-300 transition-colors leading-snug">
+                    <h3 className="text-xs sm:text-sm font-black text-white group-hover:text-amber-300 transition-colors leading-snug">
                       {feat.title}
                     </h3>
 
                     {/* Feature Hindi Description */}
-                    <p className="text-[10.5px] sm:text-xs text-slate-400 group-hover:text-slate-300 transition-colors leading-relaxed line-clamp-3">
+                    <p className="text-[10.5px] sm:text-xs text-slate-300 group-hover:text-slate-200 transition-colors leading-relaxed line-clamp-3">
                       {feat.desc}
                     </p>
                   </div>
 
-                  {/* Bottom Chevron link */}
-                  <div className="pt-2 flex items-center justify-end">
+                  {/* Bottom Action Strip */}
+                  <div className="pt-2.5 mt-2 border-t border-slate-800/70 flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-amber-300 transition-colors">
+                      {feat.status === 'coming_soon' ? 'जल्द उपलब्ध' : 'अभी उपयोग करें'}
+                    </span>
                     <span
                       className={`text-xs font-bold flex items-center gap-0.5 group-hover:translate-x-1 transition-transform ${feat.chevronColor}`}
                     >

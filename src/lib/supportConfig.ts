@@ -5,11 +5,11 @@
 
 export const APP_SUPPORT_CONFIG = {
   supportEmail: 'support.ainewsmaker@gmail.com',
-  supportPhone: '9907530001',
-  supportPhoneFormatted: '+91 99075-30001',
+  supportPhone: '+15557061955',
+  supportPhoneFormatted: '+1 555-706-1955',
   notificationWhatsAppNumber: '+1 555-706-1955',
-  vipSupportWhatsAppNumber: '+91 99075-30001',
-  vipSupportWhatsAppDigits: '919907530001',
+  vipSupportWhatsAppNumber: '+1 555-706-1955',
+  vipSupportWhatsAppDigits: '15557061955',
   officialPortalUrl: 'https://www.ainewsmaker.online/',
   officialDomain: 'ainewsmaker.online',
 };

@@ -2854,7 +2854,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      हेल्पलाइन: <span className="font-mono text-emerald-400 font-bold">+91 99075-30001</span>
+                      हेल्पलाइन: <span className="font-mono text-emerald-400 font-bold">+1 555-706-1955</span>
                     </p>
                     <p className="text-[10px] text-slate-300 leading-tight truncate">
                       ईमेल: <span className="font-mono text-sky-400 font-bold">support.ainewsmaker@gmail.com</span>
@@ -2960,7 +2960,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       <span className="text-[9px] text-amber-400 font-mono">24x7</span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      हेल्पलाइन: <span className="text-emerald-400 font-mono font-bold">+91 99075-30001</span> • <span className="text-sky-400 font-mono font-bold">support.ainewsmaker@gmail.com</span>
+                      हेल्पलाइन: <span className="text-emerald-400 font-mono font-bold">+1 555-706-1955</span> • <span className="text-sky-400 font-mono font-bold">support.ainewsmaker@gmail.com</span>
                     </p>
                   </div>
                 </div>
