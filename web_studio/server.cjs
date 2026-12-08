@@ -16765,6 +16765,30 @@ var waIntegration = registerWhatsAppIntegration(app, centralDb, {
     });
   }
 });
+if (process.env.NODE_ENV !== "test") {
+  process.on("uncaughtException", (err) => {
+    const msg = String(err?.stack || err?.message || err || "Unknown uncaughtException").slice(0, 300);
+    console.error("[Server:Fatal] uncaughtException:", msg);
+    if (typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+      waIntegration.sendApiDownWhatsAppAlert("Server Crash (uncaughtException)", msg, {
+        immediate: true,
+        cooldownKeyOverride: "server_uncaught_exception"
+      }).catch(() => {
+      });
+    }
+  });
+  process.on("unhandledRejection", (reason) => {
+    const msg = String(reason?.stack || reason?.message || reason || "Unknown unhandledRejection").slice(0, 300);
+    console.error("[Server:Error] unhandledRejection:", msg);
+    if (typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+      waIntegration.sendApiDownWhatsAppAlert("Server Error (unhandledRejection)", msg, {
+        immediate: false,
+        cooldownKeyOverride: "server_unhandled_rejection"
+      }).catch(() => {
+      });
+    }
+  });
+}
 var CREDENTIALS_DB_FILE = import_path2.default.join(process.cwd(), "auth_credentials_db.json");
 var DEFAULT_SYSTEM_CREDENTIALS = {
   "admin.ainewsmaker@gmail.com": {
@@ -41133,7 +41157,7 @@ function createEpaperLocalFallback(rawInput, city = "", reporterName = "") {
     category: "\u092A\u094D\u0930\u0936\u093E\u0938\u0928"
   };
 }
-var EPAPER_TEMPLATES_DB_FILE = import_path2.default.join(DATA_DIR, "epaper_templates_db.json");
+var EPAPER_TEMPLATES_DB_FILE = import_path2.default.join(process.cwd(), "epaper_templates_db.json");
 var DEFAULT_EPAPER_TEMPLATES = [
   {
     id: "epaper-fixed-classic-2col",

@@ -1252,6 +1252,34 @@ const waIntegration = registerWhatsAppIntegration(app, centralDb, {
   },
 });
 
+if (process.env.NODE_ENV !== "test") {
+  process.on("uncaughtException", (err: any) => {
+    const msg = String(err?.stack || err?.message || err || "Unknown uncaughtException").slice(0, 300);
+    console.error("[Server:Fatal] uncaughtException:", msg);
+    if (typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+      waIntegration
+        .sendApiDownWhatsAppAlert("Server Crash (uncaughtException)", msg, {
+          immediate: true,
+          cooldownKeyOverride: "server_uncaught_exception",
+        })
+        .catch(() => {});
+    }
+  });
+
+  process.on("unhandledRejection", (reason: any) => {
+    const msg = String(reason?.stack || reason?.message || reason || "Unknown unhandledRejection").slice(0, 300);
+    console.error("[Server:Error] unhandledRejection:", msg);
+    if (typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+      waIntegration
+        .sendApiDownWhatsAppAlert("Server Error (unhandledRejection)", msg, {
+          immediate: false,
+          cooldownKeyOverride: "server_unhandled_rejection",
+        })
+        .catch(() => {});
+    }
+  });
+}
+
 
 // ============================================================================
 // PASSWORD CREDENTIALS DATABASE & SECURE HASHING (PBKDF2 + SALT)
@@ -31271,7 +31299,7 @@ function createEpaperLocalFallback(rawInput: string, city: string = "", reporter
 // ==========================================
 // E-PAPER TEMPLATES STORE (FIXED + ADMIN CUSTOM HEADER/FOOTER PNG)
 // ==========================================
-const EPAPER_TEMPLATES_DB_FILE = path.join(DATA_DIR, "epaper_templates_db.json");
+const EPAPER_TEMPLATES_DB_FILE = path.join(process.cwd(), "epaper_templates_db.json");
 
 const DEFAULT_EPAPER_TEMPLATES: any[] = [
   {
