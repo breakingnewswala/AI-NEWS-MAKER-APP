@@ -888,6 +888,33 @@ var require_server_firestore_adapter2 = __commonJS({
         }
       }
       try {
+        const saPathCandidates = [
+          process.env.GOOGLE_APPLICATION_CREDENTIALS,
+          path3.join(process.cwd(), "firebase-service-account.json")
+        ].filter(Boolean);
+        const validSaPath = saPathCandidates.find((p) => fs3.existsSync(p));
+        if (validSaPath) {
+          const { GoogleAuth } = require("google-auth-library");
+          const auth = new GoogleAuth({
+            keyFile: validSaPath,
+            scopes: [
+              "https://www.googleapis.com/auth/datastore",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          });
+          const client = await auth.getClient();
+          const tokenResp = await client.getAccessToken();
+          const saToken = typeof tokenResp === "string" ? tokenResp : tokenResp?.token;
+          if (saToken) {
+            cachedToken = saToken;
+            tokenExpiry = Date.now() + 27e5;
+            return cachedToken;
+          }
+        }
+      } catch (saErr) {
+        console.warn("[FirestoreAdapter] Service account token minting failed:", saErr?.message || saErr);
+      }
+      try {
         const { execSync } = require("child_process");
         const localToken = execSync("gcloud auth print-access-token", {
           timeout: 12e3,
@@ -8795,7 +8822,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
     const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [] } = options2;
-    const resolvedUrl = studioUrl || (newsId ? `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://ainewsmaker.online/studio");
+    const resolvedUrl = studioUrl || (newsId ? `https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://www.ainewsmaker.online/");
     const resolvedHeaderImage = imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) ? imageUrl : "https://ainewsmaker.online/og-image.jpg";
     if (centralDb2?.writeDoc && to) {
       centralDb2.writeDoc("whatsapp_news_sessions", sha2562(normalizeToWaId(to)), {
@@ -8902,24 +8929,21 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
       }
     }
     let caption = "";
-    if (isBreaking) caption += `\u{1F534} *\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u2014 \u0924\u0941\u0930\u0902\u0924 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u090F\u0902*
-
+    if (isBreaking) caption += `\u{1F534} *\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C*
 `;
     if (headline) caption += `\u{1F6A8} *${headline.trim()}*
 
 `;
-    if (summary) caption += `${summary.trim()}
+    if (summary) caption += `${summary.trim().slice(0, 180)}
 
 `;
     if (customMessage) caption += `${customMessage.trim()}
 
 `;
-    caption += `\u2728 *\u0907\u0938 \u0916\u092C\u0930 \u0938\u0947 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u090F\u0902 (\u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0932\u093F\u0902\u0915):*
-${resolvedUrl}
+    caption += `${resolvedUrl}
 
 `;
-    caption += `_AI News Maker (\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0935\u093E\u0932\u093E) - \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0935\u093E_
-_\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F STOP \u0932\u093F\u0916\u0947\u0902_`;
+    caption += `_AI News Maker \u2022 STOP \u0932\u093F\u0916\u0915\u0930 \u092C\u0902\u0926 \u0915\u0930\u0947\u0902_`;
     if (imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://"))) {
       try {
         const imgRes = await sendWhatsAppImage(to, imageUrl, caption.slice(0, 1024));
@@ -11085,34 +11109,31 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
       const resolvedImage = (imageUrl || thumbnailUrl || "").trim();
       let resolvedStudioUrl = (articleUrl || "").trim();
       if (!resolvedStudioUrl && newsId) {
-        resolvedStudioUrl = `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}`;
+        resolvedStudioUrl = `https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}`;
       }
       const now = Date.now();
       const campaignId = `camp_${now}_${Math.random().toString(36).slice(2, 7)}`;
       let finalMessage = "";
       const isBreaking = req.body?.isBreaking === true || category === "Breaking News";
       if (isBreaking) {
-        finalMessage += `\u{1F534} *\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u2014 \u0924\u0941\u0930\u0902\u0924 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u090F\u0902*
-
+        finalMessage += `\u{1F534} *\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C*
 `;
       }
       if (headline) finalMessage += `\u{1F6A8} *${headline.trim()}*
 
 `;
-      if (summary) finalMessage += `${summary.trim()}
+      if (summary) finalMessage += `${summary.trim().slice(0, 180)}
 
 `;
       if (customMessage) finalMessage += `${customMessage.trim()}
 
 `;
       if (resolvedStudioUrl) {
-        finalMessage += `\u2728 *\u0907\u0938 \u0916\u092C\u0930 \u0938\u0947 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u090F\u0902:*
-${resolvedStudioUrl}
+        finalMessage += `${resolvedStudioUrl}
 
 `;
       }
-      finalMessage += `_AI News Maker (\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0935\u093E\u0932\u093E) - \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0935\u093E_
-_\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0930\u094B\u0915\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F STOP \u0932\u093F\u0916\u0947\u0902_`;
+      finalMessage += `_AI News Maker \u2022 STOP \u0932\u093F\u0916\u0915\u0930 \u092C\u0902\u0926 \u0915\u0930\u0947\u0902_`;
       if (testPhone) {
         const testWaId = normalizeToWaId(testPhone);
         const testSent = await sendWhatsAppNewsBroadcast(testWaId, {

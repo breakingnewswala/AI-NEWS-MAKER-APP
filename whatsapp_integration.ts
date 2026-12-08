@@ -2608,7 +2608,7 @@ export function registerWhatsAppIntegration(
     const maskedTo = maskWaId(to);
 
     const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [] } = options;
-    const resolvedUrl = studioUrl || (newsId ? `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://ainewsmaker.online/studio");
+    const resolvedUrl = studioUrl || (newsId ? `https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://www.ainewsmaker.online/");
     const resolvedHeaderImage = (imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")))
       ? imageUrl
       : "https://ainewsmaker.online/og-image.jpg";
@@ -2726,14 +2726,14 @@ export function registerWhatsAppIntegration(
       }
     }
 
-    // 2. Free-form / Active session message fallback with structured rich caption & clickable ordinary text link
+    // 2. Clean short-info + single direct URL message
     let caption = "";
-    if (isBreaking) caption += `🔴 *ब्रेकिंग न्यूज़ — तुरंत ग्राफिक बनाएं*\n\n`;
+    if (isBreaking) caption += `🔴 *ब्रेकिंग न्यूज़*\n`;
     if (headline) caption += `🚨 *${headline.trim()}*\n\n`;
-    if (summary) caption += `${summary.trim()}\n\n`;
+    if (summary) caption += `${summary.trim().slice(0, 180)}\n\n`;
     if (customMessage) caption += `${customMessage.trim()}\n\n`;
-    caption += `✨ *इस खबर से ग्राफिक बनाएं (वेबसाइट लिंक):*\n${resolvedUrl}\n\n`;
-    caption += `_AI News Maker (ब्रेकिंग न्यूज़ वाला) - आधिकारिक समाचार सेवा_\n_नोटिफिकेशन रोकने के लिए STOP लिखें_`;
+    caption += `${resolvedUrl}\n\n`;
+    caption += `_AI News Maker • STOP लिखकर बंद करें_`;
 
     if (imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://"))) {
       try {
@@ -5078,7 +5078,7 @@ AI News Maker परिवार में आपका हार्दिक �
       const resolvedImage = (imageUrl || thumbnailUrl || "").trim();
       let resolvedStudioUrl = (articleUrl || "").trim();
       if (!resolvedStudioUrl && newsId) {
-        resolvedStudioUrl = `https://ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}`;
+        resolvedStudioUrl = `https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}`;
       }
 
       const now = Date.now();
@@ -5087,15 +5087,15 @@ AI News Maker परिवार में आपका हार्दिक �
       let finalMessage = "";
       const isBreaking = req.body?.isBreaking === true || category === "Breaking News";
       if (isBreaking) {
-        finalMessage += `🔴 *ब्रेकिंग न्यूज़ — तुरंत ग्राफिक बनाएं*\n\n`;
+        finalMessage += `🔴 *ब्रेकिंग न्यूज़*\n`;
       }
       if (headline) finalMessage += `🚨 *${headline.trim()}*\n\n`;
-      if (summary) finalMessage += `${summary.trim()}\n\n`;
+      if (summary) finalMessage += `${summary.trim().slice(0, 180)}\n\n`;
       if (customMessage) finalMessage += `${customMessage.trim()}\n\n`;
       if (resolvedStudioUrl) {
-        finalMessage += `✨ *इस खबर से ग्राफिक बनाएं:*\n${resolvedStudioUrl}\n\n`;
+        finalMessage += `${resolvedStudioUrl}\n\n`;
       }
-      finalMessage += `_AI News Maker (ब्रेकिंग न्यूज़ वाला) - आधिकारिक समाचार सेवा_\n_नोटिफिकेशन रोकने के लिए STOP लिखें_`;
+      finalMessage += `_AI News Maker • STOP लिखकर बंद करें_`;
 
       // Test Mode
       if (testPhone) {

@@ -370,7 +370,17 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   }, [currentUser, userDistrict]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string>('');
   const [visibleFeedLimit, setVisibleFeedLimit] = useState<number>(30);
+
+  const resolveStateDistricts = (catIdOrName?: string): string[] => {
+    const clean = String(catIdOrName || '').replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim();
+    if (!clean || clean === 'all' || clean === 'favorites' || clean === 'local_alerts') return [];
+    const states = getAllIndianStates();
+    const matched = states.find((st) => st === clean || clean.includes(st) || st.includes(clean))
+      || (clean.includes('मध्य प्रदेश') || clean.includes('छत्तीसगढ़') ? 'मध्य प्रदेश' : '');
+    return matched ? getDistrictsForState(matched) : [];
+  };
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState<boolean>(false);
   const [categorySearchQuery, setCategorySearchQuery] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -1257,11 +1267,15 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [approvalPhotoTag, setApprovalPhotoTag] = useState<'NONE' | 'AI_GENERATED' | 'SYMBOLIC'>('NONE');
   const [approvalLayoutMode, setApprovalLayoutMode] = useState<CardLayout>('single');
   const [approvalSecondPhotoUrl, setApprovalSecondPhotoUrl] = useState<string>('');
+  const [approvalCategory, setApprovalCategory] = useState<string>('');
+  const [approvalSubCategory, setApprovalSubCategory] = useState<string>('');
 
   const handleOpenApprovalModal = (post: NewsFeedPost) => {
     setPendingApprovalPost(post);
     setApprovalPhotoTag('NONE');
     setApprovalLayoutMode((post as any).layoutMode || 'single');
+    setApprovalCategory(post.category || post.categoryName || '');
+    setApprovalSubCategory((post as any).subCategory || post.district || post.location || '');
     const existingSecond =
       (post as any).secondImageUrl ||
       post.approvedPhotos?.[1] ||
@@ -1274,6 +1288,12 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const handleConfirmApproval = async () => {
     if (!pendingApprovalPost) return;
     const post = pendingApprovalPost;
+    const resolvedCatObj = feedCategories.find((c) => c.id === approvalCategory || c.name === approvalCategory);
+    const resolvedCatId = resolvedCatObj?.id || approvalCategory || post.category;
+    const resolvedCatName = resolvedCatObj
+      ? resolvedCatObj.name.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim()
+      : (post.categoryName || approvalCategory);
+    const trimmedSubCat = approvalSubCategory.trim();
     const mainPhoto =
       getPostThumbnail(post) ||
       post.imageUrl ||
@@ -1287,6 +1307,9 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       : (post.additionalPhotos && post.additionalPhotos.length > 0 ? post.additionalPhotos : (mainPhoto ? [mainPhoto] : []));
     const updatedPost: NewsFeedPost = {
       ...post,
+      category: resolvedCatId,
+      categoryName: resolvedCatName,
+      ...(trimmedSubCat ? { subCategory: trimmedSubCat, district: trimmedSubCat, location: post.location || trimmedSubCat } : {}),
       photoWatermarkTag: approvalPhotoTag === 'AI_GENERATED' ? 'AI GENERATED IMAGE' : approvalPhotoTag === 'SYMBOLIC' ? 'प्रतीकात्मक फोटो' : undefined,
       watermarkGlobalMode: approvalPhotoTag === 'AI_GENERATED' ? 'AI_GENERATED' : approvalPhotoTag === 'SYMBOLIC' ? 'SYMBOLIC_PHOTO' : 'OFF',
       layoutMode: approvalLayoutMode,
@@ -2956,7 +2979,14 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
       const catName = catObj ? catObj.name.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim().toLowerCase() : selectedCategory.toLowerCase();
       const postCat = (p.category || '').toLowerCase();
       const postCatName = (p.categoryName || '').toLowerCase();
-      return postCat === selectedCategory.toLowerCase() || postCatName.includes(catName) || catName.includes(postCatName);
+      const matchesCat = postCat === selectedCategory.toLowerCase() || postCatName.includes(catName) || catName.includes(postCatName);
+      if (!matchesCat) return false;
+      if (selectedSubCategory.trim()) {
+        const subLow = selectedSubCategory.trim().toLowerCase();
+        const hay = `${(p as any).subCategory || ''} ${p.district || ''} ${p.location || ''} ${p.title || ''}`.toLowerCase();
+        return hay.includes(subLow);
+      }
+      return true;
     });
 
     const getPostTime = (p: any): number => {
@@ -4404,6 +4434,37 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </button>
                 </div>
               </div>
+
+              {/* State Sub-Category / District Filter Bar (when viewing a State category) */}
+              {(() => {
+                const subDistricts = resolveStateDistricts(selectedCatObj?.name || selectedCategory);
+                if (subDistricts.length === 0) return null;
+                return (
+                  <div className="flex items-center gap-2 bg-slate-900/90 border border-amber-500/30 rounded-xl px-3 py-2">
+                    <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="text-[11px] font-bold text-amber-300 shrink-0">ज़िला चुनें:</span>
+                    <select
+                      value={selectedSubCategory}
+                      onChange={(e) => setSelectedSubCategory(e.target.value)}
+                      className="flex-1 sm:flex-initial sm:min-w-[190px] bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:border-amber-400 focus:outline-hidden cursor-pointer"
+                    >
+                      <option value="">सभी जिले ({subDistricts.length})</option>
+                      {subDistricts.map((dist) => (
+                        <option key={dist} value={dist}>{dist}</option>
+                      ))}
+                    </select>
+                    {selectedSubCategory && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSubCategory('')}
+                        className="text-[11px] font-bold text-rose-300 hover:text-rose-200 px-2 py-1 rounded-lg bg-rose-950/50 border border-rose-500/30 cursor-pointer shrink-0"
+                      >
+                        ✕ हटाएं
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Local Alerts Configuration Reminder Banner */}
               {selectedCategory === 'local_alerts' && !userDistrict && !userState && (
@@ -6336,7 +6397,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
                     स्रोत / चैनल
@@ -6371,6 +6432,36 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-amber-300 mb-1">
+                    सब-कैटेगरी / ज़िला (वैकल्पिक)
+                  </label>
+                  {(() => {
+                    const editCatObj = feedCategories.find((c) => c.id === editingPost.category);
+                    const editDists = resolveStateDistricts(editCatObj?.name || editingPost.categoryName || editingPost.category);
+                    return editDists.length > 0 ? (
+                      <select
+                        value={(editingPost as any).subCategory || editingPost.district || ''}
+                        onChange={(e) => setEditingPost({ ...editingPost, district: e.target.value, ...({ subCategory: e.target.value } as any) })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden cursor-pointer"
+                      >
+                        <option value="">-- ज़िला चुनें (वैकल्पिक) --</option>
+                        {editDists.map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={(editingPost as any).subCategory || editingPost.district || ''}
+                        onChange={(e) => setEditingPost({ ...editingPost, district: e.target.value, ...({ subCategory: e.target.value } as any) })}
+                        placeholder="सब-कैटेगरी / स्थान..."
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden"
+                      />
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -6643,32 +6734,30 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               </>
               )}
 
-              <div className="flex items-center gap-4 pt-1 flex-wrap">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={editingPost.breaking}
-                    onChange={(e) => setEditingPost({ ...editingPost, breaking: e.target.checked })}
-                    className="w-4 h-4 accent-red-600 rounded"
-                  />
-                  <span>ब्रेकिंग न्यूज़</span>
-                </label>
-
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-300">
-                  <input
-                    type="checkbox"
-                    checked={!!editingPost.isExclusive}
-                    onChange={(e) => setEditingPost({ ...editingPost, isExclusive: e.target.checked })}
-                    className="w-4 h-4 accent-amber-400 rounded"
-                  />
-                  <span>हाइलाइटेड / एक्सक्लूसिव</span>
-                </label>
-              </div>
-
-              {/* Bonus News Configuration per Part O */}
+              {/* Single-line Breaking News, Highlighted/Exclusive & Bonus News Controls */}
               <div className="p-3 bg-amber-950/30 border border-amber-500/30 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-black text-amber-300">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-200 whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={editingPost.breaking}
+                      onChange={(e) => setEditingPost({ ...editingPost, breaking: e.target.checked })}
+                      className="w-4 h-4 accent-red-600 rounded"
+                    />
+                    <span>🔴 ब्रेकिंग न्यूज़</span>
+                  </label>
+
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-amber-300 whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={!!editingPost.isExclusive}
+                      onChange={(e) => setEditingPost({ ...editingPost, isExclusive: e.target.checked })}
+                      className="w-4 h-4 accent-amber-400 rounded"
+                    />
+                    <span>⭐ हाइलाइटेड / एक्सक्लूसिव</span>
+                  </label>
+
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs font-black text-amber-300 whitespace-nowrap">
                     <input
                       type="checkbox"
                       checked={!!editingPost.isBonus}
@@ -6676,10 +6765,10 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       className="w-4 h-4 accent-amber-400 rounded"
                     />
                     <span>🪙 बोनस खबर बनाएं</span>
+                    {editingPost.isBonus && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-500 text-slate-950 rounded">सक्रिय</span>
+                    )}
                   </label>
-                  {editingPost.isBonus && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-500 text-slate-950 rounded-md">सक्रिय</span>
-                  )}
                 </div>
 
                 {editingPost.isBonus && (
@@ -9103,6 +9192,56 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug">
                     {cleanViewerHeadline(pendingApprovalPost.title)}
                   </h4>
+                </div>
+              </div>
+
+              {/* 0. Category & Optional District Sub-Category Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-950/80 border border-slate-800 rounded-xl">
+                <div>
+                  <label className="text-[11px] font-black text-amber-400 block mb-1">
+                    📂 कैटेगरी (Category):
+                  </label>
+                  <select
+                    value={approvalCategory}
+                    onChange={(e) => {
+                      setApprovalCategory(e.target.value);
+                      setApprovalSubCategory('');
+                    }}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-hidden cursor-pointer"
+                  >
+                    {feedCategories.filter((c) => c.id !== 'all' && c.id !== 'favorites').map((c, idx) => (
+                      <option key={`${c.id}-${idx}`} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-black text-emerald-300 block mb-1">
+                    📍 सब-कैटेगरी / ज़िला (वैकल्पिक — ज़िला अलर्ट हेतु):
+                  </label>
+                  {(() => {
+                    const appCatObj = feedCategories.find((c) => c.id === approvalCategory || c.name === approvalCategory);
+                    const appDists = resolveStateDistricts(appCatObj?.name || approvalCategory);
+                    return appDists.length > 0 ? (
+                      <select
+                        value={approvalSubCategory}
+                        onChange={(e) => setApprovalSubCategory(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-hidden cursor-pointer"
+                      >
+                        <option value="">-- कोई नहीं / पूरे राज्य के लिए --</option>
+                        {appDists.map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={approvalSubCategory}
+                        onChange={(e) => setApprovalSubCategory(e.target.value)}
+                        placeholder="वैकल्पिक ज़िला / उप-श्रेणी लिखें..."
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-hidden"
+                      />
+                    );
+                  })()}
                 </div>
               </div>
 

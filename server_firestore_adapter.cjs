@@ -81,6 +81,35 @@ async function getMetadataAccessToken() {
     }
   }
 
+  // 2.5. Service Account JSON via GOOGLE_APPLICATION_CREDENTIALS (VPS / Docker / Standalone Node)
+  try {
+    const saPathCandidates = [
+      process.env.GOOGLE_APPLICATION_CREDENTIALS,
+      path.join(process.cwd(), 'firebase-service-account.json'),
+    ].filter(Boolean);
+    const validSaPath = saPathCandidates.find((p) => fs.existsSync(p));
+    if (validSaPath) {
+      const { GoogleAuth } = require('google-auth-library');
+      const auth = new GoogleAuth({
+        keyFile: validSaPath,
+        scopes: [
+          'https://www.googleapis.com/auth/datastore',
+          'https://www.googleapis.com/auth/cloud-platform',
+        ],
+      });
+      const client = await auth.getClient();
+      const tokenResp = await client.getAccessToken();
+      const saToken = typeof tokenResp === 'string' ? tokenResp : tokenResp?.token;
+      if (saToken) {
+        cachedToken = saToken;
+        tokenExpiry = Date.now() + 2700000; // 45 mins
+        return cachedToken;
+      }
+    }
+  } catch (saErr) {
+    console.warn('[FirestoreAdapter] Service account token minting failed:', saErr?.message || saErr);
+  }
+
   // 3. Local gcloud credentials fallback
   try {
     const { execSync } = require('child_process');

@@ -6098,7 +6098,7 @@ export default function App() {
 
                   {/* Row 2: Four-Button Quick Action Toolbar (JPG डाउनलोड | कैप्शन | ड्राफ्ट | रिफ्रेश) */}
                   <div className="w-full max-w-md sm:max-w-xl md:max-w-3xl lg:max-w-4xl mx-auto pt-1.5 pb-0.5 border-t border-slate-800/80 mt-1.5">
-                    <div className="grid grid-cols-4 gap-1 sm:gap-2">
+                    <div className="flex items-center gap-1 sm:gap-1.5">
                       {/* 1. JPG डाउनलोड (Download JPG) - Gated until 100% completion (Part 6) */}
                       {(() => {
                         const editorProgress = calculateEditorProgress(card, activeStep);
@@ -6137,7 +6137,7 @@ export default function App() {
                                 ? 'ट्रायल समाप्त — डाउनलोड लॉक'
                                 : 'फाइनल JPG ग्राफिक डाउनलोड करें'
                             }
-                            className={`py-1.5 sm:py-2 px-1 sm:px-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 transition-all ${
+                            className={`flex-1 min-w-0 py-1.5 sm:py-2 px-2 sm:px-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 transition-all ${
                               downloading
                                 ? 'bg-amber-500/30 text-amber-200 border border-amber-400/50 cursor-wait'
                                 : isEnabled && (!isActionLocked || isCurrentCardBonus)
@@ -6185,7 +6185,7 @@ export default function App() {
                                 ? 'सोशल मीडिया कैप्शन कॉपी करें'
                                 : `कैप्शन लॉक है — कृपया सभी 7 स्टेप्स 100% पूरे करें (${editorProgress.missingSteps.join(', ')})`
                             }
-                            className={`py-1.5 sm:py-2 px-1 sm:px-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all ${
+                            className={`shrink-0 py-1.5 sm:py-2 px-2 rounded-lg sm:rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
                               mobileCaptionCopied
                                 ? 'bg-emerald-500 text-slate-950 font-black ring-1 ring-emerald-300'
                                 : isCaptionUnlocked
@@ -6212,7 +6212,7 @@ export default function App() {
                         type="button"
                         onClick={() => setIsDraftsModalOpen(true)}
                         title="ड्राफ्ट सेव / रिस्टोर करें"
-                        className="py-1.5 sm:py-2 px-1 sm:px-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold bg-slate-900 hover:bg-slate-850 text-amber-300 hover:text-white border border-slate-700/80 flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-all"
+                        className="shrink-0 py-1.5 sm:py-2 px-2 rounded-lg sm:rounded-xl text-[10px] font-bold bg-slate-900 hover:bg-slate-850 text-amber-300 hover:text-white border border-slate-700/80 flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-all"
                       >
                         <FolderClockIcon className="w-3.5 h-3.5 text-amber-400" />
                         <span className="truncate">ड्राफ्ट</span>
@@ -6223,7 +6223,7 @@ export default function App() {
                         type="button"
                         onClick={handleResetCard}
                         title="फोटो न्यूज़ स्टूडियो रीसेट करें"
-                        className="py-1.5 sm:py-2 px-1 sm:px-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white border border-slate-700/80 flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-all"
+                        className="shrink-0 py-1.5 sm:py-2 px-2 rounded-lg sm:rounded-xl text-[10px] font-bold bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white border border-slate-700/80 flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-all"
                       >
                         <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
                         <span className="truncate">रीसेट</span>
@@ -6414,7 +6414,7 @@ export default function App() {
                                 handleDownload('jpeg');
                               }}
                               disabled={downloading || !isExportReady || (isActionLocked && !isCurrentCardBonus)}
-                              className={`flex-[1.5] min-w-[120px] py-2 sm:py-2.5 px-2.5 sm:px-3 font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap ${
+                              className={`flex-1 min-w-[155px] py-2 sm:py-2.5 px-2.5 sm:px-3 font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap ${
                                 !isExportReady
                                   ? 'bg-neutral-850 text-neutral-500 border border-neutral-800 opacity-65 cursor-not-allowed'
                                   : isActionLocked && !isCurrentCardBonus
@@ -6465,7 +6465,7 @@ export default function App() {
                                 }
                               }}
                               disabled={!isExportReady || (isActionLocked && !isCurrentCardBonus)}
-                              className={`flex-1 min-w-[80px] py-2 sm:py-2.5 px-2 sm:px-3 font-semibold text-[11px] sm:text-xs rounded-xl border shadow flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap ${
+                              className={`shrink-0 py-1.5 sm:py-2 px-2 sm:px-2.5 font-semibold text-[11px] rounded-xl border shadow flex items-center justify-center gap-1 transition-all active:scale-95 whitespace-nowrap ${
                                 !isExportReady
                                   ? 'bg-neutral-900 text-neutral-500 border-neutral-800 opacity-60 cursor-not-allowed'
                                   : isActionLocked && !isCurrentCardBonus
@@ -6482,7 +6482,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleSaveCurrentCardAsDraft}
-                              className="flex-1 min-w-[70px] py-2 sm:py-2.5 px-2 sm:px-2.5 bg-slate-800 hover:bg-slate-750 text-amber-300 font-semibold text-[11px] sm:text-xs rounded-xl border border-amber-500/30 shadow flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                              className="shrink-0 py-1.5 sm:py-2 px-2 sm:px-2.5 bg-slate-800 hover:bg-slate-750 text-amber-300 font-semibold text-[11px] rounded-xl border border-amber-500/30 shadow flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
                               title="प्रोजेक्ट को ड्राफ्ट्स में सुरक्षित करें"
                             >
                               <FolderOpen className="w-3.5 h-3.5 shrink-0 text-amber-400" />
@@ -6493,7 +6493,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleResetCard}
-                              className="flex-1 min-w-[70px] py-2 sm:py-2.5 px-2 sm:px-2.5 bg-neutral-800 hover:bg-neutral-700 text-sky-300 font-semibold text-[11px] sm:text-xs rounded-xl border border-neutral-700 shadow flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                              className="shrink-0 py-1.5 sm:py-2 px-2 sm:px-2.5 bg-neutral-800 hover:bg-neutral-700 text-sky-300 font-semibold text-[11px] rounded-xl border border-neutral-700 shadow flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
                               title="फोटो न्यूज़ स्टूडियो रीसेट करें"
                             >
                               <RotateCcw className="w-3.5 h-3.5 shrink-0 text-sky-400" />
