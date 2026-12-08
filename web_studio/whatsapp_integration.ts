@@ -538,13 +538,17 @@ export const DEFAULT_SEEDED_FLOWS: WhatsAppFlow[] = [
 export const DEFAULT_SEEDED_FAQS: WhatsAppFAQ[] = [
   {
     id: "faq_account_login",
-    category: "Account Support",
+    category: "अकाउंट सहायता",
     question: "मेरा अकाउंट लॉगिन नहीं हो रहा है।",
+    questionHi: "मेरा अकाउंट लॉगिन नहीं हो रहा है।",
     questionEn: "My account is not logging in.",
-    answer: "कृपया अपना पंजीकृत ईमेल और लॉगिन विवरण जाँचें। यदि आप पासवर्ड भूल गए हैं, तो लॉगिन स्क्रीन पर 'पासवर्ड रीसेट' लिंक का उपयोग करें। यदि आपका खाता ब्लॉक किया गया है, तो कृपया 'AGENT' लिखकर सहायता केंद्र से संपर्क करें।",
+    answer: "कृपया अपना पंजीकृत ईमेल और लॉगिन विवरण जाँचें। यदि आप पासवर्ड भूल गए हैं, तो लॉगिन स्क्रीन पर 'पासवर्ड भूल गए?' लिंक का उपयोग करें। यदि आपका खाता ब्लॉक है, तो कृपया 'AGENT' लिखकर सहायता टीम से जुड़ें।",
+    answerHi: "कृपया अपना पंजीकृत ईमेल और लॉगिन विवरण जाँचें। यदि आप पासवर्ड भूल गए हैं, तो लॉगिन स्क्रीन पर 'पासवर्ड भूल गए?' लिंक का उपयोग करें। यदि आपका खाता ब्लॉक है, तो कृपया 'AGENT' लिखकर सहायता टीम से जुड़ें।",
     answerEn: "Please verify your registered email and credentials. Use 'Forgot Password' on the login screen if needed. If your account is blocked, text AGENT to contact human support.",
+    keywords: ["लॉगिन", "अकाउंट नहीं खुल रहा", "पासवर्ड", "login", "password"],
     alternativeKeywords: ["Login Problem", "अकाउंट नहीं खुल रहा", "लॉगिन समस्या", "पासवर्ड समस्या", "पासवर्ड भूल गया", "login issue", "login help", "forgot password", "reset password", "password"],
     isActive: true,
+    status: "published",
     priority: 1,
     usageCount: 0,
     createdAt: Date.now(),
@@ -552,13 +556,17 @@ export const DEFAULT_SEEDED_FAQS: WhatsAppFAQ[] = [
   },
   {
     id: "faq_what_is",
-    category: "General Info",
+    category: "सामान्य जानकारी",
     question: "AI News Maker क्या है?",
+    questionHi: "AI News Maker क्या है?",
     questionEn: "What is AI News Maker?",
-    answer: "AI News Maker भारत का पहला विशेष AI-पावर्ड डिजिटल न्यूज़ स्टूडियो है, जिसे पत्रकारों, न्यूज़ पोर्टल्स और सोशल मीडिया क्रिएटर्स के लिए डिज़ाइन किया गया है। इसके माध्यम से आप बिना किसी ग्राफिक डिज़ाइनर के केवल 7 चरणों में ब्रेकिंग न्यूज़, टीवी स्टाइल न्यूज़ ग्राफिक्स, AI हेडलाइंस, वॉइसओवर और HD वीडियो रील्स तैयार कर सकते हैं।\n\n🌐 वेबसाइट: https://ainewsmaker.online",
-    answerEn: "AI News Maker is India's leading AI news graphic and video studio tailored for journalists, reporters, and media creators to create TV-style news cards and video reels in 7 easy steps.",
+    answer: "AI News Maker भारत का पहला विशेष AI-पावर्ड डिजिटल न्यूज़ स्टूडियो है, जिसे पत्रकारों, न्यूज़ पोर्टल्स और सोशल मीडिया क्रिएटर्स के लिए बनाया गया है। इसके द्वारा आप केवल 7 आसान चरणों में ब्रेकिंग न्यूज़ ग्राफिक्स, AI हेडलाइंस, वॉइसओवर और HD वीडियो रील्स बना सकते हैं।\n\n🌐 वेबसाइट: https://ainewsmaker.online",
+    answerHi: "AI News Maker भारत का पहला विशेष AI-पावर्ड डिजिटल न्यूज़ स्टूडियो है, जिसे पत्रकारों, न्यूज़ पोर्टल्स और सोशल मीडिया क्रिएटर्स के लिए बनाया गया है। इसके द्वारा आप केवल 7 आसान चरणों में ब्रेकिंग न्यूज़ ग्राफिक्स, AI हेडलाइंस, वॉइसओवर और HD वीडियो रील्स बना सकते हैं।\n\n🌐 वेबसाइट: https://ainewsmaker.online",
+    answerEn: "AI News Maker is India's leading AI news graphic and video studio tailored for journalists, reporters, and media creators.",
+    keywords: ["AI News Maker क्या है", "परिचय", "सॉफ्टवेयर", "about"],
     alternativeKeywords: ["what is ai news maker", "ai news maker kya hai", "क्या है", "परिचय", "सॉफ्टवेयर क्या है", "about"],
     isActive: true,
+    status: "published",
     priority: 2,
     usageCount: 0,
     createdAt: Date.now(),
@@ -566,13 +574,17 @@ export const DEFAULT_SEEDED_FAQS: WhatsAppFAQ[] = [
   },
   {
     id: "faq_services",
-    category: "Features & Tools",
+    category: "फीचर्स व टूल्स",
     question: "AI News Maker की मुख्य सेवाएँ क्या हैं?",
+    questionHi: "AI News Maker की मुख्य सेवाएँ क्या हैं?",
     questionEn: "What are the main services and features of AI News Maker?",
-    answer: "⚡ मुख्य सेवाएँ:\n1. 7-Step Quick News Maker: टीवी चैनल जैसे 50+ रेडी-टू-यूज़ न्यूज़ फ्रेम्स।\n2. AI हेडलाइन व बुलेटिन जेनरेटर: खबरों के लिए आकर्षक और वायरल हेडलाइंस।\n3. AI वीडियो स्टूडियो व रील्स: ऑटो वॉइसओवर व डायनामिक एनिमेशन के साथ वीडियो न्यूज़।\n4. e-Paper & सोशल मीडिया पोस्ट: Facebook, Instagram, Twitter और WhatsApp के लिए परफेक्ट साइज।\n5. कस्टम चैनल ब्रांडिंग: आपका चैनल लोगो, नाम, फॉन्ट और कलर्स।\n\n🌐 अधिक जानकारी: https://ainewsmaker.online/#features",
-    answerEn: "Main services: 50+ TV-style news frames, AI headline generation, video reels with auto-voiceover, e-paper cards, and custom channel branding.",
+    answer: "⚡ मुख्य सेवाएँ:\n1. 7-स्टेप क्विक न्यूज़ मेकर: टीवी चैनल जैसे 50+ रेडी-टू-यूज़ न्यूज़ फ्रेम्स।\n2. AI हेडलाइन जनरेटर: खबरों के लिए आकर्षक और वायरल हेडलाइंस।\n3. AI वीडियो स्टूडियो व रील्स: ऑटो वॉइसओवर, BGM व GIF लोगो के साथ वीडियो न्यूज़।\n4. कस्टम चैनल ब्रांडिंग: आपका लोगो, नाम, फॉन्ट व फुटर।\n\n🌐 वेबसाइट: https://ainewsmaker.online/#features",
+    answerHi: "⚡ मुख्य सेवाएँ:\n1. 7-स्टेप क्विक न्यूज़ मेकर: टीवी चैनल जैसे 50+ रेडी-टू-यूज़ न्यूज़ फ्रेम्स।\n2. AI हेडलाइन जनरेटर: खबरों के लिए आकर्षक और वायरल हेडलाइंस।\n3. AI वीडियो स्टूडियो व रील्स: ऑटो वॉइसओवर, BGM व GIF लोगो के साथ वीडियो न्यूज़।\n4. कस्टम चैनल ब्रांडिंग: आपका लोगो, नाम, फॉन्ट व फुटर।\n\n🌐 वेबसाइट: https://ainewsmaker.online/#features",
+    answerEn: "Main services: 50+ TV-style news frames, AI headline generation, video reels with auto-voiceover, and custom channel branding.",
+    keywords: ["सेवाएँ", "सुविधाएँ", "फीचर्स", "टूल्स", "features"],
     alternativeKeywords: ["सेवाएँ", "सुविधाएँ", "services", "features", "सुविधाएं", "टूल्स"],
     isActive: true,
+    status: "published",
     priority: 3,
     usageCount: 0,
     createdAt: Date.now(),
@@ -580,13 +592,17 @@ export const DEFAULT_SEEDED_FAQS: WhatsAppFAQ[] = [
   },
   {
     id: "faq_pricing",
-    category: "Billing & Plans",
+    category: "प्लान्स व बिलिंग",
     question: "प्लान और कॉइन्स की कीमत क्या है?",
+    questionHi: "प्लान और कॉइन्स की कीमत क्या है?",
     questionEn: "What are the pricing and plans?",
-    answer: "💳 AI News Maker दो मुख्य श्रेणियों में उपलब्ध है:\n- *Basic Desk*: शुरुआती संवाददाताओं के लिए 50 कार्ड्स दैनिक व मानक फ्रेम्स।\n- *VIP Desk*: वरिष्ठ संपादकों के लिए अनलिमिटेड AI हेडलाइन रीजनरेशन, कस्टम फॉन्ट अपलोड, 4K रेंडरिंग और प्राथमिकता सपोर्ट।\n\n🌐 प्लान विवरण एवं तत्काल रिचार्ज: https://ainewsmaker.online/#plans",
-    answerEn: "We offer Basic Desk for daily reporting and VIP Desk with unlimited AI headline regeneration, custom fonts, 4K video rendering, and priority support.",
+    answer: "💳 AI News Maker में Basic, Advance, Pro और VIP Desk प्लान उपलब्ध हैं। नया खाता बनाने पर 3-दिन का VIP Desk फ्री ट्रायल भी मिलता है। आप सीधे UPI / कार्ड द्वारा रिचार्ज कर सकते हैं।\n\n🌐 प्लान्स देखें: https://ainewsmaker.online/#plans",
+    answerHi: "💳 AI News Maker में Basic, Advance, Pro और VIP Desk प्लान उपलब्ध हैं। नया खाता बनाने पर 3-दिन का VIP Desk फ्री ट्रायल भी मिलता है। आप सीधे UPI / कार्ड द्वारा रिचार्ज कर सकते हैं।\n\n🌐 प्लान्स देखें: https://ainewsmaker.online/#plans",
+    answerEn: "We offer Basic, Advance, Pro, and VIP Desk plans with a 3-day free VIP Desk trial for new accounts.",
+    keywords: ["प्लान", "कीमत", "रिचार्ज", "कॉइन्स", "pricing", "plan"],
     alternativeKeywords: ["plans", "pricing", "मूल्य", "रेट", "कॉइन्स", "coins", "कीमत", "योजना", "प्लान", "plan", "सब्सक्रिप्शन", "subscription", "दाम"],
     isActive: true,
+    status: "published",
     priority: 4,
     usageCount: 0,
     createdAt: Date.now(),
@@ -594,28 +610,72 @@ export const DEFAULT_SEEDED_FAQS: WhatsAppFAQ[] = [
   },
   {
     id: "faq_how_to_graphic",
-    category: "Studio Help",
+    category: "स्टूडियो सहायता",
     question: "न्यूज़ ग्राफिक कैसे बनाएँ?",
+    questionHi: "न्यूज़ ग्राफिक कैसे बनाएँ?",
     questionEn: "How to make a news graphic?",
-    answer: "🎨 AI News Maker पर ग्राफिक कैसे बनाएँ:\n1. https://ainewsmaker.online पर जाएँ और लॉगिन करें।\n2. 'स्टूडियो' टैब पर क्लिक करें।\n3. अपनी खबर का मुख्य विवरण और स्थान दर्ज करें।\n4. AI जनरेटेड हेडलाइंस में से उपयुक्त शीर्षक चुनें।\n5. मनपसंद न्यूज़ फ्रेम और तस्वीर चुनें।\n6. 'ग्राफिक डाउनलोड' पर क्लिक करें और HD इमेज सेकंडों में प्राप्त करें।",
-    answerEn: "To make a graphic: login at ainewsmaker.online, open Studio tab, enter news text, choose an AI headline and frame, then download your graphic.",
+    answer: "🎨 न्यूज़ ग्राफिक बनाने की विधि:\n1. https://ainewsmaker.online पर लॉगिन करें।\n2. होम फ़ीड से किसी भी खबर पर 'इस खबर से ग्राफिक बनाएं' दबाएँ या 'स्टूडियो' खोलें।\n3. अपनी पसंद की AI हेडलाइन और फ्रेम चुनें।\n4. 'ग्राफिक डाउनलोड' पर क्लिक कर HD न्यूज़ कार्ड सेव करें।",
+    answerHi: "🎨 न्यूज़ ग्राफिक बनाने की विधि:\n1. https://ainewsmaker.online पर लॉगिन करें।\n2. होम फ़ीड से किसी भी खबर पर 'इस खबर से ग्राफिक बनाएं' दबाएँ या 'स्टूडियो' खोलें।\n3. अपनी पसंद की AI हेडलाइन और फ्रेम चुनें।\n4. 'ग्राफिक डाउनलोड' पर क्लिक कर HD न्यूज़ कार्ड सेव करें।",
+    answerEn: "Login at ainewsmaker.online, open Studio, choose an AI headline and frame, then download your HD news graphic.",
+    keywords: ["ग्राफिक कैसे बनाएँ", "फोटो न्यूज़", "कार्ड", "graphic"],
     alternativeKeywords: ["graphic kaise banaye", "how to make graphic", "ग्राफिक कैसे बनाएँ", "फोटो कैसे बनाएँ", "कार्ड कैसे बनाएँ"],
     isActive: true,
+    status: "published",
     priority: 5,
     usageCount: 0,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   },
   {
+    id: "faq_how_to_video",
+    category: "वीडियो स्टूडियो",
+    question: "वीडियो न्यूज़ व रील कैसे बनाएँ और GIF लोगो कैसे लगाएँ?",
+    questionHi: "वीडियो न्यूज़ व रील कैसे बनाएँ और GIF लोगो कैसे लगाएँ?",
+    questionEn: "How to create video news reels and use animated GIF logo?",
+    answer: "🎬 वीडियो न्यूज़ बनाने के लिए 'वीडियो व रील्स' या 'स्टूडियो -> वीडियो न्यूज़' चुनें। प्रो व वीआईपी डेस्क यूज़र अपनी प्रोफ़ाइल में एनिमेटेड GIF लोगो अपलोड कर सकते हैं, जो वीडियो एक्सपोर्ट में स्वतः एनिमेट होता है।",
+    answerHi: "🎬 वीडियो न्यूज़ बनाने के लिए 'वीडियो व रील्स' या 'स्टूडियो -> वीडियो न्यूज़' चुनें। प्रो व वीआईपी डेस्क यूज़र अपनी प्रोफ़ाइल में एनिमेटेड GIF लोगो अपलोड कर सकते हैं, जो वीडियो एक्सपोर्ट में स्वतः एनिमेट होता है।",
+    answerEn: "Open Video Studio to create news reels. Pro & VIP Desk users can upload an animated GIF logo in Profile for exported videos.",
+    keywords: ["वीडियो कैसे बनाएँ", "GIF लोगो", "रील", "video", "gif"],
+    alternativeKeywords: ["video kaise banaye", "gif logo", "वीडियो", "रील", "एनिमेटेड लोगो"],
+    isActive: true,
+    status: "published",
+    priority: 6,
+    usageCount: 0,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  },
+  {
+    id: "faq_otp_help",
+    category: "सत्यापन व OTP",
+    question: "WhatsApp OTP नहीं आ रहा है तो क्या करें?",
+    questionHi: "WhatsApp OTP नहीं आ रहा है तो क्या करें?",
+    questionEn: "What to do if WhatsApp OTP is not received?",
+    answer: "🔐 कृपया सुनिश्चित करें कि आपने सही 10-अंकों का WhatsApp नंबर दर्ज किया है और आपके फ़ोन में इंटरनेट चालू है। 60 सेकंड बाद 'OTP पुनः भेजें' पर क्लिक करें। समस्या बनी रहने पर 'AGENT' लिखें।",
+    answerHi: "🔐 कृपया सुनिश्चित करें कि आपने सही 10-अंकों का WhatsApp नंबर दर्ज किया है और आपके फ़ोन में इंटरनेट चालू है। 60 सेकंड बाद 'OTP पुनः भेजें' पर क्लिक करें। समस्या बनी रहने पर 'AGENT' लिखें।",
+    answerEn: "Verify your 10-digit WhatsApp number and retry after 60 seconds. Text AGENT if the issue persists.",
+    keywords: ["OTP", "ओटीपी", "वेरिफिकेशन", "सत्यापन"],
+    alternativeKeywords: ["otp nahi aa raha", "otp", "ओटीपी", "verification"],
+    isActive: true,
+    status: "published",
+    priority: 7,
+    usageCount: 0,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  },
+  {
     id: "faq_human_support",
-    category: "Human Support",
-    question: "कस्टमर केयर या मानव एजेंट से कैसे संपर्क करें?",
+    category: "ग्राहक सहायता",
+    question: "कस्टमर केयर या सहायता टीम से कैसे बात करें?",
+    questionHi: "कस्टमर केयर या सहायता टीम से कैसे बात करें?",
     questionEn: "How to connect with a human support agent?",
-    answer: "👤 आप कभी भी इस चैट में *'AGENT'* या *'प्रतिनिधि'* लिखकर भेज सकते हैं। हमारे सपोर्ट एग्जीक्यूटिव तुरंत आपसे लाइव चैट पर जुड़ जाएँगे। सहायता का समय: सुबह 9:00 से रात 10:00 तक।",
-    answerEn: "Type AGENT or HUMAN in this chat anytime to directly connect with our customer support executives.",
+    answer: "👤 आप कभी भी इस चैट में *'AGENT'* या *'प्रतिनिधि'* लिखकर भेज सकते हैं। हमारे सहायता प्रतिनिधि तुरंत आपसे लाइव चैट पर जुड़ जाएँगे। सहायता समय: सुबह 9:00 से रात 10:00 बजे तक।",
+    answerHi: "👤 आप कभी भी इस चैट में *'AGENT'* या *'प्रतिनिधि'* लिखकर भेज सकते हैं। हमारे सहायता प्रतिनिधि तुरंत आपसे लाइव चैट पर जुड़ जाएँगे। सहायता समय: सुबह 9:00 से रात 10:00 बजे तक।",
+    answerEn: "Type AGENT or HUMAN in this chat anytime to connect with our customer support executives.",
+    keywords: ["agent", "support", "कस्टमर केयर", "प्रतिनिधि", "सहायता"],
     alternativeKeywords: ["agent", "human", "support", "कस्टमर केयर", "प्रतिनिधि", "बात करनी है", "सहायता टीम", "कस्टमर सपोर्ट"],
     isActive: true,
-    priority: 6,
+    status: "published",
+    priority: 8,
     usageCount: 0,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -625,38 +685,59 @@ export const DEFAULT_SEEDED_FAQS: WhatsAppFAQ[] = [
 export const DEFAULT_SEEDED_QUICK_REPLIES: QuickReply[] = [
   {
     id: "qr_welcome",
-    title: "स्वागत संदेश",
+    title: "स्वागत संदेश (हिन्दी)",
     shortcut: "/welcome",
-    category: "General",
+    category: "सामान्य",
     text: "🙏 नमस्कार! AI News Maker में आपका स्वागत है। बताइए, हम आपकी क्या सहायता कर सकते हैं?",
   },
   {
     id: "qr_plans",
     title: "प्लान्स व रिचार्ज जानकारी",
     shortcut: "/plans",
-    category: "Billing",
-    text: "💳 हमारे सभी प्लान्स और कॉइन पैकेजेस की जानकारी https://ainewsmaker.online/#plans पर उपलब्ध है। आप सीधे UPI द्वारा रिचार्ज कर सकते हैं।",
+    category: "बिलिंग",
+    text: "💳 हमारे सभी प्लान्स (Basic, Advance, Pro, VIP Desk) व कॉइन पैकेज की जानकारी https://ainewsmaker.online/#plans पर उपलब्ध है। आप सीधे UPI या कार्ड द्वारा रिचार्ज कर सकते हैं।",
+  },
+  {
+    id: "qr_otp",
+    title: "OTP व नंबर सत्यापन सहायता",
+    shortcut: "/otp",
+    category: "सत्यापन",
+    text: "🔐 आपका WhatsApp सत्यापन OTP हमारे आधिकारिक नंबर +91 99075 30001 से भेजा जाता है। कृपया 10-अंकों का नंबर जाँचकर 60 सेकंड बाद पुनः प्रयास करें।",
+  },
+  {
+    id: "qr_graphic",
+    title: "ग्राफ़िक न्यूज़ बनाने की गाइड",
+    shortcut: "/graphic",
+    category: "स्टूडियो",
+    text: "🎨 ग्राफ़िक बनाने के लिए होम पेज पर किसी भी खबर के नीचे 'इस खबर से ग्राफिक बनाएं' पर क्लिक करें, अपनी पसंद का फ्रेम व AI हेडलाइन चुनें और HD ग्राफ़िक डाउनलोड करें।",
+  },
+  {
+    id: "qr_video",
+    title: "वीडियो न्यूज़ व GIF लोगो गाइड",
+    shortcut: "/video",
+    category: "वीडियो",
+    text: "🎬 वीडियो न्यूज़ बनाने के लिए 'स्टूडियो → वीडियो न्यूज़' खोलें। Pro व VIP Desk प्लान में आप अपनी प्रोफ़ाइल से एनिमेटेड GIF लोगो भी लगा सकते हैं।",
   },
   {
     id: "qr_reset",
-    title: "पासवर्ड रीसेट लिंक",
+    title: "पासवर्ड रीसेट सहायता",
     shortcut: "/reset",
-    category: "Account",
-    text: "🔑 कृपया लॉगिन स्क्रीन पर 'पासवर्ड भूल गए?' पर क्लिक करके अपना ईमेल दर्ज करें। रीसेट लिंक आपके इनबॉक्स में प्राप्त होगी।",
+    category: "अकाउंट",
+    text: "🔑 कृपया लॉगिन स्क्रीन पर 'पासवर्ड भूल गए?' पर क्लिक करके अपना पंजीकृत ईमेल दर्ज करें। रीसेट लिंक आपके ईमेल इनबॉक्स में प्राप्त होगी।",
   },
   {
     id: "qr_hold",
-    title: "जाँच हेतु प्रतीक्षा",
+    title: "जाँच हेतु प्रतीक्षा संदेश",
     shortcut: "/hold",
-    category: "Support",
-    text: "⏳ कृपया थोड़ा समय दें, हम आपके खाते और विवरण की पुष्टि कर रहे हैं।",
+    category: "सहायता",
+    text: "⏳ कृपया थोड़ा समय दें, हमारी टीम आपके खाते और विवरण की जाँच कर रही है। हम अभी आपको अपडेट देंगे।",
   },
   {
     id: "qr_bye",
     title: "धन्यवाद व समापन",
     shortcut: "/bye",
-    category: "General",
-    text: "🙏 AI News Maker से संपर्क करने के लिए धन्यवाद! यदि आपको पुनः सहायता की आवश्यकता हो तो कभी भी संदेश भेज सकते हैं।",
+    category: "सामान्य",
+    text: "🙏 AI News Maker से संपर्क करने के लिए धन्यवाद! यदि आपको आगे कोई भी सहायता चाहिए तो कभी भी संदेश भेज सकते हैं।",
   },
 ];
 
@@ -709,7 +790,16 @@ export function loadFaqsDatabase(): WhatsAppFAQ[] {
     if (fs.existsSync(WHATSAPP_FAQS_FILE)) {
       const raw = fs.readFileSync(WHATSAPP_FAQS_FILE, "utf-8");
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((f: any) => ({
+          ...f,
+          questionHi: f.questionHi || f.question || "",
+          answerHi: f.answerHi || f.answer || "",
+          keywords: Array.isArray(f.keywords) && f.keywords.length > 0 ? f.keywords : (f.alternativeKeywords || []),
+          isActive: f.isActive !== false,
+          status: f.status || (f.isActive !== false ? "published" : "draft"),
+        }));
+      }
     }
   } catch (err: any) {
     console.error("[WhatsApp:FAQs] Error reading faqs file:", err.message);
@@ -6104,6 +6194,41 @@ AI News Maker परिवार में आपका हार्दिक �
   });
 
   /**
+   * DELETE /api/admin/whatsapp/conversations/clear
+   * Clears all test / stale conversations and messages from cache and Firestore.
+   */
+  app.delete("/api/admin/whatsapp/conversations/clear", requireAdmin, async (_req: any, res: any) => {
+    try {
+      const deletedConvIds = Array.from(conversationCache.keys());
+      conversationCache.clear();
+      messageCache.clear();
+
+      if (centralDb?.listDocs && centralDb?.deleteDoc) {
+        try {
+          const convDocs = await centralDb.listDocs("whatsapp_conversations", 500);
+          if (convDocs?.success && Array.isArray(convDocs.documents)) {
+            for (const doc of convDocs.documents) {
+              const docId = doc.id || doc.docId || doc.conversationId;
+              if (docId) await centralDb.deleteDoc("whatsapp_conversations", String(docId)).catch(() => {});
+            }
+          }
+          const msgDocs = await centralDb.listDocs("whatsapp_messages", 1000);
+          if (msgDocs?.success && Array.isArray(msgDocs.documents)) {
+            for (const doc of msgDocs.documents) {
+              const docId = doc.id || doc.docId || doc.messageId;
+              if (docId) await centralDb.deleteDoc("whatsapp_messages", String(docId)).catch(() => {});
+            }
+          }
+        } catch {}
+      }
+
+      return res.json({ success: true, clearedCount: deletedConvIds.length });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: String(err?.message || err) });
+    }
+  });
+
+  /**
    * DELETE /api/admin/whatsapp/conversations/:id
    * Deletes a conversation and its messages from cache and Firestore.
    */
@@ -7385,7 +7510,10 @@ AI News Maker परिवार में आपका हार्दिक �
         metaStatus: {
           configured: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
           phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
-          displayNumber: process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+91 99075 30001",
+          displayNumber: (() => {
+            const raw = String(process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+91 99075 30001").trim();
+            return raw.replace(/^\+1\s*99075/i, "+91 99075");
+          })(),
         },
         vapidStatus: {
           configured: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
@@ -7696,7 +7824,7 @@ AI News Maker परिवार में आपका हार्दिक �
       const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1144401681477752").trim();
       const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
 
-      const localTemplates = loadTemplatesDatabase(centralDb);
+      let localTemplates = loadTemplatesDatabase(centralDb);
       let syncCount = 0;
 
       if (token && wabaId && !token.startsWith("test_") && process.env.NODE_ENV !== "test") {
@@ -7705,10 +7833,14 @@ AI News Maker परिवार में आपका हार्दिक �
         });
         const metaData = await metaResp.json().catch(() => ({}));
         if (metaResp.ok && Array.isArray(metaData?.data)) {
+          // Prune stale / old-WABA / mock templates and keep ONLY live templates from current WABA
+          const freshTemplates: Record<string, any> = {};
+          const liveNames = new Set<string>();
           for (const item of metaData.data) {
             const name = String(item.name || "").trim();
             if (name) {
-              localTemplates[name] = {
+              liveNames.add(name);
+              freshTemplates[name] = {
                 ...(localTemplates[name] || {}),
                 id: item.id || localTemplates[name]?.id,
                 name,
@@ -7721,6 +7853,15 @@ AI News Maker परिवार में आपका हार्दिक �
               syncCount++;
             }
           }
+          // Delete stale template docs from Firestore if present
+          if (centralDb?.useFirestore && typeof centralDb.deleteDoc === "function") {
+            for (const oldName of Object.keys(localTemplates)) {
+              if (!liveNames.has(oldName)) {
+                centralDb.deleteDoc("whatsapp_templates", oldName).catch(() => {});
+              }
+            }
+          }
+          localTemplates = freshTemplates;
           saveTemplatesDatabase(localTemplates, centralDb);
         }
       }

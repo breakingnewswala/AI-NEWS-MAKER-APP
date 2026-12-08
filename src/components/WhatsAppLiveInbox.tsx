@@ -1217,22 +1217,47 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
           >
             {/* Search Box */}
             <div className="p-3 border-b border-slate-800/80">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="नाम या फ़ोन नंबर से खोजें..."
-                  className="w-full pl-9 pr-8 py-2 bg-slate-950 text-slate-100 placeholder-slate-500 text-xs rounded-xl border border-slate-800 focus:outline-none focus:border-amber-400 transition"
-                />
-                {search && (
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="नाम या फ़ोन नंबर से खोजें..."
+                    className="w-full pl-9 pr-8 py-2 bg-slate-950 text-slate-100 placeholder-slate-500 text-xs rounded-xl border border-slate-800 focus:outline-none focus:border-amber-400 transition"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                {conversations.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    onClick={async () => {
+                      if (!window.confirm('क्या आप लाइव सपोर्ट इनबॉक्स की सभी टेस्ट/पुरानी चैट्स साफ़ करना चाहते हैं?')) return;
+                      try {
+                        const res = await waFetch('/api/admin/whatsapp/conversations/clear', { method: 'DELETE' });
+                        const d = await res.json().catch(() => ({}));
+                        if (res.ok && d.success) {
+                          setConversations([]);
+                          setSelectedConvId(null);
+                          setMessages([]);
+                          fetchConversations();
+                        }
+                      } catch {}
+                    }}
+                    title="सभी टेस्ट व पुरानी चैट्स साफ़ करें"
+                    className="px-2.5 py-2 bg-rose-950/70 hover:bg-rose-900/80 border border-rose-700/60 text-rose-200 rounded-xl text-[11px] font-bold shrink-0 cursor-pointer transition flex items-center gap-1"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>साफ़</span>
                   </button>
                 )}
               </div>
