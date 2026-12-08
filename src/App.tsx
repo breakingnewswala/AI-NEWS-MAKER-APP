@@ -1875,6 +1875,41 @@ export default function App() {
     }
   });
 
+  // Public read-only deep-link news modal (for WhatsApp "खबर पढ़ें" & shared links without login wall)
+  const [publicDeepLinkPost, setPublicDeepLinkPost] = useState<NewsPost | null>(null);
+  const [publicDeepLinkDismissed, setPublicDeepLinkDismissed] = useState<boolean>(false);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const newsIdParam = params.get('newsId') || params.get('articleId');
+      const frameCategoryParam = params.get('frameCategory');
+      if (frameCategoryParam) {
+        sessionStorage.setItem('pending_frame_category', frameCategoryParam);
+      }
+      if (!newsIdParam) return;
+      const matched = posts.find((p) => String(p.id) === String(newsIdParam));
+      if (matched) {
+        setPublicDeepLinkPost(matched);
+        return;
+      }
+      let cancelled = false;
+      fetch(`/api/news-posts/${encodeURIComponent(newsIdParam)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled && data?.post) {
+            setPublicDeepLinkPost(data.post);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    } catch {
+      return undefined;
+    }
+  }, [posts]);
+
   useEffect(() => {
     const handleOpenWelcome = () => {
       setShowAuthWelcomeScreen(true);
@@ -4388,6 +4423,7 @@ export default function App() {
             category: post.categoryName,
             summary: formattedCaption,
             newsType: effectiveNewsType,
+            frameTags: Array.isArray((post as any).frameTags) ? (post as any).frameTags : undefined,
             subHeadline: (post as any).subHeadline || post.subheadline || prev.subHeadline,
             speakerName: post.speakerName || prev.speakerName,
             speakerDesignation: post.speakerDesignation || prev.speakerDesignation,
@@ -5012,6 +5048,48 @@ export default function App() {
   const isAllowedInApp = isUserAuthenticated && (isSuperOrAdmin || isOnboardingCompleted);
 
   if (!isPublicLegalPage && (!isAllowedInApp || showAuthWelcomeScreen)) {
+    if (!publicDeepLinkDismissed && publicDeepLinkPost) {
+      const externalBrowserUrl = typeof window !== 'undefined' ? window.location.href : 'https://www.ainewsmaker.online/';
+      return (
+        <div className="min-h-screen bg-[#070D1E] text-slate-100 flex flex-col font-sans w-full max-w-full overflow-x-clip">
+          <div className="sticky top-0 z-50 flex items-center justify-between gap-2 px-3 py-2 bg-slate-950/95 border-b border-slate-800">
+            <span className="text-xs font-black text-amber-400 truncate">AI NEWS MAKER • समाचार रीडर</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={externalBrowserUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold border border-slate-700"
+              >
+                Chrome में खोलें
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setPublicDeepLinkDismissed(true);
+                  setShowAuthWelcomeScreen(true);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black"
+              >
+                लॉगिन / फोटो न्यूज़ बनाएं
+              </button>
+            </div>
+          </div>
+          <Suspense fallback={<div className="p-8 text-center text-slate-400 text-sm">खबर लोड हो रही है...</div>}>
+            <NewsDetailModal
+              post={publicDeepLinkPost}
+              currentUser={currentUser}
+              onClose={() => setPublicDeepLinkDismissed(true)}
+              onOpenStudio={() => {
+                setPublicDeepLinkDismissed(true);
+                setShowAuthWelcomeScreen(true);
+              }}
+            />
+          </Suspense>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen bg-[#070D1E] text-slate-100 flex flex-col font-sans transition-colors w-full max-w-full overflow-x-clip">
         {/* Toast Notification - Standard Dark Glassmorphic Center Design */}

@@ -8960,13 +8960,33 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     return result;
   };
   const sendWhatsAppNewsBroadcast = async (to, options2) => {
+    const trimToCompleteWordOrSentence = (rawText, maxLen) => {
+      const cleaned = String(rawText || "").replace(/\s+/g, " ").trim();
+      if (!cleaned || cleaned.length <= maxLen) return cleaned;
+      const slice = cleaned.slice(0, maxLen);
+      const sentenceEndChars = ["\u0964", ".", "!", "?"];
+      let bestSentenceEnd = -1;
+      for (const ch of sentenceEndChars) {
+        const idx = slice.lastIndexOf(ch);
+        if (idx > bestSentenceEnd) bestSentenceEnd = idx;
+      }
+      if (bestSentenceEnd >= Math.floor(maxLen * 0.55)) {
+        return slice.slice(0, bestSentenceEnd + 1).trim();
+      }
+      const lastSpace = slice.lastIndexOf(" ");
+      if (lastSpace >= Math.floor(maxLen * 0.45)) {
+        return slice.slice(0, lastSpace).trim();
+      }
+      return slice.trim();
+    };
     const newsTemplate = (process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert").trim();
     const newsTemplateLang = (process.env.WHATSAPP_NEWS_TEMPLATE_LANG || "hi").trim();
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
     const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
-    const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [] } = options2;
+    const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [], frameTags = [], newsType = "" } = options2;
+    const readUrl = newsId ? `https://www.ainewsmaker.online/?newsId=${encodeURIComponent(newsId)}&read=1` : "https://www.ainewsmaker.online/";
     const resolvedUrl = studioUrl || (newsId ? `https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://www.ainewsmaker.online/");
     const resolvedHeaderImage = imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) ? imageUrl : "https://ainewsmaker.online/og-image.jpg";
     if (centralDb2?.writeDoc && to) {
@@ -8975,6 +8995,11 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
         newsId,
         headline,
         studioUrl: resolvedUrl,
+        readUrl,
+        isBreaking: Boolean(isBreaking),
+        frameTags: Array.isArray(frameTags) ? frameTags : [],
+        newsType: newsType || (isBreaking ? "breaking" : "regular"),
+        awaitingThemeChoice: false,
         updatedAt: Date.now()
       }).catch(() => {
       });
@@ -8990,7 +9015,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
             if (top5Headlines.length >= 5) break;
             const t = String(item?.title || "").trim();
             if (t && t !== headline.trim() && !top5Headlines.includes(t)) {
-              top5Headlines.push(t.slice(0, 95));
+              top5Headlines.push(trimToCompleteWordOrSentence(t, 88));
             }
           }
         }
@@ -9007,19 +9032,20 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     while (top5Headlines.length < 5) {
       top5Headlines.push(fallbackNewsLines[top5Headlines.length]);
     }
+    const formattedTop5 = top5Headlines.map((h) => `*${trimToCompleteWordOrSentence(h.replace(/^\*+|\*+$/g, ""), 88)}*`);
     if (newsTemplate && token && phoneNumberId) {
       try {
         const isSixVarNewsAlert = newsTemplate === "news_alert";
         const bodyParams = isSixVarNewsAlert ? [
-          { type: "text", text: (headline || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u092A\u0921\u0947\u091F").slice(0, 140) },
-          { type: "text", text: top5Headlines[0].slice(0, 100) },
-          { type: "text", text: top5Headlines[1].slice(0, 100) },
-          { type: "text", text: top5Headlines[2].slice(0, 100) },
-          { type: "text", text: top5Headlines[3].slice(0, 100) },
-          { type: "text", text: top5Headlines[4].slice(0, 100) }
+          { type: "text", text: trimToCompleteWordOrSentence(headline || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u092A\u0921\u0947\u091F", 135) },
+          { type: "text", text: formattedTop5[0] },
+          { type: "text", text: formattedTop5[1] },
+          { type: "text", text: formattedTop5[2] },
+          { type: "text", text: formattedTop5[3] },
+          { type: "text", text: formattedTop5[4] }
         ] : [
-          { type: "text", text: (headline || "").slice(0, 120) },
-          { type: "text", text: (summary || headline || "").slice(0, 500) }
+          { type: "text", text: trimToCompleteWordOrSentence(headline || "", 120) },
+          { type: "text", text: trimToCompleteWordOrSentence(summary || headline || "", 480) }
         ];
         const templatePayload = {
           messaging_product: "whatsapp",
@@ -9565,26 +9591,62 @@ ${knowledge.slice(0, 1e3)}` };
       channelType
     };
     if (textBody.includes("\u0907\u0938 \u0916\u092C\u0930 \u0915\u0940 \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u092C\u0928\u093E\u090F\u0902") || textBody.includes("\u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u092C\u0928\u093E\u090F\u0902")) {
-      let targetStudioUrl = "https://ainewsmaker.online/studio";
-      let targetHeadline = "";
+      let sessData = {};
       try {
         if (centralDb2?.readDoc) {
           const sess = await centralDb2.readDoc("whatsapp_news_sessions", sha2562(waId));
-          if (sess?.success && sess.data?.studioUrl) {
-            targetStudioUrl = sess.data.studioUrl;
-            targetHeadline = sess.data.headline || "";
+          if (sess?.success && sess.data) {
+            sessData = sess.data;
           }
         }
       } catch {
       }
-      const studioReply = `\u2728 *\u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0932\u093F\u0902\u0915 \u0924\u0948\u092F\u093E\u0930 \u0939\u0948!*
+      const targetHeadline = sessData.headline || "";
+      const frameTags = Array.isArray(sessData.frameTags) ? sessData.frameTags.map((t) => String(t).toLowerCase()) : [];
+      const newsType = String(sessData.newsType || (sessData.isBreaking ? "breaking" : "regular")).toLowerCase();
+      let eligibleThemes = [];
+      if (newsType === "breaking" || sessData.isBreaking || frameTags.includes("breaking") || frameTags.includes("text_breaking")) {
+        eligibleThemes = [
+          { id: "Text Breaking", label: "\u091F\u0947\u0915\u094D\u0938\u094D\u091F \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u092B\u094D\u0930\u0947\u092E (Breaking News)" },
+          { id: "Regular Frames", label: "\u0930\u0947\u0917\u0941\u0932\u0930 \u092B\u094D\u0930\u0947\u092E (Regular News)" }
+        ];
+      } else if (frameTags.includes("bayanbazi")) {
+        eligibleThemes = [
+          { id: "\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940", label: "\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940 \u092B\u094D\u0930\u0947\u092E (Statement)" },
+          { id: "Regular Frames", label: "\u0930\u0947\u0917\u0941\u0932\u0930 \u092B\u094D\u0930\u0947\u092E (Regular News)" }
+        ];
+      } else if (frameTags.includes("suvichar")) {
+        eligibleThemes = [
+          { id: "Suvichar", label: "\u0938\u0941\u0935\u093F\u091A\u093E\u0930 \u092B\u094D\u0930\u0947\u092E (Quote)" }
+        ];
+      } else {
+        eligibleThemes = [
+          { id: "Regular Frames", label: "\u0930\u0947\u0917\u0941\u0932\u0930 \u092B\u094D\u0930\u0947\u092E (Regular News)" },
+          { id: "Package Frames", label: "\u092A\u0948\u0915\u0947\u091C \u092B\u094D\u0930\u0947\u092E (Package)" },
+          { id: "Special Frames", label: "\u0938\u094D\u092A\u0947\u0936\u0932 \u092B\u094D\u0930\u0947\u092E (Special)" }
+        ];
+      }
+      if (centralDb2?.writeDoc) {
+        centralDb2.writeDoc("whatsapp_news_sessions", sha2562(waId), {
+          ...sessData,
+          waId,
+          awaitingThemeChoice: true,
+          eligibleThemes,
+          updatedAt: Date.now()
+        }).catch(() => {
+        });
+      }
+      const numIcons = ["1\uFE0F\u20E3", "2\uFE0F\u20E3", "3\uFE0F\u20E3", "4\uFE0F\u20E3"];
+      const themeListText = eligibleThemes.map((th, idx) => `${numIcons[idx] || `${idx + 1}.`} *${th.label}*`).join("\n");
+      const studioReply = `\u{1F3A8} *\u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0925\u0940\u092E \u091A\u0941\u0928\u0947\u0902*
 
 ${targetHeadline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${targetHeadline}
 
-` : ""}\u0938\u0940\u0927\u0947 \u0910\u092A \u092F\u093E \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u092A\u0930 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0932\u093F\u0902\u0915 \u092A\u0930 \u0915\u094D\u0932\u093F\u0915 \u0915\u0930\u0947\u0902:
-\u{1F449} ${targetStudioUrl}`;
+` : ""}\u0907\u0938 \u0916\u092C\u0930 \u0915\u0947 \u0932\u093F\u090F \u0909\u092A\u0932\u092C\u094D\u0927 \u0925\u0940\u092E \u092E\u0947\u0902 \u0938\u0947 \u0915\u094B\u0908 \u090F\u0915 \u0928\u0902\u092C\u0930 (\u091C\u0948\u0938\u0947 *1*, *2*...) \u092F\u093E \u0925\u0940\u092E \u0915\u093E \u0928\u093E\u092E \u0932\u093F\u0916\u0915\u0930 \u092D\u0947\u091C\u0947\u0902:
+
+${themeListText}`;
       const sent2 = await sendWhatsAppText(waId, studioReply, outboundChannelOpts);
-      const outMsgId2 = String(sent2?.messages?.[0]?.id || `out-news-${messageId}`);
+      const outMsgId2 = String(sent2?.messages?.[0]?.id || `out-news-theme-${messageId}`);
       await requireWrite("whatsapp_messages", sha2562(outMsgId2), {
         messageId: outMsgId2,
         metaMessageId: outMsgId2,
@@ -9594,7 +9656,7 @@ ${targetHeadline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${targetHeadline}
         channelDisplayNumber,
         direction: "outbound",
         senderType: "bot",
-        senderName: "AI News Studio Redirect",
+        senderName: "AI News Studio Theme Selector",
         type: "text",
         text: studioReply,
         timestamp: Date.now(),
@@ -9603,6 +9665,68 @@ ${targetHeadline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${targetHeadline}
       }).catch(() => {
       });
       return;
+    }
+    try {
+      const trimmedLower = textBody.trim().toLowerCase();
+      if (trimmedLower && centralDb2?.readDoc) {
+        const sess = await centralDb2.readDoc("whatsapp_news_sessions", sha2562(waId));
+        if (sess?.success && sess.data?.awaitingThemeChoice && Array.isArray(sess.data?.eligibleThemes) && sess.data.eligibleThemes.length > 0) {
+          const themes = sess.data.eligibleThemes;
+          let chosenTheme = null;
+          const numMatch = trimmedLower.match(/^([1-4])/);
+          if (numMatch) {
+            const idx = Number(numMatch[1]) - 1;
+            if (themes[idx]) chosenTheme = themes[idx];
+          } else {
+            chosenTheme = themes.find((t) => {
+              const idLow = t.id.toLowerCase();
+              const lblLow = t.label.toLowerCase();
+              return lblLow.includes(trimmedLower) || idLow.includes(trimmedLower) || trimmedLower.includes("\u0930\u0947\u0917\u0941\u0932\u0930") && idLow.includes("regular") || trimmedLower.includes("\u092A\u0948\u0915\u0947\u091C") && idLow.includes("package") || trimmedLower.includes("\u0938\u094D\u092A\u0947\u0936\u0932") && idLow.includes("special") || trimmedLower.includes("\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917") && idLow.includes("breaking") || trimmedLower.includes("\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940") && idLow.includes("\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940") || trimmedLower.includes("\u0938\u0941\u0935\u093F\u091A\u093E\u0930") && idLow.includes("suvichar");
+            }) || null;
+          }
+          if (chosenTheme) {
+            const baseUrl = String(sess.data.studioUrl || "https://www.ainewsmaker.online/studio");
+            const sep = baseUrl.includes("?") ? "&" : "?";
+            const finalStudioUrl = `${baseUrl}${sep}frameCategory=${encodeURIComponent(chosenTheme.id)}`;
+            if (centralDb2?.writeDoc) {
+              centralDb2.writeDoc("whatsapp_news_sessions", sha2562(waId), {
+                ...sess.data,
+                awaitingThemeChoice: false,
+                selectedTheme: chosenTheme.id,
+                updatedAt: Date.now()
+              }).catch(() => {
+              });
+            }
+            const themeLinkReply = `\u2728 *${chosenTheme.label}* \u0915\u0947 \u0932\u093F\u090F \u0906\u092A\u0915\u093E \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0932\u093F\u0902\u0915 \u0924\u0948\u092F\u093E\u0930 \u0939\u0948!
+
+${sess.data.headline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${sess.data.headline}
+
+` : ""}\u0938\u0940\u0927\u0947 \u0907\u0938 \u0925\u0940\u092E \u0915\u0947 \u0938\u093E\u0925 \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0932\u093F\u0902\u0915 \u092A\u0930 \u091F\u0948\u092A \u0915\u0930\u0947\u0902:
+\u{1F449} ${finalStudioUrl}`;
+            const sent2 = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+            const outMsgId2 = String(sent2?.messages?.[0]?.id || `out-news-link-${messageId}`);
+            await requireWrite("whatsapp_messages", sha2562(outMsgId2), {
+              messageId: outMsgId2,
+              metaMessageId: outMsgId2,
+              conversationId,
+              waId,
+              channelType,
+              channelDisplayNumber,
+              direction: "outbound",
+              senderType: "bot",
+              senderName: "AI News Studio Redirect",
+              type: "text",
+              text: themeLinkReply,
+              timestamp: Date.now(),
+              status: "sent",
+              createdAt: Date.now()
+            }).catch(() => {
+            });
+            return;
+          }
+        }
+      }
+    } catch {
     }
     if (textBody.toUpperCase() === "STOP" || textBody.toUpperCase() === "UNSUBSCRIBE") {
       console.log(`[WhatsApp:Inbound] STOP/UNSUBSCRIBE received from ${maskedWa}`);

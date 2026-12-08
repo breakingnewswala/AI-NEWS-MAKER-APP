@@ -1275,6 +1275,7 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [approvalSecondPhotoUrl, setApprovalSecondPhotoUrl] = useState<string>('');
   const [approvalCategory, setApprovalCategory] = useState<string>('');
   const [approvalSubCategory, setApprovalSubCategory] = useState<string>('');
+  const [approvalFrameTags, setApprovalFrameTags] = useState<string[]>(['regular']);
 
   const handleOpenApprovalModal = (post: NewsFeedPost) => {
     setPendingApprovalPost(post);
@@ -1282,6 +1283,16 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     setApprovalLayoutMode((post as any).layoutMode || 'single');
     setApprovalCategory(post.category || post.categoryName || '');
     setApprovalSubCategory((post as any).subCategory || post.district || post.location || '');
+    const existingTags: string[] = Array.isArray((post as any).frameTags) && (post as any).frameTags.length > 0
+      ? (post as any).frameTags
+      : post.newsType === 'text_breaking'
+      ? ['text_breaking']
+      : post.newsType === 'bayanbazi'
+      ? ['bayanbazi']
+      : post.newsType === 'suvichar'
+      ? ['suvichar']
+      : ['regular'];
+    setApprovalFrameTags(existingTags);
     const existingSecond =
       (post as any).secondImageUrl ||
       post.approvedPhotos?.[1] ||
@@ -1319,6 +1330,14 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       photoWatermarkTag: approvalPhotoTag === 'AI_GENERATED' ? 'AI GENERATED IMAGE' : approvalPhotoTag === 'SYMBOLIC' ? 'प्रतीकात्मक फोटो' : undefined,
       watermarkGlobalMode: approvalPhotoTag === 'AI_GENERATED' ? 'AI_GENERATED' : approvalPhotoTag === 'SYMBOLIC' ? 'SYMBOLIC_PHOTO' : 'OFF',
       layoutMode: approvalLayoutMode,
+      frameTags: approvalFrameTags,
+      newsType: approvalFrameTags.includes('text_breaking')
+        ? 'text_breaking'
+        : approvalFrameTags.includes('bayanbazi')
+        ? 'bayanbazi'
+        : approvalFrameTags.includes('suvichar')
+        ? 'suvichar'
+        : (post.newsType || 'regular'),
       ...(needsSecondPhoto && trimmedSecond ? {
         secondImageUrl: trimmedSecond,
         additionalPhotos: mergedPhotos,
@@ -6529,6 +6548,66 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </div>
               </div>
 
+              {/* Frame Category Tagging (Single-Row Scrollable / Compact) */}
+              <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-amber-300">🎨 फ्रेम श्रेणी टैग (Frame Category Tagging):</label>
+                  <span className="text-[10px] text-slate-400">स्टूडियो में योग्य फ्रेम फिल्टर</span>
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {[
+                    { id: 'regular', label: 'रेगुलर न्यूज़' },
+                    { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                    { id: 'special_frame', label: 'स्पेशल फ्रेम' },
+                    { id: 'text_breaking', label: 'ब्रेकिंग / टेक्स्ट ब्रेकिंग' },
+                    { id: 'bayanbazi', label: 'बयानबाजी' },
+                    { id: 'suvichar', label: 'सुविचार' },
+                  ].map((ft) => {
+                    const currentTags: string[] = Array.isArray((editingPost as any).frameTags) && (editingPost as any).frameTags.length > 0
+                      ? (editingPost as any).frameTags
+                      : editingPost.newsType === 'text_breaking'
+                      ? ['text_breaking']
+                      : editingPost.newsType === 'bayanbazi'
+                      ? ['bayanbazi']
+                      : editingPost.newsType === 'suvichar'
+                      ? ['suvichar']
+                      : ['regular'];
+                    const isSelected = currentTags.includes(ft.id);
+                    return (
+                      <button
+                        key={ft.id}
+                        type="button"
+                        onClick={() => {
+                          let nextTags = isSelected
+                            ? currentTags.filter((t) => t !== ft.id)
+                            : [...currentTags, ft.id];
+                          if (nextTags.length === 0) nextTags = ['regular'];
+                          const nextNewsType = nextTags.includes('text_breaking')
+                            ? 'text_breaking'
+                            : nextTags.includes('bayanbazi')
+                            ? 'bayanbazi'
+                            : nextTags.includes('suvichar')
+                            ? 'suvichar'
+                            : 'regular';
+                          setEditingPost({
+                            ...editingPost,
+                            newsType: nextNewsType as any,
+                            ...({ frameTags: nextTags } as any),
+                          });
+                        }}
+                        className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-amber-500/25 text-amber-200 border-amber-400 ring-1 ring-amber-400/50'
+                            : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                        }`}
+                      >
+                        {isSelected ? '✓ ' : ''}{ft.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* 1. Image Source & Manual Thumbnail Management (Parts 11, 12, 13 - Hidden for Text Breaking & Bayanbazi) */}
               {!['text_breaking', 'bayanbazi'].includes(editingPost.newsType || '') && (
               <>
@@ -9373,6 +9452,44 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       <span className="text-[11px] font-bold block truncate">{lay.label}</span>
                     </button>
                   ))}
+                </div>
+
+                {/* Frame Category Tagging (Single-Row Scrollable / Compact) */}
+                <div className="pt-2 space-y-1.5">
+                  <label className="text-[11px] font-black text-amber-400 flex items-center gap-1">
+                    <span>🎨 फ्रेम श्रेणी टैग (Frame Category):</span>
+                  </label>
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {[
+                      { id: 'regular', label: 'रेगुलर न्यूज़' },
+                      { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                      { id: 'special_frame', label: 'स्पेशल फ्रेम' },
+                      { id: 'text_breaking', label: 'ब्रेकिंग / टेक्स्ट ब्रेकिंग' },
+                      { id: 'bayanbazi', label: 'बयानबाजी' },
+                      { id: 'suvichar', label: 'सुविचार' },
+                    ].map((ft) => {
+                      const isSelected = approvalFrameTags.includes(ft.id);
+                      return (
+                        <button
+                          key={ft.id}
+                          type="button"
+                          onClick={() => {
+                            setApprovalFrameTags((prev) => {
+                              const next = isSelected ? prev.filter((t) => t !== ft.id) : [...prev, ft.id];
+                              return next.length > 0 ? next : ['regular'];
+                            });
+                          }}
+                          className={`shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                            isSelected
+                              ? 'border-amber-400 bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/50'
+                              : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
+                          }`}
+                        >
+                          {isSelected ? '✓ ' : ''}{ft.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Inline 2nd Photo / Circle Photo Uploader whenever Dual / Inset Layout selected */}

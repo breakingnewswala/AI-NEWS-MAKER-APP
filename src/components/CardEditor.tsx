@@ -786,6 +786,20 @@ export const CardEditor: React.FC<CardEditorProps> = ({
 
   // Core Rule: When a dedicated news mode item or dedicated dynamic frame is opened, auto-select its dedicated frame category tab (and lock Step 1 for Bayanbazi)
   React.useEffect(() => {
+    try {
+      const pendingCat = sessionStorage.getItem('pending_frame_category');
+      if (pendingCat) {
+        sessionStorage.removeItem('pending_frame_category');
+        const low = pendingCat.toLowerCase();
+        if (low.includes('package')) setSelectedFrameCategory('Package Frame');
+        else if (low.includes('special')) setSelectedFrameCategory('Special Frame');
+        else if (low.includes('breaking')) setSelectedFrameCategory('Text Breaking Frame');
+        else if (low.includes('बयान') || low.includes('bayan')) setSelectedFrameCategory('बयानबाज़ी फ्रेम');
+        else if (low.includes('suvichar') || low.includes('सुविचार')) setSelectedFrameCategory('Suvichar');
+        else if (low.includes('regular')) setSelectedFrameCategory('Regular Frame');
+        return;
+      }
+    } catch {}
     const modeCategoryMap: Record<string, string> = {
       bayanbazi: 'बयानबाज़ी फ्रेम',
       text_breaking: 'Text Breaking Frame',
@@ -926,9 +940,42 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   };
 
   const frameCategoryItems = React.useMemo(() => {
+    const rawTags: string[] = Array.isArray((card as any).frameTags)
+      ? (card as any).frameTags.map((t: any) => String(t).toLowerCase())
+      : [];
+    const activeNewsType = String(card.newsType || '').toLowerCase();
+    const isBreakingMode =
+      activeNewsType === 'text_breaking' ||
+      activeNewsType === 'breaking' ||
+      rawTags.includes('text_breaking') ||
+      rawTags.includes('breaking');
+    const isBayanbaziMode = activeNewsType === 'bayanbazi' || rawTags.includes('bayanbazi');
+    const isSuvicharMode = activeNewsType === 'suvichar' || rawTags.includes('suvichar');
+    const hasNewsContext = Boolean(card.sourceNewsId || card.newsType || rawTags.length > 0);
+
+    const isCategoryEligible = (catName: string): boolean => {
+      if (catName === 'Custom Frame' || catName === 'TEST_FRAMES') return true;
+      if (!hasNewsContext) return true;
+      const norm = normalizeToCanonicalCategory(catName);
+      if (isBreakingMode) {
+        return norm === 'Text Breaking' || norm === 'Super Breaking' || (rawTags.includes('regular') && norm === 'Regular Frame');
+      }
+      if (isBayanbaziMode) {
+        return norm === 'बयानबाज़ी फ्रेम' || catName === 'बयानबाज़ी फ्रेम' || (rawTags.includes('regular') && norm === 'Regular Frame');
+      }
+      if (isSuvicharMode) {
+        return norm === 'Suvichar' || catName === 'Suvichar';
+      }
+      // Regular news mode: allow Regular, Package, Special, Health, Bollywood; hide Text Breaking, Bayanbazi, Suvichar
+      if (norm === 'Text Breaking' || norm === 'बयानबाज़ी फ्रेम' || catName === 'बयानबाज़ी फ्रेम' || norm === 'Suvichar' || catName === 'Suvichar') {
+        return false;
+      }
+      return true;
+    };
+
     const categoriesInOrder = [
       'Custom Frame',
-      ...FRAME_CATEGORIES.filter((c) => (c as string) !== 'TEST_FRAMES' && (c as string) !== 'Custom Frame')
+      ...FRAME_CATEGORIES.filter((c) => (c as string) !== 'TEST_FRAMES' && (c as string) !== 'Custom Frame' && isCategoryEligible(c as string))
     ];
     const list = categoriesInOrder.map((catName) => {
       const normCatName = normalizeToCanonicalCategory(catName);
@@ -961,7 +1008,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       list.unshift({ id: 'TEST_FRAMES', label: getFrameCategoryHindiLabel('TEST_FRAMES'), badge: `${testCount}` });
     }
     return list;
-  }, [currentFrameOptions, savedCustomFramesList, favoriteFrameIds, isMaster, isAdmin]);
+  }, [currentFrameOptions, savedCustomFramesList, favoriteFrameIds, isMaster, isAdmin, card.newsType, card.sourceNewsId, (card as any).frameTags]);
 
   // Load Custom Header & Footer for eligible user or admin assignment
   React.useEffect(() => {

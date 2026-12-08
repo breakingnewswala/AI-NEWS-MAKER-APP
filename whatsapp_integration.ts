@@ -2598,8 +2598,30 @@ export function registerWhatsAppIntegration(
       isBreaking?: boolean;
       customMessage?: string;
       relatedHeadlines?: string[];
+      frameTags?: string[];
+      newsType?: string;
     }
   ) => {
+    const trimToCompleteWordOrSentence = (rawText: string, maxLen: number): string => {
+      const cleaned = String(rawText || "").replace(/\s+/g, " ").trim();
+      if (!cleaned || cleaned.length <= maxLen) return cleaned;
+      const slice = cleaned.slice(0, maxLen);
+      const sentenceEndChars = ["।", ".", "!", "?"];
+      let bestSentenceEnd = -1;
+      for (const ch of sentenceEndChars) {
+        const idx = slice.lastIndexOf(ch);
+        if (idx > bestSentenceEnd) bestSentenceEnd = idx;
+      }
+      if (bestSentenceEnd >= Math.floor(maxLen * 0.55)) {
+        return slice.slice(0, bestSentenceEnd + 1).trim();
+      }
+      const lastSpace = slice.lastIndexOf(" ");
+      if (lastSpace >= Math.floor(maxLen * 0.45)) {
+        return slice.slice(0, lastSpace).trim();
+      }
+      return slice.trim();
+    };
+
     const newsTemplate = (process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert").trim();
     const newsTemplateLang = (process.env.WHATSAPP_NEWS_TEMPLATE_LANG || "hi").trim();
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
@@ -2607,7 +2629,8 @@ export function registerWhatsAppIntegration(
     const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
     const maskedTo = maskWaId(to);
 
-    const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [] } = options;
+    const { headline, summary = "", imageUrl = "", newsId = "", studioUrl = "", isBreaking = false, customMessage = "", relatedHeadlines = [], frameTags = [], newsType = "" } = options;
+    const readUrl = newsId ? `https://www.ainewsmaker.online/?newsId=${encodeURIComponent(newsId)}&read=1` : "https://www.ainewsmaker.online/";
     const resolvedUrl = studioUrl || (newsId ? `https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(newsId)}` : "https://www.ainewsmaker.online/");
     const resolvedHeaderImage = (imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")))
       ? imageUrl
@@ -2619,6 +2642,11 @@ export function registerWhatsAppIntegration(
         newsId,
         headline,
         studioUrl: resolvedUrl,
+        readUrl,
+        isBreaking: Boolean(isBreaking),
+        frameTags: Array.isArray(frameTags) ? frameTags : [],
+        newsType: newsType || (isBreaking ? "breaking" : "regular"),
+        awaitingThemeChoice: false,
         updatedAt: Date.now(),
       }).catch(() => {});
     }
@@ -2634,7 +2662,7 @@ export function registerWhatsAppIntegration(
             if (top5Headlines.length >= 5) break;
             const t = String(item?.title || "").trim();
             if (t && t !== headline.trim() && !top5Headlines.includes(t)) {
-              top5Headlines.push(t.slice(0, 95));
+              top5Headlines.push(trimToCompleteWordOrSentence(t, 88));
             }
           }
         }
@@ -2650,6 +2678,7 @@ export function registerWhatsAppIntegration(
     while (top5Headlines.length < 5) {
       top5Headlines.push(fallbackNewsLines[top5Headlines.length]);
     }
+    const formattedTop5 = top5Headlines.map((h) => `*${trimToCompleteWordOrSentence(h.replace(/^\*+|\*+$/g, ""), 88)}*`);
 
     // 1. If Meta-Approved News Template is configured, dispatch official template message
     if (newsTemplate && token && phoneNumberId) {
@@ -2657,16 +2686,16 @@ export function registerWhatsAppIntegration(
         const isSixVarNewsAlert = newsTemplate === "news_alert";
         const bodyParams = isSixVarNewsAlert
           ? [
-              { type: "text", text: (headline || "ताज़ा समाचार अपडेट").slice(0, 140) },
-              { type: "text", text: top5Headlines[0].slice(0, 100) },
-              { type: "text", text: top5Headlines[1].slice(0, 100) },
-              { type: "text", text: top5Headlines[2].slice(0, 100) },
-              { type: "text", text: top5Headlines[3].slice(0, 100) },
-              { type: "text", text: top5Headlines[4].slice(0, 100) },
+              { type: "text", text: trimToCompleteWordOrSentence(headline || "ताज़ा समाचार अपडेट", 135) },
+              { type: "text", text: formattedTop5[0] },
+              { type: "text", text: formattedTop5[1] },
+              { type: "text", text: formattedTop5[2] },
+              { type: "text", text: formattedTop5[3] },
+              { type: "text", text: formattedTop5[4] },
             ]
           : [
-              { type: "text", text: (headline || "").slice(0, 120) },
-              { type: "text", text: (summary || headline || "").slice(0, 500) },
+              { type: "text", text: trimToCompleteWordOrSentence(headline || "", 120) },
+              { type: "text", text: trimToCompleteWordOrSentence(summary || headline || "", 480) },
             ];
 
         const templatePayload: any = {
@@ -3283,20 +3312,60 @@ export function registerWhatsAppIntegration(
     };
 
     if (textBody.includes("इस खबर की फोटो न्यूज़ बनाएं") || textBody.includes("फोटो न्यूज़ बनाएं")) {
-      let targetStudioUrl = "https://ainewsmaker.online/studio";
-      let targetHeadline = "";
+      let sessData: any = {};
       try {
         if (centralDb?.readDoc) {
           const sess = await centralDb.readDoc("whatsapp_news_sessions", sha256(waId));
-          if (sess?.success && sess.data?.studioUrl) {
-            targetStudioUrl = sess.data.studioUrl;
-            targetHeadline = sess.data.headline || "";
+          if (sess?.success && sess.data) {
+            sessData = sess.data;
           }
         }
       } catch {}
-      const studioReply = `✨ *फोटो न्यूज़ स्टूडियो लिंक तैयार है!*\n\n${targetHeadline ? `📰 *खबर:* ${targetHeadline}\n\n` : ""}सीधे ऐप या वेबसाइट पर ग्राफिक बनाने के लिए नीचे दिए गए लिंक पर क्लिक करें:\n👉 ${targetStudioUrl}`;
+      const targetHeadline = sessData.headline || "";
+      const frameTags: string[] = Array.isArray(sessData.frameTags) ? sessData.frameTags.map((t: any) => String(t).toLowerCase()) : [];
+      const newsType = String(sessData.newsType || (sessData.isBreaking ? "breaking" : "regular")).toLowerCase();
+
+      let eligibleThemes: Array<{ id: string; label: string }> = [];
+      if (newsType === "breaking" || sessData.isBreaking || frameTags.includes("breaking") || frameTags.includes("text_breaking")) {
+        eligibleThemes = [
+          { id: "Text Breaking", label: "टेक्स्ट ब्रेकिंग फ्रेम (Breaking News)" },
+          { id: "Regular Frames", label: "रेगुलर फ्रेम (Regular News)" },
+        ];
+      } else if (frameTags.includes("bayanbazi")) {
+        eligibleThemes = [
+          { id: "बयानबाजी", label: "बयानबाजी फ्रेम (Statement)" },
+          { id: "Regular Frames", label: "रेगुलर फ्रेम (Regular News)" },
+        ];
+      } else if (frameTags.includes("suvichar")) {
+        eligibleThemes = [
+          { id: "Suvichar", label: "सुविचार फ्रेम (Quote)" },
+        ];
+      } else {
+        eligibleThemes = [
+          { id: "Regular Frames", label: "रेगुलर फ्रेम (Regular News)" },
+          { id: "Package Frames", label: "पैकेज फ्रेम (Package)" },
+          { id: "Special Frames", label: "स्पेशल फ्रेम (Special)" },
+        ];
+      }
+
+      if (centralDb?.writeDoc) {
+        centralDb.writeDoc("whatsapp_news_sessions", sha256(waId), {
+          ...sessData,
+          waId,
+          awaitingThemeChoice: true,
+          eligibleThemes,
+          updatedAt: Date.now(),
+        }).catch(() => {});
+      }
+
+      const numIcons = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"];
+      const themeListText = eligibleThemes
+        .map((th, idx) => `${numIcons[idx] || `${idx + 1}.`} *${th.label}*`)
+        .join("\n");
+
+      const studioReply = `🎨 *फोटो न्यूज़ थीम चुनें*\n\n${targetHeadline ? `📰 *खबर:* ${targetHeadline}\n\n` : ""}इस खबर के लिए उपलब्ध थीम में से कोई एक नंबर (जैसे *1*, *2*...) या थीम का नाम लिखकर भेजें:\n\n${themeListText}`;
       const sent = await sendWhatsAppText(waId, studioReply, outboundChannelOpts);
-      const outMsgId = String(sent?.messages?.[0]?.id || `out-news-${messageId}`);
+      const outMsgId = String(sent?.messages?.[0]?.id || `out-news-theme-${messageId}`);
       await requireWrite("whatsapp_messages", sha256(outMsgId), {
         messageId: outMsgId,
         metaMessageId: outMsgId,
@@ -3306,7 +3375,7 @@ export function registerWhatsAppIntegration(
         channelDisplayNumber,
         direction: "outbound",
         senderType: "bot",
-        senderName: "AI News Studio Redirect",
+        senderName: "AI News Studio Theme Selector",
         type: "text",
         text: studioReply,
         timestamp: Date.now(),
@@ -3315,6 +3384,69 @@ export function registerWhatsAppIntegration(
       }).catch(() => {});
       return;
     }
+
+    // Handle user replying with a theme number/name after "इस खबर की फोटो न्यूज़ बनाएं!"
+    try {
+      const trimmedLower = textBody.trim().toLowerCase();
+      if (trimmedLower && centralDb?.readDoc) {
+        const sess = await centralDb.readDoc("whatsapp_news_sessions", sha256(waId));
+        if (sess?.success && sess.data?.awaitingThemeChoice && Array.isArray(sess.data?.eligibleThemes) && sess.data.eligibleThemes.length > 0) {
+          const themes: Array<{ id: string; label: string }> = sess.data.eligibleThemes;
+          let chosenTheme: { id: string; label: string } | null = null;
+          const numMatch = trimmedLower.match(/^([1-4])/);
+          if (numMatch) {
+            const idx = Number(numMatch[1]) - 1;
+            if (themes[idx]) chosenTheme = themes[idx];
+          } else {
+            chosenTheme = themes.find((t) => {
+              const idLow = t.id.toLowerCase();
+              const lblLow = t.label.toLowerCase();
+              return lblLow.includes(trimmedLower) || idLow.includes(trimmedLower)
+                || (trimmedLower.includes("रेगुलर") && idLow.includes("regular"))
+                || (trimmedLower.includes("पैकेज") && idLow.includes("package"))
+                || (trimmedLower.includes("स्पेशल") && idLow.includes("special"))
+                || (trimmedLower.includes("ब्रेकिंग") && idLow.includes("breaking"))
+                || (trimmedLower.includes("बयानबाजी") && idLow.includes("बयानबाजी"))
+                || (trimmedLower.includes("सुविचार") && idLow.includes("suvichar"));
+            }) || null;
+          }
+
+          if (chosenTheme) {
+            const baseUrl = String(sess.data.studioUrl || "https://www.ainewsmaker.online/studio");
+            const sep = baseUrl.includes("?") ? "&" : "?";
+            const finalStudioUrl = `${baseUrl}${sep}frameCategory=${encodeURIComponent(chosenTheme.id)}`;
+            if (centralDb?.writeDoc) {
+              centralDb.writeDoc("whatsapp_news_sessions", sha256(waId), {
+                ...sess.data,
+                awaitingThemeChoice: false,
+                selectedTheme: chosenTheme.id,
+                updatedAt: Date.now(),
+              }).catch(() => {});
+            }
+            const themeLinkReply = `✨ *${chosenTheme.label}* के लिए आपका स्टूडियो लिंक तैयार है!\n\n${sess.data.headline ? `📰 *खबर:* ${sess.data.headline}\n\n` : ""}सीधे इस थीम के साथ फोटो न्यूज़ बनाने के लिए नीचे दिए गए लिंक पर टैप करें:\n👉 ${finalStudioUrl}`;
+            const sent = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+            const outMsgId = String(sent?.messages?.[0]?.id || `out-news-link-${messageId}`);
+            await requireWrite("whatsapp_messages", sha256(outMsgId), {
+              messageId: outMsgId,
+              metaMessageId: outMsgId,
+              conversationId,
+              waId,
+              channelType,
+              channelDisplayNumber,
+              direction: "outbound",
+              senderType: "bot",
+              senderName: "AI News Studio Redirect",
+              type: "text",
+              text: themeLinkReply,
+              timestamp: Date.now(),
+              status: "sent",
+              createdAt: Date.now(),
+            }).catch(() => {});
+            return;
+          }
+        }
+      }
+    } catch {}
 
     if (textBody.toUpperCase() === "STOP" || textBody.toUpperCase() === "UNSUBSCRIBE") {
       console.log(`[WhatsApp:Inbound] STOP/UNSUBSCRIBE received from ${maskedWa}`);
