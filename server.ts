@@ -36828,6 +36828,79 @@ async function startServer() {
     }
   }
 
+  // Ensure Google Play Store Reviewer Test Account is provisioned & login-ready
+  try {
+    const reviewerEmail = "google-reviewer@ainewsmaker.online";
+    const reviewerPassword = (process.env.PLAY_REVIEWER_PASSWORD || "GoogleReview2026!").trim();
+    const creds = await loadCredentialsDatabaseAsync();
+    if (!creds[reviewerEmail] || !creds[reviewerEmail].hash) {
+      const { salt, hash, iterations } = hashPassword(reviewerPassword);
+      creds[reviewerEmail] = {
+        email: reviewerEmail,
+        username: "google_reviewer",
+        salt,
+        hash,
+        iterations,
+        updatedAt: Date.now(),
+      } as any;
+      saveCredentialsDatabase(creds);
+      console.log(`✅ [Auth] Provisioned Google Play Reviewer credentials for ${reviewerEmail}`);
+    }
+    const users = loadUsersMasterDatabase();
+    if (!users.some((u) => (u.email || "").toLowerCase().trim() === reviewerEmail)) {
+      users.push({
+        userId: "play_reviewer_2026",
+        uid: "play_reviewer_2026",
+        email: reviewerEmail,
+        username: "google_reviewer",
+        fullName: "Google Play Reviewer",
+        name: "Google Play Reviewer",
+        accountType: "reporter",
+        role: "user",
+        tier: "basic",
+        planName: "BASIC",
+        channelName: "AI News Reviewer Desk",
+        channelNameHi: "एआई न्यूज़ रिव्यूअर डेस्क",
+        channelNameEn: "AI News Reviewer Desk",
+        state: "मध्य प्रदेश",
+        district: "भोपाल",
+        isProfileComplete: true,
+        profileStatus: "active",
+        whatsappVerified: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      } as any);
+      saveUsersMasterDatabase(users);
+    }
+    const profiles = loadProfilesDatabase();
+    if (!profiles["play_reviewer_2026"] && !Object.values(profiles).some((p) => (p.email || "").toLowerCase().trim() === reviewerEmail)) {
+      profiles["play_reviewer_2026"] = {
+        userId: "play_reviewer_2026",
+        uid: "play_reviewer_2026",
+        email: reviewerEmail,
+        username: "google_reviewer",
+        fullName: "Google Play Reviewer",
+        name: "Google Play Reviewer",
+        accountType: "reporter",
+        role: "user",
+        tier: "basic",
+        planName: "BASIC",
+        channelName: "AI News Reviewer Desk",
+        channelNameHi: "एआई न्यूज़ रिव्यूअर डेस्क",
+        channelNameEn: "AI News Reviewer Desk",
+        state: "मध्य प्रदेश",
+        district: "भोपाल",
+        isProfileComplete: true,
+        profileStatus: "active",
+        whatsappVerified: true,
+        updatedAt: Date.now(),
+      } as any;
+      saveProfilesDatabase(profiles);
+    }
+  } catch (revErr: any) {
+    console.warn("[Auth] Google Play Reviewer seed note:", revErr?.message || revErr);
+  }
+
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({

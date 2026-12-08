@@ -44973,6 +44973,77 @@ async function startServer() {
       console.error("[Server] CentralDB init error:", err.message);
     }
   }
+  try {
+    const reviewerEmail = "google-reviewer@ainewsmaker.online";
+    const reviewerPassword = (process.env.PLAY_REVIEWER_PASSWORD || "GoogleReview2026!").trim();
+    const creds = await loadCredentialsDatabaseAsync();
+    if (!creds[reviewerEmail] || !creds[reviewerEmail].hash) {
+      const { salt, hash, iterations } = hashPassword(reviewerPassword);
+      creds[reviewerEmail] = {
+        email: reviewerEmail,
+        username: "google_reviewer",
+        salt,
+        hash,
+        iterations,
+        updatedAt: Date.now()
+      };
+      saveCredentialsDatabase(creds);
+      console.log(`\u2705 [Auth] Provisioned Google Play Reviewer credentials for ${reviewerEmail}`);
+    }
+    const users = loadUsersMasterDatabase();
+    if (!users.some((u) => (u.email || "").toLowerCase().trim() === reviewerEmail)) {
+      users.push({
+        userId: "play_reviewer_2026",
+        uid: "play_reviewer_2026",
+        email: reviewerEmail,
+        username: "google_reviewer",
+        fullName: "Google Play Reviewer",
+        name: "Google Play Reviewer",
+        accountType: "reporter",
+        role: "user",
+        tier: "basic",
+        planName: "BASIC",
+        channelName: "AI News Reviewer Desk",
+        channelNameHi: "\u090F\u0906\u0908 \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u093F\u0935\u094D\u092F\u0942\u0905\u0930 \u0921\u0947\u0938\u094D\u0915",
+        channelNameEn: "AI News Reviewer Desk",
+        state: "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936",
+        district: "\u092D\u094B\u092A\u093E\u0932",
+        isProfileComplete: true,
+        profileStatus: "active",
+        whatsappVerified: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+      saveUsersMasterDatabase(users);
+    }
+    const profiles = loadProfilesDatabase();
+    if (!profiles["play_reviewer_2026"] && !Object.values(profiles).some((p) => (p.email || "").toLowerCase().trim() === reviewerEmail)) {
+      profiles["play_reviewer_2026"] = {
+        userId: "play_reviewer_2026",
+        uid: "play_reviewer_2026",
+        email: reviewerEmail,
+        username: "google_reviewer",
+        fullName: "Google Play Reviewer",
+        name: "Google Play Reviewer",
+        accountType: "reporter",
+        role: "user",
+        tier: "basic",
+        planName: "BASIC",
+        channelName: "AI News Reviewer Desk",
+        channelNameHi: "\u090F\u0906\u0908 \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u093F\u0935\u094D\u092F\u0942\u0905\u0930 \u0921\u0947\u0938\u094D\u0915",
+        channelNameEn: "AI News Reviewer Desk",
+        state: "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936",
+        district: "\u092D\u094B\u092A\u093E\u0932",
+        isProfileComplete: true,
+        profileStatus: "active",
+        whatsappVerified: true,
+        updatedAt: Date.now()
+      };
+      saveProfilesDatabase(profiles);
+    }
+  } catch (revErr) {
+    console.warn("[Auth] Google Play Reviewer seed note:", revErr?.message || revErr);
+  }
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
