@@ -14066,6 +14066,10 @@ _\u092F\u0939 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u092
     }
   });
   const apiDownAlertCooldowns = /* @__PURE__ */ new Map();
+  const apiDownFailureStreaks = /* @__PURE__ */ new Map();
+  const API_DOWN_COOLDOWN_MS = 4 * 60 * 60 * 1e3;
+  const API_DOWN_STREAK_WINDOW_MS = 10 * 60 * 1e3;
+  const API_DOWN_MIN_STREAK = 3;
   async function ensureApiDownAlertTemplate() {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
     const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1144401681477752").trim();
@@ -14127,11 +14131,41 @@ _\u092F\u0939 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u092
       if (!token || token.startsWith("test_") || process.env.NODE_ENV === "test") return false;
       const cooldownKey = String(serviceName || "system").trim().toLowerCase();
       const now = Date.now();
-      const lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
-      if (now - lastSent < 15 * 60 * 1e3) {
+      let lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
+      if (now - lastSent < API_DOWN_COOLDOWN_MS) {
         return false;
       }
+      const prevStreak = apiDownFailureStreaks.get(cooldownKey);
+      const streak = prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt } : { count: 1, firstAt: now };
+      apiDownFailureStreaks.set(cooldownKey, streak);
+      if (streak.count < API_DOWN_MIN_STREAK) {
+        return false;
+      }
+      const stateDocId = sha2562(`api_down_alert_${cooldownKey}`);
+      if (centralDb2?.readDoc) {
+        try {
+          const stateRes = await centralDb2.readDoc("whatsapp_system_state", stateDocId);
+          const persistedLastSent = Number(stateRes?.data?.lastSentAt || 0);
+          if (persistedLastSent > lastSent) {
+            lastSent = persistedLastSent;
+            apiDownAlertCooldowns.set(cooldownKey, persistedLastSent);
+          }
+          if (now - lastSent < API_DOWN_COOLDOWN_MS) {
+            return false;
+          }
+        } catch {
+        }
+      }
       apiDownAlertCooldowns.set(cooldownKey, now);
+      apiDownFailureStreaks.delete(cooldownKey);
+      if (centralDb2?.writeDoc) {
+        centralDb2.writeDoc("whatsapp_system_state", stateDocId, {
+          serviceName,
+          lastSentAt: now,
+          updatedAt: now
+        }).catch(() => {
+        });
+      }
       const targetWaId = normalizeToWaId(process.env.MASTER_ADMIN_ALERT_PHONE || "917000155314");
       const shortErr = String(errorDetails || "Unknown API error").replace(/\s+/g, " ").trim().slice(0, 180);
       const timeStr = new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: true });
@@ -35379,7 +35413,7 @@ async function executeGeminiWithKeyPool(action, isVip = false) {
   exhaustionErr.attemptedCount = totalAttempted;
   exhaustionErr.errorTypes = Array.from(errorTypesEncountered);
   exhaustionErr.lastError = lastEncounteredErr;
-  if (typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+  if (totalAttempted > 0 && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
     waIntegration.sendApiDownWhatsAppAlert("Gemini AI KeyPool", exhaustionErr.message).catch(() => {
     });
   }

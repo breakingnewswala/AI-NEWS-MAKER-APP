@@ -8328,6 +8328,10 @@ AI News Maker परिवार में आपका हार्दिक �
    * Sends a simulated API-down fallback alert test message to Master Admin WhatsApp.
    */
   const apiDownAlertCooldowns = new Map<string, number>();
+  const apiDownFailureStreaks = new Map<string, { count: number; firstAt: number }>();
+  const API_DOWN_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 hours persistent cooldown (prevents back-to-back alerts)
+  const API_DOWN_STREAK_WINDOW_MS = 10 * 60 * 1000; // Require 3 failures within 10 mins before alerting
+  const API_DOWN_MIN_STREAK = 3;
 
   /**
    * Auto-creates the `api_down_alert` UTILITY template in Meta Graph API for the active WABA
@@ -8396,7 +8400,8 @@ AI News Maker परिवार में आपका हार्दिक �
 
   /**
    * Sends a real-time WhatsApp API/Server Down Alert to the Master Admin (+91 7000155314)
-   * with a 15-minute cooldown per serviceName to prevent alert storms.
+   * ONLY after sustained consecutive API errors (3+ within 10 mins) and enforces a
+   * persistent 4-hour cooldown across PM2 restarts to prevent back-to-back alerts.
    */
   async function sendApiDownWhatsAppAlert(serviceName: string, errorDetails: string): Promise<boolean> {
     try {
@@ -8405,11 +8410,49 @@ AI News Maker परिवार में आपका हार्दिक �
 
       const cooldownKey = String(serviceName || "system").trim().toLowerCase();
       const now = Date.now();
-      const lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
-      if (now - lastSent < 15 * 60 * 1000) {
+
+      // 1. Check in-memory cooldown first
+      let lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
+      if (now - lastSent < API_DOWN_COOLDOWN_MS) {
         return false;
       }
+
+      // 2. Require sustained consecutive failures before alerting (ignore transient 1-off blips)
+      const prevStreak = apiDownFailureStreaks.get(cooldownKey);
+      const streak =
+        prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS
+          ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt }
+          : { count: 1, firstAt: now };
+      apiDownFailureStreaks.set(cooldownKey, streak);
+      if (streak.count < API_DOWN_MIN_STREAK) {
+        return false;
+      }
+
+      // 3. Check persistent cooldown in Firestore so PM2 restarts never trigger back-to-back alerts
+      const stateDocId = sha256(`api_down_alert_${cooldownKey}`);
+      if (centralDb?.readDoc) {
+        try {
+          const stateRes = await centralDb.readDoc("whatsapp_system_state", stateDocId);
+          const persistedLastSent = Number(stateRes?.data?.lastSentAt || 0);
+          if (persistedLastSent > lastSent) {
+            lastSent = persistedLastSent;
+            apiDownAlertCooldowns.set(cooldownKey, persistedLastSent);
+          }
+          if (now - lastSent < API_DOWN_COOLDOWN_MS) {
+            return false;
+          }
+        } catch {}
+      }
+
       apiDownAlertCooldowns.set(cooldownKey, now);
+      apiDownFailureStreaks.delete(cooldownKey);
+      if (centralDb?.writeDoc) {
+        centralDb.writeDoc("whatsapp_system_state", stateDocId, {
+          serviceName,
+          lastSentAt: now,
+          updatedAt: now,
+        }).catch(() => {});
+      }
 
       const targetWaId = normalizeToWaId(process.env.MASTER_ADMIN_ALERT_PHONE || "917000155314");
       const shortErr = String(errorDetails || "Unknown API error").replace(/\s+/g, " ").trim().slice(0, 180);

@@ -23822,7 +23822,7 @@ async function executeGeminiWithKeyPool<T>(
   (exhaustionErr as any).attemptedCount = totalAttempted;
   (exhaustionErr as any).errorTypes = Array.from(errorTypesEncountered);
   (exhaustionErr as any).lastError = lastEncounteredErr;
-  if (typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+  if (totalAttempted > 0 && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
     waIntegration.sendApiDownWhatsAppAlert("Gemini AI KeyPool", exhaustionErr.message).catch(() => {});
   }
   throw exhaustionErr;
