@@ -938,19 +938,18 @@ export function saveAutomationSettings(settings: WhatsAppAutomationSettings, cen
 }
 
 export function loadTemplatesDatabase(centralDb?: any): Record<string, any> {
-  const result: Record<string, any> = { ...DEFAULT_SEEDED_TEMPLATES };
   try {
     if (fs.existsSync(WHATSAPP_TEMPLATES_FILE)) {
       const raw = fs.readFileSync(WHATSAPP_TEMPLATES_FILE, "utf-8");
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        Object.assign(result, parsed);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
       }
     }
   } catch (err: any) {
     console.error("[WhatsApp:Templates] Error reading templates file:", err?.message || err);
   }
-  return result;
+  return { ...DEFAULT_SEEDED_TEMPLATES };
 }
 
 export function saveTemplatesDatabase(templates: Record<string, any>, centralDb?: any): boolean {
@@ -2428,6 +2427,99 @@ export function registerWhatsAppIntegration(
       throw new Error(`Firestore write failed for ${collection}/${docId} (${result?.statusCode || "unknown"})`);
     }
     return result;
+  };
+
+  /**
+   * Records system-initiated outbound messages (OTP, API-down alerts, Business App echoes)
+   * into whatsapp_conversations + whatsapp_messages so they appear immediately in Live Support Inbox.
+   */
+  const recordSystemOutboundMessage = async (
+    rawWaId: string,
+    textBody: string,
+    messageId?: string,
+    opts?: {
+      phoneNumberId?: string;
+      displayPhoneNumber?: string;
+      channelType?: string;
+      senderType?: string;
+      senderName?: string;
+      messageType?: string;
+    }
+  ) => {
+    try {
+      const waId = normalizeToWaId(rawWaId);
+      if (!waId) return;
+      const now = Date.now();
+      const msgId = String(messageId || `sys-out-${now}-${Math.random().toString(36).slice(2, 8)}`);
+      const msgDocId = sha256(msgId);
+      const conversationId = sha256(waId);
+      const channelType = opts?.channelType || "official_bot";
+      const channelDisplayNumber =
+        opts?.displayPhoneNumber ||
+        (process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+91 99075 30001").trim();
+
+      const msgRecord = {
+        messageId: msgId,
+        metaMessageId: msgId,
+        conversationId,
+        waId,
+        channelType,
+        channelPhoneNumberId: opts?.phoneNumberId || (process.env.WHATSAPP_PHONE_NUMBER_ID || "").trim(),
+        channelDisplayNumber,
+        direction: "outbound",
+        senderType: opts?.senderType || "bot",
+        senderName: opts?.senderName || "AI News Maker System",
+        messageType: opts?.messageType || "text",
+        type: opts?.messageType || "text",
+        text: textBody,
+        timestamp: now,
+        createdAt: now,
+        status: "sent",
+      };
+
+      messageCache.set(msgDocId, msgRecord);
+      if (centralDb?.useFirestore) {
+        centralDb.writeDoc("whatsapp_messages", msgDocId, msgRecord).catch(() => {});
+      }
+
+      let existingConv: any = conversationCache.get(conversationId) || null;
+      if (!existingConv && centralDb?.readDoc) {
+        try {
+          const convRes = await centralDb.readDoc("whatsapp_conversations", conversationId);
+          if (convRes?.success && convRes.data) existingConv = convRes.data;
+        } catch {}
+      }
+
+      const enriched = !existingConv?.customerName ? await enrichCustomerData(waId).catch(() => null) : null;
+      const convUpdates: any = {
+        ...(existingConv || {}),
+        conversationId,
+        waId,
+        customerPhone: waId,
+        customerName: existingConv?.customerName || enriched?.fullName || enriched?.name || "",
+        customerEmail: existingConv?.customerEmail || enriched?.email || "",
+        priorityTier: existingConv?.priorityTier || enriched?.planName || "",
+        isPriorityTier: Boolean(existingConv?.isPriorityTier),
+        channel: "whatsapp",
+        channelType: existingConv?.channelType || channelType,
+        channelDisplayNumber: existingConv?.channelDisplayNumber || channelDisplayNumber,
+        handlingMode: existingConv?.handlingMode || "ai",
+        status: existingConv?.status === "closed" ? "open" : (existingConv?.status || "open"),
+        unreadCount: Number(existingConv?.unreadCount || 0),
+        lastMessage: textBody.slice(0, 240),
+        lastMessageAt: now,
+        lastOutboundAt: now,
+        updatedAt: now,
+        createdAt: existingConv?.createdAt || now,
+      };
+
+      conversationCache.set(conversationId, convUpdates);
+      if (centralDb?.useFirestore) {
+        centralDb.writeDoc("whatsapp_conversations", conversationId, convUpdates).catch(() => {});
+      }
+    } catch (recErr: any) {
+      console.warn("[WhatsApp:InboxSync] Failed to record system outbound message:", recErr?.message || recErr);
+    }
   };
 
   // Atomically claim an inbound event so concurrent Cloud Tasks retries
@@ -5202,6 +5294,24 @@ _कॉइन्स का उपयोग नए प्रीमियम ट�
             },
           });
         }
+        // Record WhatsApp Business App Coexistence echoes (smb_message_echoes) into Live Support Inbox
+        for (const echo of change?.value?.message_echoes || []) {
+          const toWaId = normalizeToWaId(String(echo?.to || ""));
+          if (!toWaId) continue;
+          const echoText =
+            echo?.type === "text"
+              ? String(echo?.text?.body || "").trim()
+              : `[${String(echo?.type || "media")} sent via WhatsApp Business App]`;
+          if (echoText) {
+            recordSystemOutboundMessage(toWaId, echoText, String(echo?.id || ""), {
+              phoneNumberId: String(meta.phone_number_id || ""),
+              displayPhoneNumber: String(meta.display_phone_number || ""),
+              senderType: "human",
+              senderName: "WhatsApp Business App",
+              messageType: String(echo?.type || "text"),
+            }).catch(() => {});
+          }
+        }
       }
     }
 
@@ -5300,8 +5410,14 @@ _कॉइन्स का उपयोग नए प्रीमियम ट�
       const otpMessage = `🔐 *AI NEWS MAKER - WhatsApp सत्यापन OTP*\n\nआपका 6-अंकों का वेरिफिकेशन कोड है: *${otp}*\n\nयह कोड 5 मिनट के लिए वैध है। सुरक्षा कारणों से यह OTP किसी के साथ साझा न करें।\n\n— AI News Maker (ainewsmaker.online)`;
 
       try {
-        await sendWhatsAppOtpMessage(destinationWaId, otp, 5);
+        const otpSendResult: any = await sendWhatsAppOtpMessage(destinationWaId, otp, 5);
         console.log(`[WhatsApp:OTP] OTP sent successfully to ${maskWaId(destinationWaId)}`);
+        recordSystemOutboundMessage(
+          destinationWaId,
+          "🔐 OTP भेजा गया: ****** (5 मिनट वैध)",
+          String(otpSendResult?.messages?.[0]?.id || `otp-${verificationId}`),
+          { senderType: "bot", senderName: "WhatsApp OTP System" }
+        ).catch(() => {});
         
         rateData.lastSent = now;
         rateData.countInHour += 1;
@@ -7586,7 +7702,10 @@ AI News Maker परिवार में आपका हार्दिक �
             }
             for (const key of Object.keys(localTemplates)) {
               if (!metaNames.has(key)) {
-                localTemplates[key].metaSynced = false;
+                delete localTemplates[key];
+                if (centralDb?.useFirestore && typeof centralDb.deleteDoc === "function") {
+                  centralDb.deleteDoc("whatsapp_templates", key).catch(() => {});
+                }
               }
             }
             saveTemplatesDatabase(localTemplates, centralDb);
@@ -7828,6 +7947,7 @@ AI News Maker परिवार में आपका हार्दिक �
       let syncCount = 0;
 
       if (token && wabaId && !token.startsWith("test_") && process.env.NODE_ENV !== "test") {
+        await ensureApiDownAlertTemplate().catch(() => {});
         const metaResp = await fetch(`https://graph.facebook.com/${version}/${wabaId}/message_templates?limit=100`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -8207,9 +8327,135 @@ AI News Maker परिवार में आपका हार्दिक �
    * POST /api/admin/whatsapp/fallback-test
    * Sends a simulated API-down fallback alert test message to Master Admin WhatsApp.
    */
+  const apiDownAlertCooldowns = new Map<string, number>();
+
+  /**
+   * Auto-creates the `api_down_alert` UTILITY template in Meta Graph API for the active WABA
+   * if it does not already exist. Safe to run idempotently on startup or manual sync.
+   */
+  async function ensureApiDownAlertTemplate(): Promise<{ created: boolean; exists: boolean; status?: string }> {
+    const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+    const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1144401681477752").trim();
+    const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+    if (!token || !wabaId || token.startsWith("test_") || process.env.NODE_ENV === "test") {
+      return { created: false, exists: false };
+    }
+
+    try {
+      const listResp = await fetch(
+        `https://graph.facebook.com/${version}/${wabaId}/message_templates?name=api_down_alert`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const listData = await listResp.json().catch(() => ({}));
+      const existing = Array.isArray(listData?.data)
+        ? listData.data.find((t: any) => String(t?.name || "").trim() === "api_down_alert")
+        : null;
+      if (existing) {
+        return { created: false, exists: true, status: String(existing.status || "PENDING") };
+      }
+
+      const payload = {
+        name: "api_down_alert",
+        category: "UTILITY",
+        language: "en_US",
+        components: [
+          {
+            type: "BODY",
+            text: "⚠️ *AI News Maker API / Server Alert*\n\nService: {{1}}\nStatus: {{2}}\nTime: {{3}}\n\nPlease check VPS logs and API keys immediately.",
+            example: {
+              body_text: [["Gemini AI KeyPool", "ALL_API_KEYS_EXHAUSTED (503)", "2026-12-08 23:00 IST"]],
+            },
+          },
+          {
+            type: "FOOTER",
+            text: "AI News Maker System Monitor",
+          },
+        ],
+      };
+
+      const createResp = await fetch(`https://graph.facebook.com/${version}/${wabaId}/message_templates`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      const createData = await createResp.json().catch(() => ({}));
+      if (createResp.ok && createData?.id) {
+        console.log(`[WhatsApp:Templates] Auto-created 'api_down_alert' template on Meta WABA ${wabaId} (id=${createData.id}, status=${createData.status || "PENDING"})`);
+        return { created: true, exists: true, status: String(createData.status || "PENDING") };
+      }
+      console.warn("[WhatsApp:Templates] Could not auto-create api_down_alert:", createData?.error?.message || JSON.stringify(createData));
+      return { created: false, exists: false };
+    } catch (err: any) {
+      console.warn("[WhatsApp:Templates] ensureApiDownAlertTemplate error:", err?.message || err);
+      return { created: false, exists: false };
+    }
+  }
+
+  /**
+   * Sends a real-time WhatsApp API/Server Down Alert to the Master Admin (+91 7000155314)
+   * with a 15-minute cooldown per serviceName to prevent alert storms.
+   */
+  async function sendApiDownWhatsAppAlert(serviceName: string, errorDetails: string): Promise<boolean> {
+    try {
+      const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+      if (!token || token.startsWith("test_") || process.env.NODE_ENV === "test") return false;
+
+      const cooldownKey = String(serviceName || "system").trim().toLowerCase();
+      const now = Date.now();
+      const lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
+      if (now - lastSent < 15 * 60 * 1000) {
+        return false;
+      }
+      apiDownAlertCooldowns.set(cooldownKey, now);
+
+      const targetWaId = normalizeToWaId(process.env.MASTER_ADMIN_ALERT_PHONE || "917000155314");
+      const shortErr = String(errorDetails || "Unknown API error").replace(/\s+/g, " ").trim().slice(0, 180);
+      const timeStr = new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: true });
+      const fallbackText = `⚠️ *AI News Maker API / Server Alert*\n\nService: ${serviceName}\nStatus: ${shortErr}\nTime: ${timeStr}\n\nPlease check VPS logs and API keys immediately.`;
+
+      let sendResult: any = null;
+      try {
+        sendResult = await sendWhatsAppTemplate(targetWaId, "api_down_alert", "en_US", [
+          {
+            type: "body",
+            parameters: [
+              { type: "text", text: String(serviceName).slice(0, 60) },
+              { type: "text", text: shortErr.slice(0, 120) },
+              { type: "text", text: timeStr },
+            ],
+          },
+        ]);
+      } catch (tplErr: any) {
+        console.warn("[WhatsApp:Alert] api_down_alert template send failed, trying direct text:", tplErr?.message || tplErr);
+        sendResult = await sendWhatsAppText(targetWaId, fallbackText);
+      }
+
+      await recordSystemOutboundMessage(
+        targetWaId,
+        fallbackText,
+        String(sendResult?.messages?.[0]?.id || `api-alert-${now}`),
+        { senderType: "bot", senderName: "API Down Monitor" }
+      );
+      console.log(`[WhatsApp:Alert] API down alert dispatched to Master Admin ${maskWaId(targetWaId)} for ${serviceName}`);
+      return true;
+    } catch (err: any) {
+      console.error("[WhatsApp:Alert] Failed to dispatch API down alert:", err?.message || err);
+      return false;
+    }
+  }
+
+  if (process.env.NODE_ENV !== "test") {
+    setTimeout(() => {
+      ensureApiDownAlertTemplate().catch(() => {});
+    }, 4000);
+  }
+
   app.post("/api/admin/whatsapp/fallback-test", requireAdmin, async (req: any, res: any) => {
     try {
-      const targetPhone = normalizeToWaId(String(req.body?.phone || "9669802408"));
+      const targetPhone = normalizeToWaId(String(req.body?.phone || "7000155314"));
       const fallbackMsg = `🚨 *AI News Maker — API-डाउन फ़ॉलबैक अलर्ट टेस्ट*\n\n⚠️ *सिम्युलेटेड अलर्ट:* मुख्य AI / API सेवा अस्थायी रूप से धीमी या अनुपलब्ध होने पर भी आपका WhatsApp फ़ॉलबैक सिस्टम पूरी तरह सक्रिय है।\n🕒 समय (IST): *${new Date().toLocaleString("hi-IN", { timeZone: "Asia/Kolkata" })}*\n✅ सर्वर: *Hostinger VPS (200.97.181.60)*`;
 
       let sentRes: any = null;
@@ -8243,5 +8489,7 @@ AI News Maker परिवार में आपका हार्दिक �
     sendWhatsAppTemplate,
     uploadWhatsAppMedia,
     sendWhatsAppNewsBroadcast,
+    sendApiDownWhatsAppAlert,
+    ensureApiDownAlertTemplate,
   };
 }

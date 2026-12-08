@@ -7672,19 +7672,18 @@ function saveAutomationSettings(settings, centralDb2) {
   }
 }
 function loadTemplatesDatabase(centralDb2) {
-  const result = { ...DEFAULT_SEEDED_TEMPLATES };
   try {
     if (import_fs.default.existsSync(WHATSAPP_TEMPLATES_FILE)) {
       const raw = import_fs.default.readFileSync(WHATSAPP_TEMPLATES_FILE, "utf-8");
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        Object.assign(result, parsed);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
       }
     }
   } catch (err) {
     console.error("[WhatsApp:Templates] Error reading templates file:", err?.message || err);
   }
-  return result;
+  return { ...DEFAULT_SEEDED_TEMPLATES };
 }
 function saveTemplatesDatabase(templates, centralDb2) {
   try {
@@ -8836,6 +8835,78 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
       throw new Error(`Firestore write failed for ${collection}/${docId} (${result?.statusCode || "unknown"})`);
     }
     return result;
+  };
+  const recordSystemOutboundMessage = async (rawWaId, textBody, messageId, opts) => {
+    try {
+      const waId = normalizeToWaId(rawWaId);
+      if (!waId) return;
+      const now = Date.now();
+      const msgId = String(messageId || `sys-out-${now}-${Math.random().toString(36).slice(2, 8)}`);
+      const msgDocId = sha2562(msgId);
+      const conversationId = sha2562(waId);
+      const channelType = opts?.channelType || "official_bot";
+      const channelDisplayNumber = opts?.displayPhoneNumber || (process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+91 99075 30001").trim();
+      const msgRecord = {
+        messageId: msgId,
+        metaMessageId: msgId,
+        conversationId,
+        waId,
+        channelType,
+        channelPhoneNumberId: opts?.phoneNumberId || (process.env.WHATSAPP_PHONE_NUMBER_ID || "").trim(),
+        channelDisplayNumber,
+        direction: "outbound",
+        senderType: opts?.senderType || "bot",
+        senderName: opts?.senderName || "AI News Maker System",
+        messageType: opts?.messageType || "text",
+        type: opts?.messageType || "text",
+        text: textBody,
+        timestamp: now,
+        createdAt: now,
+        status: "sent"
+      };
+      messageCache.set(msgDocId, msgRecord);
+      if (centralDb2?.useFirestore) {
+        centralDb2.writeDoc("whatsapp_messages", msgDocId, msgRecord).catch(() => {
+        });
+      }
+      let existingConv = conversationCache.get(conversationId) || null;
+      if (!existingConv && centralDb2?.readDoc) {
+        try {
+          const convRes = await centralDb2.readDoc("whatsapp_conversations", conversationId);
+          if (convRes?.success && convRes.data) existingConv = convRes.data;
+        } catch {
+        }
+      }
+      const enriched = !existingConv?.customerName ? await enrichCustomerData(waId).catch(() => null) : null;
+      const convUpdates = {
+        ...existingConv || {},
+        conversationId,
+        waId,
+        customerPhone: waId,
+        customerName: existingConv?.customerName || enriched?.fullName || enriched?.name || "",
+        customerEmail: existingConv?.customerEmail || enriched?.email || "",
+        priorityTier: existingConv?.priorityTier || enriched?.planName || "",
+        isPriorityTier: Boolean(existingConv?.isPriorityTier),
+        channel: "whatsapp",
+        channelType: existingConv?.channelType || channelType,
+        channelDisplayNumber: existingConv?.channelDisplayNumber || channelDisplayNumber,
+        handlingMode: existingConv?.handlingMode || "ai",
+        status: existingConv?.status === "closed" ? "open" : existingConv?.status || "open",
+        unreadCount: Number(existingConv?.unreadCount || 0),
+        lastMessage: textBody.slice(0, 240),
+        lastMessageAt: now,
+        lastOutboundAt: now,
+        updatedAt: now,
+        createdAt: existingConv?.createdAt || now
+      };
+      conversationCache.set(conversationId, convUpdates);
+      if (centralDb2?.useFirestore) {
+        centralDb2.writeDoc("whatsapp_conversations", conversationId, convUpdates).catch(() => {
+        });
+      }
+    } catch (recErr) {
+      console.warn("[WhatsApp:InboxSync] Failed to record system outbound message:", recErr?.message || recErr);
+    }
   };
   const claimInboundEvent = async (eventId, messageId) => {
     const tx = await centralDb2.beginTransaction();
@@ -11387,6 +11458,21 @@ _\u0915\u0949\u0907\u0928\u094D\u0938 \u0915\u093E \u0909\u092A\u092F\u094B\u091
             }
           });
         }
+        for (const echo of change?.value?.message_echoes || []) {
+          const toWaId = normalizeToWaId(String(echo?.to || ""));
+          if (!toWaId) continue;
+          const echoText = echo?.type === "text" ? String(echo?.text?.body || "").trim() : `[${String(echo?.type || "media")} sent via WhatsApp Business App]`;
+          if (echoText) {
+            recordSystemOutboundMessage(toWaId, echoText, String(echo?.id || ""), {
+              phoneNumberId: String(meta.phone_number_id || ""),
+              displayPhoneNumber: String(meta.display_phone_number || ""),
+              senderType: "human",
+              senderName: "WhatsApp Business App",
+              messageType: String(echo?.type || "text")
+            }).catch(() => {
+            });
+          }
+        }
       }
     }
     try {
@@ -11479,8 +11565,15 @@ _\u0915\u0949\u0907\u0928\u094D\u0938 \u0915\u093E \u0909\u092A\u092F\u094B\u091
 
 \u2014 AI News Maker (ainewsmaker.online)`;
       try {
-        await sendWhatsAppOtpMessage(destinationWaId, otp, 5);
+        const otpSendResult = await sendWhatsAppOtpMessage(destinationWaId, otp, 5);
         console.log(`[WhatsApp:OTP] OTP sent successfully to ${maskWaId(destinationWaId)}`);
+        recordSystemOutboundMessage(
+          destinationWaId,
+          "\u{1F510} OTP \u092D\u0947\u091C\u093E \u0917\u092F\u093E: ****** (5 \u092E\u093F\u0928\u091F \u0935\u0948\u0927)",
+          String(otpSendResult?.messages?.[0]?.id || `otp-${verificationId}`),
+          { senderType: "bot", senderName: "WhatsApp OTP System" }
+        ).catch(() => {
+        });
         rateData.lastSent = now;
         rateData.countInHour += 1;
         otpRateLimits.set(cleanPhone, rateData);
@@ -13414,7 +13507,11 @@ ${parameters.join(" \u2022 ")}`;
             }
             for (const key of Object.keys(localTemplates)) {
               if (!metaNames.has(key)) {
-                localTemplates[key].metaSynced = false;
+                delete localTemplates[key];
+                if (centralDb2?.useFirestore && typeof centralDb2.deleteDoc === "function") {
+                  centralDb2.deleteDoc("whatsapp_templates", key).catch(() => {
+                  });
+                }
               }
             }
             saveTemplatesDatabase(localTemplates, centralDb2);
@@ -13614,6 +13711,8 @@ ${parameters.join(" \u2022 ")}`;
       let localTemplates = loadTemplatesDatabase(centralDb2);
       let syncCount = 0;
       if (token && wabaId && !token.startsWith("test_") && process.env.NODE_ENV !== "test") {
+        await ensureApiDownAlertTemplate().catch(() => {
+        });
         const metaResp = await fetch(`https://graph.facebook.com/${version}/${wabaId}/message_templates?limit=100`, {
           headers: { Authorization: `Bearer ${token}` }
         });
@@ -13966,9 +14065,121 @@ _\u092F\u0939 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u092
       return res.status(500).json({ success: false, error: err?.message || "Payment demo failed" });
     }
   });
+  const apiDownAlertCooldowns = /* @__PURE__ */ new Map();
+  async function ensureApiDownAlertTemplate() {
+    const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+    const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1144401681477752").trim();
+    const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+    if (!token || !wabaId || token.startsWith("test_") || process.env.NODE_ENV === "test") {
+      return { created: false, exists: false };
+    }
+    try {
+      const listResp = await fetch(
+        `https://graph.facebook.com/${version}/${wabaId}/message_templates?name=api_down_alert`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const listData = await listResp.json().catch(() => ({}));
+      const existing = Array.isArray(listData?.data) ? listData.data.find((t) => String(t?.name || "").trim() === "api_down_alert") : null;
+      if (existing) {
+        return { created: false, exists: true, status: String(existing.status || "PENDING") };
+      }
+      const payload = {
+        name: "api_down_alert",
+        category: "UTILITY",
+        language: "en_US",
+        components: [
+          {
+            type: "BODY",
+            text: "\u26A0\uFE0F *AI News Maker API / Server Alert*\n\nService: {{1}}\nStatus: {{2}}\nTime: {{3}}\n\nPlease check VPS logs and API keys immediately.",
+            example: {
+              body_text: [["Gemini AI KeyPool", "ALL_API_KEYS_EXHAUSTED (503)", "2026-12-08 23:00 IST"]]
+            }
+          },
+          {
+            type: "FOOTER",
+            text: "AI News Maker System Monitor"
+          }
+        ]
+      };
+      const createResp = await fetch(`https://graph.facebook.com/${version}/${wabaId}/message_templates`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+      const createData = await createResp.json().catch(() => ({}));
+      if (createResp.ok && createData?.id) {
+        console.log(`[WhatsApp:Templates] Auto-created 'api_down_alert' template on Meta WABA ${wabaId} (id=${createData.id}, status=${createData.status || "PENDING"})`);
+        return { created: true, exists: true, status: String(createData.status || "PENDING") };
+      }
+      console.warn("[WhatsApp:Templates] Could not auto-create api_down_alert:", createData?.error?.message || JSON.stringify(createData));
+      return { created: false, exists: false };
+    } catch (err) {
+      console.warn("[WhatsApp:Templates] ensureApiDownAlertTemplate error:", err?.message || err);
+      return { created: false, exists: false };
+    }
+  }
+  async function sendApiDownWhatsAppAlert(serviceName, errorDetails) {
+    try {
+      const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+      if (!token || token.startsWith("test_") || process.env.NODE_ENV === "test") return false;
+      const cooldownKey = String(serviceName || "system").trim().toLowerCase();
+      const now = Date.now();
+      const lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
+      if (now - lastSent < 15 * 60 * 1e3) {
+        return false;
+      }
+      apiDownAlertCooldowns.set(cooldownKey, now);
+      const targetWaId = normalizeToWaId(process.env.MASTER_ADMIN_ALERT_PHONE || "917000155314");
+      const shortErr = String(errorDetails || "Unknown API error").replace(/\s+/g, " ").trim().slice(0, 180);
+      const timeStr = new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: true });
+      const fallbackText = `\u26A0\uFE0F *AI News Maker API / Server Alert*
+
+Service: ${serviceName}
+Status: ${shortErr}
+Time: ${timeStr}
+
+Please check VPS logs and API keys immediately.`;
+      let sendResult = null;
+      try {
+        sendResult = await sendWhatsAppTemplate(targetWaId, "api_down_alert", "en_US", [
+          {
+            type: "body",
+            parameters: [
+              { type: "text", text: String(serviceName).slice(0, 60) },
+              { type: "text", text: shortErr.slice(0, 120) },
+              { type: "text", text: timeStr }
+            ]
+          }
+        ]);
+      } catch (tplErr) {
+        console.warn("[WhatsApp:Alert] api_down_alert template send failed, trying direct text:", tplErr?.message || tplErr);
+        sendResult = await sendWhatsAppText(targetWaId, fallbackText);
+      }
+      await recordSystemOutboundMessage(
+        targetWaId,
+        fallbackText,
+        String(sendResult?.messages?.[0]?.id || `api-alert-${now}`),
+        { senderType: "bot", senderName: "API Down Monitor" }
+      );
+      console.log(`[WhatsApp:Alert] API down alert dispatched to Master Admin ${maskWaId(targetWaId)} for ${serviceName}`);
+      return true;
+    } catch (err) {
+      console.error("[WhatsApp:Alert] Failed to dispatch API down alert:", err?.message || err);
+      return false;
+    }
+  }
+  if (process.env.NODE_ENV !== "test") {
+    setTimeout(() => {
+      ensureApiDownAlertTemplate().catch(() => {
+      });
+    }, 4e3);
+  }
   app2.post("/api/admin/whatsapp/fallback-test", requireAdmin, async (req, res) => {
     try {
-      const targetPhone = normalizeToWaId(String(req.body?.phone || "9669802408"));
+      const targetPhone = normalizeToWaId(String(req.body?.phone || "7000155314"));
       const fallbackMsg = `\u{1F6A8} *AI News Maker \u2014 API-\u0921\u093E\u0909\u0928 \u092B\u093C\u0949\u0932\u092C\u0948\u0915 \u0905\u0932\u0930\u094D\u091F \u091F\u0947\u0938\u094D\u091F*
 
 \u26A0\uFE0F *\u0938\u093F\u092E\u094D\u092F\u0941\u0932\u0947\u091F\u0947\u0921 \u0905\u0932\u0930\u094D\u091F:* \u092E\u0941\u0916\u094D\u092F AI / API \u0938\u0947\u0935\u093E \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0927\u0940\u092E\u0940 \u092F\u093E \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927 \u0939\u094B\u0928\u0947 \u092A\u0930 \u092D\u0940 \u0906\u092A\u0915\u093E WhatsApp \u092B\u093C\u0949\u0932\u092C\u0948\u0915 \u0938\u093F\u0938\u094D\u091F\u092E \u092A\u0942\u0930\u0940 \u0924\u0930\u0939 \u0938\u0915\u094D\u0930\u093F\u092F \u0939\u0948\u0964
@@ -14002,7 +14213,9 @@ _\u092F\u0939 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u092
     sendWhatsAppImage,
     sendWhatsAppTemplate,
     uploadWhatsAppMedia,
-    sendWhatsAppNewsBroadcast
+    sendWhatsAppNewsBroadcast,
+    sendApiDownWhatsAppAlert,
+    ensureApiDownAlertTemplate
   };
 }
 
@@ -35166,6 +35379,10 @@ async function executeGeminiWithKeyPool(action, isVip = false) {
   exhaustionErr.attemptedCount = totalAttempted;
   exhaustionErr.errorTypes = Array.from(errorTypesEncountered);
   exhaustionErr.lastError = lastEncounteredErr;
+  if (typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+    waIntegration.sendApiDownWhatsAppAlert("Gemini AI KeyPool", exhaustionErr.message).catch(() => {
+    });
+  }
   throw exhaustionErr;
 }
 function mapAiPoolErrorToUserResponse(err) {
