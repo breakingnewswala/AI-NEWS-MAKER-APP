@@ -32,14 +32,22 @@ interface EPaperJacketEditorProps {
   card: NewsCardData;
   onChange: (updates: Partial<NewsCardData>) => void;
   activeSection?: 'ai-pressnote' | 'content' | 'photos' | 'ads' | 'caption';
+  hideInternalTabs?: boolean;
 }
 
 export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
   card,
   onChange,
   activeSection = 'ai-pressnote',
+  hideInternalTabs = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'ai-pressnote' | 'content' | 'photos' | 'ads' | 'caption'>(activeSection);
+
+  React.useEffect(() => {
+    if (activeSection) {
+      setActiveTab(activeSection);
+    }
+  }, [activeSection]);
   const [selectedAdTab, setSelectedAdTab] = useState<'ad1' | 'ad2'>('ad1');
   const [pressNoteText, setPressNoteText] = useState(card.epaperRawPressNote || '');
   const [linkUrl, setLinkUrl] = useState('');
@@ -262,7 +270,8 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
   return (
     <div className="space-y-4">
       {/* Tab Navigation */}
-      <div className="grid grid-cols-5 gap-1 p-1 bg-neutral-950/80 rounded-xl border border-neutral-800">
+      {!hideInternalTabs && (
+        <div className="grid grid-cols-5 gap-1 p-1 bg-neutral-950/80 rounded-xl border border-neutral-800">
         <button
           type="button"
           onClick={() => setActiveTab('ai-pressnote')}
@@ -324,6 +333,7 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
           <span className="truncate">कैप्शन</span>
         </button>
       </div>
+      )}
 
       {/* 1. AI PRESS NOTE TAB */}
       {activeTab === 'ai-pressnote' && (

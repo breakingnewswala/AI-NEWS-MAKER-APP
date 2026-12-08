@@ -458,11 +458,14 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
   }
 
   const canvas = document.createElement('canvas');
-  const width = 1080;
+  let width = 1080;
   let height = 1350; // 4:5 Instagram Portrait by default
   if (card.aspectRatio === '1:1') height = 1080;
-  if (card.aspectRatio === '3:4') height = 1440;
   if (card.aspectRatio === '9:16') height = 1920;
+  if (card.aspectRatio === '16:9') {
+    width = 1920;
+    height = 1080;
+  }
 
   canvas.width = width;
   canvas.height = height;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Newspaper,
   Download,
@@ -6,7 +6,6 @@ import {
   Upload,
   Trash2,
   Plus,
-  Check,
   LayoutTemplate,
   ShieldCheck,
   Search,
@@ -14,20 +13,41 @@ import {
   Loader2,
   Image as ImageIcon,
   Wand2,
+  Type,
+  Megaphone,
+  ChevronLeft,
+  ChevronRight,
+  Users,
+  Move,
+  CheckCircle2,
 } from 'lucide-react';
 import { NewsCardData, AspectRatio } from '../types';
 import { EPaperJacketEditor } from './EPaperJacketEditor';
 import { CardPreview } from './CardPreview';
 import { renderCardToCanvas, downloadCanvas } from '../lib/CanvasExporter';
 import { getAuthHeaders, getApiUrl } from '../lib/apiConfig';
+import { setActiveHeaderPng } from '../lib/headerUtils';
+import { setActiveFooterPng } from '../lib/footerUtils';
 import { ReporterUser } from './LoginModal';
+
+export type EpaperMarkKey = 'logo' | 'date' | 'suvichar' | 'rni' | 'website' | 'social';
+
+export interface EpaperElementMark {
+  enabled: boolean;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+}
 
 export interface EPaperTemplateItem {
   id: string;
   name: string;
   description?: string;
   isFixed?: boolean;
-  aspectRatio: '4:5' | '3:4' | '1:1';
+  aspectRatio: '4:5' | '16:9' | '9:16' | '1:1';
   epaperTheme: 'subtle-cream' | 'pure-white';
   epaperFontFamily: 'serif-traditional' | 'serif-martel' | 'sans-modern' | 'baloo';
   epaperStoryLayout: '2_equal_cols' | 'story_with_highlights' | '2_cols_with_quote' | '2_cols_with_highlights';
@@ -46,7 +66,13 @@ export interface EPaperTemplateItem {
   headerHeightPct?: number;
   footerHeightPct?: number;
   safeMarginPx?: number;
+  rniNumber?: string;
+  suvicharText?: string;
+  defaultHeaderStyle?: string;
+  defaultFooterStyle?: string;
+  elementMarks?: Record<string, EpaperElementMark>;
   assignedToEmail?: string;
+  assignedPlanTier?: string;
 }
 
 interface EPaperStudioModuleProps {
@@ -54,78 +80,128 @@ interface EPaperStudioModuleProps {
   isAdmin?: boolean;
 }
 
+const DEFAULT_ELEMENT_MARKS: Record<EpaperMarkKey, EpaperElementMark> = {
+  logo: { enabled: true, label: 'लोगो (Logo)', x: 4, y: 2, width: 18, height: 8, color: '#f59e0b' },
+  date: { enabled: true, label: 'दिनांक (Date)', x: 72, y: 3, width: 24, height: 5, color: '#38bdf8' },
+  rni: { enabled: true, label: 'RNI नंबर', x: 24, y: 2, width: 26, height: 4, color: '#f43f5e' },
+  suvichar: { enabled: true, label: 'सुविचार (Suvichar)', x: 10, y: 12, width: 80, height: 5, color: '#a855f7' },
+  website: { enabled: true, label: 'वेबसाइट', x: 6, y: 95, width: 38, height: 4, color: '#10b981' },
+  social: { enabled: true, label: 'सोशल मीडिया (@)', x: 56, y: 95, width: 38, height: 4, color: '#ec4899' },
+};
+
+const NEWSPAPER_HEADER_PRESETS = [
+  { id: 'classic_masthead', label: '1. दैनिक समाचार क्लासिक मास्टहेड' },
+  { id: 'bureau_edition', label: '2. राष्ट्रीय ब्यूरो व RNI मास्टहेड' },
+  { id: 'breaking_bulletin', label: '3. ब्रेकिंग न्यूज़ विशेष एडिशन' },
+];
+
+const NEWSPAPER_FOOTER_PRESETS = [
+  { id: 'newspaper_rni_social', label: '1. क्लासिक RNI + सोशल मीडिया पट्टी' },
+  { id: 'daily_page_footer', label: '2. दैनिक पृष्ठ संख्या + संपर्क फुटर' },
+  { id: 'whatsapp_reader_bar', label: '3. WhatsApp एडिशन रीडर बार' },
+];
+
+const STUDIO_STEPS: Array<{
+  id: 1 | 2 | 3 | 4 | 5;
+  shortLabel: string;
+  label: string;
+  editorSection?: 'ai-pressnote' | 'content' | 'photos' | 'ads' | 'caption';
+}> = [
+  { id: 1, shortLabel: '1. फ्रेम/हेडर', label: '1. साइज, टेम्पलेट व हेडर/फुटर' },
+  { id: 2, shortLabel: '2. प्रेस नोट', label: '2. होम फ़ीड / AI प्रेस नोट', editorSection: 'ai-pressnote' },
+  { id: 3, shortLabel: '3. खबर/फ़ॉन्ट', label: '3. खबर, अखबारी फ़ॉन्ट व कॉलम', editorSection: 'content' },
+  { id: 4, shortLabel: '4. फोटो (1-3)', label: '4. मल्टी-फोटो ग्रिड व क्रॉप', editorSection: 'photos' },
+  { id: 5, shortLabel: '5. विज्ञापन/डाउनलोड', label: '5. विज्ञापन, कैप्शन व एक्सपोर्ट', editorSection: 'ads' },
+];
+
 export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   currentUser,
   isAdmin = false,
 }) => {
   const [subMode, setSubMode] = useState<'studio' | 'generator'>('studio');
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [step5SubView, setStep5SubView] = useState<'ads' | 'caption'>('ads');
+
   const [templates, setTemplates] = useState<EPaperTemplateItem[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
 
-  // Home feed news selector
   const [homeFeedPosts, setHomeFeedPosts] = useState<any[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [feedSearch, setFeedSearch] = useState('');
   const [showFeedPicker, setShowFeedPicker] = useState(false);
 
-  // Export state
+  // Plan-wise user accounts (Admin Generator)
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [userPlanFilter, setUserPlanFilter] = useState<'all' | 'basic' | 'advance' | 'professional' | 'ultra'>('all');
+  const [userSearch, setUserSearch] = useState('');
+
   const [isExporting, setIsExporting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  // Active E-Paper Card state (100% compatible with CardPreview & CanvasExporter 'jacket-epaper')
-  const [card, setCard] = useState<NewsCardData>(() => ({
-    id: `epaper-${Date.now()}`,
-    headline: 'शहर में प्रशासन की बड़ी कार्रवाई, अतिक्रमण हटाने चला विशेष अभियान',
-    epaperHeadline: 'शहर में प्रशासन की बड़ी कार्रवाई, अतिक्रमण हटाने चला विशेष अभियान',
-    epaperSubHeadline: 'सुबह से पुलिस और नगर निगम अमले ने मुख्य मार्गों पर चलाया संयुक्त अभियान',
-    epaperKicker: 'विशेष रिपोर्ट',
-    epaperCity: 'भोपाल',
-    epaperByline: `✍️ ${currentUser?.fullName || currentUser?.name || 'विशेष संवाददाता'}`,
-    epaperArticleBody:
-      'शहर के प्रमुख चौराहों और मुख्य बाजार क्षेत्र में यातायात व्यवस्था को सुगम बनाने के लिए प्रशासन ने मंगलवार सुबह विशेष अभियान शुरू किया। नगर निगम और यातायात पुलिस की संयुक्त टीम ने मुख्य मार्ग के दोनों ओर किए गए अस्थायी अतिक्रमण को हटाया। अधिकारियों ने स्पष्ट किया कि पैदल यात्रियों और वाहन चालकों की सुविधा के लिए यह कार्रवाई आगे भी जारी रहेगी। स्थानीय व्यापारियों से भी निर्धारित सीमा के भीतर ही सामग्री रखने की अपील की गई है।',
-    epaperHighlightsTitle: 'कार्रवाई के मुख्य बिंदु',
-    epaperHighlights: [
-      'नगर निगम और पुलिस की संयुक्त टीम ने मुख्य मार्ग पर की कार्रवाई',
-      'यातायात सुगम बनाने के लिए अस्थायी अतिक्रमण हटाए गए',
-      'व्यापारियों को निर्धारित सीमा में व्यवसाय करने की समझाइश',
-    ],
-    epaperQuoteText: 'शहर की यातायात व्यवस्था सुधारने के लिए यह अभियान नियमित रूप से जारी रहेगा।',
-    epaperQuoteSpeaker: 'प्रशासनिक अधिकारी',
-    epaperShowQuote: false,
-    epaperPromoTagline: `📢 अब आप भी भेजें अपनी खबर: ${currentUser?.mobileNumber || '9669802408'}`,
-    epaperTheme: 'subtle-cream',
-    epaperFontFamily: 'serif-traditional',
-    epaperStoryLayout: '2_equal_cols',
-    epaperPhotoLayout: '1_top',
-    epaperPhotoHeightMode: 'normal',
-    epaperFontSize: 18,
-    epaperDropCap: true,
-    epaperBalanceColumns: true,
-    frameDesign: 'jacket-epaper',
-    aspectRatio: '4:5',
-    epaperTemplateId: 'epaper-fixed-classic-2col',
-    location: 'भोपाल, मध्य प्रदेश',
-    channelName: currentUser?.channelName || 'AI NEWS MAKER',
-    website: currentUser?.website || 'ainewsmaker.online',
-    mobileNumber: currentUser?.mobileNumber || '9669802408',
-    socialHandle: currentUser?.socialHandle || '@ainewsmaker',
-    headerPosition: 'top',
-    showHeader: true,
-    showFooter: true,
-    showDate: true,
-    showLocation: true,
-    headerType: 'default',
-    footerType: 'default',
-    images: { main: '' },
-    imagePositions: { main: { x: 50, y: 50, zoom: 1 } },
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  } as unknown as NewsCardData));
+  const buildSampleTestCard = (): NewsCardData =>
+    ({
+      id: `epaper-${Date.now()}`,
+      headline: 'शहर में प्रशासन की बड़ी कार्रवाई, अतिक्रमण हटाने चला विशेष अभियान',
+      epaperHeadline: 'शहर में प्रशासन की बड़ी कार्रवाई, अतिक्रमण हटाने चला विशेष अभियान',
+      epaperSubHeadline: 'सुबह से पुलिस और नगर निगम अमले ने मुख्य मार्गों पर चलाया संयुक्त अभियान',
+      epaperKicker: 'विशेष रिपोर्ट',
+      epaperCity: 'भोपाल',
+      epaperByline: `${currentUser?.fullName || currentUser?.name || 'विशेष संवाददाता'}, भोपाल`,
+      epaperArticleBody:
+        'भोपाल। शहर के प्रमुख चौराहों और मुख्य बाजार क्षेत्र में यातायात व्यवस्था को सुगम बनाने के लिए प्रशासन ने मंगलवार सुबह विशेष अभियान शुरू किया। नगर निगम और यातायात पुलिस की संयुक्त टीम ने मुख्य मार्ग के दोनों ओर किए गए अस्थायी अतिक्रमण को हटाया। अधिकारियों ने स्पष्ट किया कि पैदल यात्रियों और वाहन चालकों की सुविधा के लिए यह कार्रवाई आगे भी जारी रहेगी। स्थानीय व्यापारियों से भी निर्धारित सीमा के भीतर ही सामग्री रखने की अपील की गई है ताकि यातायात बाधित न हो।',
+      epaperHighlightsTitle: 'कार्रवाई के मुख्य बिंदु',
+      epaperHighlights: [
+        'नगर निगम और पुलिस की संयुक्त टीम ने मुख्य मार्ग पर की कार्रवाई',
+        'यातायात सुगम बनाने के लिए अस्थायी अतिक्रमण हटाए गए',
+        'व्यापारियों को निर्धारित सीमा में व्यवसाय करने की समझाइश',
+      ],
+      epaperQuoteText: 'शहर की यातायात व्यवस्था सुधारने के लिए यह अभियान नियमित रूप से जारी रहेगा।',
+      epaperQuoteSpeaker: 'प्रशासनिक अधिकारी',
+      epaperShowQuote: false,
+      epaperPromoTagline: `📢 अब आप भी भेजें अपनी खबर: ${currentUser?.mobileNumber || '9669802408'}`,
+      epaperTheme: 'subtle-cream',
+      epaperFontFamily: 'serif-traditional',
+      epaperStoryLayout: '2_equal_cols',
+      epaperPhotoLayout: '1_top',
+      epaperPhotoHeightMode: 'normal',
+      epaperFontSize: 18,
+      headlineFontSize: 28,
+      epaperDropCap: true,
+      epaperBalanceColumns: true,
+      epaperRniNumber: 'RNI: MPHIN/2026/001',
+      epaperSuvichar: 'सत्य, तथ्य और निष्पक्ष पत्रकारिता ही लोकतंत्र की शक्ति है।',
+      frameDesign: 'jacket-epaper',
+      aspectRatio: '4:5',
+      epaperTemplateId: 'epaper-fixed-classic-2col',
+      location: 'भोपाल, मध्य प्रदेश',
+      brandName: currentUser?.channelName || 'BREAKING NEWS WALA',
+      channelName: currentUser?.channelName || 'BREAKING NEWS WALA',
+      customLogoUrl: currentUser?.channelLogoUrl || '/assets/breaking_news_wala_logo.svg',
+      websiteUrl: currentUser?.website || 'breakingnewswala.com',
+      whatsappNumber: currentUser?.mobileNumber || '9669802408',
+      socialHandle: currentUser?.socialHandle || '@breakingnewswala',
+      showMasterBranding: true,
+      headerPosition: 'top',
+      showHeader: true,
+      showFooter: true,
+      showDate: true,
+      showLocation: true,
+      showWebsite: true,
+      showMobileNumber: true,
+      images: { main: '/assets/sample_news_bus.svg' },
+      imagePositions: { main: { x: 50, y: 50, zoom: 1 } },
+      epaperPhotoCaption: 'मुख्य मार्ग पर अतिक्रमण हटाती प्रशासन और पुलिस की संयुक्त टीम।',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    } as unknown as NewsCardData);
 
-  // Template Generator form state (Admin / Master Admin only)
+  const [card, setCard] = useState<NewsCardData>(() => buildSampleTestCard());
+
+  // Template Generator form state (Admin & Master Admin)
   const [genName, setGenName] = useState('कस्टम ई-पेपर एडिशन');
   const [genDesc, setGenDesc] = useState('कस्टम हेडर व फुटर PNG के साथ 100% सेफ ज़ोन न्यूज़पेपर लेआउट');
-  const [genRatio, setGenRatio] = useState<'4:5' | '3:4' | '1:1'>('4:5');
+  const [genRatio, setGenRatio] = useState<'4:5' | '16:9' | '9:16' | '1:1'>('4:5');
   const [genTheme, setGenTheme] = useState<'subtle-cream' | 'pure-white'>('subtle-cream');
   const [genFont, setGenFont] = useState<'serif-traditional' | 'serif-martel' | 'sans-modern' | 'baloo'>('serif-traditional');
   const [genStoryLayout, setGenStoryLayout] = useState<'2_equal_cols' | 'story_with_highlights' | '2_cols_with_quote' | '2_cols_with_highlights'>('2_equal_cols');
@@ -136,12 +212,27 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   const [genFooterPct, setGenFooterPct] = useState(6);
   const [genSafeMarginPx, setGenSafeMarginPx] = useState(50);
   const [genAssignedEmail, setGenAssignedEmail] = useState('');
+  const [genAssignedPlanTier, setGenAssignedPlanTier] = useState('');
+  const [genRniNumber, setGenRniNumber] = useState('RNI: MPHIN/2026/001');
+  const [genSuvicharText, setGenSuvicharText] = useState('सत्य, तथ्य और निष्पक्ष पत्रकारिता ही लोकतंत्र की शक्ति है।');
+  const [genHeaderStyle, setGenHeaderStyle] = useState('classic_masthead');
+  const [genFooterStyle, setGenFooterStyle] = useState('newspaper_rni_social');
+  const [elementMarks, setElementMarks] = useState<Record<EpaperMarkKey, EpaperElementMark>>(() => ({
+    ...DEFAULT_ELEMENT_MARKS,
+  }));
+  const [selectedMarkKey, setSelectedMarkKey] = useState<EpaperMarkKey>('logo');
+  const genCanvasRef = useRef<HTMLDivElement | null>(null);
   const [isSavingTpl, setIsSavingTpl] = useState(false);
+
+  // Google Gemini Raw Script inside Generator
+  const [genRawScript, setGenRawScript] = useState('');
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
 
   const loadTemplates = async () => {
     setLoadingTemplates(true);
     try {
-      const resp = await fetch(getApiUrl('/api/epaper-templates'));
+      const emailQ = !isAdmin && currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : '';
+      const resp = await fetch(getApiUrl(`/api/epaper-templates${emailQ}`));
       const data = await resp.json();
       if (data?.success && Array.isArray(data.templates)) {
         setTemplates(data.templates);
@@ -161,28 +252,72 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     setLoadingFeed(false);
   };
 
+  const loadUsers = async () => {
+    if (!isAdmin) return;
+    setLoadingUsers(true);
+    try {
+      const resp = await fetch(getApiUrl('/api/users'), { headers: getAuthHeaders() });
+      const data = await resp.json();
+      const list = Array.isArray(data) ? data : Array.isArray(data?.users) ? data.users : [];
+      setAllUsers(list);
+    } catch {}
+    setLoadingUsers(false);
+  };
+
   useEffect(() => {
     loadTemplates();
     loadHomeFeed();
-  }, []);
+    if (isAdmin) loadUsers();
+  }, [isAdmin]);
+
+  const normalizePlanTier = (u: any): 'basic' | 'advance' | 'professional' | 'ultra' => {
+    const raw = String(u?.tier || u?.planName || u?.subscriptionTier || 'basic').toLowerCase();
+    if (raw.includes('vip') || raw.includes('ultra')) return 'ultra';
+    if (raw.includes('pro')) return 'professional';
+    if (raw.includes('adv')) return 'advance';
+    return 'basic';
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return allUsers.filter((u) => {
+      const tier = normalizePlanTier(u);
+      if (userPlanFilter !== 'all' && tier !== userPlanFilter) return false;
+      if (!q) return true;
+      return (
+        String(u?.email || '').toLowerCase().includes(q) ||
+        String(u?.fullName || u?.name || '').toLowerCase().includes(q) ||
+        String(u?.channelName || u?.channelNameHi || '').toLowerCase().includes(q)
+      );
+    });
+  }, [allUsers, userPlanFilter, userSearch]);
 
   const updateCard = (updates: Partial<NewsCardData>) => {
     setCard((prev) => ({ ...prev, ...updates, updatedAt: Date.now() }));
   };
 
   const applyTemplateToCard = (tpl: EPaperTemplateItem) => {
-    updateCard({
-      epaperTemplateId: tpl.id,
-      aspectRatio: tpl.aspectRatio as AspectRatio,
-      epaperTheme: tpl.epaperTheme,
-      epaperFontFamily: tpl.epaperFontFamily,
-      epaperStoryLayout: tpl.epaperStoryLayout,
-      epaperPhotoLayout: tpl.epaperPhotoLayout,
-      epaperDropCap: tpl.epaperDropCap !== false,
-      customHeaderUrl: tpl.customHeaderUrl || '',
-      customFooterUrl: tpl.customFooterUrl || '',
-      headerType: tpl.customHeaderUrl ? 'custom' : 'default',
-      footerType: tpl.customFooterUrl ? 'custom' : 'default',
+    setCard((prev) => {
+      const hdrPatch = setActiveHeaderPng(prev, tpl.customHeaderUrl || undefined, 'jacket-epaper');
+      const ftrPatch = setActiveFooterPng({ ...prev, ...hdrPatch }, tpl.customFooterUrl || undefined);
+      return {
+        ...prev,
+        ...hdrPatch,
+        ...ftrPatch,
+        epaperTemplateId: tpl.id,
+        aspectRatio: tpl.aspectRatio as AspectRatio,
+        epaperTheme: tpl.epaperTheme,
+        epaperFontFamily: tpl.epaperFontFamily,
+        epaperStoryLayout: tpl.epaperStoryLayout,
+        epaperPhotoLayout: tpl.epaperPhotoLayout,
+        epaperDropCap: tpl.epaperDropCap !== false,
+        epaperRniNumber: tpl.rniNumber || prev.epaperRniNumber,
+        epaperSuvichar: tpl.suvicharText ?? prev.epaperSuvichar,
+        epaperHeaderStyle: tpl.defaultHeaderStyle || prev.epaperHeaderStyle,
+        epaperFooterStyle: tpl.defaultFooterStyle || prev.epaperFooterStyle,
+        epaperElementMarks: (tpl.elementMarks as any) || prev.epaperElementMarks,
+        updatedAt: Date.now(),
+      };
     });
     setStatusMsg(`✅ टेम्पलेट "${tpl.name}" (${tpl.aspectRatio}) लागू किया गया`);
     setTimeout(() => setStatusMsg(null), 3000);
@@ -202,7 +337,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       epaperArticleBody: desc || card.epaperArticleBody,
       images: {
         ...card.images,
-        main: imgUrl || card.images?.main || '',
+        main: imgUrl || card.images?.main || '/assets/sample_news_bus.svg',
       },
     });
     setShowFeedPicker(false);
@@ -225,7 +360,11 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     }
   };
 
-  const handlePngUpload = (e: React.ChangeEvent<HTMLInputElement>, target: 'header' | 'footer', applyToStudioToo?: boolean) => {
+  const handlePngUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'header' | 'footer',
+    applyToStudioToo?: boolean
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -233,13 +372,84 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       const dataUrl = String(reader.result || '');
       if (target === 'header') {
         setGenHeaderPng(dataUrl);
-        if (applyToStudioToo) updateCard({ customHeaderUrl: dataUrl, headerType: 'custom' });
+        if (applyToStudioToo) {
+          setCard((prev) => ({
+            ...prev,
+            ...setActiveHeaderPng(prev, dataUrl, 'jacket-epaper'),
+            updatedAt: Date.now(),
+          }));
+          setStatusMsg('✅ कस्टम हेडर PNG लाइव प्रीव्यू पर लागू हो गया');
+        }
       } else {
         setGenFooterPng(dataUrl);
-        if (applyToStudioToo) updateCard({ customFooterUrl: dataUrl, footerType: 'custom' });
+        if (applyToStudioToo) {
+          setCard((prev) => ({
+            ...prev,
+            ...setActiveFooterPng(prev, dataUrl),
+            updatedAt: Date.now(),
+          }));
+          setStatusMsg('✅ कस्टम फुटर PNG लाइव प्रीव्यू पर लागू हो गया');
+        }
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleResetHeaderOrFooter = (target: 'header' | 'footer') => {
+    setCard((prev) => ({
+      ...prev,
+      ...(target === 'header'
+        ? setActiveHeaderPng(prev, undefined, 'jacket-epaper')
+        : setActiveFooterPng(prev, undefined)),
+      updatedAt: Date.now(),
+    }));
+    setStatusMsg(target === 'header' ? 'डिफ़ॉल्ट हेडर बहाल' : 'डिफ़ॉल्ट फुटर बहाल');
+  };
+
+  const handleGeminiRawScriptGenerate = async () => {
+    if (!genRawScript.trim()) {
+      setStatusMsg('⚠️ कृपया Google Gemini के लिए रॉ स्क्रिप्ट दर्ज करें');
+      return;
+    }
+    setIsGeneratingAi(true);
+    setStatusMsg(null);
+    try {
+      const resp = await fetch(getApiUrl('/api/process-epaper-pressnote'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          pressNoteText: genRawScript.trim(),
+          city: card.epaperCity || 'भोपाल',
+          reporterName: card.epaperByline || 'विशेष संवाददाता',
+          aiProvider: 'gemini',
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok || !json?.data) {
+        throw new Error(json?.error || 'Gemini AI प्रोसेसिंग विफल');
+      }
+      const d = json.data;
+      updateCard({
+        epaperRawPressNote: genRawScript.trim(),
+        epaperCity: d.epaperCity || card.epaperCity,
+        epaperKicker: d.epaperKicker || card.epaperKicker,
+        headline: d.epaperHeadline || card.headline,
+        epaperHeadline: d.epaperHeadline || card.epaperHeadline,
+        epaperSubHeadline: d.epaperSubHeadline || card.epaperSubHeadline,
+        epaperByline: d.epaperByline || card.epaperByline,
+        epaperArticleBody: d.epaperArticleBody || card.epaperArticleBody,
+        epaperHighlightsTitle: d.epaperHighlightsTitle || card.epaperHighlightsTitle,
+        epaperHighlights: Array.isArray(d.epaperHighlights) ? d.epaperHighlights : card.epaperHighlights,
+        epaperQuoteText: d.epaperQuoteText || card.epaperQuoteText,
+        epaperQuoteSpeaker: d.epaperQuoteSpeaker || card.epaperQuoteSpeaker,
+        summary: d.summary || card.summary,
+      });
+      setStatusMsg('✅ Google Gemini ने रॉ स्क्रिप्ट से ई-पेपर खबर तैयार कर दी है!');
+    } catch (err: any) {
+      setStatusMsg(`❌ ${err?.message || 'Gemini त्रुटि'}`);
+    } finally {
+      setIsGeneratingAi(false);
+    }
   };
 
   const handleSaveTemplate = async () => {
@@ -270,7 +480,13 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           headerHeightPct: genHeaderPct,
           footerHeightPct: genFooterPct,
           safeMarginPx: genSafeMarginPx,
+          rniNumber: genRniNumber.trim(),
+          suvicharText: genSuvicharText.trim(),
+          defaultHeaderStyle: genHeaderStyle,
+          defaultFooterStyle: genFooterStyle,
+          elementMarks,
           assignedToEmail: genAssignedEmail.trim().toLowerCase(),
+          assignedPlanTier: genAssignedPlanTier,
         }),
       });
       const data = await resp.json();
@@ -278,7 +494,11 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
         throw new Error(data?.error || 'सेव करने में त्रुटि');
       }
       if (Array.isArray(data.templates)) setTemplates(data.templates);
-      setStatusMsg('✅ नया ई-पेपर टेम्पलेट सफलतापूर्वक सेव व प्रकाशित हो गया!');
+      setStatusMsg(
+        genAssignedEmail
+          ? `✅ टेम्पलेट सेव व ${genAssignedEmail} की प्रोफ़ाइल में अटैच हो गया!`
+          : '✅ नया ई-पेपर टेम्पलेट सफलतापूर्वक सेव व प्रकाशित हो गया!'
+      );
       setSubMode('studio');
       if (data.template) applyTemplateToCard(data.template);
     } catch (err: any) {
@@ -311,26 +531,31 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   }, [homeFeedPosts, feedSearch]);
 
   const ratioDimensionsLabel =
-    card.aspectRatio === '3:4'
-      ? '1080×1440 px (3:4)'
+    card.aspectRatio === '16:9'
+      ? '1920×1080 px (16:9)'
+      : card.aspectRatio === '9:16'
+      ? '1080×1920 px (9:16 Story)'
       : card.aspectRatio === '1:1'
       ? '1080×1080 px (1:1)'
       : '1080×1350 px (4:5)';
 
+  const activeHeaderSet = Boolean(card.headersByDesign?.['jacket-epaper'] || card.customHeaderPng);
+  const activeFooterSet = Boolean(card.footersByDesign?.['jacket-epaper'] || card.customFooterPng);
+
   return (
-    <div className="p-4 sm:p-6 border-t border-slate-800 bg-slate-950/70 space-y-5 text-left">
-      {/* Top Bar: Studio vs Template Generator (Admin & Master Admin) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+    <div className="p-3 sm:p-5 border-t border-slate-800 bg-slate-950/80 space-y-4 text-left">
+      {/* Top Header Bar: Studio vs Template Generator */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
         <div>
           <h4 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
             <Newspaper className="w-5 h-5 text-amber-400" />
-            <span>WhatsApp एडिशन ई-पेपर मॉड्यूल (100% प्रामाणिक अखबार शैली)</span>
+            <span>WhatsApp एडिशन ई-पेपर स्टूडियो</span>
             <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-black">
               ADMIN LIVE
             </span>
           </h4>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            कस्टमाइज़ हेडर/फुटर PNG, सेफ ज़ोन कैनवास मार्किंग, होम फ़ीड/मैन्युअल प्रेस नोट और 4:5 • 3:4 • 1:1 एक्सपोर्ट।
+            4:5 • 16:9 • 9:16 • 1:1 | कस्टम हेडर/फुटर PNG | कैनवास मार्किंग | Google Gemini AI
           </p>
         </div>
 
@@ -338,7 +563,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           <button
             type="button"
             onClick={() => setSubMode('studio')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
               subMode === 'studio'
                 ? 'bg-amber-400 text-slate-950 shadow-md'
                 : 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
@@ -351,14 +576,14 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             <button
               type="button"
               onClick={() => setSubMode('generator')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
                 subMode === 'generator'
                   ? 'bg-purple-500 text-white shadow-md'
                   : 'bg-slate-900 text-purple-300 border border-purple-500/40 hover:bg-purple-500/20'
               }`}
             >
               <Wand2 className="w-3.5 h-3.5" />
-              <span>ई-पेपर टेम्पलेट जेनरेटर</span>
+              <span>ई-पेपर जेनरेटर</span>
             </button>
           )}
         </div>
@@ -371,382 +596,824 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       )}
 
       {subMode === 'studio' ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          {/* Left Column: Controls, Templates, Source Picker, EPaperJacketEditor */}
-          <div className="xl:col-span-7 space-y-4">
-            {/* 1. Canvas Ratio & Home Feed Picker */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-black text-slate-300 mr-1">कैनवास साइज़:</span>
-                  {(['4:5', '3:4', '1:1'] as const).map((r) => (
+        <div className="space-y-4">
+          {/* MOBILE FROZEN HEADER BAR (Photo News Studio UX: Left Preview + Right Steps) */}
+          <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="w-[142px] shrink-0">
+                <CardPreview card={card} onChange={updateCard} showPreviewWatermark={true} />
+                <div className="text-[9px] text-center text-amber-300 font-bold mt-1 truncate">
+                  {ratioDimensionsLabel}
+                </div>
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-black text-amber-300">स्टेप {activeStep}/5</span>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={handleDownloadEpaper}
+                    className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                  >
+                    {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                    <span>डाउनलोड</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-1">
+                  {STUDIO_STEPS.map((st) => (
                     <button
-                      key={r}
+                      key={st.id}
                       type="button"
-                      onClick={() => updateCard({ aspectRatio: r as AspectRatio })}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer border transition ${
-                        card.aspectRatio === r
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
-                          : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
+                      onClick={() => setActiveStep(st.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-black text-left transition cursor-pointer ${
+                        activeStep === st.id
+                          ? 'bg-red-600 text-white shadow'
+                          : 'bg-slate-900 text-slate-300 border border-slate-800'
                       }`}
                     >
-                      {r}
+                      {st.shortLabel}
                     </button>
                   ))}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowFeedPicker(!showFeedPicker)}
-                  className="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-xs font-black cursor-pointer flex items-center gap-1.5"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                  <span>होम फ़ीड से खबर चुनें</span>
-                </button>
               </div>
-
-              {showFeedPicker && (
-                <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={feedSearch}
-                      onChange={(e) => setFeedSearch(e.target.value)}
-                      placeholder="होम फ़ीड की खबर खोजें..."
-                      className="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:border-sky-400 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={loadHomeFeed}
-                      className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
-                      title="रीफ्रेश करें"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingFeed ? 'animate-spin' : ''}`} />
-                    </button>
-                  </div>
-                  <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-                    {filteredPosts.length === 0 ? (
-                      <p className="text-[11px] text-slate-500 text-center py-3">कोई खबर नहीं मिली</p>
-                    ) : (
-                      filteredPosts.map((p, idx) => (
-                        <button
-                          key={p.id || idx}
-                          type="button"
-                          onClick={() => applyHomeFeedPost(p)}
-                          className="w-full p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left flex items-center gap-2.5 cursor-pointer transition"
-                        >
-                          {p.imageUrl && (
-                            <img src={p.imageUrl} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-white truncate">{p.title}</p>
-                            <p className="text-[10px] text-slate-400 truncate">
-                              {p.location || p.category || 'ताज़ा समाचार'}
-                            </p>
-                          </div>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Fixed + Custom E-Paper Templates */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1">
-                    <LayoutTemplate className="w-3.5 h-3.5" />
-                    <span>ई-पेपर टेम्पलेट्स (फिक्स्ड + कस्टम हेडर/फुटर):</span>
-                  </span>
-                  {loadingTemplates && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
-                </div>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {templates.map((tpl) => {
-                    const active = card.epaperTemplateId === tpl.id;
-                    return (
-                      <div
-                        key={tpl.id}
-                        className={`shrink-0 px-3 py-2 rounded-xl border text-left transition flex items-center gap-2 ${
-                          active
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => applyTemplateToCard(tpl)}
-                          className="text-left cursor-pointer"
-                        >
-                          <div className="text-[11px] font-black flex items-center gap-1.5">
-                            <span>{tpl.name}</span>
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-black/40 text-amber-300">
-                              {tpl.aspectRatio}
-                            </span>
-                          </div>
-                          <div className="text-[9px] text-slate-400">
-                            {tpl.isFixed ? 'फिक्स्ड डिज़ाइन' : 'कस्टम PNG टेम्पलेट'}
-                          </div>
-                        </button>
-                        {isAdmin && !tpl.isFixed && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTemplate(tpl.id)}
-                            className="p-1 text-rose-400 hover:text-rose-300 cursor-pointer"
-                            title="हटाएँ"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Quick Custom Header & Footer PNG Override */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
-                <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-500/40 cursor-pointer text-[11px] font-bold text-slate-300">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <Upload className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span className="truncate">कस्टम हेडर PNG ({card.customHeaderUrl ? 'सेट है' : 'डिफ़ॉल्ट'})</span>
-                  </span>
-                  <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'header', true)} />
-                  {card.customHeaderUrl && (
-                    <button
-                      type="button"
-                      onClick={(ev) => {
-                        ev.preventDefault();
-                        updateCard({ customHeaderUrl: '', headerType: 'default' });
-                      }}
-                      className="text-rose-400 text-[10px] font-black"
-                    >
-                      रीसेट
-                    </button>
-                  )}
-                </label>
-
-                <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-500/40 cursor-pointer text-[11px] font-bold text-slate-300">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <Upload className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">कस्टम फुटर PNG ({card.customFooterUrl ? 'सेट है' : 'डिफ़ॉल्ट'})</span>
-                  </span>
-                  <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'footer', true)} />
-                  {card.customFooterUrl && (
-                    <button
-                      type="button"
-                      onClick={(ev) => {
-                        ev.preventDefault();
-                        updateCard({ customFooterUrl: '', footerType: 'default' });
-                      }}
-                      className="text-rose-400 text-[10px] font-black"
-                    >
-                      रीसेट
-                    </button>
-                  )}
-                </label>
-              </div>
-            </div>
-
-            {/* 2. Full 5-Tab Newspaper Engine (Press Note AI, Story/Fonts, 0-3 Photos, Dual Ads, Caption) */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
-              <EPaperJacketEditor card={card} onChange={updateCard} />
             </div>
           </div>
 
-          {/* Right Column: Live WYSIWYG Preview + HD Download */}
-          <div className="xl:col-span-5 space-y-3 xl:sticky xl:top-20">
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" />
-                  <span>लाइव ई-पेपर प्रीव्यू ({ratioDimensionsLabel})</span>
-                </span>
-                <button
-                  type="button"
-                  disabled={isExporting}
-                  onClick={handleDownloadEpaper}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                  <span>{isExporting ? 'एक्सपोर्ट हो रहा है...' : 'HD ई-पेपर डाउनलोड'}</span>
-                </button>
+          {/* DESKTOP & MOBILE MAIN WORKSPACE */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-16 space-y-3">
+              <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-3.5 space-y-3 shadow-2xl">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4" />
+                    <span>फ़्रीज़ लाइव प्रीव्यू • {ratioDimensionsLabel}</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={handleDownloadEpaper}
+                    className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                    <span>{isExporting ? 'एक्सपोर्ट...' : 'HD डाउनलोड'}</span>
+                  </button>
+                </div>
+
+                <div className="flex justify-center bg-black/50 rounded-xl p-2 border border-slate-800">
+                  <div className={`w-full ${card.aspectRatio === '16:9' ? 'max-w-[440px]' : card.aspectRatio === '9:16' ? 'max-w-[290px]' : 'max-w-[380px]'}`}>
+                    <CardPreview card={card} onChange={updateCard} showPreviewWatermark={true} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 space-y-3">
+              <div className="hidden lg:grid grid-cols-5 gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl">
+                {STUDIO_STEPS.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setActiveStep(st.id)}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-black transition cursor-pointer text-center ${
+                      activeStep === st.id
+                        ? 'bg-red-600 text-white shadow-md'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {st.shortLabel}
+                  </button>
+                ))}
               </div>
 
-              <div className="flex justify-center bg-black/50 rounded-xl p-2 border border-slate-800">
-                <div className="w-full max-w-[390px]">
-                  <CardPreview card={card} onUpdateCard={updateCard} previewScale={0.36} />
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                  <span className="text-xs sm:text-sm font-black text-amber-300">
+                    {STUDIO_STEPS.find((s) => s.id === activeStep)?.label}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {activeStep > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveStep((prev) => Math.max(1, prev - 1) as any)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>पिछला</span>
+                      </button>
+                    )}
+                    {activeStep < 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveStep((prev) => Math.min(5, prev + 1) as any)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>अगला</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {activeStep === 1 ? (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-300 block">
+                        1. कैनवास साइज़ चुनें (4:5 • 16:9 • 9:16 • 1:1):
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {(
+                          [
+                            { id: '4:5', label: '4:5 (पोर्ट्रेट)' },
+                            { id: '16:9', label: '16:9 (वाइड)' },
+                            { id: '9:16', label: '9:16 (स्टोरी)' },
+                            { id: '1:1', label: '1:1 (स्क्वायर)' },
+                          ] as const
+                        ).map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => updateCard({ aspectRatio: r.id as AspectRatio })}
+                            className={`py-2 px-3 rounded-xl text-xs font-black cursor-pointer border transition ${
+                              card.aspectRatio === r.id
+                                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
+                                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                            }`}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                          <LayoutTemplate className="w-4 h-4" />
+                          <span>2. ई-पेपर टेम्पलेट चुनें (फिक्स्ड + कस्टम):</span>
+                        </span>
+                        {loadingTemplates && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {templates.map((tpl) => {
+                          const active = card.epaperTemplateId === tpl.id;
+                          return (
+                            <div
+                              key={tpl.id}
+                              className={`p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
+                                active
+                                  ? 'bg-amber-500/20 border-amber-400 text-amber-100'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => applyTemplateToCard(tpl)}
+                                className="text-left flex-1 min-w-0 cursor-pointer"
+                              >
+                                <div className="text-xs font-black flex items-center gap-1.5 truncate">
+                                  <span className="truncate">{tpl.name}</span>
+                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-black/50 text-amber-300 shrink-0">
+                                    {tpl.aspectRatio}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                                  {tpl.isFixed ? 'फिक्स्ड डिज़ाइन' : tpl.assignedToEmail ? `यूज़र: ${tpl.assignedToEmail}` : 'कस्टम PNG टेम्पलेट'}
+                                </div>
+                              </button>
+                              {isAdmin && !tpl.isFixed && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteTemplate(tpl.id)}
+                                  className="p-1.5 text-rose-400 hover:text-rose-300 cursor-pointer shrink-0"
+                                  title="हटाएँ"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-800">
+                      <span className="text-xs font-bold text-slate-300 block">
+                        3. कस्टम हेडर व फुटर PNG (सीधे लाइव प्रीव्यू पर दिखेंगे):
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-300 flex-1 min-w-0">
+                            <Upload className="w-4 h-4 shrink-0" />
+                            <span className="truncate">
+                              {activeHeaderSet ? 'हेडर PNG बदलें' : 'हेडर PNG अपलोड करें'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/png,image/*"
+                              className="hidden"
+                              onChange={(e) => handlePngUpload(e, 'header', true)}
+                            />
+                          </label>
+                          {activeHeaderSet && (
+                            <button
+                              type="button"
+                              onClick={() => handleResetHeaderOrFooter('header')}
+                              className="px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-[10px] font-black cursor-pointer"
+                            >
+                              रीसेट
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-emerald-300 flex-1 min-w-0">
+                            <Upload className="w-4 h-4 shrink-0" />
+                            <span className="truncate">
+                              {activeFooterSet ? 'फुटर PNG बदलें' : 'फुटर PNG अपलोड करें'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/png,image/*"
+                              className="hidden"
+                              onChange={(e) => handlePngUpload(e, 'footer', true)}
+                            />
+                          </label>
+                          {activeFooterSet && (
+                            <button
+                              type="button"
+                              onClick={() => handleResetHeaderOrFooter('footer')}
+                              className="px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-[10px] font-black cursor-pointer"
+                            >
+                              रीसेट
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCard(buildSampleTestCard());
+                          setStatusMsg('🧪 सभी टेस्टिंग अखबार एलिमेंट्स स्क्रीन पर लोड किए गए');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                      >
+                        🧪 टेस्टिंग एलिमेंट्स रीलोड करें
+                      </button>
+                    </div>
+                  </div>
+                ) : activeStep === 2 ? (
+                  <div className="space-y-4">
+                    <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                          <Search className="w-4 h-4" />
+                          <span>होम फ़ीड से खबर चुनें (1-क्लिक में ई-पेपर तैयार):</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowFeedPicker(!showFeedPicker)}
+                          className="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-[11px] font-black cursor-pointer"
+                        >
+                          {showFeedPicker ? 'बंद करें' : 'खबरें देखें'}
+                        </button>
+                      </div>
+
+                      {showFeedPicker && (
+                        <div className="space-y-2 pt-1">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={feedSearch}
+                              onChange={(e) => setFeedSearch(e.target.value)}
+                              placeholder="खबर या शहर का नाम खोजें..."
+                              className="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:border-sky-400 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={loadHomeFeed}
+                              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${loadingFeed ? 'animate-spin' : ''}`} />
+                            </button>
+                          </div>
+                          <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                            {filteredPosts.length === 0 ? (
+                              <p className="text-[11px] text-slate-500 text-center py-3">कोई खबर नहीं मिली</p>
+                            ) : (
+                              filteredPosts.map((p, idx) => (
+                                <button
+                                  key={p.id || idx}
+                                  type="button"
+                                  onClick={() => applyHomeFeedPost(p)}
+                                  className="w-full p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left flex items-center gap-2.5 cursor-pointer"
+                                >
+                                  {p.imageUrl && (
+                                    <img src={p.imageUrl} alt="" className="w-9 h-9 rounded object-cover shrink-0" />
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold text-white truncate">{p.title}</p>
+                                    <p className="text-[10px] text-slate-400 truncate">
+                                      {p.location || p.category || 'ताज़ा समाचार'}
+                                    </p>
+                                  </div>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <EPaperJacketEditor card={card} onChange={updateCard} activeSection="ai-pressnote" hideInternalTabs={true} />
+                  </div>
+                ) : activeStep === 3 ? (
+                  <EPaperJacketEditor card={card} onChange={updateCard} activeSection="content" hideInternalTabs={true} />
+                ) : activeStep === 4 ? (
+                  <EPaperJacketEditor card={card} onChange={updateCard} activeSection="photos" hideInternalTabs={true} />
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => setStep5SubView('ads')}
+                        className={`py-2 rounded-lg text-xs font-black cursor-pointer flex items-center justify-center gap-1.5 ${
+                          step5SubView === 'ads' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <Megaphone className="w-3.5 h-3.5" />
+                        <span>विज्ञापन बॉक्स (1 & 2)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStep5SubView('caption')}
+                        className={`py-2 rounded-lg text-xs font-black cursor-pointer flex items-center justify-center gap-1.5 ${
+                          step5SubView === 'caption' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <Type className="w-3.5 h-3.5" />
+                        <span>कैप्शन व एक्सपोर्ट</span>
+                      </button>
+                    </div>
+
+                    <EPaperJacketEditor
+                      card={card}
+                      onChange={updateCard}
+                      activeSection={step5SubView}
+                      hideInternalTabs={true}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </div>
       ) : (
-        /* Admin & Master Admin E-Paper Template Generator (Canvas Marking & Safe Zone) */
+        /* Admin & Master Admin E-Paper Template Generator */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
-            <h5 className="text-sm font-black text-purple-300 flex items-center gap-2">
-              <Wand2 className="w-4 h-4" />
-              <span>ई-पेपर टेम्पलेट जेनरेटर (कस्टमाइज़ हेडर-फुटर PNG + सेफ ज़ोन मार्किंग)</span>
-            </h5>
+          <div className="lg:col-span-7 space-y-4">
+            {/* 1. Plan-Wise User Accounts Selector */}
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h5 className="text-xs sm:text-sm font-black text-sky-300 flex items-center gap-2">
+                  <Users className="w-4 h-4" />
+                  <span>1. यूज़र अकाउंट चुनें (प्लान अनुसार — प्रोफ़ाइल से टेम्पलेट जोड़ें)</span>
+                </h5>
+                {loadingUsers && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">टेम्पलेट का नाम *</label>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'सभी यूज़र्स' },
+                    { id: 'basic', label: 'बेसिक (Basic)' },
+                    { id: 'advance', label: 'एडवांस (Advance)' },
+                    { id: 'professional', label: 'प्रो (Pro)' },
+                    { id: 'ultra', label: 'वीआईपी डैश (VIP Desk)' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setUserPlanFilter(tab.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black cursor-pointer border transition ${
+                      userPlanFilter === tab.id
+                        ? 'bg-sky-500 text-slate-950 border-sky-400'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
                 <input
                   type="text"
-                  value={genName}
-                  onChange={(e) => setGenName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="नाम, ईमेल या चैनल से यूज़र खोजें..."
+                  className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
                 />
+                {genAssignedEmail && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGenAssignedEmail('');
+                      setGenAssignedPlanTier('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 text-[11px] font-black cursor-pointer"
+                  >
+                    अनलॉक (सभी यूज़र्स)
+                  </button>
+                )}
               </div>
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">यूज़र ईमेल (वैकल्पिक — सभी के लिए खाली छोड़ें)</label>
-                <input
-                  type="email"
-                  value={genAssignedEmail}
-                  onChange={(e) => setGenAssignedEmail(e.target.value)}
-                  placeholder="user@gmail.com"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                />
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">कैनवास साइज़</label>
-                <select
-                  value={genRatio}
-                  onChange={(e) => setGenRatio(e.target.value as any)}
-                  className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                >
-                  <option value="4:5">4:5 (1080×1350)</option>
-                  <option value="3:4">3:4 (1080×1440)</option>
-                  <option value="1:1">1:1 (1080×1080)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">कागज का रंग</label>
-                <select
-                  value={genTheme}
-                  onChange={(e) => setGenTheme(e.target.value as any)}
-                  className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                >
-                  <option value="subtle-cream">न्यूजप्रिंट क्रीम (#FAF7F0)</option>
-                  <option value="pure-white">प्योर व्हाइट (#FFFFFF)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">अखबारी फ़ॉन्ट</label>
-                <select
-                  value={genFont}
-                  onChange={(e) => setGenFont(e.target.value as any)}
-                  className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                >
-                  <option value="serif-traditional">Noto Serif (पारंपरिक)</option>
-                  <option value="serif-martel">Martel Serif</option>
-                  <option value="sans-modern">Noto Sans (आधुनिक)</option>
-                  <option value="baloo">Baloo 2</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">स्टोरी कॉलम</label>
-                <select
-                  value={genStoryLayout}
-                  onChange={(e) => setGenStoryLayout(e.target.value as any)}
-                  className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                >
-                  <option value="2_equal_cols">2 बराबर कॉलम</option>
-                  <option value="story_with_highlights">खबर + मुख्य बिंदु</option>
-                  <option value="2_cols_with_quote">2 कॉलम + बयान</option>
-                  <option value="2_cols_with_highlights">2 कॉलम + इनसेट</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Header & Footer PNG Upload */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-amber-300">
-                  <span>टॉप हेडर PNG (माइनर स्पेस: {genHeaderPct}%)</span>
-                  {genHeaderPng && (
-                    <button type="button" onClick={() => setGenHeaderPng('')} className="text-rose-400 text-[10px]">
-                      हटाएँ
+              <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                {filteredUsers.slice(0, 20).map((u, idx) => {
+                  const em = String(u?.email || '').toLowerCase().trim();
+                  const selected = em && genAssignedEmail === em;
+                  const tier = normalizePlanTier(u);
+                  return (
+                    <button
+                      key={em || idx}
+                      type="button"
+                      onClick={() => {
+                        setGenAssignedEmail(em);
+                        setGenAssignedPlanTier(tier);
+                        setGenName(`${u?.channelName || u?.fullName || em.split('@')[0]} ई-पेपर`);
+                      }}
+                      className={`p-2 rounded-xl border text-left transition flex items-center justify-between gap-2 cursor-pointer ${
+                        selected
+                          ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-black truncate">{u?.channelName || u?.fullName || u?.name || em}</div>
+                        <div className="text-[9.5px] text-slate-400 truncate">{em}</div>
+                      </div>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black uppercase text-amber-300 shrink-0">
+                        {tier === 'ultra' ? 'VIP' : tier}
+                      </span>
                     </button>
-                  )}
-                </div>
-                <label className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-slate-900 border border-dashed border-slate-700 hover:border-amber-400 cursor-pointer text-xs text-slate-300">
-                  <ImageIcon className="w-4 h-4 text-amber-400" />
-                  <span>{genHeaderPng ? 'हेडर PNG बदलें' : 'हेडर PNG अपलोड करें'}</span>
-                  <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'header')} />
-                </label>
-                <input
-                  type="range"
-                  min={8}
-                  max={16}
-                  value={genHeaderPct}
-                  onChange={(e) => setGenHeaderPct(Number(e.target.value))}
-                  className="w-full accent-amber-400"
-                />
+                  );
+                })}
               </div>
-
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
-                  <span>बॉटम फुटर PNG (माइनर स्पेस: {genFooterPct}%)</span>
-                  {genFooterPng && (
-                    <button type="button" onClick={() => setGenFooterPng('')} className="text-rose-400 text-[10px]">
-                      हटाएँ
-                    </button>
-                  )}
+              {genAssignedEmail && (
+                <div className="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>चयनित प्रोफ़ाइल: {genAssignedEmail} (सेव करने पर यह टेम्पलेट इनकी प्रोफ़ाइल से जुड़ जाएगा)</span>
                 </div>
-                <label className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-slate-900 border border-dashed border-slate-700 hover:border-emerald-400 cursor-pointer text-xs text-slate-300">
-                  <ImageIcon className="w-4 h-4 text-emerald-400" />
-                  <span>{genFooterPng ? 'फुटर PNG बदलें' : 'फुटर PNG अपलोड करें'}</span>
-                  <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'footer')} />
-                </label>
-                <input
-                  type="range"
-                  min={5}
-                  max={10}
-                  value={genFooterPct}
-                  onChange={(e) => setGenFooterPct(Number(e.target.value))}
-                  className="w-full accent-emerald-400"
-                />
-              </div>
+              )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-2">
-              <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>सेफ साइड मार्जिन: {genSafeMarginPx}px (टेक्स्ट व इमेज कभी हेडर/फुटर को नहीं काटेंगे)</span>
+            {/* 2. Template Details, Default Newspaper Headers/Footers & PNG Upload */}
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
+              <h5 className="text-xs sm:text-sm font-black text-purple-300 flex items-center gap-2">
+                <Wand2 className="w-4 h-4" />
+                <span>2. ई-पेपर टेम्पलेट सेटिंग्स व डिफ़ॉल्ट अखबार हेडर/फुटर</span>
+              </h5>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">टेम्पलेट का नाम *</label>
+                  <input
+                    type="text"
+                    value={genName}
+                    onChange={(e) => setGenName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">RNI नंबर / रजिस्ट्रेशन</label>
+                  <input
+                    type="text"
+                    value={genRniNumber}
+                    onChange={(e) => setGenRniNumber(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
               </div>
-              <button
-                type="button"
-                disabled={isSavingTpl}
-                onClick={handleSaveTemplate}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                {isSavingTpl ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                <span>ई-पेपर टेम्पलेट सेव व प्रकाशित करें</span>
-              </button>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">सुविचार / मोटो लाइन (हेडर के नीचे)</label>
+                <input
+                  type="text"
+                  value={genSuvicharText}
+                  onChange={(e) => setGenSuvicharText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">कैनवास साइज़</label>
+                  <select
+                    value={genRatio}
+                    onChange={(e) => setGenRatio(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="4:5">4:5 (1080×1350)</option>
+                    <option value="16:9">16:9 (1920×1080)</option>
+                    <option value="9:16">9:16 (1080×1920 Story)</option>
+                    <option value="1:1">1:1 (1080×1080)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">कागज का रंग</label>
+                  <select
+                    value={genTheme}
+                    onChange={(e) => setGenTheme(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="subtle-cream">न्यूजप्रिंट क्रीम (#FAF7F0)</option>
+                    <option value="pure-white">प्योर व्हाइट (#FFFFFF)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">अखबारी फ़ॉन्ट</label>
+                  <select
+                    value={genFont}
+                    onChange={(e) => setGenFont(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="serif-traditional">Noto Serif (पारंपरिक)</option>
+                    <option value="serif-martel">Martel Serif</option>
+                    <option value="sans-modern">Noto Sans (आधुनिक)</option>
+                    <option value="baloo">Baloo 2</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">स्टोरी कॉलम</label>
+                  <select
+                    value={genStoryLayout}
+                    onChange={(e) => setGenStoryLayout(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="2_equal_cols">2 बराबर कॉलम</option>
+                    <option value="story_with_highlights">खबर + मुख्य बिंदु</option>
+                    <option value="2_cols_with_quote">2 कॉलम + बयान</option>
+                    <option value="2_cols_with_highlights">2 कॉलम + इनसेट</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी हेडर शैली</label>
+                  <select
+                    value={genHeaderStyle}
+                    onChange={(e) => setGenHeaderStyle(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  >
+                    {NEWSPAPER_HEADER_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी फुटर शैली</label>
+                  <select
+                    value={genFooterStyle}
+                    onChange={(e) => setGenFooterStyle(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  >
+                    {NEWSPAPER_FOOTER_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Header & Footer PNG Upload */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold text-amber-300">
+                    <span>टॉप हेडर PNG ({genHeaderPct}%)</span>
+                    {genHeaderPng && (
+                      <button type="button" onClick={() => setGenHeaderPng('')} className="text-rose-400 text-[10px]">
+                        हटाएँ
+                      </button>
+                    )}
+                  </div>
+                  <label className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-900 border border-dashed border-slate-700 hover:border-amber-400 cursor-pointer text-xs text-slate-300">
+                    <ImageIcon className="w-4 h-4 text-amber-400" />
+                    <span>{genHeaderPng ? 'हेडर PNG बदलें' : 'हेडर PNG अपलोड करें'}</span>
+                    <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'header')} />
+                  </label>
+                  <input
+                    type="range"
+                    min={8}
+                    max={16}
+                    value={genHeaderPct}
+                    onChange={(e) => setGenHeaderPct(Number(e.target.value))}
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
+                    <span>बॉटम फुटर PNG ({genFooterPct}%)</span>
+                    {genFooterPng && (
+                      <button type="button" onClick={() => setGenFooterPng('')} className="text-rose-400 text-[10px]">
+                        हटाएँ
+                      </button>
+                    )}
+                  </div>
+                  <label className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-900 border border-dashed border-slate-700 hover:border-emerald-400 cursor-pointer text-xs text-slate-300">
+                    <ImageIcon className="w-4 h-4 text-emerald-400" />
+                    <span>{genFooterPng ? 'फुटर PNG बदलें' : 'फुटर PNG अपलोड करें'}</span>
+                    <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'footer')} />
+                  </label>
+                  <input
+                    type="range"
+                    min={5}
+                    max={10}
+                    value={genFooterPct}
+                    onChange={(e) => setGenFooterPct(Number(e.target.value))}
+                    className="w-full accent-emerald-400"
+                  />
+                </div>
+              </div>
+
+              {/* 3. Interactive Canvas Marking Element Selector */}
+              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                    <Move className="w-3.5 h-3.5" />
+                    <span>3. कैनवास मार्किंग एलिमेंट्स (प्रीव्यू पर ड्रैग करें या X/Y सेट करें):</span>
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(Object.keys(elementMarks) as EpaperMarkKey[]).map((key) => {
+                    const m = elementMarks[key];
+                    const active = selectedMarkKey === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setSelectedMarkKey(key)}
+                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black cursor-pointer border flex items-center gap-1.5 ${
+                          active ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-900 text-slate-300 border-slate-800'
+                        }`}
+                      >
+                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: m.color }} />
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const sel = elementMarks[selectedMarkKey];
+                  return (
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-[10.5px] items-center">
+                      <label className="flex items-center gap-1.5 font-bold text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={sel.enabled}
+                          onChange={(e) =>
+                            setElementMarks((prev) => ({
+                              ...prev,
+                              [selectedMarkKey]: { ...prev[selectedMarkKey], enabled: e.target.checked },
+                            }))
+                          }
+                        />
+                        <span>सक्रिय</span>
+                      </label>
+                      <div>
+                        <span className="text-slate-400">X: {sel.x}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={90}
+                          value={sel.x}
+                          onChange={(e) =>
+                            setElementMarks((prev) => ({
+                              ...prev,
+                              [selectedMarkKey]: { ...prev[selectedMarkKey], x: Number(e.target.value) },
+                            }))
+                          }
+                          className="w-full accent-amber-400"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Y: {sel.y}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={95}
+                          value={sel.y}
+                          onChange={(e) =>
+                            setElementMarks((prev) => ({
+                              ...prev,
+                              [selectedMarkKey]: { ...prev[selectedMarkKey], y: Number(e.target.value) },
+                            }))
+                          }
+                          className="w-full accent-amber-400"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-slate-400">W: {sel.width}%</span>
+                        <input
+                          type="range"
+                          min={10}
+                          max={96}
+                          value={sel.width}
+                          onChange={(e) =>
+                            setElementMarks((prev) => ({
+                              ...prev,
+                              [selectedMarkKey]: { ...prev[selectedMarkKey], width: Number(e.target.value) },
+                            }))
+                          }
+                          className="w-full accent-sky-400"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-slate-400">H: {sel.height}%</span>
+                        <input
+                          type="range"
+                          min={3}
+                          max={20}
+                          value={sel.height}
+                          onChange={(e) =>
+                            setElementMarks((prev) => ({
+                              ...prev,
+                              [selectedMarkKey]: { ...prev[selectedMarkKey], height: Number(e.target.value) },
+                            }))
+                          }
+                          className="w-full accent-sky-400"
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* 4. Google Gemini Raw Script Generator inside E-Paper Generator */}
+              <div className="p-3 rounded-xl bg-slate-950 border border-amber-500/30 space-y-2">
+                <label className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4" />
+                  <span>4. Google Gemini AI (रॉ स्क्रिप्ट डालें — सीधे पेपर पर अप्लाई करें):</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={genRawScript}
+                  onChange={(e) => setGenRawScript(e.target.value)}
+                  placeholder="यहाँ कोई भी रॉ खबर या प्रेस नोट पेस्ट करें..."
+                  className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={isGeneratingAi}
+                    onClick={handleGeminiRawScriptGenerate}
+                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-red-600 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>{isGeneratingAi ? 'Gemini बना रहा है...' : 'Gemini AI से पेपर पर लगाएं'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSavingTpl}
+                    onClick={handleSaveTemplate}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {isSavingTpl ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                    <span>सेव व प्रकाशित करें</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
           {/* Right: Interactive Canvas Safe Zone Marking Visualizer */}
-          <div className="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div className="lg:col-span-5 lg:sticky lg:top-16 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
             <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span>कैनवास मार्किंग व सेफ ज़ोन प्रीव्यू ({genRatio})</span>
+              <span>इंटरैक्टिव कैनवास मार्किंग ({genRatio}) — एलिमेंट ड्रैग करें</span>
             </span>
             <div className="flex justify-center">
               <div
-                className={`relative w-full max-w-[300px] border-2 border-slate-700 rounded-xl overflow-hidden shadow-2xl ${
-                  genRatio === '3:4' ? 'aspect-[3/4]' : genRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]'
+                ref={genCanvasRef}
+                className={`relative w-full border-2 border-slate-700 rounded-xl overflow-hidden shadow-2xl select-none ${
+                  genRatio === '16:9'
+                    ? 'max-w-[390px] aspect-video'
+                    : genRatio === '9:16'
+                    ? 'max-w-[235px] aspect-[9/16]'
+                    : genRatio === '1:1'
+                    ? 'max-w-[310px] aspect-square'
+                    : 'max-w-[310px] aspect-[4/5]'
                 }`}
                 style={{ backgroundColor: genTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0' }}
               >
-                {/* Top Header Zone */}
                 <div
-                  className="absolute inset-x-0 top-0 border-b-2 border-dashed border-amber-500 bg-amber-500/15 flex items-center justify-center overflow-hidden"
+                  className="absolute inset-x-0 top-0 border-b-2 border-dashed border-amber-500 bg-amber-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
                   style={{ height: `${genHeaderPct}%` }}
                 >
                   {genHeaderPng ? (
@@ -756,9 +1423,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   )}
                 </div>
 
-                {/* Center Safe Zone for Newspaper Text & Photos */}
                 <div
-                  className="absolute border-2 border-dashed border-emerald-600 bg-emerald-500/10 flex flex-col items-center justify-center p-2 text-center"
+                  className="absolute border-2 border-dashed border-emerald-600 bg-emerald-500/10 flex flex-col items-center justify-center p-2 text-center pointer-events-none"
                   style={{
                     top: `${genHeaderPct + 1}%`,
                     bottom: `${genFooterPct + 1}%`,
@@ -766,17 +1432,14 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     right: `${Math.round((genSafeMarginPx / 1080) * 100)}%`,
                   }}
                 >
-                  <span className="text-[11px] font-black text-emerald-900">
-                    🛡️ CENTER SAFE ZONE
-                  </span>
+                  <span className="text-[11px] font-black text-emerald-900">🛡️ CENTER SAFE ZONE</span>
                   <span className="text-[9px] font-bold text-slate-700 mt-1">
                     अखबार हेडलाइन, फोटो (0-3), 2-कॉलम खबर व विज्ञापन यहाँ सुरक्षित रहेंगे
                   </span>
                 </div>
 
-                {/* Bottom Footer Zone */}
                 <div
-                  className="absolute inset-x-0 bottom-0 border-t-2 border-dashed border-sky-600 bg-sky-500/15 flex items-center justify-center overflow-hidden"
+                  className="absolute inset-x-0 bottom-0 border-t-2 border-dashed border-sky-600 bg-sky-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
                   style={{ height: `${genFooterPct}%` }}
                 >
                   {genFooterPng ? (
@@ -785,6 +1448,60 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     <span className="text-[10px] font-black text-sky-900">FOOTER PNG ZONE ({genFooterPct}%)</span>
                   )}
                 </div>
+
+                {/* Draggable Canvas Marking Element Overlays */}
+                {(Object.keys(elementMarks) as EpaperMarkKey[]).map((key) => {
+                  const m = elementMarks[key];
+                  if (!m.enabled) return null;
+                  const isSel = selectedMarkKey === key;
+                  return (
+                    <div
+                      key={key}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        setSelectedMarkKey(key);
+                        const box = genCanvasRef.current?.getBoundingClientRect();
+                        if (!box) return;
+                        const startX = e.clientX;
+                        const startY = e.clientY;
+                        const origX = m.x;
+                        const origY = m.y;
+                        const onMove = (ev: PointerEvent) => {
+                          const dxPct = ((ev.clientX - startX) / box.width) * 100;
+                          const dyPct = ((ev.clientY - startY) / box.height) * 100;
+                          setElementMarks((prev) => ({
+                            ...prev,
+                            [key]: {
+                              ...prev[key],
+                              x: Math.max(0, Math.min(95 - prev[key].width, Math.round(origX + dxPct))),
+                              y: Math.max(0, Math.min(98 - prev[key].height, Math.round(origY + dyPct))),
+                            },
+                          }));
+                        };
+                        const onUp = () => {
+                          window.removeEventListener('pointermove', onMove);
+                          window.removeEventListener('pointerup', onUp);
+                        };
+                        window.addEventListener('pointermove', onMove);
+                        window.addEventListener('pointerup', onUp);
+                      }}
+                      className={`absolute cursor-move touch-none flex items-center justify-center rounded px-1 text-[8px] font-black truncate shadow-sm ${
+                        isSel ? 'ring-2 ring-white z-30' : 'z-20 opacity-90'
+                      }`}
+                      style={{
+                        left: `${m.x}%`,
+                        top: `${m.y}%`,
+                        width: `${m.width}%`,
+                        height: `${m.height}%`,
+                        backgroundColor: `${m.color}44`,
+                        border: `1.5px solid ${m.color}`,
+                        color: '#0f172a',
+                      }}
+                    >
+                      {m.label}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

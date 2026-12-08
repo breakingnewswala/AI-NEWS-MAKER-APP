@@ -899,27 +899,27 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
     );
   };
 
-  // Aspect ratio class: True 4:5 (1080x1350) default, or 3:4 / 9:16 / 1:1 when selected template specifies it
+  // Aspect ratio class: True 4:5 (1080x1350) default, or 16:9 / 9:16 / 1:1 when selected template specifies it
   const resolvedRatio = (() => {
     const r = df?.aspectRatio || card.aspectRatio || '4:5';
     if (r === '9:16') return '9:16';
-    if (r === '3:4') return '3:4';
+    if (r === '16:9') return '16:9';
     if (r === '1:1') return '1:1';
     return '4:5';
   })();
   const aspectClass =
     resolvedRatio === '9:16'
       ? 'aspect-[9/16]'
-      : resolvedRatio === '3:4'
-      ? 'aspect-[3/4]'
+      : resolvedRatio === '16:9'
+      ? 'aspect-video'
       : resolvedRatio === '1:1'
       ? 'aspect-square'
       : 'aspect-[4/5]';
   const aspectCssRatio =
     resolvedRatio === '9:16'
       ? '9 / 16'
-      : resolvedRatio === '3:4'
-      ? '3 / 4'
+      : resolvedRatio === '16:9'
+      ? '16 / 9'
       : resolvedRatio === '1:1'
       ? '1 / 1'
       : '4 / 5';
@@ -4128,7 +4128,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                       fontSize: `${Math.max(10, Math.round(18 * previewScale))}px`,
                     }}
                   >
-                    • ई-पेपर विशेष संस्करण
+                    • ई-पेपर विशेष संस्करण{card.epaperRniNumber ? ` • ${card.epaperRniNumber}` : ''}
                   </span>
                 </div>
                 <span
@@ -4141,6 +4141,17 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                   {card.dateStr || getFormattedHindiDate()}
                 </span>
               </div>
+              {card.epaperSuvichar && (
+                <div
+                  className="w-full text-center py-0.5 bg-amber-50/90 border-b border-amber-300/70 text-red-800 font-bold truncate"
+                  style={{
+                    fontFamily: epaperFontFamily,
+                    fontSize: `${Math.max(9.5, Math.round(16 * previewScale))}px`,
+                  }}
+                >
+                  💡 सुविचार: {card.epaperSuvichar}
+                </div>
+              )}
 
               {/* Main Newspaper Headline (Line height & top padding prevent Hindi ascender clipping) */}
               <h1

@@ -31339,11 +31339,11 @@ const DEFAULT_EPAPER_TEMPLATES: any[] = [
     createdAt: 1700000000001,
   },
   {
-    id: "epaper-fixed-quote-3-4",
-    name: "बयान व कोटेशन एडिशन (3:4)",
-    description: "3:4 पोर्ट्रेट न्यूज़पेपर लेआउट — नेता/अधिकारी के बयान बॉक्स सहित",
+    id: "epaper-fixed-story-9-16",
+    name: "WhatsApp स्टोरी एडिशन (9:16)",
+    description: "9:16 वर्टिकल WhatsApp स्टेटस व स्टोरी न्यूज़पेपर लेआउट",
     isFixed: true,
-    aspectRatio: "3:4",
+    aspectRatio: "9:16",
     epaperTheme: "subtle-cream",
     epaperFontFamily: "serif-traditional",
     epaperStoryLayout: "2_cols_with_quote",
@@ -31351,10 +31351,28 @@ const DEFAULT_EPAPER_TEMPLATES: any[] = [
     epaperDropCap: true,
     customHeaderUrl: "",
     customFooterUrl: "",
-    headerHeightPct: 11,
+    headerHeightPct: 10,
     footerHeightPct: 6,
     safeMarginPx: 50,
     createdAt: 1700000000002,
+  },
+  {
+    id: "epaper-fixed-landscape-16-9",
+    name: "वाइडस्क्रीन एडिशन (16:9)",
+    description: "16:9 लैंडस्केप न्यूज़पेपर कटिंग — वेब व टीवी स्क्रीन के लिए",
+    isFixed: true,
+    aspectRatio: "16:9",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-traditional",
+    epaperStoryLayout: "story_with_highlights",
+    epaperPhotoLayout: "1_thumb_left",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 12,
+    footerHeightPct: 7,
+    safeMarginPx: 50,
+    createdAt: 1700000000004,
   },
   {
     id: "epaper-fixed-square-digest",
@@ -31413,9 +31431,13 @@ function saveEpaperTemplatesLocal(list: any[]) {
   }
 }
 
-app.get("/api/epaper-templates", async (_req, res) => {
+app.get("/api/epaper-templates", async (req, res) => {
   try {
-    const templates = await readEpaperTemplatesDb();
+    const allTemplates = await readEpaperTemplatesDb();
+    const userEmail = String(req.query?.email || "").trim().toLowerCase();
+    const templates = userEmail
+      ? allTemplates.filter((t) => !t.assignedToEmail || t.assignedToEmail === userEmail || t.isFixed)
+      : allTemplates;
     return res.json({ success: true, templates });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || "Failed to load epaper templates" });
@@ -31435,7 +31457,7 @@ app.post("/api/epaper-templates", requireAdminMiddleware, async (req, res) => {
       name,
       description: String(body.description || "").trim(),
       isFixed: Boolean(body.isFixed),
-      aspectRatio: ["4:5", "3:4", "1:1"].includes(body.aspectRatio) ? body.aspectRatio : "4:5",
+      aspectRatio: ["4:5", "16:9", "9:16", "1:1"].includes(body.aspectRatio) ? body.aspectRatio : "4:5",
       epaperTheme: body.epaperTheme === "pure-white" ? "pure-white" : "subtle-cream",
       epaperFontFamily: body.epaperFontFamily || "serif-traditional",
       epaperStoryLayout: body.epaperStoryLayout || "2_equal_cols",
@@ -31446,7 +31468,13 @@ app.post("/api/epaper-templates", requireAdminMiddleware, async (req, res) => {
       headerHeightPct: Number(body.headerHeightPct || 11),
       footerHeightPct: Number(body.footerHeightPct || 6),
       safeMarginPx: Number(body.safeMarginPx || 50),
+      rniNumber: String(body.rniNumber || "").trim(),
+      suvicharText: String(body.suvicharText || "").trim(),
+      defaultHeaderStyle: String(body.defaultHeaderStyle || "classic_masthead"),
+      defaultFooterStyle: String(body.defaultFooterStyle || "newspaper_rni_social"),
+      elementMarks: body.elementMarks && typeof body.elementMarks === "object" ? body.elementMarks : undefined,
       assignedToEmail: String(body.assignedToEmail || "").trim().toLowerCase(),
+      assignedPlanTier: String(body.assignedPlanTier || "").trim().toLowerCase(),
       createdAt: Number(body.createdAt || Date.now()),
       updatedAt: Date.now(),
     };

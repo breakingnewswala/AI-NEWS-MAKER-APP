@@ -1606,10 +1606,14 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       }
     })();
 
-    const resumeWithFirebaseUser = async (fbUser: any) => {
+    const resumeWithFirebaseUser = async (fbUser: any, fromRedirectResult = false) => {
       if (!fbUser?.email || handledRedirectResume) return;
-      if (safeLocalStorageGet('user_explicitly_logged_out') === 'true' && !isRedirectPending) return;
+      if (safeLocalStorageGet('user_explicitly_logged_out') === 'true' && !isRedirectPending && !fromRedirectResult) {
+        return;
+      }
       handledRedirectResume = true;
+      safeLocalStorageRemove('user_explicitly_logged_out');
+      safeLocalStorageRemove('show_auth_welcome_screen');
       setIsLoggingIn(true);
       try {
         sessionStorage.removeItem('google_login_redirect_pending');
@@ -1632,23 +1636,23 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     getRedirectResult(auth)
       .then(async (redirectResult) => {
         if (redirectResult?.user?.email) {
-          await resumeWithFirebaseUser(redirectResult.user);
+          await resumeWithFirebaseUser(redirectResult.user, true);
         } else if (isRedirectPending && auth.currentUser?.email) {
           // Chrome Mobile storage partitioning may return null from getRedirectResult while auth.currentUser is hydrated
-          await resumeWithFirebaseUser(auth.currentUser);
+          await resumeWithFirebaseUser(auth.currentUser, true);
         }
       })
       .catch((err) => {
         console.warn('Firebase redirect result note:', err);
         if (isRedirectPending && auth.currentUser?.email) {
-          resumeWithFirebaseUser(auth.currentUser);
+          resumeWithFirebaseUser(auth.currentUser, true);
         }
       });
 
     // Also observe delayed auth hydration when returning from Chrome Mobile OAuth redirect
     const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser?.email && isRedirectPending && !handledRedirectResume) {
-        resumeWithFirebaseUser(fbUser);
+        resumeWithFirebaseUser(fbUser, true);
       }
     });
 
@@ -1951,7 +1955,18 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       if (firebaseErr?.code === 'auth/popup-closed-by-user' || firebaseErr?.code === 'auth/cancelled-popup-request') {
         return;
       }
-      if (firebaseErr?.code === 'auth/popup-blocked') {
+      if (firebaseErr?.code === 'auth/popup-blocked' || firebaseErr?.code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          const redirectProvider = new GoogleAuthProvider();
+          redirectProvider.setCustomParameters({ prompt: 'select_account' });
+          sessionStorage.setItem('google_login_redirect_pending', String(Date.now()));
+          safeLocalStorageSet('google_login_redirect_pending', String(Date.now()));
+          safeLocalStorageRemove('user_explicitly_logged_out');
+          await signInWithRedirect(auth, redirectProvider);
+          return;
+        } catch (redirErr) {
+          console.warn('signInWithRedirect fallback notice:', redirErr);
+        }
         setIsPopupBlocked(true);
         setLoginErrorMsg('आपके ब्राउज़र ने Google लॉगिन पॉप-अप को ब्लॉक कर दिया है। कृपया पॉप-अप की अनुमति दें और पुनः टैप करें।');
         return;

@@ -41196,11 +41196,11 @@ var DEFAULT_EPAPER_TEMPLATES = [
     createdAt: 1700000000001
   },
   {
-    id: "epaper-fixed-quote-3-4",
-    name: "\u092C\u092F\u093E\u0928 \u0935 \u0915\u094B\u091F\u0947\u0936\u0928 \u090F\u0921\u093F\u0936\u0928 (3:4)",
-    description: "3:4 \u092A\u094B\u0930\u094D\u091F\u094D\u0930\u0947\u091F \u0928\u094D\u092F\u0942\u091C\u093C\u092A\u0947\u092A\u0930 \u0932\u0947\u0906\u0909\u091F \u2014 \u0928\u0947\u0924\u093E/\u0905\u0927\u093F\u0915\u093E\u0930\u0940 \u0915\u0947 \u092C\u092F\u093E\u0928 \u092C\u0949\u0915\u094D\u0938 \u0938\u0939\u093F\u0924",
+    id: "epaper-fixed-story-9-16",
+    name: "WhatsApp \u0938\u094D\u091F\u094B\u0930\u0940 \u090F\u0921\u093F\u0936\u0928 (9:16)",
+    description: "9:16 \u0935\u0930\u094D\u091F\u093F\u0915\u0932 WhatsApp \u0938\u094D\u091F\u0947\u091F\u0938 \u0935 \u0938\u094D\u091F\u094B\u0930\u0940 \u0928\u094D\u092F\u0942\u091C\u093C\u092A\u0947\u092A\u0930 \u0932\u0947\u0906\u0909\u091F",
     isFixed: true,
-    aspectRatio: "3:4",
+    aspectRatio: "9:16",
     epaperTheme: "subtle-cream",
     epaperFontFamily: "serif-traditional",
     epaperStoryLayout: "2_cols_with_quote",
@@ -41208,10 +41208,28 @@ var DEFAULT_EPAPER_TEMPLATES = [
     epaperDropCap: true,
     customHeaderUrl: "",
     customFooterUrl: "",
-    headerHeightPct: 11,
+    headerHeightPct: 10,
     footerHeightPct: 6,
     safeMarginPx: 50,
     createdAt: 1700000000002
+  },
+  {
+    id: "epaper-fixed-landscape-16-9",
+    name: "\u0935\u093E\u0907\u0921\u0938\u094D\u0915\u094D\u0930\u0940\u0928 \u090F\u0921\u093F\u0936\u0928 (16:9)",
+    description: "16:9 \u0932\u0948\u0902\u0921\u0938\u094D\u0915\u0947\u092A \u0928\u094D\u092F\u0942\u091C\u093C\u092A\u0947\u092A\u0930 \u0915\u091F\u093F\u0902\u0917 \u2014 \u0935\u0947\u092C \u0935 \u091F\u0940\u0935\u0940 \u0938\u094D\u0915\u094D\u0930\u0940\u0928 \u0915\u0947 \u0932\u093F\u090F",
+    isFixed: true,
+    aspectRatio: "16:9",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-traditional",
+    epaperStoryLayout: "story_with_highlights",
+    epaperPhotoLayout: "1_thumb_left",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 12,
+    footerHeightPct: 7,
+    safeMarginPx: 50,
+    createdAt: 1700000000004
   },
   {
     id: "epaper-fixed-square-digest",
@@ -41269,9 +41287,11 @@ function saveEpaperTemplatesLocal(list) {
     console.warn("[EPaperTemplates] Local write warning:", e?.message);
   }
 }
-app.get("/api/epaper-templates", async (_req, res) => {
+app.get("/api/epaper-templates", async (req, res) => {
   try {
-    const templates = await readEpaperTemplatesDb();
+    const allTemplates = await readEpaperTemplatesDb();
+    const userEmail = String(req.query?.email || "").trim().toLowerCase();
+    const templates = userEmail ? allTemplates.filter((t) => !t.assignedToEmail || t.assignedToEmail === userEmail || t.isFixed) : allTemplates;
     return res.json({ success: true, templates });
   } catch (err) {
     return res.status(500).json({ success: false, error: err?.message || "Failed to load epaper templates" });
@@ -41290,7 +41310,7 @@ app.post("/api/epaper-templates", requireAdminMiddleware, async (req, res) => {
       name,
       description: String(body.description || "").trim(),
       isFixed: Boolean(body.isFixed),
-      aspectRatio: ["4:5", "3:4", "1:1"].includes(body.aspectRatio) ? body.aspectRatio : "4:5",
+      aspectRatio: ["4:5", "16:9", "9:16", "1:1"].includes(body.aspectRatio) ? body.aspectRatio : "4:5",
       epaperTheme: body.epaperTheme === "pure-white" ? "pure-white" : "subtle-cream",
       epaperFontFamily: body.epaperFontFamily || "serif-traditional",
       epaperStoryLayout: body.epaperStoryLayout || "2_equal_cols",
@@ -41301,7 +41321,13 @@ app.post("/api/epaper-templates", requireAdminMiddleware, async (req, res) => {
       headerHeightPct: Number(body.headerHeightPct || 11),
       footerHeightPct: Number(body.footerHeightPct || 6),
       safeMarginPx: Number(body.safeMarginPx || 50),
+      rniNumber: String(body.rniNumber || "").trim(),
+      suvicharText: String(body.suvicharText || "").trim(),
+      defaultHeaderStyle: String(body.defaultHeaderStyle || "classic_masthead"),
+      defaultFooterStyle: String(body.defaultFooterStyle || "newspaper_rni_social"),
+      elementMarks: body.elementMarks && typeof body.elementMarks === "object" ? body.elementMarks : void 0,
       assignedToEmail: String(body.assignedToEmail || "").trim().toLowerCase(),
+      assignedPlanTier: String(body.assignedPlanTier || "").trim().toLowerCase(),
       createdAt: Number(body.createdAt || Date.now()),
       updatedAt: Date.now()
     };

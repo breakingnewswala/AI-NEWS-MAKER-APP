@@ -5042,7 +5042,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           />
         </div>
 
-        {watermarkMode !== 'logo' && (
+        {watermarkType !== 'image' && (
           <div className="space-y-1">
             <div className="flex justify-between text-xs font-bold text-slate-300">
               <span>क्षैतिज स्थिति (Horizontal X):</span>
@@ -8798,9 +8798,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         const dx = ev.clientX - drag.startClientX;
                         const dy = ev.clientY - drag.startClientY;
                         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
-                        const nextX = watermarkMode === 'logo' ? 0 : Math.max(-320, Math.min(320, Math.round(drag.startOffsetX + (dx / boxRect.width) * 720)));
+                        const nextX = watermarkType === 'image' ? 0 : Math.max(-320, Math.min(320, Math.round(drag.startOffsetX + (dx / boxRect.width) * 720)));
                         const nextY = Math.max(-360, Math.min(360, Math.round(drag.startOffsetY + (dy / boxRect.height) * 1080)));
-                        if (watermarkMode !== 'logo') {
+                        if (watermarkType !== 'image') {
                           setWatermarkOffsetX(nextX);
                         }
                         setWatermarkOffsetY(nextY);
