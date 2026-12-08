@@ -17,7 +17,87 @@ import {
   CheckCircle2,
   AlertTriangle,
   Copy,
+  Users,
+  Filter,
+  FolderKanban,
+  X,
 } from 'lucide-react';
+
+const INDIAN_POLITICAL_PARTIES: string[] = [
+  'भारतीय जनता पार्टी (BJP)',
+  'भारतीय राष्ट्रीय कांग्रेस (INC)',
+  'समाजवादी पार्टी (SP)',
+  'आम आदमी पार्टी (AAP)',
+  'जनता दल (यूनाइटेड) (JD(U))',
+  'राष्ट्रीय जनता दल (RJD)',
+  'बहुजन समाज पार्टी (BSP)',
+  'तृणमूल कांग्रेस (TMC)',
+  'शिवसेना (Shiv Sena)',
+  'राष्ट्रवादी कांग्रेस पार्टी (NCP)',
+  'द्रमुक (DMK)',
+  'अन्नाद्रमुक (AIADMK)',
+  'बीजू जनता दल (BJD)',
+  'वाईएसआर कांग्रेस (YSRCP)',
+  'तेलुगु देशम पार्टी (TDP)',
+  'भारत राष्ट्र समिति (BRS)',
+  'शिरोमणि अकाली दल (SAD)',
+  'झारखंड मुक्ति मोर्चा (JMM)',
+  'लोक जनशक्ति पार्टी (LJP)',
+  'निर्दलीय / अन्य',
+];
+
+const INDIAN_STATES_LIST: string[] = [
+  'मध्य प्रदेश',
+  'उत्तर प्रदेश',
+  'बिहार',
+  'झारखंड',
+  'पंजाब',
+  'राजस्थान',
+  'महाराष्ट्र',
+  'गुजरात',
+  'दिल्ली',
+  'हरियाणा',
+  'उत्तराखंड',
+  'छत्तीसगढ़',
+  'पश्चिम बंगाल',
+  'तमिलनाडु',
+  'कर्नाटक',
+  'केरल',
+  'आंध्र प्रदेश',
+  'तेलंगाना',
+  'ओडिशा',
+  'असम',
+  'हिमाचल प्रदेश',
+  'जम्मू और कश्मीर',
+  'गोवा',
+  'त्रिपुरा',
+  'मणिपुर',
+  'मेघालय',
+  'नागालैंड',
+  'अरुणाचल प्रदेश',
+  'मिजोरम',
+  'सिक्किम',
+  'चंडीगढ़',
+  'पुडुचेरी',
+];
+
+const CELEBRITY_CATEGORIES: string[] = [
+  'बॉलीवुड',
+  'साउथ सिनेमा',
+  'क्रिकेट व खेल',
+  'संगीत व गायक',
+  'टीवी / ओटीटी',
+  'सामाजिक व अन्य',
+];
+
+interface PersonCategoryProfile {
+  id: string;
+  type: 'leader_cutout' | 'celebrity_cutout';
+  name: string;
+  alias?: string;
+  party?: string;
+  state?: string;
+}
 import { AssetLibraryItem, DynamicPlanTier } from '../types/dynamicFrame';
 import {
   fetchAssetLibraries,
@@ -79,7 +159,34 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
   const [isUploading, setIsUploading] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
+  const [newAlias, setNewAlias] = useState('');
+  const [newParty, setNewParty] = useState('');
+  const [newState, setNewState] = useState('');
   const [newCategory, setNewCategory] = useState('general');
+  const [partyFilter, setPartyFilter] = useState('all');
+  const [stateFilter, setStateFilter] = useState('all');
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [personCategories, setPersonCategories] = useState<PersonCategoryProfile[]>(() => {
+    try {
+      const raw = localStorage.getItem('admin_person_categories_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [catNameInput, setCatNameInput] = useState('');
+  const [catAliasInput, setCatAliasInput] = useState('');
+  const [catPartyInput, setCatPartyInput] = useState('');
+  const [catStateInput, setCatStateInput] = useState('');
+  const [connectedPersonModal, setConnectedPersonModal] = useState<{
+    personName: string;
+    type: 'leader_cutout' | 'celebrity_cutout';
+  } | null>(null);
+  const [editModalName, setEditModalName] = useState('');
+  const [editModalAlias, setEditModalAlias] = useState('');
+  const [editModalParty, setEditModalParty] = useState('');
+  const [editModalState, setEditModalState] = useState('');
+  const [isSavingPersonMeta, setIsSavingPersonMeta] = useState(false);
   const [newTargetModes, setNewTargetModes] = useState<string[]>(['bayanbazi', 'suvichar']);
   const [newBgTheme, setNewBgTheme] = useState<'dark' | 'light'>('dark');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -426,7 +533,14 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
             type: activeTab,
             category: newCategory,
             description: newDesignation.trim() || undefined,
-            ...((activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout') && newDesignation.trim() ? { designation: newDesignation.trim() } : {}),
+            ...((activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout')
+              ? {
+                  ...(newDesignation.trim() ? { designation: newDesignation.trim() } : {}),
+                  ...(newAlias.trim() ? { alias: newAlias.trim() } : {}),
+                  ...(newParty.trim() ? { party: newParty.trim() } : {}),
+                  ...(newState.trim() ? { state: newState.trim() } : {}),
+                }
+              : {}),
             targetModes: activeTab === 'suvichar_background' ? newTargetModes : undefined,
             ...(activeTab === 'suvichar_background' ? { theme: newBgTheme, bgTheme: newBgTheme } : {}),
             url: newFileData,
@@ -515,15 +629,101 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
 
   const filteredItems = items.filter((it) => {
     if (categoryFilter !== 'all' && it.category !== categoryFilter) return false;
+    if ((activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout')) {
+      if (partyFilter !== 'all' && (it.party || '') !== partyFilter) return false;
+      if (stateFilter !== 'all' && (it.state || '') !== stateFilter) return false;
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       return (
         it.name.toLowerCase().includes(q) ||
-        (it.category && it.category.toLowerCase().includes(q))
+        Boolean(it.category && it.category.toLowerCase().includes(q)) ||
+        Boolean(it.alias && it.alias.toLowerCase().includes(q)) ||
+        Boolean(it.designation && it.designation.toLowerCase().includes(q)) ||
+        Boolean(it.party && it.party.toLowerCase().includes(q)) ||
+        Boolean(it.state && it.state.toLowerCase().includes(q))
       );
     }
     return true;
   });
+
+  const savePersonCategoriesToStorage = (next: PersonCategoryProfile[]) => {
+    setPersonCategories(next);
+    try {
+      localStorage.setItem('admin_person_categories_v1', JSON.stringify(next));
+    } catch {}
+  };
+
+  const openConnectedPersonEditor = (personName: string, type: 'leader_cutout' | 'celebrity_cutout') => {
+    const linked = items.filter((it) => it.type === type && (it.category || it.name) === personName);
+    const first = linked[0];
+    const savedProfile = personCategories.find((p) => p.type === type && p.name === personName);
+    setEditModalName(personName);
+    setEditModalAlias(first?.alias || savedProfile?.alias || first?.designation || '');
+    setEditModalParty(first?.party || savedProfile?.party || '');
+    setEditModalState(first?.state || savedProfile?.state || '');
+    setConnectedPersonModal({ personName, type });
+  };
+
+  const handleSaveConnectedPersonProfile = async () => {
+    if (!connectedPersonModal || !editModalName.trim()) return;
+    setIsSavingPersonMeta(true);
+    try {
+      let token = await ensureAuthToken().catch(() => '');
+      if (!token) token = getAuthToken();
+      if (!token) {
+        const hdrs = await getAdminAuthHeadersAsync().catch(() => ({} as Record<string, string>));
+        if (hdrs?.Authorization?.startsWith('Bearer ')) token = hdrs.Authorization.slice(7).trim();
+      }
+      const nextName = editModalName.trim();
+      const linked = items.filter(
+        (it) => it.type === connectedPersonModal.type && (it.category || it.name) === connectedPersonModal.personName
+      );
+      for (const it of linked) {
+        await updateAssetLibraryItem(
+          it.id,
+          {
+            category: nextName,
+            alias: editModalAlias.trim() || undefined,
+            designation: editModalAlias.trim() || it.designation || undefined,
+            party: editModalParty.trim() || undefined,
+            state: editModalState.trim() || undefined,
+          } as any,
+          token || undefined
+        );
+      }
+      setItems((prev) =>
+        prev.map((it) =>
+          it.type === connectedPersonModal.type && (it.category || it.name) === connectedPersonModal.personName
+            ? {
+                ...it,
+                category: nextName,
+                alias: editModalAlias.trim() || undefined,
+                designation: editModalAlias.trim() || it.designation,
+                party: editModalParty.trim() || undefined,
+                state: editModalState.trim() || undefined,
+              }
+            : it
+        )
+      );
+      const nextCats = personCategories.filter(
+        (p) => !(p.type === connectedPersonModal.type && p.name === connectedPersonModal.personName)
+      );
+      nextCats.unshift({
+        id: `${connectedPersonModal.type}_${Date.now()}`,
+        type: connectedPersonModal.type,
+        name: nextName,
+        alias: editModalAlias.trim() || undefined,
+        party: editModalParty.trim() || undefined,
+        state: editModalState.trim() || undefined,
+      });
+      savePersonCategoriesToStorage(nextCats);
+      setConnectedPersonModal({ ...connectedPersonModal, personName: nextName });
+      showToast('✅ प्रोफ़ाइल व कनेक्टेड फ़ोटो विवरण सुरक्षित हो गया!');
+    } finally {
+      setIsSavingPersonMeta(false);
+    }
+  };
 
   return (
     <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
@@ -1186,45 +1386,89 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
 
               {(activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout') && (
                 <div className="space-y-2 sm:col-span-2 p-3 rounded-xl bg-slate-900/70 border border-sky-500/30">
-                  <label className="text-[11px] font-bold text-sky-300 block">
-                    {activeTab === 'leader_cutout' ? 'नेता का नाम / कैटेगरी * (उदा. शिवराज सिंह चौहान)' : 'सेलिब्रिटी का नाम / कैटेगरी * (उदा. सलमान खान)'}
-                  </label>
-                  <input
-                    type="text"
-                    value={newCategory === 'general' ? '' : newCategory}
-                    onChange={(e) => setNewCategory(e.target.value || 'general')}
-                    placeholder={activeTab === 'leader_cutout' ? 'उदा. शिवराज सिंह चौहान' : 'उदा. सलमान खान'}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
-                  />
-                  <label className="text-[11px] font-bold text-amber-300 block pt-1">
-                    {activeTab === 'leader_cutout' ? 'नेता का पद / उपनाम (Designation — वैकल्पिक)' : 'पहचान / उपनाम (Designation — वैकल्पिक)'}
-                  </label>
-                  <input
-                    type="text"
-                    value={newDesignation}
-                    onChange={(e) => setNewDesignation(e.target.value)}
-                    placeholder={activeTab === 'leader_cutout' ? 'उदा. केंद्रीय कृषि मंत्री' : 'उदा. बॉलीवुड अभिनेता'}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
-                  />
-                  {Array.from(new Set(items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!))).length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] font-bold text-sky-300 block mb-1">
+                        {activeTab === 'leader_cutout' ? 'नेता का नाम / कैटेगरी * (उदा. शिवराज सिंह चौहान)' : 'सेलिब्रिटी का नाम / कैटेगरी * (उदा. सलमान खान)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={newCategory === 'general' ? '' : newCategory}
+                        onChange={(e) => setNewCategory(e.target.value || 'general')}
+                        placeholder={activeTab === 'leader_cutout' ? 'उदा. शिवराज सिंह चौहान' : 'उदा. सलमान खान'}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-amber-300 block mb-1">
+                        {activeTab === 'leader_cutout' ? 'उपनाम / पद (Alias / Designation — वैकल्पिक)' : 'उपनाम / पहचान (Alias — वैकल्पिक)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={newAlias}
+                        onChange={(e) => {
+                          setNewAlias(e.target.value);
+                          setNewDesignation(e.target.value);
+                        }}
+                        placeholder={activeTab === 'leader_cutout' ? 'उदा. मामाजी / केंद्रीय कृषि मंत्री' : 'उदा. भाईजान / बॉलीवुड अभिनेता'}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-emerald-300 block mb-1">
+                        {activeTab === 'leader_cutout' ? 'राजनीतिक पार्टी (वैकल्पिक):' : 'श्रेणी / फ़ील्ड (वैकल्पिक):'}
+                      </label>
+                      <select
+                        value={newParty}
+                        onChange={(e) => setNewParty(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                      >
+                        <option value="">{activeTab === 'leader_cutout' ? '-- पार्टी चुनें (वैकल्पिक) --' : '-- श्रेणी चुनें (वैकल्पिक) --'}</option>
+                        {(activeTab === 'leader_cutout' ? INDIAN_POLITICAL_PARTIES : CELEBRITY_CATEGORIES).map((p) => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-purple-300 block mb-1">
+                        राज्य / प्रदेश (वैकल्पिक):
+                      </label>
+                      <select
+                        value={newState}
+                        onChange={(e) => setNewState(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                      >
+                        <option value="">-- राज्य चुनें (वैकल्पिक) --</option>
+                        {INDIAN_STATES_LIST.map((st) => (
+                          <option key={st} value={st}>{st}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {Array.from(new Set([
+                    ...personCategories.filter((p) => p.type === activeTab).map((p) => p.name),
+                    ...items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!),
+                  ])).length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       <span className="text-[10px] text-slate-400 font-bold">मौजूदा नाम चुनें:</span>
-                      {Array.from(new Set(items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!))).map((person) => (
+                      {Array.from(new Set([
+                        ...personCategories.filter((p) => p.type === activeTab).map((p) => p.name),
+                        ...items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!),
+                      ])).map((person) => (
                         <button
                           key={person}
                           type="button"
                           onClick={() => {
                             setNewCategory(person);
-                            if (!newDesignation.trim()) {
-                              const existingWithDesig = items.find(
-                                (it) =>
-                                  it.type === activeTab &&
-                                  (it.category || '').trim() === person &&
-                                  Boolean((it as any).designation || (it as any).description)
-                              );
-                              const foundDesig = (existingWithDesig as any)?.designation || (existingWithDesig as any)?.description || '';
-                              if (foundDesig) setNewDesignation(String(foundDesig).trim());
+                            const saved = personCategories.find((p) => p.type === activeTab && p.name === person);
+                            const existing = items.find((it) => it.type === activeTab && it.category === person);
+                            if (saved?.alias || existing?.alias || existing?.designation) {
+                              const a = saved?.alias || existing?.alias || existing?.designation || '';
+                              setNewAlias(a);
+                              setNewDesignation(a);
                             }
+                            if (saved?.party || existing?.party) setNewParty(saved?.party || existing?.party || '');
+                            if (saved?.state || existing?.state) setNewState(saved?.state || existing?.state || '');
                           }}
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
                             newCategory === person ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-950 text-slate-300 border-slate-700'
@@ -1384,6 +1628,141 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
             >
               लाइब्रेरी में जोड़ें
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Leader & Celebrity Inline Category Manager + Filter Bar */}
+      {(activeTab === 'leader_cutout' || activeTab === 'celebrity_cutout') && (
+        <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FolderKanban className="w-4 h-4 text-amber-400" />
+              <span className="text-xs font-black text-white">
+                {activeTab === 'leader_cutout'
+                  ? 'नेता कैटेगरी व डेटाबेस मैनेजर (नाम • उपनाम • पार्टी • राज्य)'
+                  : 'सेलिब्रिटी कैटेगरी मैनेजर (नाम • उपनाम • श्रेणी • राज्य)'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCategoryManager((v) => !v)}
+              className="px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-black cursor-pointer"
+            >
+              {showCategoryManager ? 'कैटेगरी मैनेजर बंद करें' : '+ नई कैटेगरी / प्रोफ़ाइल जोड़ें'}
+            </button>
+          </div>
+
+          {showCategoryManager && (
+            <div className="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                <input
+                  type="text"
+                  value={catNameInput}
+                  onChange={(e) => setCatNameInput(e.target.value)}
+                  placeholder={activeTab === 'leader_cutout' ? 'नेता का नाम *' : 'सेलिब्रिटी का नाम *'}
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                />
+                <input
+                  type="text"
+                  value={catAliasInput}
+                  onChange={(e) => setCatAliasInput(e.target.value)}
+                  placeholder="उपनाम (Alias — वैकल्पिक)"
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                />
+                <select
+                  value={catPartyInput}
+                  onChange={(e) => setCatPartyInput(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                >
+                  <option value="">{activeTab === 'leader_cutout' ? 'पार्टी (वैकल्पिक)' : 'श्रेणी (वैकल्पिक)'}</option>
+                  {(activeTab === 'leader_cutout' ? INDIAN_POLITICAL_PARTIES : CELEBRITY_CATEGORIES).map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+                <select
+                  value={catStateInput}
+                  onChange={(e) => setCatStateInput(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                >
+                  <option value="">राज्य (वैकल्पिक)</option>
+                  {INDIAN_STATES_LIST.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!catNameInput.trim()) return;
+                    const profile: PersonCategoryProfile = {
+                      id: `${activeTab}_${Date.now()}`,
+                      type: activeTab,
+                      name: catNameInput.trim(),
+                      alias: catAliasInput.trim() || undefined,
+                      party: catPartyInput || undefined,
+                      state: catStateInput || undefined,
+                    };
+                    savePersonCategoriesToStorage([profile, ...personCategories]);
+                    setNewCategory(profile.name);
+                    setNewAlias(profile.alias || '');
+                    setNewDesignation(profile.alias || '');
+                    setNewParty(profile.party || '');
+                    setNewState(profile.state || '');
+                    setCatNameInput('');
+                    setCatAliasInput('');
+                    setCatPartyInput('');
+                    setCatStateInput('');
+                    showToast(`✅ "${profile.name}" कैटेगरी जोड़ी गई!`);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                >
+                  कैटेगरी सेव करें
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Party / State / Person Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={partyFilter}
+              onChange={(e) => setPartyFilter(e.target.value)}
+              className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-200"
+            >
+              <option value="all">{activeTab === 'leader_cutout' ? '🏛️ सभी पार्टियाँ' : '🎬 सभी श्रेणियाँ'}</option>
+              {(activeTab === 'leader_cutout' ? INDIAN_POLITICAL_PARTIES : CELEBRITY_CATEGORIES).map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+
+            <select
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+              className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-200"
+            >
+              <option value="all">📍 सभी राज्य</option>
+              {INDIAN_STATES_LIST.map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+
+            {Array.from(new Set([
+              ...personCategories.filter((p) => p.type === activeTab).map((p) => p.name),
+              ...items.filter((it) => it.type === activeTab && it.category && it.category !== 'general').map((it) => it.category!),
+            ])).map((personName) => (
+              <button
+                key={personName}
+                type="button"
+                onClick={() => openConnectedPersonEditor(personName, activeTab)}
+                className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[10.5px] font-bold cursor-pointer flex items-center gap-1"
+                title="कनेक्टेड फ़ोटो व प्रोफ़ाइल देखें"
+              >
+                <Users className="w-3 h-3" />
+                <span>{personName}</span>
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -1551,9 +1930,33 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
                     </div>
                   )}
                   {item.category && (
-                    <span className="text-[9px] font-bold text-slate-400 capitalize block mt-0.5">
-                      • {item.category}
+                    <span className="text-[9px] font-bold text-slate-400 capitalize block mt-0.5 truncate">
+                      • {item.category}{item.alias ? ` (${item.alias})` : ''}
                     </span>
+                  )}
+                  {(item.party || item.state) && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {item.party && (
+                        <span className="px-1.5 py-0.2 rounded bg-sky-500/15 border border-sky-500/30 text-[8.5px] font-bold text-sky-300 truncate max-w-full">
+                          {item.party}
+                        </span>
+                      )}
+                      {item.state && (
+                        <span className="px-1.5 py-0.2 rounded bg-purple-500/15 border border-purple-500/30 text-[8.5px] font-bold text-purple-300 truncate">
+                          {item.state}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {(item.type === 'leader_cutout' || item.type === 'celebrity_cutout') && (
+                    <button
+                      type="button"
+                      onClick={() => openConnectedPersonEditor(item.category || item.name, item.type as any)}
+                      className="mt-1.5 w-full py-1 px-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[9.5px] font-black cursor-pointer flex items-center justify-center gap-1"
+                    >
+                      <Users className="w-3 h-3" />
+                      <span>कनेक्टेड फ़ोटो / एडिट</span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -1781,6 +2184,129 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               : 'कोई एसेट नहीं मिला'}
           </p>
           <p className="text-[11px] text-slate-500">ऊपर दिए गए "+ नया जोड़ें" बटन से पारदर्शी PNG अपलोड करें।</p>
+        </div>
+      )}
+
+      {/* Connected Leader / Celebrity Profile & Photos Drawer Modal */}
+      {connectedPersonModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-sky-400" />
+                <div>
+                  <h4 className="text-sm font-black text-white">
+                    {connectedPersonModal.personName} — प्रोफ़ाइल व कनेक्टेड फ़ोटो लिस्ट
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    नाम, उपनाम, {connectedPersonModal.type === 'leader_cutout' ? 'पार्टी' : 'श्रेणी'}, राज्य व सभी जुड़ी PNG फ़ोटो प्रबंधित करें
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConnectedPersonModal(null)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 block mb-1">नाम *</label>
+                <input
+                  type="text"
+                  value={editModalName}
+                  onChange={(e) => setEditModalName(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 block mb-1">उपनाम (Alias)</label>
+                <input
+                  type="text"
+                  value={editModalAlias}
+                  onChange={(e) => setEditModalAlias(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 block mb-1">
+                  {connectedPersonModal.type === 'leader_cutout' ? 'पार्टी (वैकल्पिक)' : 'श्रेणी (वैकल्पिक)'}
+                </label>
+                <select
+                  value={editModalParty}
+                  onChange={(e) => setEditModalParty(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"
+                >
+                  <option value="">-- चुनें --</option>
+                  {(connectedPersonModal.type === 'leader_cutout' ? INDIAN_POLITICAL_PARTIES : CELEBRITY_CATEGORIES).map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 block mb-1">राज्य (वैकल्पिक)</label>
+                <select
+                  value={editModalState}
+                  onChange={(e) => setEditModalState(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"
+                >
+                  <option value="">-- चुनें --</option>
+                  {INDIAN_STATES_LIST.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={isSavingPersonMeta}
+                onClick={handleSaveConnectedPersonProfile}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+              >
+                {isSavingPersonMeta ? 'सेव हो रहा...' : 'प्रोफ़ाइल व सभी कनेक्टेड फ़ोटो अपडेट करें'}
+              </button>
+            </div>
+
+            <div className="border-t border-slate-800 pt-3">
+              <h5 className="text-xs font-black text-amber-300 mb-2">
+                कनेक्टेड फ़ोटो ({items.filter((it) => it.type === connectedPersonModal.type && (it.category || it.name) === connectedPersonModal.personName).length})
+              </h5>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-h-64 overflow-y-auto pr-1">
+                {items
+                  .filter((it) => it.type === connectedPersonModal.type && (it.category || it.name) === connectedPersonModal.personName)
+                  .map((linkedItem) => (
+                    <div key={linkedItem.id} className="bg-slate-950 border border-slate-800 rounded-xl p-2 space-y-1.5">
+                      <img src={linkedItem.url} alt={linkedItem.name} className="w-full h-24 object-contain rounded bg-slate-900" />
+                      <div className="text-[10.5px] font-bold text-white truncate">{linkedItem.name}</div>
+                      <div className="flex items-center justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleEnable(linkedItem)}
+                          className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer ${
+                            linkedItem.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {linkedItem.enabled ? 'सक्रिय' : 'बंद'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteItem(linkedItem)}
+                          className="p-1 text-rose-400 hover:text-rose-300 cursor-pointer"
+                          title="हटाएँ"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

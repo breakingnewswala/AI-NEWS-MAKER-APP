@@ -307,6 +307,7 @@ export interface NewsCardData {
   epaperTheme?: 'pure-white' | 'subtle-cream';
   epaperTemplateId?: string;
   epaperRniNumber?: string;
+  epaperShowRni?: boolean;
   epaperSuvichar?: string;
   epaperHeaderStyle?: string;
   epaperFooterStyle?: string;

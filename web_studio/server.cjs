@@ -12779,7 +12779,7 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
   app2.post("/api/admin/whatsapp/conversations/:id/send-template", requireAdmin, async (req, res) => {
     try {
       const convId = String(req.params.id || "").trim();
-      const { templateName, templateLang = "hi", parameters = [], headerImage, templateComponents, carouselCards, customPreviewText } = req.body || {};
+      const { templateName, templateLang = "hi", parameters = [], headerImage, templateComponents, carouselCards, selectedNewsPosts, customPreviewText } = req.body || {};
       if (!convId) return res.status(400).json({ success: false, error: "Missing conversation ID" });
       if (!templateName) return res.status(400).json({ success: false, error: "\u0915\u0943\u092A\u092F\u093E \u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0915\u093E \u0928\u093E\u092E \u091A\u0941\u0928\u0947\u0902 (Template name is required)" });
       let convDoc = null;
@@ -12797,38 +12797,47 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
       if (!recipientWaId) {
         return res.status(400).json({ success: false, error: "\u0935\u0948\u0927 \u0917\u094D\u0930\u093E\u0939\u0915 \u092B\u093C\u094B\u0928 \u0928\u0902\u092C\u0930 \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964" });
       }
+      const hasCarouselComp = Array.isArray(carouselCards) || Array.isArray(templateComponents) && templateComponents.some((c) => String(c?.type || "").toUpperCase() === "CAROUSEL") || String(templateName).toLowerCase().includes("carousel");
       const components = [];
-      if (headerImage) {
+      if (headerImage && !hasCarouselComp) {
         components.push({
           type: "header",
           parameters: [{ type: "image", image: { link: headerImage } }]
         });
       }
-      if (Array.isArray(parameters) && parameters.length > 0) {
+      const topBodyComp = Array.isArray(templateComponents) ? templateComponents.find((c) => String(c?.type || "").toUpperCase() === "BODY") : null;
+      const topBodyVarMatches = topBodyComp?.text ? String(topBodyComp.text).match(/\{\{\d+\}\}/g) || [] : null;
+      const expectedTopBodyCount = topBodyVarMatches ? new Set(topBodyVarMatches).size : Array.isArray(parameters) ? parameters.length : 0;
+      const cleanTopParams = Array.isArray(parameters) ? parameters.slice(0, expectedTopBodyCount) : [];
+      if (cleanTopParams.length > 0) {
         components.push({
           type: "body",
-          parameters: parameters.map((p) => ({
+          parameters: cleanTopParams.map((p) => ({
             type: "text",
             text: String(p ?? "").slice(0, 1024)
           }))
         });
       }
-      const hasCarouselComp = Array.isArray(carouselCards) || Array.isArray(templateComponents) && templateComponents.some((c) => String(c?.type || "").toUpperCase() === "CAROUSEL") || String(templateName).toLowerCase().includes("carousel");
       if (hasCarouselComp) {
         let cardsToSend = Array.isArray(carouselCards) ? carouselCards : [];
         if (cardsToSend.length === 0) {
-          let recentNews = [];
-          try {
-            const newsDbPath = import_path.default.join(process.cwd(), "news_database.json");
-            if (import_fs.default.existsSync(newsDbPath)) {
-              const raw = JSON.parse(import_fs.default.readFileSync(newsDbPath, "utf8"));
-              const list = Array.isArray(raw) ? raw : Array.isArray(raw?.posts) ? raw.posts : [];
-              recentNews = list.filter((p) => p?.title && (p?.imageUrl || p?.image || p?.thumbnailUrl)).slice(0, 2);
-            }
-          } catch {
-          }
           const tplCarousel = Array.isArray(templateComponents) ? templateComponents.find((c) => String(c?.type || "").toUpperCase() === "CAROUSEL") : null;
-          const cardCount = Math.max(2, Array.isArray(tplCarousel?.cards) ? tplCarousel.cards.length : 2);
+          const inferredFromName = String(templateName).includes("10") ? 10 : String(templateName).includes("5") ? 5 : String(templateName).includes("3") ? 3 : 2;
+          const cardCount = Math.max(2, Array.isArray(tplCarousel?.cards) && tplCarousel.cards.length > 0 ? tplCarousel.cards.length : inferredFromName);
+          let recentNews = Array.isArray(selectedNewsPosts) ? selectedNewsPosts.filter((p) => p?.title) : [];
+          if (recentNews.length < cardCount) {
+            try {
+              const newsDbPath = import_path.default.join(process.cwd(), "news_database.json");
+              if (import_fs.default.existsSync(newsDbPath)) {
+                const raw = JSON.parse(import_fs.default.readFileSync(newsDbPath, "utf8"));
+                const list = Array.isArray(raw) ? raw : Array.isArray(raw?.posts) ? raw.posts : [];
+                const existingIds = new Set(recentNews.map((r) => String(r.id)));
+                const fallbackList = list.filter((p) => p?.title && !existingIds.has(String(p.id)));
+                recentNews = [...recentNews, ...fallbackList].slice(0, cardCount);
+              }
+            } catch {
+            }
+          }
           cardsToSend = Array.from({ length: cardCount }).map((_, idx) => {
             const post = recentNews[idx];
             const imgUrl = post?.imageUrl || post?.image || post?.thumbnailUrl || "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
@@ -13734,6 +13743,155 @@ ${parameters.join(" \u2022 ")}`;
       });
     } catch (err) {
       return res.status(500).json({ success: false, error: err?.message || "Failed to create template" });
+    }
+  });
+  app2.post("/api/admin/whatsapp/templates/provision-news-suite", requireAdmin, async (_req, res) => {
+    try {
+      const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+      const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1144401681477752").trim();
+      const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+      const buildCarouselPayload = (name, count) => ({
+        name,
+        category: "MARKETING",
+        language: "hi",
+        components: [
+          {
+            type: "BODY",
+            text: `\u0928\u092E\u0938\u094D\u0915\u093E\u0930 {{1}}! \u{1F44B}
+AI \u0928\u094D\u092F\u0942\u091C\u093C\u092E\u0947\u0915\u0930 \u092A\u0930 \u0906\u091C \u0915\u0940 ${count} \u092A\u094D\u0930\u092E\u0941\u0916 \u0916\u092C\u0930\u0947\u0902 \u0926\u0947\u0916\u0947\u0902\u0964 \u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u092A\u0922\u093C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u093E\u0930\u094D\u0921 \u092C\u091F\u0928 \u092A\u0930 \u0915\u094D\u0932\u093F\u0915 \u0915\u0930\u0947\u0902\u0964`,
+            example: { body_text: [["\u092A\u093E\u0920\u0915"]] }
+          },
+          {
+            type: "CAROUSEL",
+            cards: Array.from({ length: count }).map((_, idx) => ({
+              components: [
+                {
+                  type: "HEADER",
+                  format: "IMAGE",
+                  example: { header_handle: ["https://www.ainewsmaker.online/assets/ai_news_maker_logo.png"] }
+                },
+                {
+                  type: "BODY",
+                  text: `\u{1F4F0} *\u0924\u093E\u091C\u093C\u093E \u0916\u092C\u0930 ${idx + 1}:* {{1}}`,
+                  example: { body_text: [[`\u092A\u094D\u0930\u092E\u0941\u0916 \u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u092A\u0921\u0947\u091F ${idx + 1}`]] }
+                },
+                {
+                  type: "BUTTONS",
+                  buttons: [
+                    {
+                      type: "URL",
+                      text: "\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u092A\u0922\u093C\u0947\u0902",
+                      url: "https://www.ainewsmaker.online/{{1}}",
+                      example: ["news/latest"]
+                    }
+                  ]
+                }
+              ]
+            }))
+          }
+        ]
+      });
+      const buildBreakingAlertPayload = (name, count) => {
+        const lines = Array.from({ length: count }).map((_, idx) => `${idx + 1}. {{${idx + 1}}}`).join("\n");
+        const samples = Array.from({ length: count }).map((_, idx) => `\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0905\u092A\u0921\u0947\u091F ${idx + 1}`);
+        return {
+          name,
+          category: "MARKETING",
+          language: "hi",
+          components: [
+            {
+              type: "BODY",
+              text: `\u{1F6A8} *\u0936\u0940\u0930\u094D\u0937 ${count} \u092C\u0921\u093C\u0940 \u0916\u092C\u0930\u0947\u0902 \u2014 \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0905\u0932\u0930\u094D\u091F*
+
+${lines}
+
+\u092A\u0942\u0930\u0940 \u0916\u092C\u0930\u0947\u0902 \u092A\u0922\u093C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u092C\u091F\u0928 \u092A\u0930 \u0915\u094D\u0932\u093F\u0915 \u0915\u0930\u0947\u0902\u0964`,
+              example: { body_text: [samples] }
+            },
+            {
+              type: "FOOTER",
+              text: "AI \u0928\u094D\u092F\u0942\u091C\u093C\u092E\u0947\u0915\u0930 \u2014 \u0932\u093E\u0907\u0935 \u0928\u094D\u092F\u0942\u091C\u093C \u0921\u0947\u0938\u094D\u0915"
+            },
+            {
+              type: "BUTTONS",
+              buttons: [
+                {
+                  type: "URL",
+                  text: "\u0935\u0947\u092C\u0938\u093E\u0907\u091F \u092A\u0930 \u092A\u0922\u093C\u0947\u0902",
+                  url: "https://www.ainewsmaker.online/"
+                }
+              ]
+            }
+          ]
+        };
+      };
+      const suitePayloads = [
+        buildCarouselPayload("carousel_3", 3),
+        buildCarouselPayload("carousel_5", 5),
+        buildCarouselPayload("carousel_10", 10),
+        buildBreakingAlertPayload("breaking_alert_5", 5),
+        buildBreakingAlertPayload("breaking_alert_10", 10)
+      ];
+      const results = [];
+      const localTemplates = loadTemplatesDatabase(centralDb2);
+      for (const tpl of suitePayloads) {
+        let status = "LOCAL_ONLY";
+        let metaId = "";
+        let errorMsg = "";
+        if (token && wabaId && !token.startsWith("test_") && process.env.NODE_ENV !== "test") {
+          try {
+            const checkResp = await fetch(
+              `https://graph.facebook.com/${version}/${wabaId}/message_templates?name=${encodeURIComponent(tpl.name)}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+            const checkData = await checkResp.json().catch(() => ({}));
+            const existing = Array.isArray(checkData?.data) ? checkData.data.find((t) => String(t?.name || "").trim() === tpl.name) : null;
+            if (existing) {
+              status = String(existing.status || "APPROVED");
+              metaId = String(existing.id || "");
+            } else {
+              const createResp = await fetch(`https://graph.facebook.com/${version}/${wabaId}/message_templates`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify(tpl)
+              });
+              const createData = await createResp.json().catch(() => ({}));
+              if (createResp.ok && createData?.id) {
+                status = String(createData.status || "PENDING");
+                metaId = String(createData.id);
+              } else {
+                errorMsg = createData?.error?.message || JSON.stringify(createData);
+                status = "ERROR";
+              }
+            }
+          } catch (e) {
+            errorMsg = e?.message || "Network error";
+            status = "ERROR";
+          }
+        }
+        const now = Date.now();
+        localTemplates[tpl.name] = {
+          id: metaId || `local_${tpl.name}_${now}`,
+          name: tpl.name,
+          language: tpl.language,
+          category: tpl.category,
+          status: status === "ERROR" || status === "LOCAL_ONLY" ? "PENDING" : status,
+          metaSynced: Boolean(metaId),
+          components: tpl.components,
+          createdAt: now,
+          last_updated_time: now,
+          createdBy: "master_admin"
+        };
+        templateCache.set(tpl.name, localTemplates[tpl.name]);
+        results.push({ name: tpl.name, status, metaId, error: errorMsg || void 0 });
+      }
+      saveTemplatesDatabase(localTemplates, centralDb2);
+      return res.json({ success: true, results });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err?.message || "Failed to provision news templates" });
     }
   });
   app2.delete("/api/admin/whatsapp/templates/:name", requireAdmin, async (req, res) => {
@@ -36504,8 +36662,9 @@ async function runAllApiHealthChecks() {
             }).catch(() => {
             });
           }
-        } else if (oldHealth && oldHealth !== "healthy") {
+        } else if (oldHealth !== "healthy" || freeKey.cooldownUntil && freeKey.cooldownUntil > 0) {
           freeKey.cooldownUntil = 0;
+          freeKey.lastHealthStatus = "healthy";
           vaultModified = true;
           sendApiAlertNotification("RECOVERY", {
             apiName: `Free Key (${freeKey.label})`,
@@ -36784,7 +36943,7 @@ async function runAllApiHealthChecks() {
   }
   return results;
 }
-var apiHealthSchedulerIntervalMinutes = 15;
+var apiHealthSchedulerIntervalMinutes = 10;
 function startApiHealthScheduler() {
   if (apiHealthSchedulerTimer) {
     clearInterval(apiHealthSchedulerTimer);
@@ -36794,7 +36953,7 @@ function startApiHealthScheduler() {
     console.log("[API Health Scheduler] Scheduler is currently paused/disabled by admin toggle.");
     return;
   }
-  const intervalMs = (apiHealthSchedulerIntervalMinutes || 15) * 60 * 1e3;
+  const intervalMs = (apiHealthSchedulerIntervalMinutes || 10) * 60 * 1e3;
   console.log(`[API Health Scheduler] Initializing ${apiHealthSchedulerIntervalMinutes}-minute automatic health monitoring background scheduler.`);
   runAllApiHealthChecks().catch((e) => console.warn("[API Health Scheduler] Initial run error:", e.message));
   apiHealthSchedulerTimer = setInterval(() => {

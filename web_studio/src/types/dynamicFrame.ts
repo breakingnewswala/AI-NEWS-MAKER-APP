@@ -257,6 +257,9 @@ export interface AssetLibraryItem {
   theme?: 'dark' | 'light';
   bgTheme?: 'dark' | 'light';
   designation?: string;
+  alias?: string;
+  party?: string;
+  state?: string;
   description?: string;
   footerConfig?: CustomFooterConfig;
   allowedPlans?: DynamicPlanTier[];

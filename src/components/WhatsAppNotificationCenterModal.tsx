@@ -73,6 +73,23 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
   const [channelStatus, setChannelStatus] = useState<any>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<string>('news_alert');
   const [paymentFilterTab, setPaymentFilterTab] = useState<'due' | 'paid'>('due');
+  const [modalNewsList, setModalNewsList] = useState<any[]>([]);
+  const [modalSelectedNewsIds, setModalSelectedNewsIds] = useState<string[]>([]);
+  const [isLoadingModalNews, setIsLoadingModalNews] = useState<boolean>(false);
+
+  const loadModalNewsList = async () => {
+    setIsLoadingModalNews(true);
+    try {
+      const resp = await fetch(getApiUrl('/api/news-posts?limit=30'));
+      if (resp.ok) {
+        const data = await resp.json();
+        const list = Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : [];
+        setModalNewsList(list.filter((p: any) => p?.id && p?.title));
+      }
+    } catch {} finally {
+      setIsLoadingModalNews(false);
+    }
+  };
 
   const handleCheckChannelStatus = async () => {
     setIsCheckingChannel(true);
@@ -98,6 +115,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
   useEffect(() => {
     if (isOpen) {
       handleCheckChannelStatus();
+      loadModalNewsList();
     }
   }, [isOpen]);
 
@@ -282,6 +300,14 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
           imageUrl,
           thumbnailUrl: imageUrl,
           newsId,
+          selectedNewsPosts: modalNewsList
+            .filter((p: any) => modalSelectedNewsIds.includes(String(p.id)))
+            .map((p: any) => ({
+              id: String(p.id),
+              title: p.title,
+              summary: p.summary || p.description || '',
+              imageUrl: p.manualThumbnailUrl || p.imageUrl || p.image || p.thumbnailUrl || '',
+            })),
         }),
       });
 
@@ -367,13 +393,26 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                   const fallbackTpls: Record<string, string> = {
                     otp: 'PENDING',
                     news_alert: 'PENDING',
+                    news_carousel: 'APPROVED',
+                    carousel_3: 'PENDING',
+                    carousel_5: 'PENDING',
+                    carousel_10: 'PENDING',
+                    breaking_alert_5: 'PENDING',
+                    breaking_alert_10: 'PENDING',
                   };
                   const liveTpls = channelStatus?.templatesStatus && Object.keys(channelStatus.templatesStatus).length > 0
-                    ? channelStatus.templatesStatus
+                    ? { ...channelStatus.templatesStatus }
                     : fallbackTpls;
                   const tplEntries = Object.entries(liveTpls);
                   return tplEntries.map(([tplName, tplStatus]) => {
                     const isSel = selectedTemplate === tplName;
+                    const friendlyName =
+                      tplName === 'carousel_3' ? '3 Carousel (carousel_3)' :
+                      tplName === 'carousel_5' ? '5 Carousel (carousel_5)' :
+                      tplName === 'carousel_10' ? '10 Carousel (carousel_10)' :
+                      tplName === 'breaking_alert_5' ? 'Breaking Alert 5' :
+                      tplName === 'breaking_alert_10' ? 'Breaking Alert 10' :
+                      tplName;
                     return (
                       <button
                         key={tplName}
@@ -390,7 +429,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                             : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
                         }`}
                       >
-                        <span>{tplName}</span>
+                        <span>{friendlyName}</span>
                         <span className={`text-[9px] px-1.5 py-0.2 rounded-full ${
                           String(tplStatus).toUpperCase() === 'APPROVED' || String(tplStatus).toUpperCase().startsWith('ACTIVE')
                             ? 'bg-emerald-500/20 text-emerald-300'
@@ -402,6 +441,69 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                     );
                   });
                 })()}
+              </div>
+            </div>
+
+            {/* Quick News Picker (2 / 3 / 5 / 10 News Selection for Carousel & Breaking Alert) */}
+            <div className="p-2.5 bg-slate-900/80 border border-sky-500/30 rounded-xl space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-black text-sky-300">
+                  📰 भेजने के लिए खबरें चुनें ({modalSelectedNewsIds.length} चयनित):
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {[2, 3, 5, 10].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setModalSelectedNewsIds(modalNewsList.slice(0, cnt).map((p: any) => String(p.id)))}
+                      className="px-2 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 text-[10px] font-black cursor-pointer"
+                    >
+                      शीर्ष {cnt}
+                    </button>
+                  ))}
+                  {modalSelectedNewsIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setModalSelectedNewsIds([])}
+                      className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-bold cursor-pointer"
+                    >
+                      साफ़
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+                {isLoadingModalNews ? (
+                  <div className="text-[10px] text-slate-400 text-center py-2">खबरें लोड हो रही हैं...</div>
+                ) : modalNewsList.length === 0 ? (
+                  <div className="text-[10px] text-slate-500 text-center py-2">कोई खबर उपलब्ध नहीं</div>
+                ) : (
+                  modalNewsList.slice(0, 20).map((p: any) => {
+                    const pid = String(p.id);
+                    const checked = modalSelectedNewsIds.includes(pid);
+                    return (
+                      <label
+                        key={pid}
+                        className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer text-[11px] ${
+                          checked
+                            ? 'bg-sky-500/15 border-sky-500/50 text-white'
+                            : 'bg-slate-950/70 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setModalSelectedNewsIds((prev) =>
+                              e.target.checked ? [...prev, pid] : prev.filter((id) => id !== pid)
+                            )
+                          }
+                        />
+                        <span className="truncate flex-1">{p.title}</span>
+                      </label>
+                    );
+                  })
+                )}
               </div>
             </div>
 

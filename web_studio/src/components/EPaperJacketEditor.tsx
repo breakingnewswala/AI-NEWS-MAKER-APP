@@ -49,6 +49,8 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
     }
   }, [activeSection]);
   const [selectedAdTab, setSelectedAdTab] = useState<'ad1' | 'ad2'>('ad1');
+  const [activePhotoTab, setActivePhotoTab] = useState<1 | 2 | 3>(1);
+  const [showPhotoCropControls, setShowPhotoCropControls] = useState(false);
   const [pressNoteText, setPressNoteText] = useState(card.epaperRawPressNote || '');
   const [linkUrl, setLinkUrl] = useState('');
   const [cityInput, setCityInput] = useState(card.epaperCity || card.location?.split('/')[0]?.trim() || 'निवाड़ी');
@@ -495,32 +497,53 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
         </div>
       )}
 
-      {/* 2. CONTENT EDIT TAB (Clean: Headline, Sub-Headline, Byline, Story Body, Quote, Highlights) */}
+      {/* 2. CONTENT EDIT TAB (Ultra-Compact 2-Column Layout — Minimal Scroll) */}
       {activeTab === 'content' && (
-        <div className="space-y-3.5">
-          {/* Kicker / Category Ribbon */}
-          <div>
-            <label className="text-[11px] font-bold text-neutral-300 mb-1 block">
-              किकर / संदर्भ पट्टी (शीर्षक के ऊपर छोटा संदर्भ टैग):
-            </label>
-            <input
-              type="text"
-              value={card.epaperKicker || ''}
-              onChange={(e) => onChange({ epaperKicker: e.target.value })}
-              placeholder="उदा. विशेष कार्रवाई / खनिज माफिया पर शिकंजा"
-              className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 font-['Baloo_2']"
-            />
+        <div className="space-y-2.5">
+          {/* Kicker + Place (2 Cols) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10.5px] font-bold text-neutral-300 mb-0.5 block">
+                किकर / संदर्भ टैग:
+              </label>
+              <input
+                type="text"
+                value={card.epaperKicker || ''}
+                onChange={(e) => onChange({ epaperKicker: e.target.value })}
+                placeholder="उदा. विशेष कार्रवाई"
+                className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-red-500 font-['Baloo_2']"
+              />
+            </div>
+            <div>
+              <label className="text-[10.5px] font-bold text-neutral-300 mb-0.5 block">
+                स्थान / संदर्भ:
+              </label>
+              <input
+                type="text"
+                value={card.epaperCity || ''}
+                onChange={(e) => onChange({ epaperCity: e.target.value, location: e.target.value })}
+                placeholder="निवाड़ी"
+                className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-red-500 font-['Baloo_2'] font-bold"
+              />
+            </div>
           </div>
 
-          {/* Main Headline */}
+          {/* Main Headline + Inline Size */}
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-bold text-neutral-200">
-                अखबार मुख्य हेडलाइन (2-3 लाइन बोल्ड शीर्षक):
+            <div className="flex items-center justify-between gap-2 mb-0.5">
+              <label className="text-[11px] font-bold text-neutral-200">
+                मुख्य हेडलाइन (2-3 लाइन बोल्ड):
               </label>
-              <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
-                <Sliders className="w-3 h-3" />
+              <div className="flex items-center gap-2 text-[10px] text-neutral-400">
                 <span>साइज: {card.headlineFontSize || 28}px</span>
+                <input
+                  type="range"
+                  min={20}
+                  max={36}
+                  value={card.headlineFontSize || 28}
+                  onChange={(e) => onChange({ headlineFontSize: parseInt(e.target.value, 10) })}
+                  className="w-20 accent-red-500 cursor-pointer"
+                />
               </div>
             </div>
             <textarea
@@ -531,73 +554,50 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
                 onChange({ epaperHeadline: val, headline: val, formattedHeadline: val });
               }}
               placeholder="मुख्य हेडलाइन लिखें..."
-              className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-sm font-bold text-white leading-snug focus:outline-none focus:border-red-500 font-['Baloo_2']"
-            />
-            <input
-              type="range"
-              min={20}
-              max={36}
-              value={card.headlineFontSize || 28}
-              onChange={(e) => onChange({ headlineFontSize: parseInt(e.target.value, 10) })}
-              className="w-full mt-1 accent-red-500 cursor-pointer"
+              className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white leading-snug focus:outline-none focus:border-red-500 font-['Baloo_2']"
             />
           </div>
 
           {/* Sub-headline */}
           <div>
-            <label className="text-[11px] font-bold text-neutral-300 mb-1 block">
-              उप-शीर्षक (Sub-headline - घटना का त्वरित सार):
+            <label className="text-[10.5px] font-bold text-neutral-300 mb-0.5 block">
+              उप-शीर्षक (Sub-headline):
             </label>
             <input
               type="text"
               value={card.epaperSubHeadline || ''}
               onChange={(e) => onChange({ epaperSubHeadline: e.target.value })}
-              placeholder="उदा. कलेक्टर व एसपी के संयुक्त निर्देश पर तड़के 4 बजे दबिश, हड़कंप"
-              className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
+              placeholder="घटना का त्वरित सार..."
+              className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
             />
           </div>
 
-          {/* City Dateline & Byline */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {/* Byline + Promo Tagline (2 Cols) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="text-[11px] font-bold text-neutral-300 mb-1 block">
-                स्थान / संदर्भ:
-              </label>
-              <input
-                type="text"
-                value={card.epaperCity || ''}
-                onChange={(e) => onChange({ epaperCity: e.target.value, location: e.target.value })}
-                placeholder="निवाड़ी"
-                className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 font-['Baloo_2'] font-bold"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold text-neutral-300 mb-1 block">
-                रिपोर्टर बायलाइन पट्टी:
+              <label className="text-[10.5px] font-bold text-neutral-300 mb-0.5 block">
+                रिपोर्टर बायलाइन:
               </label>
               <input
                 type="text"
                 value={card.epaperByline || ''}
                 onChange={(e) => onChange({ epaperByline: e.target.value })}
-                placeholder="फारूक अली / विशेष संवाददाता, निवाड़ी"
-                className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 font-['Baloo_2']"
+                placeholder="संवाददाता, निवाड़ी"
+                className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-red-500 font-['Baloo_2']"
               />
             </div>
-          </div>
-
-          {/* Promotional Tagline (Right side of byline bar) */}
-          <div className="bg-red-950/20 border border-red-900/40 rounded-xl p-2.5">
-            <label className="text-[11px] font-bold text-red-300 mb-1 flex items-center justify-between">
-              <span>📢 प्रोमोशनल संदेश (बायलाइन पट्टी में दाईं ओर):</span>
-              <span className="text-[10px] text-red-400/80 font-normal">पुराने 'पृष्ठ 1' के स्थान पर</span>
-            </label>
-            <input
-              type="text"
-              value={card.epaperPromoTagline || ''}
-              onChange={(e) => onChange({ epaperPromoTagline: e.target.value })}
-              placeholder="उदा. 📢 अब आप भी भेजें अपनी खबर हम तक: 96698-02408"
-              className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-red-300 font-bold focus:outline-none focus:border-red-500 font-['Baloo_2']"
-            />
+            <div>
+              <label className="text-[10.5px] font-bold text-red-300 mb-0.5 block">
+                📢 प्रोमोशनल संदेश (बायलाइन दाईं ओर):
+              </label>
+              <input
+                type="text"
+                value={card.epaperPromoTagline || ''}
+                onChange={(e) => onChange({ epaperPromoTagline: e.target.value })}
+                placeholder="अपनी खबर भेजें: 96698-02408"
+                className="w-full bg-neutral-900 border border-red-900/50 rounded-lg px-2.5 py-1.5 text-xs text-red-300 font-bold focus:outline-none focus:border-red-500 font-['Baloo_2']"
+              />
+            </div>
           </div>
 
           {/* Leader / Official Quote Box */}
@@ -742,12 +742,12 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               <span className="text-[10px] text-neutral-400">दैनिक भास्कर व अमर उजाला स्टाइल</span>
             </div>
 
-            {/* Font Family Selector */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-neutral-300 block">
-                प्रामाणिक अखबार फॉन्ट (Devanagari Typography):
+            {/* Font Family Selector (Compact 4-in-1 Horizontal Row) */}
+            <div className="space-y-1">
+              <label className="text-[10.5px] font-bold text-neutral-300 block">
+                प्रामाणिक अखबार फॉन्ट:
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[
                   {
                     id: 'serif-traditional',
@@ -992,25 +992,26 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
         </div>
       )}
 
-      {/* 3. PHOTOS TAB (UP TO 3 PHOTOS) */}
+      {/* 3. PHOTOS TAB (LEFT-TO-RIGHT LAYOUT STRIP + TABBED PHOTO 1-3) */}
       {activeTab === 'photos' && (
-        <div className="space-y-4">
-          {/* Photo Layout & Count Selector */}
-          <div className="space-y-3">
+        <div className="space-y-3">
+          {/* Left-to-Right Horizontal Scrollable Photo Layout Selector */}
+          <div className="space-y-2">
             <div>
-              <label className="text-xs font-bold text-neutral-200 mb-1.5 block">
-                ई-पेपर फोटो लेआउट स्टाइल चुनें:
+              <label className="text-[11px] font-bold text-neutral-200 mb-1.5 flex items-center justify-between">
+                <span>ई-पेपर फोटो लेआउट चुनें (बाएं से दाएं स्क्रॉल करें):</span>
+                <span className="text-[10px] text-amber-300 font-normal">◀ स्लाइड करें ▶</span>
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 pr-1">
                 {[
-                  { layout: '1_top', count: 1, label: '1 फोटो (शीर्ष पर बड़ी)', icon: '🖼️' },
+                  { layout: '1_top', count: 1, label: '1 फोटो (शीर्ष)', icon: '🖼️' },
                   { layout: '2_side', count: 2, label: '2 फोटो (साइड-बाय-साइड)', icon: '👥' },
-                  { layout: '3_split', count: 3, label: '3 फोटो (1 बड़ी + 2 छोटी ग्रिड)', icon: '📰' },
-                  { layout: '1_top_2_bottom', count: 3, label: '1 ऊपर + 2 नीचे (खबर के नीचे)', icon: '📐' },
-                  { layout: '1_below_highlights', count: 1, label: '1 फोटो (हाइलाइट्स के नीचे)', icon: '📌' },
-                  { layout: '1_thumb_left', count: 1, label: '1 थंबनेल (लेफ्ट कॉलम में)', icon: '🏷️' },
-                  { layout: '2_column_bottom', count: 2, label: '2 फोटो (दोनों कॉलम के नीचे)', icon: '⬇️' },
-                  { layout: '0_none', count: 0, label: '0 फोटो (केवल टेक्स्ट खबर)', icon: '📄' },
+                  { layout: '3_split', count: 3, label: '3 फोटो (ग्रिड)', icon: '📰' },
+                  { layout: '1_top_2_bottom', count: 3, label: '1 ऊपर + 2 नीचे', icon: '📐' },
+                  { layout: '1_below_highlights', count: 1, label: '1 (हाइलाइट्स नीचे)', icon: '📌' },
+                  { layout: '1_thumb_left', count: 1, label: '1 थंबनेल (बाएं)', icon: '🏷️' },
+                  { layout: '2_column_bottom', count: 2, label: '2 (कॉलम नीचे)', icon: '⬇️' },
+                  { layout: '0_none', count: 0, label: '0 फोटो (केवल टेक्स्ट)', icon: '📄' },
                 ].map((opt) => {
                   const currentLayout = card.epaperPhotoLayout || (
                     card.epaperPhotoCount === 0 ? '0_none' :
@@ -1024,36 +1025,28 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
                       key={opt.layout}
                       type="button"
                       onClick={() => onChange({ epaperPhotoLayout: opt.layout as any, epaperPhotoCount: opt.count })}
-                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      className={`shrink-0 min-w-[116px] px-2.5 py-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                         isSelected
-                          ? 'bg-red-600/20 border-red-500 text-white shadow-md'
+                          ? 'bg-red-600/25 border-red-500 text-white shadow-md'
                           : 'bg-neutral-900 text-neutral-400 border-neutral-800 hover:border-neutral-700'
                       }`}
                     >
                       <div className="text-sm">{opt.icon}</div>
-                      <div className="text-xs font-bold mt-1 text-white leading-tight">{opt.label}</div>
+                      <div className="text-[10.5px] font-bold mt-1 text-white leading-tight whitespace-nowrap">{opt.label}</div>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Photo Height Mode Selector */}
+            {/* Compact Photo Height Pills */}
             {card.epaperPhotoCount !== 0 && card.epaperPhotoLayout !== '0_none' && (
-              <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-2.5">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-bold text-neutral-300 flex items-center gap-1">
-                    <Sliders className="w-3 h-3 text-red-400" />
-                    फोटो की ऊंचाई (हाइट) एडजस्टमेंट:
-                  </span>
-                  <span className="text-[10px] text-neutral-400">
-                    {card.epaperPhotoHeightMode === 'compact' ? 'कॉम्पैक्ट (कम ऊंचाई, अधिक टेक्स्ट)' :
-                     card.epaperPhotoHeightMode === 'tall' ? 'लंबा फोटो' :
-                     card.epaperPhotoHeightMode === 'extra-tall' ? 'अतिरिक्त बड़ा फोटो' :
-                     'सामान्य (संतुलित)'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+              <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-neutral-300 flex items-center gap-1">
+                  <Sliders className="w-3 h-3 text-red-400" />
+                  फोटो ऊंचाई:
+                </span>
+                <div className="flex items-center gap-1.5 text-[10.5px]">
                   {[
                     { id: 'compact', label: 'कॉम्पैक्ट' },
                     { id: 'normal', label: 'सामान्य' },
@@ -1064,7 +1057,7 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
                       key={mode.id}
                       type="button"
                       onClick={() => onChange({ epaperPhotoHeightMode: mode.id as any })}
-                      className={`py-1 px-2 rounded-lg font-bold text-center border cursor-pointer ${
+                      className={`py-1 px-2.5 rounded-lg font-bold border cursor-pointer ${
                         (card.epaperPhotoHeightMode || 'normal') === mode.id
                           ? 'bg-red-600 text-white border-red-500'
                           : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:text-neutral-200'
@@ -1078,215 +1071,165 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
             )}
           </div>
 
-          {/* Photo 1: Main Photo */}
+          {/* Tabbed Photo 1 | Photo 2 | Photo 3 Selector (Zero Scroll Bloat) */}
           {(card.epaperPhotoCount ?? 1) >= 1 && (
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-red-400" />
-                  फोटो 1 (मुख्य बड़ी तस्वीर)
-                </span>
-                {card.images.main && (
-                  <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
-                    <Check className="w-3 h-3" /> अपलोड है
-                  </span>
-                )}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-neutral-950 rounded-xl border border-neutral-800">
+                {([1, 2, 3] as const).map((num) => {
+                  const enabled = (card.epaperPhotoCount ?? 1) >= num;
+                  const hasImg = num === 1 ? Boolean(card.images.main) : num === 2 ? Boolean(card.images.second) : Boolean(card.images.third);
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      disabled={!enabled}
+                      onClick={() => setActivePhotoTab(num)}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-35 ${
+                        activePhotoTab === num
+                          ? 'bg-red-600 text-white shadow'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      <span>फोटो {num}</span>
+                      {hasImg && <Check className="w-3 h-3 text-emerald-300" />}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="flex items-center gap-3">
-                {card.images.main ? (
-                  <img
-                    src={card.images.main}
-                    alt="Photo 1"
-                    className="w-16 h-16 object-cover rounded-lg border border-neutral-700 shrink-0"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 shrink-0">
-                    <ImageIcon className="w-6 h-6" />
+              {activePhotoTab === 1 && (
+                <div className="p-2.5 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    {card.images.main ? (
+                      <img src={card.images.main} alt="Photo 1" className="w-12 h-12 object-cover rounded-lg border border-neutral-700 shrink-0" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 shrink-0">
+                        <ImageIcon className="w-5 h-5" />
+                      </div>
+                    )}
+                    <label className="flex-1 py-1.5 px-3 bg-neutral-800 hover:bg-neutral-750 text-neutral-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-neutral-700">
+                      <Upload className="w-3.5 h-3.5 text-red-400" />
+                      <span>{card.images.main ? 'फोटो 1 बदलें' : 'फोटो 1 अपलोड करें'}</span>
+                      <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload(e, 'main')} className="hidden" />
+                    </label>
+                    {card.images.main && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPhotoCropControls((v) => !v)}
+                        className="py-1.5 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-[10.5px] font-bold text-amber-300 cursor-pointer shrink-0"
+                      >
+                        {showPhotoCropControls ? 'क्रॉप बंद' : 'क्रॉप/ज़ूम'}
+                      </button>
+                    )}
                   </div>
-                )}
-                <label className="flex-1 py-2 px-3 bg-neutral-800 hover:bg-neutral-750 text-neutral-200 rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer border border-neutral-700">
-                  <Upload className="w-3.5 h-3.5 text-red-400" />
-                  <span>{card.images.main ? 'फोटो 1 बदलें' : 'फोटो 1 अपलोड करें'}</span>
                   <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handlePhotoUpload(e, 'main')}
-                    className="hidden"
+                    type="text"
+                    value={card.epaperPhotoCaption || ''}
+                    onChange={(e) => onChange({ epaperPhotoCaption: e.target.value })}
+                    placeholder="फोटो 1 कैप्शन (फोटो के नीचे विवरण)..."
+                    className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
                   />
-                </label>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-medium text-neutral-400 mb-1 block">
-                  फोटो 1 कैप्शन (अखबार में फोटो के नीचे विवरण):
-                </label>
-                <input
-                  type="text"
-                  value={card.epaperPhotoCaption || ''}
-                  onChange={(e) => onChange({ epaperPhotoCaption: e.target.value })}
-                  placeholder="उदा. कार्रवाई स्थल से जब्त डंपर व पोकलेन मशीनें।"
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
-                />
-              </div>
-
-              {/* Photo 1 Move / Position D-Pad Cursor */}
-              {card.images.main && (
-                <PhotoPositionControl
-                  label="फोटो 1 कर्सर व स्थिति (Move / Position)"
-                  crop={card.imagePositions?.main || { x: 50, y: 50, zoom: 1 }}
-                  onChange={(cropUpdates) => {
-                    const current = card.imagePositions?.main || { x: 50, y: 50, zoom: 1 };
-                    onChange({
-                      imagePositions: {
-                        ...card.imagePositions,
-                        main: { ...current, ...cropUpdates },
-                      },
-                    });
-                  }}
-                />
+                  {card.images.main && showPhotoCropControls && (
+                    <PhotoPositionControl
+                      label="फोटो 1 कर्सर व स्थिति (Move / Position)"
+                      crop={card.imagePositions?.main || { x: 50, y: 50, zoom: 1 }}
+                      onChange={(cropUpdates) => {
+                        const current = card.imagePositions?.main || { x: 50, y: 50, zoom: 1 };
+                        onChange({ imagePositions: { ...card.imagePositions, main: { ...current, ...cropUpdates } } });
+                      }}
+                    />
+                  )}
+                </div>
               )}
-            </div>
-          )}
 
-          {/* Photo 2 */}
-          {(card.epaperPhotoCount ?? 1) >= 2 && (
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
-                  फोटो 2
-                </span>
-                {card.images.second && (
-                  <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
-                    <Check className="w-3 h-3" /> अपलोड है
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-3">
-                {card.images.second ? (
-                  <img
-                    src={card.images.second}
-                    alt="Photo 2"
-                    className="w-16 h-16 object-cover rounded-lg border border-neutral-700 shrink-0"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 shrink-0">
-                    <ImageIcon className="w-6 h-6" />
+              {activePhotoTab === 2 && (card.epaperPhotoCount ?? 1) >= 2 && (
+                <div className="p-2.5 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    {card.images.second ? (
+                      <img src={card.images.second} alt="Photo 2" className="w-12 h-12 object-cover rounded-lg border border-neutral-700 shrink-0" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 shrink-0">
+                        <ImageIcon className="w-5 h-5" />
+                      </div>
+                    )}
+                    <label className="flex-1 py-1.5 px-3 bg-neutral-800 hover:bg-neutral-750 text-neutral-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-neutral-700">
+                      <Upload className="w-3.5 h-3.5 text-amber-400" />
+                      <span>{card.images.second ? 'फोटो 2 बदलें' : 'फोटो 2 अपलोड करें'}</span>
+                      <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload(e, 'second')} className="hidden" />
+                    </label>
+                    {card.images.second && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPhotoCropControls((v) => !v)}
+                        className="py-1.5 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-[10.5px] font-bold text-amber-300 cursor-pointer shrink-0"
+                      >
+                        {showPhotoCropControls ? 'क्रॉप बंद' : 'क्रॉप/ज़ूम'}
+                      </button>
+                    )}
                   </div>
-                )}
-                <label className="flex-1 py-2 px-3 bg-neutral-800 hover:bg-neutral-750 text-neutral-200 rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer border border-neutral-700">
-                  <Upload className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{card.images.second ? 'फोटो 2 बदलें' : 'फोटो 2 अपलोड करें'}</span>
                   <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handlePhotoUpload(e, 'second')}
-                    className="hidden"
+                    type="text"
+                    value={card.epaperPhotoCaption2 || ''}
+                    onChange={(e) => onChange({ epaperPhotoCaption2: e.target.value })}
+                    placeholder="फोटो 2 कैप्शन..."
+                    className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
                   />
-                </label>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-medium text-neutral-400 mb-1 block">
-                  फोटो 2 कैप्शन:
-                </label>
-                <input
-                  type="text"
-                  value={card.epaperPhotoCaption2 || ''}
-                  onChange={(e) => onChange({ epaperPhotoCaption2: e.target.value })}
-                  placeholder="उदा. पुलिस हिरासत में लिए गए आरोपी।"
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
-                />
-              </div>
-
-              {/* Photo 2 Move / Position D-Pad Cursor */}
-              {card.images.second && (
-                <PhotoPositionControl
-                  label="फोटो 2 कर्सर व स्थिति (Move / Position)"
-                  crop={card.imagePositions?.second || { x: 50, y: 50, zoom: 1 }}
-                  onChange={(cropUpdates) => {
-                    const current = card.imagePositions?.second || { x: 50, y: 50, zoom: 1 };
-                    onChange({
-                      imagePositions: {
-                        ...card.imagePositions,
-                        second: { ...current, ...cropUpdates },
-                      },
-                    });
-                  }}
-                />
+                  {card.images.second && showPhotoCropControls && (
+                    <PhotoPositionControl
+                      label="फोटो 2 कर्सर व स्थिति (Move / Position)"
+                      crop={card.imagePositions?.second || { x: 50, y: 50, zoom: 1 }}
+                      onChange={(cropUpdates) => {
+                        const current = card.imagePositions?.second || { x: 50, y: 50, zoom: 1 };
+                        onChange({ imagePositions: { ...card.imagePositions, second: { ...current, ...cropUpdates } } });
+                      }}
+                    />
+                  )}
+                </div>
               )}
-            </div>
-          )}
 
-          {/* Photo 3 */}
-          {(card.epaperPhotoCount ?? 1) >= 3 && (
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-blue-400" />
-                  फोटो 3
-                </span>
-                {card.images.third && (
-                  <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
-                    <Check className="w-3 h-3" /> अपलोड है
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-3">
-                {card.images.third ? (
-                  <img
-                    src={card.images.third}
-                    alt="Photo 3"
-                    className="w-16 h-16 object-cover rounded-lg border border-neutral-700 shrink-0"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 shrink-0">
-                    <ImageIcon className="w-6 h-6" />
+              {activePhotoTab === 3 && (card.epaperPhotoCount ?? 1) >= 3 && (
+                <div className="p-2.5 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    {card.images.third ? (
+                      <img src={card.images.third} alt="Photo 3" className="w-12 h-12 object-cover rounded-lg border border-neutral-700 shrink-0" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 shrink-0">
+                        <ImageIcon className="w-5 h-5" />
+                      </div>
+                    )}
+                    <label className="flex-1 py-1.5 px-3 bg-neutral-800 hover:bg-neutral-750 text-neutral-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-neutral-700">
+                      <Upload className="w-3.5 h-3.5 text-blue-400" />
+                      <span>{card.images.third ? 'फोटो 3 बदलें' : 'फोटो 3 अपलोड करें'}</span>
+                      <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload(e, 'third')} className="hidden" />
+                    </label>
+                    {card.images.third && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPhotoCropControls((v) => !v)}
+                        className="py-1.5 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-[10.5px] font-bold text-amber-300 cursor-pointer shrink-0"
+                      >
+                        {showPhotoCropControls ? 'क्रॉप बंद' : 'क्रॉप/ज़ूम'}
+                      </button>
+                    )}
                   </div>
-                )}
-                <label className="flex-1 py-2 px-3 bg-neutral-800 hover:bg-neutral-750 text-neutral-200 rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer border border-neutral-700">
-                  <Upload className="w-3.5 h-3.5 text-blue-400" />
-                  <span>{card.images.third ? 'फोटो 3 बदलें' : 'फोटो 3 अपलोड करें'}</span>
                   <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handlePhotoUpload(e, 'third')}
-                    className="hidden"
+                    type="text"
+                    value={card.epaperPhotoCaption3 || ''}
+                    onChange={(e) => onChange({ epaperPhotoCaption3: e.target.value })}
+                    placeholder="फोटो 3 कैप्शन..."
+                    className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
                   />
-                </label>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-medium text-neutral-400 mb-1 block">
-                  फोटो 3 कैप्शन:
-                </label>
-                <input
-                  type="text"
-                  value={card.epaperPhotoCaption3 || ''}
-                  onChange={(e) => onChange({ epaperPhotoCaption3: e.target.value })}
-                  placeholder="उदा. मौके पर पंचनामा बनाते अधिकारी।"
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-red-500 font-['Baloo_2']"
-                />
-              </div>
-
-              {/* Photo 3 Move / Position D-Pad Cursor */}
-              {card.images.third && (
-                <PhotoPositionControl
-                  label="फोटो 3 कर्सर व स्थिति (Move / Position)"
-                  crop={card.imagePositions?.third || { x: 50, y: 50, zoom: 1 }}
-                  onChange={(cropUpdates) => {
-                    const current = card.imagePositions?.third || { x: 50, y: 50, zoom: 1 };
-                    onChange({
-                      imagePositions: {
-                        ...card.imagePositions,
-                        third: { ...current, ...cropUpdates },
-                      },
-                    });
-                  }}
-                />
+                  {card.images.third && showPhotoCropControls && (
+                    <PhotoPositionControl
+                      label="फोटो 3 कर्सर व स्थिति (Move / Position)"
+                      crop={card.imagePositions?.third || { x: 50, y: 50, zoom: 1 }}
+                      onChange={(cropUpdates) => {
+                        const current = card.imagePositions?.third || { x: 50, y: 50, zoom: 1 };
+                        onChange({ imagePositions: { ...card.imagePositions, third: { ...current, ...cropUpdates } } });
+                      }}
+                    />
+                  )}
+                </div>
               )}
             </div>
           )}

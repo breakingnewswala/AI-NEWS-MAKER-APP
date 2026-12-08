@@ -122,6 +122,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   const [subMode, setSubMode] = useState<'studio' | 'generator'>('studio');
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [step6SubView, setStep6SubView] = useState<'ads' | 'caption'>('ads');
+  const [genStep, setGenStep] = useState<1 | 2 | 3 | 4>(1);
+  const [genShowRni, setGenShowRni] = useState<boolean>(true);
 
   const [templates, setTemplates] = useState<EPaperTemplateItem[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
@@ -481,7 +483,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           headerHeightPct: genHeaderPct,
           footerHeightPct: genFooterPct,
           safeMarginPx: genSafeMarginPx,
-          rniNumber: genRniNumber.trim(),
+          rniNumber: genShowRni ? genRniNumber.trim() : '',
           suvicharText: genSuvicharText.trim(),
           defaultHeaderStyle: genHeaderStyle,
           defaultFooterStyle: genFooterStyle,
@@ -611,15 +613,54 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[11px] font-black text-amber-300">स्टेप {activeStep}/6</span>
-                  <button
-                    type="button"
-                    disabled={isExporting}
-                    onClick={handleDownloadEpaper}
-                    className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
-                  >
-                    {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                    <span>डाउनलोड</span>
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCard(buildSampleTestCard());
+                        setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
+                      }}
+                      title="प्रीव्यू रीसेट / रीफ्रेश करें"
+                      className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCard((prev) => ({
+                          ...prev,
+                          headline: '',
+                          epaperHeadline: '',
+                          formattedHeadline: '',
+                          epaperSubHeadline: '',
+                          epaperArticleBody: '',
+                          epaperHighlights: [],
+                          epaperQuoteText: '',
+                          images: { main: '' },
+                          epaperPhotoCaption: '',
+                          epaperPhotoCaption2: '',
+                          epaperPhotoCaption3: '',
+                          epaperAd: prev.epaperAd ? { ...prev.epaperAd, showAd: false } : undefined,
+                          updatedAt: Date.now(),
+                        }));
+                        setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
+                      }}
+                      title="स्क्रीन क्लियर करें"
+                      className="p-1.5 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={handleDownloadEpaper}
+                      className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                    >
+                      {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                      <span>डाउनलोड</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-1">
@@ -647,19 +688,60 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-16 space-y-3">
               <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-3.5 space-y-3 shadow-2xl">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4" />
-                    <span>फ़्रीज़ लाइव प्रीव्यू • {ratioDimensionsLabel}</span>
+                  <span className="text-xs font-black text-amber-300 flex items-center gap-1.5 truncate">
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span className="truncate">फ़्रीज़ लाइव प्रीव्यू • {ratioDimensionsLabel}</span>
                   </span>
-                  <button
-                    type="button"
-                    disabled={isExporting}
-                    onClick={handleDownloadEpaper}
-                    className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                    <span>{isExporting ? 'एक्सपोर्ट...' : 'HD डाउनलोड'}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCard(buildSampleTestCard());
+                        setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
+                      }}
+                      title="प्रीव्यू रीसेट / रीफ्रेश करें"
+                      className="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span className="hidden xl:inline">रीसेट</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCard((prev) => ({
+                          ...prev,
+                          headline: '',
+                          epaperHeadline: '',
+                          formattedHeadline: '',
+                          epaperSubHeadline: '',
+                          epaperArticleBody: '',
+                          epaperHighlights: [],
+                          epaperQuoteText: '',
+                          images: { main: '' },
+                          epaperPhotoCaption: '',
+                          epaperPhotoCaption2: '',
+                          epaperPhotoCaption3: '',
+                          epaperAd: prev.epaperAd ? { ...prev.epaperAd, showAd: false } : undefined,
+                          updatedAt: Date.now(),
+                        }));
+                        setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
+                      }}
+                      title="स्क्रीन क्लियर करें (नया पेपर शुरू करें)"
+                      className="px-2 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-700/50 text-rose-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span className="hidden xl:inline">क्लियर</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={handleDownloadEpaper}
+                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                      <span>{isExporting ? 'एक्सपोर्ट...' : 'HD डाउनलोड'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex justify-center bg-black/50 rounded-xl p-2 border border-slate-800">
@@ -855,18 +937,33 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     </div>
 
                     <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => updateCard({ showDate: card.showDate === false })}
-                        className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-2 ${
-                          card.showDate !== false
-                            ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
-                            : 'bg-slate-950 border-slate-700 text-slate-400'
-                        }`}
-                      >
-                        <span>📅 ई-पेपर पर दिनांक:</span>
-                        <span>{card.showDate !== false ? 'दिखाएं (ON)' : 'बंद (OFF)'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateCard({ showDate: card.showDate === false })}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+                            card.showDate !== false
+                              ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
+                              : 'bg-slate-950 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          <span>📅 दिनांक:</span>
+                          <span>{card.showDate !== false ? 'ON' : 'OFF'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => updateCard({ epaperShowRni: card.epaperShowRni === false })}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+                            card.epaperShowRni !== false
+                              ? 'bg-sky-950/50 border-sky-500/60 text-sky-300'
+                              : 'bg-slate-950 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          <span>🏷️ RNI नंबर:</span>
+                          <span>{card.epaperShowRni !== false ? 'ON' : 'OFF'}</span>
+                        </button>
+                      </div>
 
                       <button
                         type="button"
@@ -989,11 +1086,68 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           </div>
         </div>
       ) : (
-        /* Admin & Master Admin E-Paper Template Generator */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7 space-y-4">
+        /* Admin & Master Admin E-Paper Template Generator (Frozen Preview + Step-Wise Mobile-Friendly Editing) */
+        <div className="space-y-3">
+          {/* Mobile Frozen Step & Preview Strip */}
+          <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 shadow-2xl space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black text-amber-300">ई-पेपर जेनरेटर • स्टेप {genStep}/4 ({genRatio})</span>
+              <button
+                type="button"
+                disabled={isSavingTpl}
+                onClick={handleSaveTemplate}
+                className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-indigo-600 text-white font-black text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+              >
+                {isSavingTpl ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
+                <span>सेव करें</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { id: 1 as const, label: '1. यूज़र' },
+                { id: 2 as const, label: '2. हेडर/RNI' },
+                { id: 3 as const, label: '3. बॉक्स' },
+                { id: 4 as const, label: '4. AI/सेव' },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setGenStep(st.id)}
+                  className={`py-1.5 px-1 rounded-lg text-[10px] font-black text-center truncate cursor-pointer ${
+                    genStep === st.id ? 'bg-purple-600 text-white shadow' : 'bg-slate-900 text-slate-300 border border-slate-800'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7 space-y-3 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1">
+              {/* Desktop Step Switcher */}
+              <div className="hidden lg:grid grid-cols-4 gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20">
+                {[
+                  { id: 1 as const, label: '1. यूज़र अकाउंट' },
+                  { id: 2 as const, label: '2. हेडर/फुटर व RNI' },
+                  { id: 3 as const, label: '3. बॉक्स-वाइज़ पोजिशन' },
+                  { id: 4 as const, label: '4. AI व पब्लिश' },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setGenStep(st.id)}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-black text-center truncate transition cursor-pointer ${
+                      genStep === st.id ? 'bg-purple-600 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+
             {/* 1. Plan-Wise User Accounts Selector */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div className={`${genStep === 1 ? 'block' : 'hidden'} bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h5 className="text-xs sm:text-sm font-black text-sky-300 flex items-center gap-2">
                   <Users className="w-4 h-4" />
@@ -1089,7 +1243,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
 
             {/* 2. Template Details, Default Newspaper Headers/Footers & PNG Upload */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
+            <div className={`${genStep === 2 || genStep === 3 || genStep === 4 ? 'block' : 'hidden'} bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4`}>
+              <div className={`${genStep === 2 ? 'block' : 'hidden'} space-y-3`}>
               <h5 className="text-xs sm:text-sm font-black text-purple-300 flex items-center gap-2">
                 <Wand2 className="w-4 h-4" />
                 <span>2. ई-पेपर टेम्पलेट सेटिंग्स व डिफ़ॉल्ट अखबार हेडर/फुटर</span>
@@ -1106,12 +1261,26 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">RNI नंबर / रजिस्ट्रेशन</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-300">RNI नंबर / रजिस्ट्रेशन</label>
+                    <button
+                      type="button"
+                      onClick={() => setGenShowRni((v) => !v)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer ${
+                        genShowRni
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                          : 'bg-slate-950 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      RNI: {genShowRni ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={genRniNumber}
+                    disabled={!genShowRni}
                     onChange={(e) => setGenRniNumber(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white disabled:opacity-45"
                   />
                 </div>
               </div>
@@ -1256,9 +1425,13 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   />
                 </div>
               </div>
+              </div>
 
               {/* 3. Interactive Canvas Marking Element Selector */}
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+              <div className={`${genStep === 3 ? 'block' : 'hidden'} p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5`}>
+                <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-700/40 text-[10.5px] text-emerald-200">
+                  ✅ <b>बॉक्स-वाइज़ डिफ़ॉल्ट ऑटो-फ़िल:</b> यहाँ सेट किए गए बॉक्स (लोगो, दिनांक, RNI, सुविचार, वेबसाइट, सोशल `@`) पर हर यूज़र का डिफ़ॉल्ट लोगो, सोशल यूज़रनेम और जानकारी स्वतः फ़िल होगी, और सेंटर सेफ़ ज़ोन में खबर सेट होगी।
+                </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                     <Move className="w-3.5 h-3.5" />
@@ -1371,7 +1544,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
               </div>
 
               {/* 4. Google Gemini Raw Script Generator inside E-Paper Generator */}
-              <div className="p-3 rounded-xl bg-slate-950 border border-amber-500/30 space-y-2">
+              <div className={`${genStep === 4 ? 'block' : 'hidden'} p-3 rounded-xl bg-slate-950 border border-amber-500/30 space-y-2`}>
                 <label className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4" />
                   <span>4. Google Gemini AI (रॉ स्क्रिप्ट डालें — सीधे पेपर पर अप्लाई करें):</span>
@@ -1408,7 +1581,9 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
           </div>
 
-          {/* Right: Interactive Canvas Safe Zone Marking Visualizer */}
+          </div>
+
+          {/* Right: Interactive Canvas Safe Zone Marking Visualizer (Always Frozen) */}
           <div className="lg:col-span-5 lg:sticky lg:top-16 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
             <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />

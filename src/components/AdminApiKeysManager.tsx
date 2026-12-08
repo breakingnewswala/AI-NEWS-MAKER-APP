@@ -123,7 +123,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
   // API Health Monitoring & Scheduler State (Part 3, 4, 5)
   const [healthItems, setHealthItems] = useState<ApiHealthCheckItem[]>(DEFAULT_INITIAL_HEALTH);
   const [schedulerEnabled, setSchedulerEnabled] = useState<boolean>(true);
-  const [schedulerIntervalMinutes, setSchedulerIntervalMinutes] = useState<number>(15);
+  const [schedulerIntervalMinutes, setSchedulerIntervalMinutes] = useState<number>(10);
   const [failureModalData, setFailureModalData] = useState<{ isOpen: boolean; title: string; message: string; details?: any } | null>(null);
   const [monitoringHistory, setMonitoringHistory] = useState<ApiMonitoringHistoryState | null>(null);
   const [runningHealthTest, setRunningHealthTest] = useState<boolean>(false);
@@ -271,7 +271,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
     if (item.status === 'disabled') {
       return (
         <span className="px-2 py-0.5 bg-slate-800 border border-slate-700 text-slate-400 rounded text-[10px] font-bold">
-          DISABLED (निष्क्रिय)
+          निष्क्रिय
         </span>
       );
     }
@@ -279,7 +279,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       return (
         <span className="px-2 py-0.5 bg-rose-950 border border-rose-700 text-rose-300 rounded text-[10px] font-bold flex items-center gap-1">
           <AlertCircle className="w-2.5 h-2.5 text-rose-400" />
-          <span>INVALID_KEY (अमान्य की)</span>
+          <span>अमान्य की</span>
         </span>
       );
     }
@@ -287,7 +287,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       return (
         <span className="px-2 py-0.5 bg-red-950 border border-red-700 text-red-300 rounded text-[10px] font-bold flex items-center gap-1">
           <AlertCircle className="w-2.5 h-2.5 text-red-400" />
-          <span>QUOTA_EXHAUSTED (कोटा समाप्त)</span>
+          <span>कोटा समाप्त</span>
         </span>
       );
     }
@@ -295,7 +295,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       return (
         <span className="px-2 py-0.5 bg-yellow-950 border border-yellow-700 text-yellow-300 rounded text-[10px] font-bold flex items-center gap-1">
           <Clock className="w-2.5 h-2.5 text-yellow-400 animate-spin" />
-          <span>RATE_LIMITED ({item.cooldownSecondsRemaining ? `${item.cooldownSecondsRemaining}s` : 'कूलडाउन'})</span>
+          <span>कूलडाउन ({item.cooldownSecondsRemaining ? `${item.cooldownSecondsRemaining} से.` : 'प्रतीक्षा'})</span>
         </span>
       );
     }
@@ -303,14 +303,14 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       return (
         <span className="px-2 py-0.5 bg-orange-950 border border-orange-700 text-orange-300 rounded text-[10px] font-bold flex items-center gap-1">
           <Clock className="w-2.5 h-2.5 text-orange-400" />
-          <span>TEMPORARILY_UNAVAILABLE</span>
+          <span>अस्थायी रूप से अनुपलब्ध</span>
         </span>
       );
     }
     return (
       <span className="px-2 py-0.5 bg-emerald-950 border border-emerald-700 text-emerald-300 rounded text-[10px] font-bold flex items-center gap-1">
         <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
-        <span>READY (सक्रिय)</span>
+        <span>सक्रिय (तैयार)</span>
       </span>
     );
   };
@@ -341,7 +341,8 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       if (res.ok && json.success) {
         setHealthItems(json.apis || []);
         setMonitoringHistory(json.monitoringHistory || null);
-        showToast('✅ सभी सक्रिय API की जाँच पूरी हो गई!');
+        fetchKeysData(true, true);
+        showToast('✅ सभी सक्रिय एपीआई व कीज़ की जाँच पूरी हो गई!');
       } else {
         showToast(`❌ ${json.error || 'स्वास्थ्य परीक्षण विफल रहा'}`);
       }
@@ -437,12 +438,12 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
     };
     window.addEventListener('ai_news_admin_auth_success', handleAuthSuccess);
 
-    // Auto refresh every 120s when visible to update cooldown timers & health snapshot
+    // Auto refresh every 30s when visible so cooldown recovery & health status update automatically
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchKeysData(true);
       fetchHealthStatus();
-    }, 120000);
+    }, 30000);
     return () => {
       clearInterval(timer);
       window.removeEventListener('ai_news_admin_auth_success', handleAuthSuccess);
@@ -844,93 +845,86 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
         </div>
       </div>
 
-      {/* Explanatory Info Banner */}
+      {/* Explanatory Info Banner (100% Pure Hindi) */}
       <div className="p-4 bg-gradient-to-r from-indigo-950/60 via-slate-900 to-slate-900 border border-indigo-700/40 rounded-2xl text-xs space-y-2 text-slate-300">
         <div className="flex items-center gap-2 text-indigo-300 font-black text-sm">
           <Sparkles className="w-4 h-4 text-amber-400" />
-          <span>स्मार्ट मल्टी-की रोटेशन एवं ऑटो-फेलओवर इंजन (Zero Cost Scaling)</span>
+          <span>स्मार्ट मल्टी-की रोटेशन एवं ऑटो-फेलओवर इंजन (शून्य अतिरिक्त लागत)</span>
         </div>
         <p className="leading-relaxed">
-          • <strong className="text-white">फ्री कीज़ पूल:</strong> सामान्य और फ्री यूज़र्स जब खबर जनरेट करेंगे, तो बैकएंड आपके द्वारा जोड़ी गई सभी फ्री कीज़ में राउंड-रॉबिन करेगा। यदि किसी एक की पर Google का 429 कोटा आता है, तो सिस्टम बिना यूजर को रोके स्वतः अगली फ्री की पर स्विच कर जाएगा।
+          • <strong className="text-white">निःशुल्क कीज़ पूल:</strong> सामान्य और निःशुल्क उपयोगकर्ता जब खबर तैयार करेंगे, तो सिस्टम आपकी जोड़ी गई सभी निःशुल्क कीज़ में स्वतः रोटेशन करेगा। यदि किसी की का कोटा समाप्त (429) होता है, तो बिना रुके अगली की सक्रिय हो जाएगी।
         </p>
         <p className="leading-relaxed">
-          • <strong className="text-purple-300">VIP पेड की:</strong> VIP DESK या Pro प्लान वाले उपयोगकर्ताओं की रिक्वेस्ट सीधे आपकी सुरक्षित Google Cloud Pay-As-You-Go Key से बिना किसी कतार के अल्ट्रा-फास्ट प्रोसेस होगी।
+          • <strong className="text-purple-300">वीआईपी पेड की:</strong> वीआईपी डेस्क व प्रो प्लान उपयोगकर्ताओं के अनुरोध सीधे आपकी सुरक्षित गूगल क्लाउड पेड की से बिना किसी कतार के तेज़ी से प्रोसेस होंगे।
         </p>
       </div>
 
       {/* ======================================================== */}
-      {/* SECTION 0: API स्वास्थ्य निगरानी व स्वचालित अलर्ट तंत्र (Part 3, 4, 5) */}
+      {/* SECTION 0: एपीआई स्वास्थ्य निगरानी व स्वचालित अलर्ट तंत्र */}
       {/* ======================================================== */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5 shadow-xl">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+        <div className="space-y-3 border-b border-slate-800 pb-4">
           <div>
             <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
               <span className="p-1.5 bg-sky-500/20 text-sky-400 rounded-lg">
                 <Activity className="w-4 h-4" />
               </span>
-              <span>API स्वास्थ्य निगरानी एवं स्वचालित अलर्ट तंत्र</span>
+              <span>एपीआई स्वास्थ्य निगरानी एवं स्वचालित अलर्ट तंत्र</span>
             </h3>
             <p className="text-xs text-slate-400 mt-1">
-              सभी सक्रिय व कॉन्फ़िगर की गई API सेवाओं की वास्तविक कनेक्टिविटी, लेटेंसी, HTTP कोड व तकनीकी त्रुटि की रीयल-टाइम जाँच।
+              सभी सक्रिय एपीआई सेवाओं व कूलडाउन कीज़ की कनेक्टिविटी, प्रतिक्रिया समय, HTTP कोड व त्रुटियों की रीयल-टाइम जाँच।
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Button 1: सभी API की जाँच करें (Refresh API Health) */}
+          {/* Symmetric 4-Column Responsive Toolbar (Zero Orphan Boxes) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <button
               type="button"
               onClick={handleRunAllHealthTests}
               disabled={runningHealthTest}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
-              title="सभी Active API Integrations का वास्तविक Health Test चलाएँ"
+              className="w-full px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${runningHealthTest ? 'animate-spin' : ''}`} />
-              <span>{runningHealthTest ? 'जाँच जारी है...' : 'सभी API की जाँच करें'}</span>
+              <span>{runningHealthTest ? 'जाँच जारी है...' : 'सभी एपीआई की जाँच करें'}</span>
             </button>
 
-            {/* Button 2: Automatic Scheduler Toggle & Interval Selector */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleToggleScheduler}
-                disabled={togglingScheduler}
-                className={`px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-2 border transition-all cursor-pointer disabled:opacity-50 ${
-                  schedulerEnabled
-                    ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/60'
-                    : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-                }`}
-                title={`हर ${schedulerIntervalMinutes} मिनट में स्वचालित पृष्ठभूमि स्वास्थ्य निगरानी`}
-              >
-                <Clock className="w-3.5 h-3.5" />
-                <span>
-                  स्वतः API जाँच ({schedulerIntervalMinutes}m):{' '}
-                  <strong className={schedulerEnabled ? 'text-emerald-400' : 'text-slate-400'}>
-                    {schedulerEnabled ? 'सक्रिय (ON)' : 'निष्क्रिय (OFF)'}
-                  </strong>
-                </span>
-              </button>
+            <button
+              type="button"
+              onClick={handleToggleScheduler}
+              disabled={togglingScheduler}
+              className={`w-full px-3 py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition-all cursor-pointer disabled:opacity-50 ${
+                schedulerEnabled
+                  ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/60'
+                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                स्वतः जाँच ({schedulerIntervalMinutes} मि.):{' '}
+                <strong className={schedulerEnabled ? 'text-emerald-400' : 'text-slate-400'}>
+                  {schedulerEnabled ? 'सक्रिय' : 'बंद'}
+                </strong>
+              </span>
+            </button>
 
-              <div className="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-800 text-xs">
-                <span className="text-[11px] font-bold text-slate-400">अंतराल:</span>
-                <select
-                  value={schedulerIntervalMinutes}
-                  onChange={(e) => handleChangeSchedulerInterval(Number(e.target.value) as 10 | 15 | 30)}
-                  className="bg-slate-900 border border-slate-700 text-amber-300 rounded-lg px-2 py-0.5 text-xs font-bold focus:outline-none cursor-pointer"
-                >
-                  <option value={10}>10 मिनट</option>
-                  <option value={15}>15 मिनट (डिफ़ॉल्ट)</option>
-                  <option value={30}>30 मिनट</option>
-                </select>
-              </div>
+            <div className="w-full flex items-center justify-between gap-2 bg-slate-950 px-3 py-2 rounded-xl border border-slate-800 text-xs">
+              <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap">जाँच अंतराल:</span>
+              <select
+                value={schedulerIntervalMinutes}
+                onChange={(e) => handleChangeSchedulerInterval(Number(e.target.value) as 10 | 15 | 30)}
+                className="flex-1 bg-slate-900 border border-slate-700 text-amber-300 rounded-lg px-2 py-0.5 text-xs font-bold focus:outline-none cursor-pointer"
+              >
+                <option value={10}>10 मिनट (डिफ़ॉल्ट)</option>
+                <option value={15}>15 मिनट</option>
+                <option value={30}>30 मिनट</option>
+              </select>
             </div>
 
-            {/* Button 3: Alert Test Button */}
             <button
               type="button"
               onClick={handleSendTestAlert}
               disabled={sendingTestAlert}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              title="व्यवस्थापक ईमेल व व्हाट्सएप पर टेस्ट अलर्ट भेजकर डिलीवरी सत्यापित करें"
+              className="w-full px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
             >
               <Zap className="w-3.5 h-3.5 text-amber-400" />
               <span>{sendingTestAlert ? 'भेजा जा रहा है...' : 'अलर्ट टेस्ट करें'}</span>
@@ -938,10 +932,10 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
           </div>
         </div>
 
-        {/* Monitoring History Overview Strip */}
+        {/* Monitoring History Overview Strip (100% Hindi) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 text-xs">
           <div>
-            <span className="text-slate-400 block text-[11px]">अंतिम जाँच समय (Last Checked):</span>
+            <span className="text-slate-400 block text-[11px]">अंतिम जाँच समय:</span>
             <span className="text-white font-mono font-bold">
               {monitoringHistory?.lastHealthTest
                 ? new Date(monitoringHistory.lastHealthTest).toLocaleTimeString('hi-IN')
@@ -949,31 +943,31 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
             </span>
           </div>
           <div>
-            <span className="text-slate-400 block text-[11px]">अगली स्वचालित जाँच (Next Test):</span>
+            <span className="text-slate-400 block text-[11px]">अगली स्वचालित जाँच:</span>
             <span className="text-sky-300 font-mono font-bold">
               {schedulerEnabled && monitoringHistory?.nextScheduledTest
                 ? new Date(monitoringHistory.nextScheduledTest).toLocaleTimeString('hi-IN')
                 : schedulerEnabled
-                ? '15 मिनट के भीतर'
+                ? `${schedulerIntervalMinutes} मिनट के भीतर`
                 : 'शेड्यूलर निष्क्रिय'}
             </span>
           </div>
           <div>
-            <span className="text-slate-400 block text-[11px]">सिस्टम स्थिति (Recovery Status):</span>
+            <span className="text-slate-400 block text-[11px]">सिस्टम स्थिति:</span>
             <span className="text-emerald-400 font-bold">
-              {monitoringHistory?.recoveryStatus || 'सभी सेवाएँ सामान्य'}
+              {monitoringHistory?.recoveryStatus || 'सभी आवश्यक सेवाएँ सामान्य व सक्रिय हैं'}
             </span>
           </div>
         </div>
 
-        {/* Detailed API Health Table */}
+        {/* Detailed API Health Table (100% Hindi) */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-slate-800 text-[11px] font-bold text-slate-400">
-                <th className="py-2.5 px-3">API सेवा एवं Provider</th>
-                <th className="py-2.5 px-3">स्थिति (Health Status)</th>
-                <th className="py-2.5 px-3">रिस्पॉन्स लेटेंसी</th>
+                <th className="py-2.5 px-3">एपीआई सेवा एवं प्रदाता</th>
+                <th className="py-2.5 px-3">स्वास्थ्य स्थिति</th>
+                <th className="py-2.5 px-3">प्रतिक्रिया समय</th>
                 <th className="py-2.5 px-3">HTTP कोड</th>
                 <th className="py-2.5 px-3">अंतिम सफलता</th>
                 <th className="py-2.5 px-3">लगातार विफलता</th>
@@ -984,7 +978,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
               {healthItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-6 text-center text-slate-500">
-                    स्वास्थ्य डेटा लोड करने के लिए ऊपर <strong>"सभी API की जाँच करें"</strong> बटन पर क्लिक करें।
+                    स्वास्थ्य डेटा लोड करने के लिए ऊपर <strong>"सभी एपीआई की जाँच करें"</strong> बटन पर क्लिक करें।
                   </td>
                 </tr>
               ) : (
@@ -998,6 +992,15 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
                     'Timeout': 'bg-orange-500/15 text-orange-300 border-orange-500/40',
                     'Rate Limited': 'bg-purple-500/15 text-purple-300 border-purple-500/40',
                   };
+                  const statusHindiMap: Record<string, string> = {
+                    'Healthy': 'स्वस्थ',
+                    'Degraded': 'धीमी गति',
+                    'Unhealthy': 'अस्वस्थ',
+                    'Not Configured': 'सेट नहीं',
+                    'Authentication Error': 'प्रमाणीकरण त्रुटि',
+                    'Timeout': 'समय समाप्त',
+                    'Rate Limited': 'कोटा सीमा',
+                  };
                   const badgeClass = statusColors[item.status] || 'bg-slate-800 text-slate-300 border-slate-700';
 
                   return (
@@ -1008,7 +1011,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
                       </td>
                       <td className="py-3 px-3">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeClass}`}>
-                          {item.status}
+                          {statusHindiMap[item.status] || item.status}
                         </span>
                       </td>
                       <td className="py-3 px-3 font-mono text-slate-300">
@@ -1051,7 +1054,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
               <span className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg">
                 <Sparkles className="w-4 h-4" />
               </span>
-              <span>Google Gemini डिफ़ॉल्ट प्रोवाइडर (Default System Provider)</span>
+              <span>गूगल जेमिनी डिफ़ॉल्ट प्रदाता</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               सिस्टम-स्तरीय ऑपरेशन्स, बैकग्राउंड टास्क और सामान्य व फ्री यूज़र्स के लिए फॉलबैक Google Gemini API प्रोवाइडर।

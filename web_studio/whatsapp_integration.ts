@@ -6847,7 +6847,7 @@ AI News Maker परिवार में आपका हार्दिक �
   app.post("/api/admin/whatsapp/conversations/:id/send-template", requireAdmin, async (req: any, res: any) => {
     try {
       const convId = String(req.params.id || "").trim();
-      const { templateName, templateLang = "hi", parameters = [], headerImage, templateComponents, carouselCards, customPreviewText } = req.body || {};
+      const { templateName, templateLang = "hi", parameters = [], headerImage, templateComponents, carouselCards, selectedNewsPosts, customPreviewText } = req.body || {};
 
       if (!convId) return res.status(400).json({ success: false, error: "Missing conversation ID" });
       if (!templateName) return res.status(400).json({ success: false, error: "कृपया स्वीकृत टेम्पलेट का नाम चुनें (Template name is required)" });
@@ -6870,46 +6870,65 @@ AI News Maker परिवार में आपका हार्दिक �
         return res.status(400).json({ success: false, error: "वैध ग्राहक फ़ोन नंबर उपलब्ध नहीं है।" });
       }
 
+      const hasCarouselComp =
+        Array.isArray(carouselCards) ||
+        (Array.isArray(templateComponents) && templateComponents.some((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")) ||
+        String(templateName).toLowerCase().includes("carousel");
+
       // Build components payload for Meta Graph API
       const components: any[] = [];
-      if (headerImage) {
+      if (headerImage && !hasCarouselComp) {
         components.push({
           type: "header",
           parameters: [{ type: "image", image: { link: headerImage } }],
         });
       }
-      if (Array.isArray(parameters) && parameters.length > 0) {
+
+      const topBodyComp = Array.isArray(templateComponents)
+        ? templateComponents.find((c: any) => String(c?.type || "").toUpperCase() === "BODY")
+        : null;
+      const topBodyVarMatches = topBodyComp?.text ? (String(topBodyComp.text).match(/\{\{\d+\}\}/g) || []) : null;
+      const expectedTopBodyCount = topBodyVarMatches ? new Set(topBodyVarMatches).size : (Array.isArray(parameters) ? parameters.length : 0);
+      const cleanTopParams = Array.isArray(parameters) ? parameters.slice(0, expectedTopBodyCount) : [];
+
+      if (cleanTopParams.length > 0) {
         components.push({
           type: "body",
-          parameters: parameters.map((p: any) => ({
+          parameters: cleanTopParams.map((p: any) => ({
             type: "text",
             text: String(p ?? "").slice(0, 1024),
           })),
         });
       }
 
-      const hasCarouselComp =
-        Array.isArray(carouselCards) ||
-        (Array.isArray(templateComponents) && templateComponents.some((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")) ||
-        String(templateName).toLowerCase().includes("carousel");
-
       if (hasCarouselComp) {
         let cardsToSend = Array.isArray(carouselCards) ? carouselCards : [];
         if (cardsToSend.length === 0) {
-          let recentNews: any[] = [];
-          try {
-            const newsDbPath = path.join(process.cwd(), "news_database.json");
-            if (fs.existsSync(newsDbPath)) {
-              const raw = JSON.parse(fs.readFileSync(newsDbPath, "utf8"));
-              const list = Array.isArray(raw) ? raw : Array.isArray(raw?.posts) ? raw.posts : [];
-              recentNews = list.filter((p: any) => p?.title && (p?.imageUrl || p?.image || p?.thumbnailUrl)).slice(0, 2);
-            }
-          } catch {}
-
           const tplCarousel = Array.isArray(templateComponents)
             ? templateComponents.find((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")
             : null;
-          const cardCount = Math.max(2, Array.isArray(tplCarousel?.cards) ? tplCarousel.cards.length : 2);
+          const inferredFromName = String(templateName).includes("10")
+            ? 10
+            : String(templateName).includes("5")
+            ? 5
+            : String(templateName).includes("3")
+            ? 3
+            : 2;
+          const cardCount = Math.max(2, Array.isArray(tplCarousel?.cards) && tplCarousel.cards.length > 0 ? tplCarousel.cards.length : inferredFromName);
+
+          let recentNews: any[] = Array.isArray(selectedNewsPosts) ? selectedNewsPosts.filter((p: any) => p?.title) : [];
+          if (recentNews.length < cardCount) {
+            try {
+              const newsDbPath = path.join(process.cwd(), "news_database.json");
+              if (fs.existsSync(newsDbPath)) {
+                const raw = JSON.parse(fs.readFileSync(newsDbPath, "utf8"));
+                const list = Array.isArray(raw) ? raw : Array.isArray(raw?.posts) ? raw.posts : [];
+                const existingIds = new Set(recentNews.map((r) => String(r.id)));
+                const fallbackList = list.filter((p: any) => p?.title && !existingIds.has(String(p.id)));
+                recentNews = [...recentNews, ...fallbackList].slice(0, cardCount);
+              }
+            } catch {}
+          }
 
           cardsToSend = Array.from({ length: cardCount }).map((_, idx) => {
             const post = recentNews[idx];
@@ -7965,6 +7984,166 @@ AI News Maker परिवार में आपका हार्दिक �
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || "Failed to create template" });
+    }
+  });
+
+  /**
+   * POST /api/admin/whatsapp/templates/provision-news-suite
+   * Creates 3 Carousel, 5 Carousel, 10 Carousel, Breaking Alert 5, and Breaking Alert 10 on Meta WABA.
+   */
+  app.post("/api/admin/whatsapp/templates/provision-news-suite", requireAdmin, async (_req: any, res: any) => {
+    try {
+      const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
+      const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "1144401681477752").trim();
+      const version = (process.env.WHATSAPP_GRAPH_API_VERSION || "v21.0").trim();
+
+      const buildCarouselPayload = (name: string, count: number) => ({
+        name,
+        category: "MARKETING",
+        language: "hi",
+        components: [
+          {
+            type: "BODY",
+            text: `नमस्कार {{1}}! 👋\nAI न्यूज़मेकर पर आज की ${count} प्रमुख खबरें देखें। पूरी खबर पढ़ने के लिए कार्ड बटन पर क्लिक करें।`,
+            example: { body_text: [["पाठक"]] },
+          },
+          {
+            type: "CAROUSEL",
+            cards: Array.from({ length: count }).map((_, idx) => ({
+              components: [
+                {
+                  type: "HEADER",
+                  format: "IMAGE",
+                  example: { header_handle: ["https://www.ainewsmaker.online/assets/ai_news_maker_logo.png"] },
+                },
+                {
+                  type: "BODY",
+                  text: `📰 *ताज़ा खबर ${idx + 1}:* {{1}}`,
+                  example: { body_text: [[`प्रमुख समाचार अपडेट ${idx + 1}`]] },
+                },
+                {
+                  type: "BUTTONS",
+                  buttons: [
+                    {
+                      type: "URL",
+                      text: "पूरी खबर पढ़ें",
+                      url: "https://www.ainewsmaker.online/{{1}}",
+                      example: ["news/latest"],
+                    },
+                  ],
+                },
+              ],
+            })),
+          },
+        ],
+      });
+
+      const buildBreakingAlertPayload = (name: string, count: number) => {
+        const lines = Array.from({ length: count }).map((_, idx) => `${idx + 1}. {{${idx + 1}}}`).join("\n");
+        const samples = Array.from({ length: count }).map((_, idx) => `ब्रेकिंग न्यूज़ अपडेट ${idx + 1}`);
+        return {
+          name,
+          category: "MARKETING",
+          language: "hi",
+          components: [
+            {
+              type: "BODY",
+              text: `🚨 *शीर्ष ${count} बड़ी खबरें — ब्रेकिंग अलर्ट*\n\n${lines}\n\nपूरी खबरें पढ़ने के लिए नीचे दिए बटन पर क्लिक करें।`,
+              example: { body_text: [samples] },
+            },
+            {
+              type: "FOOTER",
+              text: "AI न्यूज़मेकर — लाइव न्यूज़ डेस्क",
+            },
+            {
+              type: "BUTTONS",
+              buttons: [
+                {
+                  type: "URL",
+                  text: "वेबसाइट पर पढ़ें",
+                  url: "https://www.ainewsmaker.online/",
+                },
+              ],
+            },
+          ],
+        };
+      };
+
+      const suitePayloads = [
+        buildCarouselPayload("carousel_3", 3),
+        buildCarouselPayload("carousel_5", 5),
+        buildCarouselPayload("carousel_10", 10),
+        buildBreakingAlertPayload("breaking_alert_5", 5),
+        buildBreakingAlertPayload("breaking_alert_10", 10),
+      ];
+
+      const results: any[] = [];
+      const localTemplates = loadTemplatesDatabase(centralDb);
+
+      for (const tpl of suitePayloads) {
+        let status = "LOCAL_ONLY";
+        let metaId = "";
+        let errorMsg = "";
+
+        if (token && wabaId && !token.startsWith("test_") && process.env.NODE_ENV !== "test") {
+          try {
+            const checkResp = await fetch(
+              `https://graph.facebook.com/${version}/${wabaId}/message_templates?name=${encodeURIComponent(tpl.name)}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+            const checkData = await checkResp.json().catch(() => ({}));
+            const existing = Array.isArray(checkData?.data)
+              ? checkData.data.find((t: any) => String(t?.name || "").trim() === tpl.name)
+              : null;
+
+            if (existing) {
+              status = String(existing.status || "APPROVED");
+              metaId = String(existing.id || "");
+            } else {
+              const createResp = await fetch(`https://graph.facebook.com/${version}/${wabaId}/message_templates`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify(tpl),
+              });
+              const createData = await createResp.json().catch(() => ({}));
+              if (createResp.ok && createData?.id) {
+                status = String(createData.status || "PENDING");
+                metaId = String(createData.id);
+              } else {
+                errorMsg = createData?.error?.message || JSON.stringify(createData);
+                status = "ERROR";
+              }
+            }
+          } catch (e: any) {
+            errorMsg = e?.message || "Network error";
+            status = "ERROR";
+          }
+        }
+
+        const now = Date.now();
+        localTemplates[tpl.name] = {
+          id: metaId || `local_${tpl.name}_${now}`,
+          name: tpl.name,
+          language: tpl.language,
+          category: tpl.category,
+          status: status === "ERROR" || status === "LOCAL_ONLY" ? "PENDING" : status,
+          metaSynced: Boolean(metaId),
+          components: tpl.components,
+          createdAt: now,
+          last_updated_time: now,
+          createdBy: "master_admin",
+        };
+        templateCache.set(tpl.name, localTemplates[tpl.name]);
+        results.push({ name: tpl.name, status, metaId, error: errorMsg || undefined });
+      }
+
+      saveTemplatesDatabase(localTemplates, centralDb);
+      return res.json({ success: true, results });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Failed to provision news templates" });
     }
   });
 

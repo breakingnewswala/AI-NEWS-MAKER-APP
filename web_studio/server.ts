@@ -25085,8 +25085,9 @@ async function runAllApiHealthChecks(): Promise<ApiHealthCheckItem[]> {
               latencyMs: keyProbe.latencyMs,
             }).catch(() => {});
           }
-        } else if (oldHealth && oldHealth !== "healthy") {
+        } else if (oldHealth !== "healthy" || (freeKey.cooldownUntil && freeKey.cooldownUntil > 0)) {
           freeKey.cooldownUntil = 0;
+          freeKey.lastHealthStatus = "healthy";
           vaultModified = true;
           sendApiAlertNotification("RECOVERY", {
             apiName: `Free Key (${freeKey.label})`,
@@ -25387,7 +25388,7 @@ async function runAllApiHealthChecks(): Promise<ApiHealthCheckItem[]> {
  * Initializes the 15-minute background health scheduler.
  * Enforces singleton check to prevent duplicate scheduler execution across server restarts.
  */
-let apiHealthSchedulerIntervalMinutes: number = 15;
+let apiHealthSchedulerIntervalMinutes: number = 10;
 
 function startApiHealthScheduler(): void {
   if (apiHealthSchedulerTimer) {
@@ -25398,7 +25399,7 @@ function startApiHealthScheduler(): void {
     console.log("[API Health Scheduler] Scheduler is currently paused/disabled by admin toggle.");
     return;
   }
-  const intervalMs = (apiHealthSchedulerIntervalMinutes || 15) * 60 * 1000;
+  const intervalMs = (apiHealthSchedulerIntervalMinutes || 10) * 60 * 1000;
   console.log(`[API Health Scheduler] Initializing ${apiHealthSchedulerIntervalMinutes}-minute automatic health monitoring background scheduler.`);
   // Run initial test quietly in background
   runAllApiHealthChecks().catch((e) => console.warn("[API Health Scheduler] Initial run error:", e.message));

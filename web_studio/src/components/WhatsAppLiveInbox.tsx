@@ -176,6 +176,62 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const [isSendingTemplate, setIsSendingTemplate] = useState(false);
   const [templateSendSuccess, setTemplateSendSuccess] = useState(false);
   const [templateSendError, setTemplateSendError] = useState<string | null>(null);
+  const [availableNewsPosts, setAvailableNewsPosts] = useState<any[]>([]);
+  const [selectedNewsIds, setSelectedNewsIds] = useState<string[]>([]);
+  const [isLoadingNewsList, setIsLoadingNewsList] = useState(false);
+  const [showNewsPickerBox, setShowNewsPickerBox] = useState(false);
+  const [isProvisioningNewsSuite, setIsProvisioningNewsSuite] = useState(false);
+
+  const loadLiveNewsForTemplates = async () => {
+    setIsLoadingNewsList(true);
+    try {
+      const resp = await fetch(getApiUrl('/api/news-posts?limit=30'));
+      if (resp.ok) {
+        const data = await resp.json();
+        const list = Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : [];
+        const clean = list.filter((p: any) => p?.id && p?.title);
+        setAvailableNewsPosts(clean);
+      }
+    } catch {} finally {
+      setIsLoadingNewsList(false);
+    }
+  };
+
+  useEffect(() => {
+    loadLiveNewsForTemplates();
+  }, []);
+
+  const applyNewsSelectionCount = (count: number) => {
+    const picked = availableNewsPosts.slice(0, count);
+    setSelectedNewsIds(picked.map((p: any) => String(p.id)));
+    if (String(activeTemplateName).includes('breaking_alert')) {
+      const nextParams: Record<number, string> = { ...templateParamValues };
+      picked.forEach((p: any, idx: number) => {
+        nextParams[idx + 1] = String(p.title || '').slice(0, 140);
+      });
+      setTemplateParamValues(nextParams);
+    }
+  };
+
+  const handleProvisionNewsSuite = async () => {
+    setIsProvisioningNewsSuite(true);
+    try {
+      const res = await waFetch('/api/admin/whatsapp/templates/provision-news-suite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        await handleSyncTemplates();
+      } else {
+        setTplError(data?.error || 'न्यूज़ टेम्पलेट्स बनाने में त्रुटि हुई');
+      }
+    } catch (e: any) {
+      setTplError(e?.message || 'नेटवर्क त्रुटि');
+    } finally {
+      setIsProvisioningNewsSuite(false);
+    }
+  };
 
   const getApprovedTemplatesList = () => {
     const list = templates
@@ -246,12 +302,25 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
     try {
       const tplList = getApprovedTemplatesList();
       const activeTpl = tplList.find((t) => t.name === activeTemplateName) || tplList[0] || { name: activeTemplateName || 'ai_news_update', language: 'hi', category: 'MARKETING' };
-      const paramsArray = Object.keys(templateParamValues)
-        .sort((a, b) => Number(a) - Number(b))
-        .map((k) => templateParamValues[Number(k)] || '');
+      const paramsArray = paramIndices.map((idx) => templateParamValues[idx] || '');
 
-      const headerImgComp = (activeTpl?.components || []).find((c: any) => c.type === 'HEADER' && c.format === 'IMAGE');
+      const isCarouselTpl =
+        (activeTpl?.components || []).some((c: any) => String(c?.type || '').toUpperCase() === 'CAROUSEL') ||
+        String(activeTemplateName || '').toLowerCase().includes('carousel');
+
+      const headerImgComp = !isCarouselTpl
+        ? (activeTpl?.components || []).find((c: any) => c.type === 'HEADER' && c.format === 'IMAGE')
+        : null;
       const fallbackHeaderImg = headerImgComp?.example?.header_handle?.[0] || undefined;
+
+      const selectedPostsPayload = availableNewsPosts
+        .filter((p: any) => selectedNewsIds.includes(String(p.id)))
+        .map((p: any) => ({
+          id: String(p.id),
+          title: p.title,
+          summary: p.summary || p.description || '',
+          imageUrl: p.manualThumbnailUrl || p.imageUrl || p.image || p.thumbnailUrl || '',
+        }));
 
       const res = await waFetch(`/api/admin/whatsapp/conversations/${selectedConvId}/send-template`, {
         method: 'POST',
@@ -265,6 +334,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
           parameters: paramsArray,
           headerImage: fallbackHeaderImg,
           templateComponents: activeTpl?.components || undefined,
+          selectedNewsPosts: selectedPostsPayload,
           customPreviewText: renderTemplateLivePreview(),
         }),
       });
@@ -1804,32 +1874,102 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                       </select>
                     </div>
 
-                    {/* Template Variable Inputs */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-400 flex items-center justify-between">
-                          <span>पैरामीटर {'{{1}}'}: मुख्य विषय / शीर्षक</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={templateParamValues[1] || ''}
-                          onChange={(e) => setTemplateParamValues({ ...templateParamValues, 1: e.target.value })}
-                          placeholder="जैसे: ताज़ा समाचार बुलेटिन..."
-                          className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 text-white rounded-xl px-3 py-1.5 text-xs focus:outline-none"
-                        />
+                    {/* Dynamic Template Variable Inputs (Matches Exact Meta Parameter Count) */}
+                    {(() => {
+                      const expectedIndices = extractTemplateParamIndices();
+                      if (expectedIndices.length === 0) {
+                        return (
+                          <div className="text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2">
+                            इस टेम्पलेट में कोई अतिरिक्त बॉडी पैरामीटर नहीं है।
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          {expectedIndices.map((idx) => (
+                            <div key={idx} className="space-y-1">
+                              <label className="text-[11px] font-bold text-slate-400 flex items-center justify-between">
+                                <span>
+                                  पैरामीटर {`{{${idx}}}`}: {idx === 1 ? 'मुख्य विषय / खबर 1' : `विवरण / खबर ${idx}`}
+                                </span>
+                              </label>
+                              <input
+                                type="text"
+                                value={templateParamValues[idx] || ''}
+                                onChange={(e) => setTemplateParamValues({ ...templateParamValues, [idx]: e.target.value })}
+                                placeholder={`{{${idx}}} के लिए मान लिखें...`}
+                                className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 text-white rounded-xl px-3 py-1.5 text-xs focus:outline-none"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Quick News Picker for Carousel (3/5/10) & Breaking Alert (5/10) */}
+                    <div className="bg-slate-950/80 border border-sky-500/30 rounded-xl p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-sky-300">
+                          📰 खबरों की सूची चुनें ({selectedNewsIds.length} चयनित):
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[2, 3, 5, 10].map((cnt) => (
+                            <button
+                              key={cnt}
+                              type="button"
+                              onClick={() => {
+                                applyNewsSelectionCount(cnt);
+                                setShowNewsPickerBox(true);
+                              }}
+                              className="px-2 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 text-[10px] font-black cursor-pointer"
+                            >
+                              शीर्ष {cnt}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => setShowNewsPickerBox((v) => !v)}
+                            className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer"
+                          >
+                            {showNewsPickerBox ? 'छिपाएँ' : 'सूची देखें'}
+                          </button>
+                        </div>
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-400 flex items-center justify-between">
-                          <span>पैरामीटर {'{{2}}'}: विवरण / संदर्भ</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={templateParamValues[2] || ''}
-                          onChange={(e) => setTemplateParamValues({ ...templateParamValues, 2: e.target.value })}
-                          placeholder="जैसे: विस्तृत रिपोर्ट एवं ग्राफिक्स..."
-                          className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 text-white rounded-xl px-3 py-1.5 text-xs focus:outline-none"
-                        />
-                      </div>
+                      {showNewsPickerBox && (
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-1 border-t border-slate-800 pt-1.5">
+                          {isLoadingNewsList ? (
+                            <div className="text-[10px] text-slate-400 py-2 text-center">खबरें लोड हो रही हैं...</div>
+                          ) : availableNewsPosts.length === 0 ? (
+                            <div className="text-[10px] text-slate-500 py-2 text-center">कोई ताज़ा खबर उपलब्ध नहीं</div>
+                          ) : (
+                            availableNewsPosts.slice(0, 20).map((post: any) => {
+                              const pid = String(post.id);
+                              const checked = selectedNewsIds.includes(pid);
+                              return (
+                                <label
+                                  key={pid}
+                                  className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer text-[11px] ${
+                                    checked
+                                      ? 'bg-sky-500/15 border-sky-500/50 text-white'
+                                      : 'bg-slate-900/70 border-slate-800 text-slate-300'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      setSelectedNewsIds((prev) =>
+                                        e.target.checked ? [...prev, pid] : prev.filter((id) => id !== pid)
+                                      );
+                                    }}
+                                  />
+                                  <span className="truncate flex-1">{post.title}</span>
+                                </label>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Live Template Preview Box */}
@@ -3028,7 +3168,17 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                 आधिकारिक Meta WhatsApp Cloud API संदेश टेम्प्लेट (Image Header, Variables, Interactive Buttons) का लाइव प्रबंधन एवं स्थिति सिंक
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleProvisionNewsSuite}
+                disabled={isProvisioningNewsSuite}
+                className="px-3 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-black rounded-xl border border-amber-500/40 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                title="3/5/10 Carousel व Breaking Alert 5/10 टेम्पलेट्स Meta पर बनाएं"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${isProvisioningNewsSuite ? 'animate-spin' : ''}`} />
+                <span>{isProvisioningNewsSuite ? 'बन रहे हैं...' : '3/5/10 Carousel + Breaking Alert बनाएं'}</span>
+              </button>
               <button
                 type="button"
                 onClick={handleSyncTemplates}
