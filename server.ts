@@ -123,6 +123,21 @@ app.use(compression({ threshold: 512, level: 6 }));
 app.set("trust proxy", true);
 const PORT = parseInt(process.env.PORT || "8080", 10);
 
+// Canonical Host Redirect for Browser Pages (prevents duplicate Chrome PWA installs across apex vs www)
+app.use((req, res, next) => {
+  const host = String(req.hostname || "").toLowerCase();
+  if (
+    req.method === "GET" &&
+    host === "ainewsmaker.online" &&
+    !req.path.startsWith("/api/") &&
+    !req.path.startsWith("/uploads/") &&
+    !req.path.startsWith("/.well-known/")
+  ) {
+    return res.redirect(301, `https://www.ainewsmaker.online${req.originalUrl}`);
+  }
+  next();
+});
+
 // Security Headers & Safe CORS Middleware
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");

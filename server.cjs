@@ -9892,7 +9892,21 @@ ${sess.data.headline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${sess.data.headline}
       return;
     }
     const activeConvRes = await centralDb2.readDoc("whatsapp_conversations", conversationId);
-    const activeHandlingMode = activeConvRes?.data?.handlingMode || currentHandlingMode;
+    let activeHandlingMode = activeConvRes?.data?.handlingMode || currentHandlingMode;
+    const isGreetingOrMenuReset = /^(?:hi|hello|hey|नमस्ते|namaste|menu|मेनू|start|ai)$/i.test(textBody.trim());
+    const isExplicitMenuCmd = /^(?:menu|मेनू|start|ai)$/i.test(textBody.trim());
+    if (activeHandlingMode === "waiting_human" && isGreetingOrMenuReset || activeHandlingMode === "human" && isExplicitMenuCmd) {
+      activeHandlingMode = "ai";
+      await requireWrite("whatsapp_conversations", conversationId, {
+        ...convUpdates,
+        handlingMode: "ai",
+        status: "open",
+        humanHandoff: false,
+        modeUpdatedAt: now,
+        modeUpdatedBy: "customer_menu_reset"
+      }).catch(() => {
+      });
+    }
     if (activeHandlingMode === "human") {
       console.log(`[WhatsApp:Handoff] AI reply suppressed: conversation ${conversationId} is currently handled by human operator (${activeConvRes?.data?.assignedOperatorName || activeConvRes?.data?.assignedOperatorId || "unassigned"}). Inbound message recorded for live inbox.`);
       return;
@@ -10362,7 +10376,7 @@ https://ainewsmaker.online/studio?newsId=${encodeURIComponent(targetItem.id)}`;
         generateSupportReply
       );
       for (const msg of flowExecResult.outboundMessages) {
-        const sent2 = await sendWhatsAppText(waId, msg);
+        const sent2 = await sendWhatsAppText(waId, msg, outboundChannelOpts);
         const outMsgId2 = String(sent2?.messages?.[0]?.id || `flow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
         const outRecord = {
           messageId: outMsgId2,
@@ -10435,7 +10449,7 @@ https://ainewsmaker.online/studio?newsId=${encodeURIComponent(targetItem.id)}`;
         generateSupportReply
       );
       for (const msg of flowExecResult.outboundMessages) {
-        const sent2 = await sendWhatsAppText(waId, msg);
+        const sent2 = await sendWhatsAppText(waId, msg, outboundChannelOpts);
         const outMsgId2 = String(sent2?.messages?.[0]?.id || `flow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
         const outRecord = {
           messageId: outMsgId2,
@@ -10771,8 +10785,8 @@ _\u0915\u0949\u0907\u0928\u094D\u0938 \u0915\u093E \u0909\u092A\u092F\u094B\u091
       });
       return;
     }
-    if (process.env.WHATSAPP_AI_ENABLED !== "true") {
-      console.log("[WhatsApp:Inbound] WHATSAPP_AI_ENABLED is not 'true'; skipping AI reply");
+    if (process.env.WHATSAPP_AI_ENABLED === "false") {
+      console.log("[WhatsApp:Inbound] WHATSAPP_AI_ENABLED is explicitly 'false'; skipping AI reply");
       return;
     }
     if (!textBody) {
@@ -15096,6 +15110,13 @@ app.disable("x-powered-by");
 app.use((0, import_compression.default)({ threshold: 512, level: 6 }));
 app.set("trust proxy", true);
 var PORT = parseInt(process.env.PORT || "8080", 10);
+app.use((req, res, next) => {
+  const host = String(req.hostname || "").toLowerCase();
+  if (req.method === "GET" && host === "ainewsmaker.online" && !req.path.startsWith("/api/") && !req.path.startsWith("/uploads/") && !req.path.startsWith("/.well-known/")) {
+    return res.redirect(301, `https://www.ainewsmaker.online${req.originalUrl}`);
+  }
+  next();
+});
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");

@@ -25,6 +25,17 @@ export const InstallPwaModal: React.FC<InstallPwaModalProps> = ({ isOpen, onClos
     if (isStandalone) {
       setIsInstalled(true);
     }
+    try {
+      const navAny = window.navigator as any;
+      if (typeof navAny.getInstalledRelatedApps === 'function') {
+        navAny.getInstalledRelatedApps().then((apps: any[]) => {
+          if (Array.isArray(apps) && apps.length > 0) {
+            setIsInstalled(true);
+            localStorage.setItem('pwa_app_installed', 'true');
+          }
+        }).catch(() => {});
+      }
+    } catch {}
 
     // Detect iOS Safari
     const ua = window.navigator.userAgent.toLowerCase();

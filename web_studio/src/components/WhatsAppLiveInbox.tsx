@@ -1433,7 +1433,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
             className={`flex-1 flex flex-col min-w-0 bg-slate-950 ${
               !selectedConvId
                 ? 'hidden md:flex'
-                : 'flex w-full max-md:fixed max-md:inset-0 max-md:z-50 max-md:h-[100dvh] max-md:max-h-none'
+                : 'flex w-full max-md:fixed max-md:inset-0 max-md:z-[115] max-md:h-[100dvh] max-md:max-h-none'
             }`}
           >
             {!selectedConvId ? (
@@ -1712,7 +1712,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                   /* ACTIVE 24-HOUR CUSTOMER SERVICE WINDOW: Free-form message composer */
                   <form
                     onSubmit={handleSendMessage}
-                    className="p-3 bg-slate-900 border-t border-slate-800 flex items-center gap-2 shrink-0 sticky bottom-0 z-10"
+                    className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-900 border-t border-slate-800 flex items-center gap-2 shrink-0 sticky bottom-0 z-10"
                   >
                     <button
                       type="button"
@@ -1755,20 +1755,20 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                   </form>
                 ) : (
                   /* EXPIRED 24-HOUR WINDOW: Approved Meta Template Dispatcher */
-                  <div className="p-3.5 bg-slate-900 border-t border-slate-800 space-y-3 shrink-0 sticky bottom-0 z-10">
-                    <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs">
+                  <div className="p-3 sm:p-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-900 border-t border-slate-800 space-y-2.5 shrink-0 sticky bottom-0 z-10 max-h-[54dvh] md:max-h-[48vh] overflow-y-auto">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs shrink-0">
                           <FileText className="w-3.5 h-3.5" />
                         </div>
-                        <span className="text-xs font-black text-amber-300">
+                        <span className="text-xs font-black text-amber-300 truncate">
                           स्वीकृत Meta टेम्पलेट चुनें एवं भेजें
                         </span>
                       </div>
                       <select
                         value={activeTemplateName}
                         onChange={(e) => setActiveTemplateName(e.target.value)}
-                        className="bg-slate-950 border border-slate-700 text-xs text-white font-bold rounded-lg px-2.5 py-1 focus:outline-none focus:border-amber-400 cursor-pointer"
+                        className="w-full sm:w-auto max-w-full min-w-0 bg-slate-950 border border-slate-700 text-xs text-white font-bold rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-amber-400 cursor-pointer truncate"
                       >
                         {getApprovedTemplatesList().map((tpl) => (
                           <option key={tpl.name} value={tpl.name}>
@@ -1831,13 +1831,13 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                       </div>
                     )}
 
-                    {/* Action Bar */}
-                    <div className="flex items-center justify-end gap-2 pt-1">
+                    {/* Action Bar (Sticky inside template panel so always visible on mobile) */}
+                    <div className="sticky bottom-0 pt-2 pb-0.5 bg-slate-900/95 backdrop-blur-xs flex items-center justify-end gap-2">
                       <button
                         type="button"
                         disabled={isSendingTemplate}
                         onClick={handleSendApprovedTemplate}
-                        className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
+                        className="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
                       >
                         <Send className={`w-3.5 h-3.5 ${isSendingTemplate ? 'animate-spin' : ''}`} />
                         <span>{isSendingTemplate ? 'टेम्पलेट भेज रहे हैं...' : 'स्वीकृत टेम्पलेट भेजें'}</span>
