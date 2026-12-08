@@ -3309,11 +3309,11 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   {adminThumbnailUrl ? (
                     <div
                       className={`rounded-xl overflow-hidden border border-slate-700 bg-black shrink-0 relative group ${
-                        adminAspectRatio === '9:16'
+                        adminRatio === '9:16'
                           ? 'w-28 aspect-[9/16]'
-                          : adminAspectRatio === '4:5'
+                          : adminRatio === '4:5'
                           ? 'w-32 aspect-[4/5]'
-                          : adminAspectRatio === '1:1'
+                          : adminRatio === '1:1'
                           ? 'w-32 aspect-square'
                           : 'w-40 aspect-video'
                       }`}
@@ -3328,7 +3328,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                   ) : (
                     <div
                       className={`rounded-xl border border-dashed border-slate-700 bg-slate-900 flex items-center justify-center text-slate-500 shrink-0 ${
-                        adminAspectRatio === '9:16' ? 'w-28 aspect-[9/16]' : 'w-32 h-20'
+                        adminRatio === '9:16' ? 'w-28 aspect-[9/16]' : 'w-32 h-20'
                       }`}
                     >
                       <ImageIcon className="w-6 h-6" />

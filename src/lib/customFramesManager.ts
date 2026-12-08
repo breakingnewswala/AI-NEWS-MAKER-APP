@@ -210,3 +210,30 @@ export function getActiveCustomFrame(userEmailOrId?: string): CustomFrameItem | 
   const frames = getLocalCustomFrames(userEmailOrId);
   return frames.find((f) => f.id === activeId) || null;
 }
+
+const FRAME_CATEGORY_HINDI_MAP: Record<string, string> = {
+  'My Frames': 'मेरी फ़्रेम्स',
+  'Custom Frame': 'मेरी फ़्रेम्स',
+  'Custom Frames': 'कस्टम फ़्रेम्स',
+  'Regular Frame': 'नियमित फ़्रेम्स',
+  'Regular Frames': 'नियमित फ़्रेम्स',
+  'Breaking News': 'ब्रेकिंग न्यूज़',
+  'Double Window': 'डबल विंडो',
+  'Two Window': 'डबल विंडो',
+  'Special Report': 'विशेष रिपोर्ट',
+  'Suvichar': 'सुविचार',
+  'Quote': 'सुविचार / कोट्स',
+  'Festival': 'त्योहार / विशेष',
+  'Political': 'राजनीति',
+  'Sports': 'खेल',
+  'Entertainment': 'मनोरंजन',
+  'VIP': 'वीआईपी फ़्रेम्स',
+  'PRO': 'प्रो फ़्रेम्स',
+  'TEST_FRAMES': 'टेस्ट फ़्रेम्स (एडमिन)',
+};
+
+export function getFrameCategoryHindiLabel(category: string): string {
+  const clean = String(category || '').trim();
+  if (!clean) return 'अन्य फ़्रेम्स';
+  return FRAME_CATEGORY_HINDI_MAP[clean] || clean;
+}

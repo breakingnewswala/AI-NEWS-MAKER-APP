@@ -52,6 +52,7 @@ import {
   saveCustomFrame,
   getCustomFrames,
   deleteCustomFrame,
+  getFrameCategoryHindiLabel,
   CustomFrameItem,
 } from '../lib/customFramesManager';
 import {

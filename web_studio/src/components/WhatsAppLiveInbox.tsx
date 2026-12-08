@@ -44,7 +44,19 @@ import {
   CheckCircle,
   FileText,
 } from 'lucide-react';
-import { getAuthHeaders } from '../lib/apiConfig';
+import { getApiUrl, getAdminAuthHeadersAsync } from '../lib/apiConfig';
+
+async function waFetch(path: string, init?: RequestInit): Promise<Response> {
+  const adminHeaders = await getAdminAuthHeadersAsync();
+  const mergedHeaders: Record<string, string> = {
+    ...adminHeaders,
+    ...((init?.headers as Record<string, string>) || {}),
+  };
+  return fetch(getApiUrl(path), {
+    ...init,
+    headers: mergedHeaders,
+  });
+}
 
 interface WhatsAppLiveInboxProps {
   currentUser?: any;
@@ -241,7 +253,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
       const headerImgComp = (activeTpl?.components || []).find((c: any) => c.type === 'HEADER' && c.format === 'IMAGE');
       const fallbackHeaderImg = headerImgComp?.example?.header_handle?.[0] || undefined;
 
-      const res = await fetch(`/api/admin/whatsapp/conversations/${selectedConvId}/send-template`, {
+      const res = await waFetch(`/api/admin/whatsapp/conversations/${selectedConvId}/send-template`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -329,7 +341,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
       if (filter !== 'all') q.set('filter', filter);
       if (search.trim()) q.set('search', search.trim());
 
-      const res = await fetch(`/api/admin/whatsapp/conversations?${q.toString()}`);
+      const res = await waFetch(`/api/admin/whatsapp/conversations?${q.toString()}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.conversations)) {
         setConversations(data.conversations);
@@ -351,7 +363,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const fetchMessages = async (convId: string, silent = false) => {
     if (!silent) setIsLoadingMessages(true);
     try {
-      const res = await fetch(`/api/admin/whatsapp/conversations/${convId}/messages`);
+      const res = await waFetch(`/api/admin/whatsapp/conversations/${convId}/messages`);
       const data = await res.json();
       if (data.success && Array.isArray(data.messages)) {
         setMessages(data.messages);
@@ -370,7 +382,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
     setSelectedConv(conv);
     fetchMessages(conv.conversationId);
     if (conv.unreadCount > 0) {
-      fetch(`/api/admin/whatsapp/conversations/${conv.conversationId}/mark-read`, { method: 'POST' })
+      waFetch(`/api/admin/whatsapp/conversations/${conv.conversationId}/mark-read`, { method: 'POST' })
         .then(() => {
           setConversations((prev) =>
             prev.map((c) => (c.conversationId === conv.conversationId ? { ...c, unreadCount: 0 } : c))
@@ -383,7 +395,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const handleModeChange = async (targetMode: 'human' | 'ai') => {
     if (!selectedConvId) return;
     try {
-      const res = await fetch(`/api/admin/whatsapp/conversations/${selectedConvId}/mode`, {
+      const res = await waFetch(`/api/admin/whatsapp/conversations/${selectedConvId}/mode`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -417,7 +429,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
     const idempotencyKey = `web-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     try {
-      const res = await fetch(`/api/admin/whatsapp/conversations/${selectedConvId}/reply`, {
+      const res = await waFetch(`/api/admin/whatsapp/conversations/${selectedConvId}/reply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -547,7 +559,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const fetchFlows = async () => {
     setIsLoadingFlows(true);
     try {
-      const res = await fetch('/api/admin/whatsapp/flows');
+      const res = await waFetch('/api/admin/whatsapp/flows');
       const data = await res.json();
       if (data.success && Array.isArray(data.flows)) {
         setFlows(data.flows);
@@ -565,7 +577,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
       const url = isNew ? '/api/admin/whatsapp/flows' : `/api/admin/whatsapp/flows/${flowToSave.id}`;
       const method = isNew ? 'POST' : 'PUT';
 
-      const res = await fetch(url, {
+      const res = await waFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(flowToSave),
@@ -585,7 +597,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
 
   const handleDuplicateFlow = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/whatsapp/flows/${id}/duplicate`, { method: 'POST' });
+      const res = await waFetch(`/api/admin/whatsapp/flows/${id}/duplicate`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         setActionNotice({ type: 'success', text: 'फ्लो की डुप्लीकेट कॉपी बन गई है!' });
@@ -599,7 +611,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const handleDeleteFlow = async (id: string, name: string) => {
     if (!window.confirm(`क्या आप निश्चित रूप से फ्लो "${name}" को हटाना चाहते हैं?`)) return;
     try {
-      const res = await fetch(`/api/admin/whatsapp/flows/${id}`, { method: 'DELETE' });
+      const res = await waFetch(`/api/admin/whatsapp/flows/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setActionNotice({ type: 'success', text: 'फ्लो हटा दिया गया है!' });
@@ -613,7 +625,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const handleToggleFlowStatus = async (flow: any) => {
     const nextStatus = flow.status === 'published' ? 'inactive' : 'published';
     try {
-      const res = await fetch(`/api/admin/whatsapp/flows/${flow.id}/status`, {
+      const res = await waFetch(`/api/admin/whatsapp/flows/${flow.id}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: nextStatus }),
@@ -651,7 +663,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
 
     try {
       const curSession = sessionOverride !== undefined ? sessionOverride : simSession;
-      const res = await fetch(`/api/admin/whatsapp/flows/${fid}/test`, {
+      const res = await waFetch(`/api/admin/whatsapp/flows/${fid}/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -690,7 +702,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
       if (faqSearch.trim()) q.set('search', faqSearch.trim());
       if (faqCategory !== 'all') q.set('category', faqCategory);
 
-      const res = await fetch(`/api/admin/whatsapp/faqs?${q.toString()}`);
+      const res = await waFetch(`/api/admin/whatsapp/faqs?${q.toString()}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.faqs)) {
         setFaqs(data.faqs);
@@ -704,7 +716,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
 
   const fetchCategories = async () => {
     try {
-      const res = await fetch('/api/admin/whatsapp/faqs/categories');
+      const res = await waFetch('/api/admin/whatsapp/faqs/categories');
       const data = await res.json();
       if (data.success && Array.isArray(data.categories)) {
         setCategories(data.categories);
@@ -720,7 +732,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
       const url = isNew ? '/api/admin/whatsapp/faqs' : `/api/admin/whatsapp/faqs/${editingFaq.id}`;
       const method = isNew ? 'POST' : 'PUT';
 
-      const res = await fetch(url, {
+      const res = await waFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingFaq),
@@ -743,7 +755,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const handleDeleteFaq = async (id: string, qHi: string) => {
     if (!window.confirm(`क्या आप निश्चित रूप से FAQ "${qHi}" को हटाना चाहते हैं?`)) return;
     try {
-      const res = await fetch(`/api/admin/whatsapp/faqs/${id}`, { method: 'DELETE' });
+      const res = await waFetch(`/api/admin/whatsapp/faqs/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setActionNotice({ type: 'success', text: 'FAQ हटा दिया गया!' });
@@ -757,7 +769,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const handleToggleFaqStatus = async (faq: any) => {
     const nextStatus = faq.status === 'published' ? 'inactive' : 'published';
     try {
-      const res = await fetch(`/api/admin/whatsapp/faqs/${faq.id}/status`, {
+      const res = await waFetch(`/api/admin/whatsapp/faqs/${faq.id}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: nextStatus, isActive: nextStatus === 'published' }),
@@ -778,7 +790,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
     setIsTestingMatch(true);
     setMatchResult(null);
     try {
-      const res = await fetch('/api/admin/whatsapp/faqs/test-match', {
+      const res = await waFetch('/api/admin/whatsapp/faqs/test-match', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: matchQuery.trim() }),
@@ -800,7 +812,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const fetchQuickReplies = async () => {
     setIsLoadingQr(true);
     try {
-      const res = await fetch('/api/admin/whatsapp/quick-replies');
+      const res = await waFetch('/api/admin/whatsapp/quick-replies');
       const data = await res.json();
       if (data.success && Array.isArray(data.quickReplies)) {
         setQuickRepliesList(data.quickReplies);
@@ -814,7 +826,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
     e.preventDefault();
     if (!editingQr) return;
     try {
-      const res = await fetch('/api/admin/whatsapp/quick-replies', {
+      const res = await waFetch('/api/admin/whatsapp/quick-replies', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingQr),
@@ -833,7 +845,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
 
   const handleDeleteQuickReply = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/whatsapp/quick-replies/${id}`, { method: 'DELETE' });
+      const res = await waFetch(`/api/admin/whatsapp/quick-replies/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setActionNotice({ type: 'success', text: 'क्विक रिप्लाई हटाया गया!' });
@@ -848,7 +860,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const fetchSettings = async () => {
     setIsLoadingSettings(true);
     try {
-      const res = await fetch('/api/admin/whatsapp/settings');
+      const res = await waFetch('/api/admin/whatsapp/settings');
       const data = await res.json();
       if (data.success) {
         setSettings(data.settings);
@@ -865,7 +877,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
     if (!settings || isSavingSettings) return;
     setIsSavingSettings(true);
     try {
-      const res = await fetch('/api/admin/whatsapp/settings', {
+      const res = await waFetch('/api/admin/whatsapp/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
@@ -887,7 +899,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const fetchTemplates = async () => {
     setIsLoadingTemplates(true);
     try {
-      const res = await fetch('/api/admin/whatsapp/templates');
+      const res = await waFetch('/api/admin/whatsapp/templates');
       const data = await res.json();
       if (res.ok && data.success && Array.isArray(data.templates)) {
         setTemplates(data.templates);
@@ -902,7 +914,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const handleSyncTemplates = async () => {
     setIsSyncingTemplates(true);
     try {
-      const res = await fetch('/api/admin/whatsapp/templates/sync', {
+      const res = await waFetch('/api/admin/whatsapp/templates/sync', {
         method: 'POST',
       });
       const data = await res.json();
@@ -926,7 +938,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
   const handleDeleteTemplate = async (name: string) => {
     if (!confirm(`क्या आप वाकई टेम्प्लेट "${name}" को Meta API और डेटाबेस से हटाना चाहते हैं?`)) return;
     try {
-      const res = await fetch(`/api/admin/whatsapp/templates/${encodeURIComponent(name)}`, {
+      const res = await waFetch(`/api/admin/whatsapp/templates/${encodeURIComponent(name)}`, {
         method: 'DELETE',
       });
       const data = await res.json();
@@ -960,7 +972,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
       if (tplBodySample1.trim()) bodySamples.push(tplBodySample1.trim());
       if (tplBodySample2.trim()) bodySamples.push(tplBodySample2.trim());
 
-      const res = await fetch('/api/admin/whatsapp/templates', {
+      const res = await waFetch('/api/admin/whatsapp/templates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1368,7 +1380,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                                 e.stopPropagation();
                                 if (!confirm('क्या आप इस चैट को हटाना चाहते हैं?')) return;
                                 try {
-                                  const res = await fetch(`/api/admin/whatsapp/conversations/${conv.conversationId}`, { method: 'DELETE' });
+                                  const res = await waFetch(`/api/admin/whatsapp/conversations/${conv.conversationId}`, { method: 'DELETE' });
                                   if (res.ok) {
                                     setConversations((prev) => prev.filter((c) => c.conversationId !== conv.conversationId));
                                     if (selectedConvId === conv.conversationId) setSelectedConvId(null);
@@ -1485,7 +1497,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
                       onClick={async () => {
                         if (!selectedConvId || !confirm('क्या आप इस पूरी चैट को डिलीट करना चाहते हैं?')) return;
                         try {
-                          const res = await fetch(`/api/admin/whatsapp/conversations/${selectedConvId}`, { method: 'DELETE' });
+                          const res = await waFetch(`/api/admin/whatsapp/conversations/${selectedConvId}`, { method: 'DELETE' });
                           if (res.ok) {
                             setConversations((prev) => prev.filter((c) => c.conversationId !== selectedConvId));
                             setSelectedConvId(null);

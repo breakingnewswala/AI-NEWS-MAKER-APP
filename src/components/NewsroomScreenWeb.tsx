@@ -663,12 +663,18 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
   };
 
   // Draft Actions
+  const [pendingDeleteDraftId, setPendingDeleteDraftId] = useState<string | null>(null);
+
   const handleDeleteDraft = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm('क्या आप वाकई इस न्यूज़ ड्राफ्ट को हटाना चाहते हैं?')) {
-      deleteDraft(id);
-      setDrafts(getSavedDrafts());
-    }
+    setPendingDeleteDraftId(id);
+  };
+
+  const confirmDeleteDraft = () => {
+    if (!pendingDeleteDraftId) return;
+    deleteDraft(pendingDeleteDraftId);
+    setDrafts(getSavedDrafts());
+    setPendingDeleteDraftId(null);
   };
 
   const handleCopyScript = (script: string, id: string, e: React.MouseEvent) => {
@@ -3215,6 +3221,45 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-50"
               >
                 {savingSocialEdit ? 'पब्लिश हो रहा है...' : '💾 सेव करें व Google SEO पब्लिश करें'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Theme-Matched Draft Delete Confirmation Modal */}
+      {pendingDeleteDraftId && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setPendingDeleteDraftId(null)}
+        >
+          <div
+            className="bg-slate-900 border-2 border-amber-500/60 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-400 mx-auto flex items-center justify-center">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-white">ड्राफ्ट हटाएं?</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                क्या आप वाकई इस न्यूज़ ड्राफ्ट को हटाना चाहते हैं? हटाने के बाद यह वापस नहीं मिलेगा।
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteDraftId(null)}
+                className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold cursor-pointer transition"
+              >
+                रद्द करें
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteDraft}
+                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-black shadow-lg cursor-pointer transition active:scale-95"
+              >
+                हाँ, हटाएं
               </button>
             </div>
           </div>

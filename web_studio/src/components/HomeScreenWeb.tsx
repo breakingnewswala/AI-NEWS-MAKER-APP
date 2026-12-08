@@ -39,6 +39,7 @@ import {
   Upload,
   Image as ImageIcon,
   ArrowUp,
+  ArrowDown,
   Smartphone,
   Download,
   Flag,
@@ -1114,8 +1115,42 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   // Bonus News Intro Popup state (Part P - persisted dismissal)
   const [bonusIntroPost, setBonusIntroPost] = useState<NewsFeedPost | null>(null);
 
-  // Dynamic Unified Categories (Single Source of Truth from CategoryManager)
-  const [feedCategories, setFeedCategories] = useState<CategoryItem[]>(() => getActiveCategories());
+  // Dynamic Unified Categories (Single Source of Truth from CategoryManager + Saved Home Order)
+  const applySavedCategoryOrder = (cats: CategoryItem[]): CategoryItem[] => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('ai_news_home_category_order_v1') : null;
+      if (!raw) return cats;
+      const order: string[] = JSON.parse(raw);
+      if (!Array.isArray(order) || order.length === 0) return cats;
+      const rank = new Map<string, number>();
+      order.forEach((k, idx) => rank.set(String(k), idx));
+      return [...cats].sort((a, b) => {
+        const ra = rank.get(String(a.id || a.name)) ?? rank.get(String(a.name)) ?? 9999;
+        const rb = rank.get(String(b.id || b.name)) ?? rank.get(String(b.name)) ?? 9999;
+        return ra - rb;
+      });
+    } catch {
+      return cats;
+    }
+  };
+
+  const [feedCategories, setFeedCategories] = useState<CategoryItem[]>(() => applySavedCategoryOrder(getActiveCategories()));
+
+  const moveHomeCategoryOrder = (catKey: string, direction: 'up' | 'down') => {
+    setFeedCategories((prev) => {
+      const idx = prev.findIndex((c) => (c.id || c.name) === catKey);
+      if (idx < 0) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      try {
+        localStorage.setItem('ai_news_home_category_order_v1', JSON.stringify(next.map((c) => c.id || c.name)));
+      } catch {}
+      return next;
+    });
+  };
 
   // Admin Channel & Filter States (Visible to Admin/SuperAdmin)
   const [adminFilterChannel, setAdminFilterChannel] = useState<string>('');
@@ -2564,7 +2599,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
       }).catch(() => {});
     };
     const handleCategoriesUpdate = () => {
-      setFeedCategories(getActiveCategories());
+      setFeedCategories(applySavedCategoryOrder(getActiveCategories()));
     };
     const loadChannels = () => {
       fetchRemoteRestrictedChannels().then((remote) => {
@@ -4315,19 +4350,20 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       रीसेट (सभी)
                     </button>
                   )}
-                  {/* Dedicated Favorite News Filter Button (Priority 3) */}
+                  {/* Dedicated Favorite News Filter Button (Compact on Mobile) */}
                   <button
                     type="button"
                     onClick={() => setSelectedCategory(selectedCategory === 'favorites' ? 'all' : 'favorites')}
-                    className={`flex-1 sm:flex-initial justify-center px-3 py-2 text-xs font-bold rounded-xl border flex items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap ${
+                    className={`flex-initial justify-center px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-bold rounded-xl border flex items-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap ${
                       selectedCategory === 'favorites'
                         ? 'bg-rose-600 text-white border-rose-500 shadow-md ring-2 ring-rose-500/40'
                         : 'bg-slate-800 hover:bg-slate-700 text-rose-300 border-rose-500/30 hover:border-rose-500/50'
                     }`}
                     title="सहेजी गई पसंदीदा खबरें देखें"
                   >
-                    <Heart className={`w-3.5 h-3.5 shrink-0 ${selectedCategory === 'favorites' ? 'fill-white text-white' : 'text-rose-400'}`} />
-                    <span>पसंदीदा खबरें</span>
+                    <Heart className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${selectedCategory === 'favorites' ? 'fill-white text-white' : 'text-rose-400'}`} />
+                    <span>पसंदीदा</span>
+                    <span className="hidden sm:inline">खबरें</span>
                     {favoriteCount > 0 && (
                       <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${
                         selectedCategory === 'favorites' ? 'bg-white text-rose-600' : 'bg-rose-500/20 text-rose-300'
@@ -4355,9 +4391,12 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   <button
                     type="button"
                     onClick={() => setIsCategoryModalOpen(true)}
-                    className="flex-1 sm:flex-initial justify-center px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                    className="flex-1 sm:flex-initial justify-between sm:justify-center px-3 py-1.5 sm:px-3.5 sm:py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-[11px] sm:text-xs rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap min-w-0"
+                    title="खबरों की श्रेणी चुनें या क्रम बदलें"
                   >
-                    <span>श्रेणी चुनें</span>
+                    <span className="truncate">
+                      श्रेणी चुनें: {selectedCategory === 'all' ? 'सभी खबरें' : selectedCategory === 'favorites' ? 'पसंदीदा' : selectedCategory === 'local_alerts' ? 'लोकल अलर्ट' : (selectedCatObj?.name || selectedCategory)}
+                    </span>
                     <ChevronDown className="w-3.5 h-3.5 shrink-0" />
                   </button>
                 </div>
@@ -4465,11 +4504,10 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 एडमिन द्वारा नई खबरें जोड़ने के बाद यहाँ दिखाई देंगी।
               </p>
             </div>
-          ) : (
-            <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredPosts.slice(0, visibleFeedLimit).map((post, postIndex) => {
+          ) : (() => {
+            const renderHomeNewsCard = (post: typeof filteredPosts[number], postIndex: number, showPromo: boolean = true) => {
               const promoConfig = (() => {
+                if (!showPromo) return null;
                 if (postIndex === 5) return { layoutRatio: '16:9' as PromoLayoutRatio, startFeatureIndex: 0 };
                 if (postIndex === 12) return { layoutRatio: 'carousel' as PromoLayoutRatio, startFeatureIndex: 5 };
                 if (postIndex === 19) return { layoutRatio: '4:5' as PromoLayoutRatio, startFeatureIndex: 4 };
@@ -5438,7 +5476,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </div>
                 </div>
 
-                {promoConfig && (
+                {showPromo && promoConfig && (
                   <FeaturePromotionCard
                     layoutRatio={promoConfig.layoutRatio}
                     startFeatureIndex={promoConfig.startFeatureIndex}
@@ -5449,21 +5487,86 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 )}
               </React.Fragment>
             );
-          })}
-            </div>
-            {filteredPosts.length > visibleFeedLimit && (
-              <div className="pt-5 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setVisibleFeedLimit((prev) => prev + 30)}
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center gap-2 cursor-pointer transition active:scale-95"
-                >
-                  <span>📰 और खबरें लोड करें ({filteredPosts.length - visibleFeedLimit} शेष)</span>
-                </button>
+          };
+
+          const showCategorySections = selectedCategory === 'all' && !adminPendingOnly && !adminPublishedOnly && !adminBonusOnly && !adminFilterChannel;
+          if (!showCategorySections) {
+            return (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {filteredPosts.slice(0, visibleFeedLimit).map((post, postIndex) => renderHomeNewsCard(post, postIndex, true))}
+                </div>
+                {filteredPosts.length > visibleFeedLimit && (
+                  <div className="pt-5 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleFeedLimit((prev) => prev + 30)}
+                      className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center gap-2 cursor-pointer transition active:scale-95"
+                    >
+                      <span>📰 और खबरें लोड करें ({filteredPosts.length - visibleFeedLimit} शेष)</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            );
+          }
+
+          const topCommonPosts = filteredPosts.slice(0, 6);
+          const topIds = new Set(topCommonPosts.map((p) => p.id));
+          const categorySections = feedCategories
+            .filter((cat) => cat.id !== 'all' && cat.id !== 'favorites' && cat.id !== 'local_alerts')
+            .map((cat) => {
+              const catNameLow = (cat.name || '').toLowerCase().trim();
+              const catIdLow = (cat.id || '').toLowerCase().trim();
+              const matches = filteredPosts.filter((p) => {
+                const pCat = String(p.category || '').toLowerCase().trim();
+                if (!pCat) return false;
+                return pCat === catNameLow || pCat === catIdLow || pCat.includes(catNameLow) || catNameLow.includes(pCat);
+              });
+              const nonDup = matches.filter((p) => !topIds.has(p.id));
+              const picked = (nonDup.length >= 2 ? nonDup : matches).slice(0, 4);
+              return { cat, posts: picked, totalCount: matches.length };
+            })
+            .filter((sec) => sec.posts.length > 0);
+
+          return (
+            <div className="space-y-8">
+              {/* Top 6 Common Latest News */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {topCommonPosts.map((post, postIndex) => renderHomeNewsCard(post, postIndex, true))}
               </div>
-            )}
-            </>
-          )}
+
+              {/* Category-Wise Single-Strip Sections */}
+              {categorySections.map(({ cat, posts: secPosts, totalCount }) => (
+                <div key={cat.id || cat.name} className="space-y-3.5 pt-2">
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-900/95 border border-amber-500/35 shadow-md">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-lg shrink-0">{cat.icon || '📁'}</span>
+                      <h4 className="text-sm sm:text-base font-black text-white truncate">{cat.name}</h4>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                        {totalCount} खबरें
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat.id || cat.name);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1 shrink-0 cursor-pointer transition active:scale-95"
+                    >
+                      <span>सभी देखें</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {secPosts.map((post, idx) => renderHomeNewsCard(post, idx, false))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+          })()}
         </div>
 
         {/* Footer Note */}
@@ -8718,28 +8821,65 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
               {feedCategories
                 .filter((cat) => !categorySearchQuery.trim() || cat.name.toLowerCase().includes(categorySearchQuery.toLowerCase()))
-                .map((cat) => {
+                .map((cat, catIdx, arr) => {
+                  const catKey = cat.id || cat.name;
                   const isActive = selectedCategory === cat.id || selectedCategory === cat.name;
                   return (
-                    <button
-                      key={cat.id || cat.name}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCategory(cat.id || cat.name);
-                        setIsCategoryModalOpen(false);
-                      }}
-                      className={`w-full p-2.5 rounded-xl text-left text-xs font-bold transition flex items-center justify-between cursor-pointer ${
+                    <div
+                      key={catKey}
+                      className={`w-full p-2 rounded-xl text-left text-xs font-bold transition flex items-center justify-between gap-2 ${
                         isActive
                           ? 'bg-amber-500 text-slate-950 font-black shadow-md'
                           : 'bg-slate-950/80 hover:bg-slate-800 text-slate-200 border border-slate-800/80'
                       }`}
                     >
-                      <div className="flex items-center gap-2 truncate">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategory(catKey);
+                          setIsCategoryModalOpen(false);
+                        }}
+                        className="flex-1 flex items-center gap-2 truncate text-left cursor-pointer py-0.5"
+                      >
                         <span className="text-base">{cat.icon || '📁'}</span>
                         <span className="truncate">{cat.name}</span>
+                        {isActive && <Check className="w-4 h-4 text-slate-950 shrink-0 ml-1" />}
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={catIdx === 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            moveHomeCategoryOrder(catKey, 'up');
+                          }}
+                          className={`p-1 rounded-lg border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                            isActive
+                              ? 'bg-slate-950/15 border-slate-950/30 text-slate-950 hover:bg-slate-950/25'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-amber-300 hover:border-amber-500/50'
+                          }`}
+                          title="ऊपर ले जाएं"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={catIdx === arr.length - 1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            moveHomeCategoryOrder(catKey, 'down');
+                          }}
+                          className={`p-1 rounded-lg border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                            isActive
+                              ? 'bg-slate-950/15 border-slate-950/30 text-slate-950 hover:bg-slate-950/25'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-amber-300 hover:border-amber-500/50'
+                          }`}
+                          title="नीचे ले जाएं"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      {isActive && <Check className="w-4 h-4 text-slate-950 shrink-0" />}
-                    </button>
+                    </div>
                   );
                 })}
             </div>
