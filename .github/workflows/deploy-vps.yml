@@ -1,0 +1,40 @@
+name: Auto Deploy to Hostinger VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy main to Hostinger VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Pull, Build & Restart PM2 on VPS
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" bash -s << 'EOF'
+            set -euo pipefail
+            cd /var/www/ai-news-maker
+            git checkout -- app/src/main/assets/news_studio/rss.xml app/src/main/assets/news_studio/rss_sources_database.json public/rss.xml public/rss_sources_database.json 2>/dev/null || true
+            git pull origin main
+            npm run build
+            pm2 restart ai-news-maker --update-env
+            sleep 4
+            curl -fsS http://127.0.0.1:8080/health
+            echo "VPS Auto-Deploy Successful!"
+          EOF
