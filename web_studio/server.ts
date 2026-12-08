@@ -31269,6 +31269,192 @@ function createEpaperLocalFallback(rawInput: string, city: string = "", reporter
 }
 
 // ==========================================
+// E-PAPER TEMPLATES STORE (FIXED + ADMIN CUSTOM HEADER/FOOTER PNG)
+// ==========================================
+const EPAPER_TEMPLATES_DB_FILE = path.join(DATA_DIR, "epaper_templates_db.json");
+
+const DEFAULT_EPAPER_TEMPLATES: any[] = [
+  {
+    id: "epaper-fixed-classic-2col",
+    name: "क्लासिक अखबार (2-कॉलम)",
+    description: "पारंपरिक दैनिक समाचार पत्र शैली — शीर्ष पर फोटो और नीचे 2 बराबर कॉलम खबर",
+    isFixed: true,
+    aspectRatio: "4:5",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-traditional",
+    epaperStoryLayout: "2_equal_cols",
+    epaperPhotoLayout: "1_top",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 1700000000000,
+  },
+  {
+    id: "epaper-fixed-highlights",
+    name: "मुख्य बिंदु इनसेट एडिशन",
+    description: "बाएं विस्तृत खबर और दाएं 'मुख्य बिंदु' हाइलाइट बॉक्स",
+    isFixed: true,
+    aspectRatio: "4:5",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-martel",
+    epaperStoryLayout: "story_with_highlights",
+    epaperPhotoLayout: "1_below_highlights",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 1700000000001,
+  },
+  {
+    id: "epaper-fixed-quote-3-4",
+    name: "बयान व कोटेशन एडिशन (3:4)",
+    description: "3:4 पोर्ट्रेट न्यूज़पेपर लेआउट — नेता/अधिकारी के बयान बॉक्स सहित",
+    isFixed: true,
+    aspectRatio: "3:4",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-traditional",
+    epaperStoryLayout: "2_cols_with_quote",
+    epaperPhotoLayout: "2_side",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 1700000000002,
+  },
+  {
+    id: "epaper-fixed-square-digest",
+    name: "स्क्वायर डाइजेस्ट (1:1)",
+    description: "व्हाट्सएप्प व सोशल मीडिया के लिए 1:1 कॉम्पैक्ट अखबार कटिंग",
+    isFixed: true,
+    aspectRatio: "1:1",
+    epaperTheme: "pure-white",
+    epaperFontFamily: "sans-modern",
+    epaperStoryLayout: "2_equal_cols",
+    epaperPhotoLayout: "1_thumb_left",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 1700000000003,
+  },
+];
+
+async function readEpaperTemplatesDb(): Promise<any[]> {
+  const map = new Map<string, any>();
+  for (const def of DEFAULT_EPAPER_TEMPLATES) {
+    map.set(def.id, def);
+  }
+  try {
+    if (fs.existsSync(EPAPER_TEMPLATES_DB_FILE)) {
+      const raw = fs.readFileSync(EPAPER_TEMPLATES_DB_FILE, "utf-8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item?.id) map.set(item.id, item);
+        }
+      }
+    }
+  } catch {}
+  if (centralDb?.useFirestore && typeof centralDb.listCollection === "function") {
+    try {
+      const fsRes = await centralDb.listCollection("epaper_templates");
+      if (fsRes?.success && Array.isArray(fsRes.data)) {
+        for (const doc of fsRes.data) {
+          if (doc?.id) map.set(doc.id, doc);
+        }
+      }
+    } catch {}
+  }
+  return Array.from(map.values()).sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+}
+
+function saveEpaperTemplatesLocal(list: any[]) {
+  try {
+    fs.writeFileSync(EPAPER_TEMPLATES_DB_FILE, JSON.stringify(list, null, 2), "utf-8");
+  } catch (e: any) {
+    console.warn("[EPaperTemplates] Local write warning:", e?.message);
+  }
+}
+
+app.get("/api/epaper-templates", async (_req, res) => {
+  try {
+    const templates = await readEpaperTemplatesDb();
+    return res.json({ success: true, templates });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load epaper templates" });
+  }
+});
+
+app.post("/api/epaper-templates", requireAdminMiddleware, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return res.status(400).json({ success: false, error: "टेम्पलेट का नाम आवश्यक है।" });
+    }
+    const id = String(body.id || `epaper-tpl-${Date.now()}`).trim();
+    const tpl = {
+      id,
+      name,
+      description: String(body.description || "").trim(),
+      isFixed: Boolean(body.isFixed),
+      aspectRatio: ["4:5", "3:4", "1:1"].includes(body.aspectRatio) ? body.aspectRatio : "4:5",
+      epaperTheme: body.epaperTheme === "pure-white" ? "pure-white" : "subtle-cream",
+      epaperFontFamily: body.epaperFontFamily || "serif-traditional",
+      epaperStoryLayout: body.epaperStoryLayout || "2_equal_cols",
+      epaperPhotoLayout: body.epaperPhotoLayout || "1_top",
+      epaperDropCap: body.epaperDropCap !== false,
+      customHeaderUrl: String(body.customHeaderUrl || ""),
+      customFooterUrl: String(body.customFooterUrl || ""),
+      headerHeightPct: Number(body.headerHeightPct || 11),
+      footerHeightPct: Number(body.footerHeightPct || 6),
+      safeMarginPx: Number(body.safeMarginPx || 50),
+      assignedToEmail: String(body.assignedToEmail || "").trim().toLowerCase(),
+      createdAt: Number(body.createdAt || Date.now()),
+      updatedAt: Date.now(),
+    };
+
+    const existing = await readEpaperTemplatesDb();
+    const next = [...existing.filter((t) => t.id !== id), tpl];
+    saveEpaperTemplatesLocal(next);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_templates", id, tpl).catch(() => {});
+    }
+    return res.json({ success: true, template: tpl, templates: next });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to save epaper template" });
+  }
+});
+
+app.delete("/api/epaper-templates/:id", requireAdminMiddleware, async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!id) return res.status(400).json({ success: false, error: "Template id required" });
+    if (id.startsWith("epaper-fixed-")) {
+      return res.status(400).json({ success: false, error: "डिफ़ॉल्ट फिक्स्ड टेम्पलेट को हटाया नहीं जा सकता।" });
+    }
+    const existing = await readEpaperTemplatesDb();
+    const next = existing.filter((t) => t.id !== id);
+    saveEpaperTemplatesLocal(next);
+    if (centralDb?.useFirestore && typeof centralDb.deleteDoc === "function") {
+      centralDb.deleteDoc("epaper_templates", id).catch(() => {});
+    }
+    return res.json({ success: true, templates: next });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to delete epaper template" });
+  }
+});
+
+// ==========================================
 // E-PAPER JACKET: PRESS NOTE AI PROCESSOR
 // ==========================================
 app.post("/api/process-epaper-pressnote", enforceUserAccessMiddleware, async (req, res) => {

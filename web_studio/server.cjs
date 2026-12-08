@@ -41133,6 +41133,185 @@ function createEpaperLocalFallback(rawInput, city = "", reporterName = "") {
     category: "\u092A\u094D\u0930\u0936\u093E\u0938\u0928"
   };
 }
+var EPAPER_TEMPLATES_DB_FILE = import_path2.default.join(DATA_DIR, "epaper_templates_db.json");
+var DEFAULT_EPAPER_TEMPLATES = [
+  {
+    id: "epaper-fixed-classic-2col",
+    name: "\u0915\u094D\u0932\u093E\u0938\u093F\u0915 \u0905\u0916\u092C\u093E\u0930 (2-\u0915\u0949\u0932\u092E)",
+    description: "\u092A\u093E\u0930\u0902\u092A\u0930\u093F\u0915 \u0926\u0948\u0928\u093F\u0915 \u0938\u092E\u093E\u091A\u093E\u0930 \u092A\u0924\u094D\u0930 \u0936\u0948\u0932\u0940 \u2014 \u0936\u0940\u0930\u094D\u0937 \u092A\u0930 \u092B\u094B\u091F\u094B \u0914\u0930 \u0928\u0940\u091A\u0947 2 \u092C\u0930\u093E\u092C\u0930 \u0915\u0949\u0932\u092E \u0916\u092C\u0930",
+    isFixed: true,
+    aspectRatio: "4:5",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-traditional",
+    epaperStoryLayout: "2_equal_cols",
+    epaperPhotoLayout: "1_top",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 17e11
+  },
+  {
+    id: "epaper-fixed-highlights",
+    name: "\u092E\u0941\u0916\u094D\u092F \u092C\u093F\u0902\u0926\u0941 \u0907\u0928\u0938\u0947\u091F \u090F\u0921\u093F\u0936\u0928",
+    description: "\u092C\u093E\u090F\u0902 \u0935\u093F\u0938\u094D\u0924\u0943\u0924 \u0916\u092C\u0930 \u0914\u0930 \u0926\u093E\u090F\u0902 '\u092E\u0941\u0916\u094D\u092F \u092C\u093F\u0902\u0926\u0941' \u0939\u093E\u0907\u0932\u093E\u0907\u091F \u092C\u0949\u0915\u094D\u0938",
+    isFixed: true,
+    aspectRatio: "4:5",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-martel",
+    epaperStoryLayout: "story_with_highlights",
+    epaperPhotoLayout: "1_below_highlights",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 1700000000001
+  },
+  {
+    id: "epaper-fixed-quote-3-4",
+    name: "\u092C\u092F\u093E\u0928 \u0935 \u0915\u094B\u091F\u0947\u0936\u0928 \u090F\u0921\u093F\u0936\u0928 (3:4)",
+    description: "3:4 \u092A\u094B\u0930\u094D\u091F\u094D\u0930\u0947\u091F \u0928\u094D\u092F\u0942\u091C\u093C\u092A\u0947\u092A\u0930 \u0932\u0947\u0906\u0909\u091F \u2014 \u0928\u0947\u0924\u093E/\u0905\u0927\u093F\u0915\u093E\u0930\u0940 \u0915\u0947 \u092C\u092F\u093E\u0928 \u092C\u0949\u0915\u094D\u0938 \u0938\u0939\u093F\u0924",
+    isFixed: true,
+    aspectRatio: "3:4",
+    epaperTheme: "subtle-cream",
+    epaperFontFamily: "serif-traditional",
+    epaperStoryLayout: "2_cols_with_quote",
+    epaperPhotoLayout: "2_side",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 1700000000002
+  },
+  {
+    id: "epaper-fixed-square-digest",
+    name: "\u0938\u094D\u0915\u094D\u0935\u093E\u092F\u0930 \u0921\u093E\u0907\u091C\u0947\u0938\u094D\u091F (1:1)",
+    description: "\u0935\u094D\u0939\u093E\u091F\u094D\u0938\u090F\u092A\u094D\u092A \u0935 \u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u0915\u0947 \u0932\u093F\u090F 1:1 \u0915\u0949\u092E\u094D\u092A\u0948\u0915\u094D\u091F \u0905\u0916\u092C\u093E\u0930 \u0915\u091F\u093F\u0902\u0917",
+    isFixed: true,
+    aspectRatio: "1:1",
+    epaperTheme: "pure-white",
+    epaperFontFamily: "sans-modern",
+    epaperStoryLayout: "2_equal_cols",
+    epaperPhotoLayout: "1_thumb_left",
+    epaperDropCap: true,
+    customHeaderUrl: "",
+    customFooterUrl: "",
+    headerHeightPct: 11,
+    footerHeightPct: 6,
+    safeMarginPx: 50,
+    createdAt: 1700000000003
+  }
+];
+async function readEpaperTemplatesDb() {
+  const map = /* @__PURE__ */ new Map();
+  for (const def of DEFAULT_EPAPER_TEMPLATES) {
+    map.set(def.id, def);
+  }
+  try {
+    if (import_fs2.default.existsSync(EPAPER_TEMPLATES_DB_FILE)) {
+      const raw = import_fs2.default.readFileSync(EPAPER_TEMPLATES_DB_FILE, "utf-8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item?.id) map.set(item.id, item);
+        }
+      }
+    }
+  } catch {
+  }
+  if (centralDb?.useFirestore && typeof centralDb.listCollection === "function") {
+    try {
+      const fsRes = await centralDb.listCollection("epaper_templates");
+      if (fsRes?.success && Array.isArray(fsRes.data)) {
+        for (const doc of fsRes.data) {
+          if (doc?.id) map.set(doc.id, doc);
+        }
+      }
+    } catch {
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+}
+function saveEpaperTemplatesLocal(list) {
+  try {
+    import_fs2.default.writeFileSync(EPAPER_TEMPLATES_DB_FILE, JSON.stringify(list, null, 2), "utf-8");
+  } catch (e) {
+    console.warn("[EPaperTemplates] Local write warning:", e?.message);
+  }
+}
+app.get("/api/epaper-templates", async (_req, res) => {
+  try {
+    const templates = await readEpaperTemplatesDb();
+    return res.json({ success: true, templates });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load epaper templates" });
+  }
+});
+app.post("/api/epaper-templates", requireAdminMiddleware, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return res.status(400).json({ success: false, error: "\u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0915\u093E \u0928\u093E\u092E \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964" });
+    }
+    const id = String(body.id || `epaper-tpl-${Date.now()}`).trim();
+    const tpl = {
+      id,
+      name,
+      description: String(body.description || "").trim(),
+      isFixed: Boolean(body.isFixed),
+      aspectRatio: ["4:5", "3:4", "1:1"].includes(body.aspectRatio) ? body.aspectRatio : "4:5",
+      epaperTheme: body.epaperTheme === "pure-white" ? "pure-white" : "subtle-cream",
+      epaperFontFamily: body.epaperFontFamily || "serif-traditional",
+      epaperStoryLayout: body.epaperStoryLayout || "2_equal_cols",
+      epaperPhotoLayout: body.epaperPhotoLayout || "1_top",
+      epaperDropCap: body.epaperDropCap !== false,
+      customHeaderUrl: String(body.customHeaderUrl || ""),
+      customFooterUrl: String(body.customFooterUrl || ""),
+      headerHeightPct: Number(body.headerHeightPct || 11),
+      footerHeightPct: Number(body.footerHeightPct || 6),
+      safeMarginPx: Number(body.safeMarginPx || 50),
+      assignedToEmail: String(body.assignedToEmail || "").trim().toLowerCase(),
+      createdAt: Number(body.createdAt || Date.now()),
+      updatedAt: Date.now()
+    };
+    const existing = await readEpaperTemplatesDb();
+    const next = [...existing.filter((t) => t.id !== id), tpl];
+    saveEpaperTemplatesLocal(next);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_templates", id, tpl).catch(() => {
+      });
+    }
+    return res.json({ success: true, template: tpl, templates: next });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to save epaper template" });
+  }
+});
+app.delete("/api/epaper-templates/:id", requireAdminMiddleware, async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!id) return res.status(400).json({ success: false, error: "Template id required" });
+    if (id.startsWith("epaper-fixed-")) {
+      return res.status(400).json({ success: false, error: "\u0921\u093F\u092B\u093C\u0949\u0932\u094D\u091F \u092B\u093F\u0915\u094D\u0938\u094D\u0921 \u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0915\u094B \u0939\u091F\u093E\u092F\u093E \u0928\u0939\u0940\u0902 \u091C\u093E \u0938\u0915\u0924\u093E\u0964" });
+    }
+    const existing = await readEpaperTemplatesDb();
+    const next = existing.filter((t) => t.id !== id);
+    saveEpaperTemplatesLocal(next);
+    if (centralDb?.useFirestore && typeof centralDb.deleteDoc === "function") {
+      centralDb.deleteDoc("epaper_templates", id).catch(() => {
+      });
+    }
+    return res.json({ success: true, templates: next });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to delete epaper template" });
+  }
+});
 app.post("/api/process-epaper-pressnote", enforceUserAccessMiddleware, async (req, res) => {
   try {
     const {

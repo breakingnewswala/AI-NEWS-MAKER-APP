@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { InstallPwaModal } from './InstallPwaModal';
 const WhatsAppLiveInbox = React.lazy(() => import('./WhatsAppLiveInbox').then((m) => ({ default: m.WhatsAppLiveInbox })));
+const EPaperStudioModule = React.lazy(() => import('./EPaperStudioModule').then((m) => ({ default: m.EPaperStudioModule })));
 import { VoiceInputButton } from './VoiceInputButton';
 import { NewsDraft } from '../types';
 import { getSavedDrafts, deleteDraft, saveDraft } from '../lib/draftsManager';
@@ -2786,25 +2787,43 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">ई-पेपर</h3>
-                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 font-black whitespace-nowrap">
-                    जल्द आ रहा है
-                  </span>
+                  {isAdmin ? (
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-black whitespace-nowrap">
+                      ADMIN & MASTER ADMIN LIVE
+                    </span>
+                  ) : (
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 font-black whitespace-nowrap">
+                      जल्द आ रहा है
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">दैनिक समाचार पत्र एवं डिजिटल ई-पेपर पब्लिशिंग सिस्टम</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">WhatsApp एडिशन अखबार कटिंग, कस्टम हेडर/फुटर PNG एवं ई-पेपर पब्लिशिंग सिस्टम</p>
               </div>
             </div>
             <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${expandedSections.epaper ? 'rotate-180 text-amber-400' : ''}`} />
           </button>
           {expandedSections.epaper && (
-            <div className="p-8 border-t border-slate-800 bg-slate-950/60 text-center space-y-3 animate-in fade-in slide-in-from-top-1 duration-200">
-              <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
-                <Newspaper className="w-7 h-7" />
+            isAdmin ? (
+              <React.Suspense
+                fallback={
+                  <div className="p-8 text-center text-xs font-bold text-slate-400">
+                    📰 ई-पेपर स्टूडियो लोड हो रहा है...
+                  </div>
+                }
+              >
+                <EPaperStudioModule currentUser={currentUser} isAdmin={isAdmin} />
+              </React.Suspense>
+            ) : (
+              <div className="p-8 border-t border-slate-800 bg-slate-950/60 text-center space-y-3 animate-in fade-in slide-in-from-top-1 duration-200">
+                <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
+                  <Newspaper className="w-7 h-7" />
+                </div>
+                <h4 className="text-base font-black text-white">ई-पेपर पब्लिशिंग डेस्क — जल्द आ रहा है</h4>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  इस मॉड्यूल के माध्यम से आप अपने चैनल का WhatsApp एडिशन डिजिटल ई-पेपर (4:5, 3:4, 1:1) सीधे लेआउट जनरेटर से बना सकेंगे। यह सुविधा अभी एडमिन प्रीव्यू में है और शीघ्र ही सभी यूज़र्स के लिए उपलब्ध होगी।
+                </p>
               </div>
-              <h4 className="text-base font-black text-white">ई-पेपर पब्लिशिंग डेस्क — जल्द आ रहा है</h4>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                इस मॉड्यूल के माध्यम से आप अपने चैनल का मल्टी-पेज डिजिटल ई-पेपर (PDF & Web View) सीधे लेआउट जनरेटर से बना सकेंगे। यह सुविधा आगामी अपडेट में उपलब्ध होगी।
-              </p>
-            </div>
+            )
           )}
         </div>
       </div>

@@ -556,20 +556,20 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
         </button>
       </div>
 
-      {/* 7 Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
+      {/* 7 Tabs (2 Clean Rows on Desktop with Full Readable Labels) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
         <button
           type="button"
           onClick={() => setActiveTab('location_badge')}
-          className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-1.5 ${
+          className={`px-3 py-2.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center justify-between gap-2 ${
             activeTab === 'location_badge'
               ? 'bg-rose-600 text-white shadow-md'
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="truncate">1. लोकेशन लाइब्रेरी</span>
+            <span>1. लोकेशन लाइब्रेरी</span>
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'location_badge').length || (activeTab === 'location_badge' ? items.length : 4)}
@@ -585,9 +585,9 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <MessageSquare className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
-            <span className="truncate">2. कॉलआउट लाइब्रेरी</span>
+            <span>2. कॉलआउट लाइब्रेरी</span>
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'callout_png').length || (activeTab === 'callout_png' ? items.length : 3)}
@@ -603,9 +603,9 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <Palette className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-            <span className="truncate">3. बैकग्राउंड लाइब्रेरी</span>
+            <span>3. बैकग्राउंड लाइब्रेरी</span>
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'suvichar_background').length}
@@ -621,9 +621,9 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <Palette className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="truncate">4. फुटर लाइब्रेरी</span>
+            <span>4. फुटर लाइब्रेरी</span>
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'custom_footer').length}
@@ -639,9 +639,9 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <Sparkles className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-            <span className="truncate">5. लीडर लाइब्रेरी</span>
+            <span>5. लीडर लाइब्रेरी</span>
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'leader_cutout').length}
@@ -657,9 +657,9 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
               : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <Sparkles className="w-3.5 h-3.5 text-pink-300 shrink-0" />
-            <span className="truncate">6. सेलिब्रिटी लाइब्रेरी</span>
+            <span>6. सेलिब्रिटी लाइब्रेरी</span>
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-black/40 shrink-0">
             {items.filter((it) => it.type === 'celebrity_cutout').length}

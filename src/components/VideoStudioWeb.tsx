@@ -858,7 +858,22 @@ function drawAuthoritativeDynamicVideoFrame(
       ctx.fillStyle = block.backgroundColor || block.bgColor || '#b91c1c';
       ctx.fillRect(bx, by, bw, bh);
 
-      const blockText = (bIdx === 0 ? headline : bIdx === 1 ? subHeadline : block.text) || block.text || '';
+      const blockText =
+        (block.role === 'kicker'
+          ? block.text
+          : block.role === 'subheadline2'
+          ? subHeadline2 || block.text
+          : block.role === 'subheadline'
+          ? subHeadline || block.text
+          : block.role === 'headline' || bIdx === 0
+          ? headline
+          : bIdx === 1
+          ? subHeadline
+          : bIdx === 2
+          ? subHeadline2
+          : block.text) ||
+        block.text ||
+        '';
       if (blockText.trim()) {
         ctx.fillStyle = block.textColor || '#ffffff';
         const scale = width / 720;
@@ -3022,6 +3037,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const lastAutoHighlightHeadlineRef = useRef<string>(headline);
   const manualHighlightEditedRef = useRef<boolean>(false);
   const [subHeadline, setSubHeadline] = useState<string>('');
+  const [subHeadline2, setSubHeadline2] = useState<string>('');
   const [location, setLocation] = useState<string>(() => {
     if (initialVideo) {
       const hasUploadedLoc = Boolean(initialVideo.location && initialVideo.location.trim()) && initialVideo.showLocation !== false;
@@ -3641,9 +3657,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       f?.isDoubleVideo
     );
 
+  const canUseTwoWindowFrame =
+    isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra';
+
   const isFrameLockedForEntry = (f: any) => {
     const frameIsDouble = isFrameDoubleWindow(f);
-    return isDoubleEntry ? !frameIsDouble : frameIsDouble;
+    if (isDoubleEntry) return !frameIsDouble;
+    return frameIsDouble && !canUseTwoWindowFrame;
   };
 
   const handleSelectVideoFrame = (f: any) => {
@@ -3679,7 +3699,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               group.frames.some((f) => isFrameDoubleWindow(f));
             const isTabDisabled = isDoubleEntry
               ? !groupHasAnyDouble
-              : groupHasOnlyDouble;
+              : groupHasOnlyDouble && !canUseTwoWindowFrame;
             return (
               <button
                 key={group.category}
@@ -3975,6 +3995,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     // Clear headlines
     setHeadline('');
     setSubHeadline('');
+    setSubHeadline2('');
     setScheduledHeadlines(['', '', '', '', '']);
 
     // Reset location, ticker, zoom, crop and offsets
@@ -4086,9 +4107,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const isReadyToUseQuickMode = Boolean(
     isReadyToUseMode && (isFromVideoReels || (headlineVariants && headlineVariants.filter(Boolean).length > 0))
   );
+  const frameHeadlineBlocks = activeDynamicFrame?.videoConfig?.headlineBlocks || [];
   const frameSupportsSubheadline = Boolean(
-    (activeDynamicFrame?.videoConfig?.headlineBlocks && activeDynamicFrame.videoConfig.headlineBlocks.length > 1) ||
+    frameHeadlineBlocks.some((b: any, i: number) => b?.visible !== false && (b?.role === 'subheadline' || i === 1)) ||
       selectedFrameId === 'frame-classic-lower-third'
+  );
+  const frameSupportsSubheadline2 = Boolean(
+    frameHeadlineBlocks.some((b: any, i: number) => b?.visible !== false && (b?.role === 'subheadline2' || i === 2))
   );
   const canCustomizeHighlight = isAdminViewer || effectiveUserTier !== 'basic';
   const canUploadCustomFont = canUserUploadCustomFont(effectiveUserTier, isAdminViewer);
@@ -5017,21 +5042,23 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           />
         </div>
 
-        <div className="space-y-1">
-          <div className="flex justify-between text-xs font-bold text-slate-300">
-            <span>क्षैतिज स्थिति (Horizontal X):</span>
-            <span className="text-amber-400 font-mono">{watermarkOffsetX}px</span>
+        {watermarkMode !== 'logo' && (
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs font-bold text-slate-300">
+              <span>क्षैतिज स्थिति (Horizontal X):</span>
+              <span className="text-amber-400 font-mono">{watermarkOffsetX}px</span>
+            </div>
+            <input
+              type="range"
+              min="-320"
+              max="320"
+              step="5"
+              value={watermarkOffsetX}
+              onChange={(e) => setWatermarkOffsetX(parseInt(e.target.value, 10))}
+              className="w-full accent-amber-400 cursor-pointer"
+            />
           </div>
-          <input
-            type="range"
-            min="-320"
-            max="320"
-            step="5"
-            value={watermarkOffsetX}
-            onChange={(e) => setWatermarkOffsetX(parseInt(e.target.value, 10))}
-            className="w-full accent-amber-400 cursor-pointer"
-          />
-        </div>
+        )}
 
         <div className="flex items-end justify-between gap-2 sm:col-span-2 pt-0.5">
           <span className="text-[10px] text-amber-300/90 font-semibold">
@@ -8355,7 +8382,22 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       {/* Headline Section */}
                       {isMultiHeadline && headlineBlocks.length > 0 ? (
                         headlineBlocks.map((block, bIdx) => {
-                          const blockText = (bIdx === 0 ? activeHeadline : bIdx === 1 ? subHeadline : block.text) || block.text || '';
+                          const blockText =
+                            (block.role === 'kicker'
+                              ? block.text
+                              : block.role === 'subheadline2'
+                              ? subHeadline2 || block.text
+                              : block.role === 'subheadline'
+                              ? subHeadline || block.text
+                              : block.role === 'headline' || bIdx === 0
+                              ? activeHeadline
+                              : bIdx === 1
+                              ? subHeadline
+                              : bIdx === 2
+                              ? subHeadline2
+                              : block.text) ||
+                            block.text ||
+                            '';
                           return (
                             <div
                               key={block.id}
@@ -8756,9 +8798,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         const dx = ev.clientX - drag.startClientX;
                         const dy = ev.clientY - drag.startClientY;
                         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
-                        const nextX = Math.max(-320, Math.min(320, Math.round(drag.startOffsetX + (dx / boxRect.width) * 720)));
+                        const nextX = watermarkMode === 'logo' ? 0 : Math.max(-320, Math.min(320, Math.round(drag.startOffsetX + (dx / boxRect.width) * 720)));
                         const nextY = Math.max(-360, Math.min(360, Math.round(drag.startOffsetY + (dy / boxRect.height) * 1080)));
-                        setWatermarkOffsetX(nextX);
+                        if (watermarkMode !== 'logo') {
+                          setWatermarkOffsetX(nextX);
+                        }
                         setWatermarkOffsetY(nextY);
                       };
                       const onWinUp = () => {
@@ -9971,24 +10015,47 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     />
                   </div>
 
-                  {/* Headline Font, Size & Word Highlight Controls (Shared with Photo Studio Rules) */}
-                  {renderHeadlineTypographyAndHighlightControls()}
-
-                  {/* Sub-Headline Input (Only shown if explicitly enabled in selected frame OR not Ready-to-Use Quick Mode) */}
-                  {(!isReadyToUseQuickMode || frameSupportsSubheadline) && (
-                    <div className="space-y-1.5">
+                  {/* Sub-Headline 1 (Placed right under Main Headline; visible always, enabled only when active frame has Sub-Headline block) */}
+                  <div className={`space-y-1.5 transition-opacity ${frameSupportsSubheadline ? '' : 'opacity-60'}`}>
+                    <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-bold text-slate-300">
                         उप-शीर्षक / टैगलाइन (वैकल्पिक):
                       </label>
+                      {!frameSupportsSubheadline && (
+                        <span className="text-[10px] text-amber-300/90 font-semibold">
+                          🔒 इस फ्रेम में उप-शीर्षक ब्लॉक नहीं है
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={subHeadline}
+                      disabled={!frameSupportsSubheadline}
+                      onChange={(e) => setSubHeadline(e.target.value)}
+                      placeholder={frameSupportsSubheadline ? 'जैसे: देखें विशेष रिपोर्ट...' : 'केवल उप-शीर्षक वाले फ्रेम पर सक्रिय होगा'}
+                      className={`w-full p-2.5 bg-slate-950/80 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-none transition ${
+                        !frameSupportsSubheadline ? 'cursor-not-allowed pointer-events-none select-none' : ''
+                      }`}
+                    />
+                  </div>
+
+                  {frameSupportsSubheadline2 && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-300">
+                        उप-शीर्षक 2 (वैकल्पिक):
+                      </label>
                       <input
                         type="text"
-                        value={subHeadline}
-                        onChange={(e) => setSubHeadline(e.target.value)}
-                        placeholder="जैसे: देखें विशेष रिपोर्ट..."
+                        value={subHeadline2}
+                        onChange={(e) => setSubHeadline2(e.target.value)}
+                        placeholder="दूसरा उप-शीर्षक दर्ज करें..."
                         className="w-full p-2.5 bg-slate-950/80 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-none transition"
                       />
                     </div>
                   )}
+
+                  {/* Headline Font, Size & Word Highlight Controls (Shared with Photo Studio Rules) */}
+                  {renderHeadlineTypographyAndHighlightControls()}
                 </div>
               )}
 
@@ -11066,6 +11133,45 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold text-xs sm:text-sm focus:border-amber-400 focus:outline-none leading-relaxed"
                       />
                     </div>
+
+                    {/* Sub-Headline 1 (Placed right under Main Headline; visible always, enabled only when active frame has Sub-Headline block) */}
+                    <div className={`space-y-1.5 transition-opacity ${frameSupportsSubheadline ? '' : 'opacity-60'}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-slate-300">
+                          उप-शीर्षक / टैगलाइन (वैकल्पिक):
+                        </label>
+                        {!frameSupportsSubheadline && (
+                          <span className="text-[10px] text-amber-300/90 font-semibold">
+                            🔒 इस फ्रेम में उप-शीर्षक ब्लॉक नहीं है
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        value={subHeadline}
+                        disabled={!frameSupportsSubheadline}
+                        onChange={(e) => setSubHeadline(e.target.value)}
+                        placeholder={frameSupportsSubheadline ? 'जैसे: देखें विशेष रिपोर्ट...' : 'केवल उप-शीर्षक वाले फ्रेम पर सक्रिय होगा'}
+                        className={`w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-none transition ${
+                          !frameSupportsSubheadline ? 'cursor-not-allowed pointer-events-none select-none' : ''
+                        }`}
+                      />
+                    </div>
+
+                    {frameSupportsSubheadline2 && (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-300">
+                          उप-शीर्षक 2 (वैकल्पिक):
+                        </label>
+                        <input
+                          type="text"
+                          value={subHeadline2}
+                          onChange={(e) => setSubHeadline2(e.target.value)}
+                          placeholder="दूसरा उप-शीर्षक दर्ज करें..."
+                          className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-none transition"
+                        />
+                      </div>
+                    )}
 
                     {renderHeadlineTypographyAndHighlightControls()}
                   </div>

@@ -899,15 +899,30 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
     );
   };
 
-  // Aspect ratio class: True 4:5 (1080x1350) default, or 9:16 / 1:1 when selected template specifies it
+  // Aspect ratio class: True 4:5 (1080x1350) default, or 3:4 / 9:16 / 1:1 when selected template specifies it
   const resolvedRatio = (() => {
     const r = df?.aspectRatio || card.aspectRatio || '4:5';
     if (r === '9:16') return '9:16';
+    if (r === '3:4') return '3:4';
     if (r === '1:1') return '1:1';
     return '4:5';
   })();
-  const aspectClass = resolvedRatio === '9:16' ? 'aspect-[9/16]' : resolvedRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
-  const aspectCssRatio = resolvedRatio === '9:16' ? '9 / 16' : resolvedRatio === '1:1' ? '1 / 1' : '4 / 5';
+  const aspectClass =
+    resolvedRatio === '9:16'
+      ? 'aspect-[9/16]'
+      : resolvedRatio === '3:4'
+      ? 'aspect-[3/4]'
+      : resolvedRatio === '1:1'
+      ? 'aspect-square'
+      : 'aspect-[4/5]';
+  const aspectCssRatio =
+    resolvedRatio === '9:16'
+      ? '9 / 16'
+      : resolvedRatio === '3:4'
+      ? '3 / 4'
+      : resolvedRatio === '1:1'
+      ? '1 / 1'
+      : '4 / 5';
 
   const getFilterCss = (filters?: typeof card.imageFilters): string => {
     if (!filters) return 'none';

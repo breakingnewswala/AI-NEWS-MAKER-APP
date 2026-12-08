@@ -461,6 +461,7 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
   const width = 1080;
   let height = 1350; // 4:5 Instagram Portrait by default
   if (card.aspectRatio === '1:1') height = 1080;
+  if (card.aspectRatio === '3:4') height = 1440;
   if (card.aspectRatio === '9:16') height = 1920;
 
   canvas.width = width;
@@ -645,8 +646,8 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
       card.morningCustomBgUrl || card.images.main
     );
   } else if (card.frameDesign === 'jacket-epaper') {
-    // E-Paper Jacket: Pure crisp white background between header and footer
-    ctx.fillStyle = '#FFFFFF';
+    // E-Paper Jacket: Authentic Newsprint Cream (#FAF7F0) or Pure White (#FFFFFF)
+    ctx.fillStyle = card.epaperTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0';
     ctx.fillRect(0, 0, width, height);
   } else if (card.frameDesign === 'jacket-text-breaking') {
     await drawGeometricTextBackground(ctx, width, height, card.textBreakingBgStyle, card.textBreakingCustomBgUrl);

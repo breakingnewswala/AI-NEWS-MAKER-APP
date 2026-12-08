@@ -8413,39 +8413,154 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                     {/* Multi-Headline Blocks List */}
                     {headlineMode === 'multiple' && (
                       <div className="pt-2 border-t border-slate-800 space-y-3">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[11px] font-bold text-amber-300">
                             सक्रिय हेडलाइन ब्लॉक्स ({headlineBlocks.length}):
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const newId = `block_${Date.now()}`;
-                              const newBlock: HeadlineBlockConfig = {
-                                id: newId,
-                                name: `सब-हेडलाइन #${headlineBlocks.length + 1}`,
-                                role: 'subheadline',
-                                rect: { x: 7, y: 75, width: 86, height: 8 },
-                                text: 'नया हेडलाइन ब्लॉक',
-                                fontFamily: 'Noto Sans Devanagari',
-                                fontSize: 44,
-                                fontWeight: 'bold',
-                                textColor: '#FFFFFF',
-                                backgroundColor: 'transparent',
-                                bgColor: 'transparent',
-                                alignment: 'center',
-                                maxLines: 1,
-                                lineHeight: 1.25,
-                                visible: true,
-                                zIndex: 26 + headlineBlocks.length,
-                              };
-                              setHeadlineBlocks([...headlineBlocks, newBlock]);
-                            }}
-                            className="px-3 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-bold hover:bg-amber-500/30 cursor-pointer flex items-center gap-1"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>+ नया ब्लॉक जोड़ें</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeadlineBlocks([
+                                  {
+                                    id: 'block_headline',
+                                    name: 'मुख्य हेडलाइन (Headline)',
+                                    role: 'headline',
+                                    rect: { x: 6, y: 63, width: 88, height: 18 },
+                                    text: 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                                    fontFamily: 'Noto Sans Devanagari',
+                                    fontSize: 54,
+                                    fontWeight: 'bold',
+                                    textColor: '#FFFFFF',
+                                    highlightColor: '#FFE600',
+                                    backgroundColor: '#991b1b',
+                                    bgColor: '#991b1b',
+                                    alignment: 'center',
+                                    maxLines: 2,
+                                    lineHeight: 1.28,
+                                    visible: true,
+                                    zIndex: 27,
+                                  },
+                                  {
+                                    id: 'block_subheadline_1',
+                                    name: 'उप-शीर्षक 1 (Sub-Headline 1)',
+                                    role: 'subheadline',
+                                    rect: { x: 6, y: 82, width: 88, height: 7 },
+                                    text: 'देखें विशेष रिपोर्ट...',
+                                    fontFamily: 'Hind',
+                                    fontSize: 34,
+                                    fontWeight: 'semibold',
+                                    textColor: '#FFE600',
+                                    backgroundColor: '#1e293b',
+                                    bgColor: '#1e293b',
+                                    alignment: 'center',
+                                    maxLines: 1,
+                                    lineHeight: 1.25,
+                                    visible: true,
+                                    zIndex: 28,
+                                  },
+                                ]);
+                              }}
+                              className="px-2.5 py-1 bg-sky-500/20 text-sky-300 border border-sky-500/40 rounded-lg text-[11px] font-bold hover:bg-sky-500/30 cursor-pointer"
+                            >
+                              + हेडलाइन + सब-हेडलाइन 1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeadlineBlocks([
+                                  {
+                                    id: 'block_headline',
+                                    name: 'मुख्य हेडलाइन (Headline)',
+                                    role: 'headline',
+                                    rect: { x: 6, y: 60, width: 88, height: 16 },
+                                    text: 'यहाँ आपकी वीडियो की मुख्य हेडलाइन दिखाई देगी',
+                                    fontFamily: 'Noto Sans Devanagari',
+                                    fontSize: 52,
+                                    fontWeight: 'bold',
+                                    textColor: '#FFFFFF',
+                                    highlightColor: '#FFE600',
+                                    backgroundColor: '#991b1b',
+                                    bgColor: '#991b1b',
+                                    alignment: 'center',
+                                    maxLines: 2,
+                                    lineHeight: 1.28,
+                                    visible: true,
+                                    zIndex: 27,
+                                  },
+                                  {
+                                    id: 'block_subheadline_1',
+                                    name: 'उप-शीर्षक 1 (Sub-Headline 1)',
+                                    role: 'subheadline',
+                                    rect: { x: 6, y: 77, width: 88, height: 6 },
+                                    text: 'उप-शीर्षक 1: विशेष रिपोर्ट',
+                                    fontFamily: 'Hind',
+                                    fontSize: 32,
+                                    fontWeight: 'semibold',
+                                    textColor: '#FFE600',
+                                    backgroundColor: '#1e293b',
+                                    bgColor: '#1e293b',
+                                    alignment: 'center',
+                                    maxLines: 1,
+                                    lineHeight: 1.25,
+                                    visible: true,
+                                    zIndex: 28,
+                                  },
+                                  {
+                                    id: 'block_subheadline_2',
+                                    name: 'उप-शीर्षक 2 (Sub-Headline 2)',
+                                    role: 'subheadline2' as any,
+                                    rect: { x: 6, y: 84, width: 88, height: 6 },
+                                    text: 'उप-शीर्षक 2: मुख्य बिंदु',
+                                    fontFamily: 'Hind',
+                                    fontSize: 30,
+                                    fontWeight: 'semibold',
+                                    textColor: '#FFFFFF',
+                                    backgroundColor: '#0f172a',
+                                    bgColor: '#0f172a',
+                                    alignment: 'center',
+                                    maxLines: 1,
+                                    lineHeight: 1.25,
+                                    visible: true,
+                                    zIndex: 29,
+                                  },
+                                ]);
+                              }}
+                              className="px-2.5 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded-lg text-[11px] font-bold hover:bg-emerald-500/30 cursor-pointer"
+                            >
+                              + हेडलाइन + सब 1 व सब 2
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const newId = `block_${Date.now()}`;
+                                const isSecondSub = headlineBlocks.some((b) => b.role === 'subheadline');
+                                const newBlock: HeadlineBlockConfig = {
+                                  id: newId,
+                                  name: isSecondSub ? 'उप-शीर्षक 2 (Sub-Headline 2)' : `सब-हेडलाइन #${headlineBlocks.length + 1}`,
+                                  role: (isSecondSub ? 'subheadline2' : 'subheadline') as any,
+                                  rect: { x: 7, y: isSecondSub ? 83 : 75, width: 86, height: 7 },
+                                  text: isSecondSub ? 'उप-शीर्षक 2 टेक्स्ट' : 'नया हेडलाइन ब्लॉक',
+                                  fontFamily: 'Noto Sans Devanagari',
+                                  fontSize: 38,
+                                  fontWeight: 'bold',
+                                  textColor: '#FFFFFF',
+                                  backgroundColor: 'transparent',
+                                  bgColor: 'transparent',
+                                  alignment: 'center',
+                                  maxLines: 1,
+                                  lineHeight: 1.25,
+                                  visible: true,
+                                  zIndex: 26 + headlineBlocks.length,
+                                };
+                                setHeadlineBlocks([...headlineBlocks, newBlock]);
+                              }}
+                              className="px-3 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-bold hover:bg-amber-500/30 cursor-pointer flex items-center gap-1"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>+ नया ब्लॉक जोड़ें</span>
+                            </button>
+                          </div>
                         </div>
 
                         <div className="space-y-3">
@@ -8464,7 +8579,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                                   >
                                     <option value="kicker">Kicker / टैग</option>
                                     <option value="headline">मुख्य हेडलाइन</option>
-                                    <option value="subheadline">सब-हेडलाइन</option>
+                                    <option value="subheadline">सब-हेडलाइन 1 (Sub-Headline 1)</option>
+                                    <option value="subheadline2">सब-हेडलाइन 2 (Sub-Headline 2)</option>
                                     <option value="breaking">ब्रेकिंग स्ट्रिप</option>
                                   </select>
                                 </div>

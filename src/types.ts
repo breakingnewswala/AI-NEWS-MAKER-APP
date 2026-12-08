@@ -13,7 +13,7 @@ export type CardLayout =
   | 'split-h'
   | 'package-png'
   | 'package-png-circle';
-export type AspectRatio = '4:5' | '1:1' | '9:16';
+export type AspectRatio = '4:5' | '3:4' | '1:1' | '9:16';
 export type FrameDesign =
   | 'graphic_001'
   | 'graphic_002'
@@ -305,6 +305,7 @@ export interface NewsCardData {
   epaperLayoutVariant?: 'standard' | 'stacked' | 'box-accent';
   epaperFontSize?: number; // 14-26 (default 19-21)
   epaperTheme?: 'pure-white' | 'subtle-cream';
+  epaperTemplateId?: string;
   epaperFontFamily?: 'serif-traditional' | 'serif-martel' | 'sans-modern' | 'baloo'; // Authentic newspaper serif vs modern
   epaperDropCap?: boolean; // Authentic newspaper drop-cap on first letter
   
