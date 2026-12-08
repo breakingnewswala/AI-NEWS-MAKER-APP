@@ -919,7 +919,7 @@ export function resolveVideoLogoAndLocationRects(
     : { x: 3, y: 3, width: 16, height: 6 };
   const origLoc: NormalizedRect = locationRect && typeof locationRect.width === 'number'
     ? { ...locationRect }
-    : { x: 68, y: 3, width: 28, height: 4.5 };
+    : { x: 36, y: 3, width: 28, height: 4.5 };
 
   if (!swapped) {
     return { logoRect: origLogo, locationRect: origLoc };

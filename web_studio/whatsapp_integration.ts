@@ -3324,6 +3324,25 @@ export function registerWhatsAppIntegration(
     };
 
     if (textBody.includes("इस खबर की फोटो न्यूज़ बनाएं") || textBody.includes("फोटो न्यूज़ बनाएं")) {
+      // Check user tier: Pro / VIP Desk / Admin / Master Admin can generate graphics directly on WhatsApp
+      let isProOrVipOrAdmin = false;
+      try {
+        const clean10 = getCleanDigits10(waId);
+        const usersList = typeof (options as any)?.getUsersDatabase === "function" ? (options as any).getUsersDatabase() : [];
+        const matchedUser = Array.isArray(usersList)
+          ? usersList.find((u: any) => u && (getCleanDigits10(u.whatsappNumber || u.mobileNumber || "") === clean10))
+          : null;
+        const uTier = String(matchedUser?.tier || matchedUser?.plan || "").toLowerCase();
+        const uRole = String(matchedUser?.role || "").toLowerCase();
+        if (
+          uRole === "admin" || uRole === "superadmin" ||
+          uTier.includes("pro") || uTier.includes("vip") || uTier.includes("ultra") ||
+          clean10 === "9669802408" || clean10 === "9907530001"
+        ) {
+          isProOrVipOrAdmin = true;
+        }
+      } catch {}
+
       let sessData: any = {};
       try {
         if (centralDb?.readDoc) {
@@ -3333,6 +3352,14 @@ export function registerWhatsAppIntegration(
           }
         }
       } catch {}
+
+      if (!isProOrVipOrAdmin) {
+        const readLink = sessData.readUrl || (sessData.newsId ? `https://www.ainewsmaker.online/?newsId=${encodeURIComponent(sessData.newsId)}&read=1` : "https://www.ainewsmaker.online/");
+        const basicReply = `📰 *खबर पढ़ने व स्टूडियो लिंक:*\n👉 ${readLink}\n\n✨ *WhatsApp पर सीधे फोटो न्यूज़ ग्राफिक जेनरेट करने की सुविधा केवल Pro व VIP Desk प्लान में उपलब्ध है।*\nअपग्रेड करने के लिए ऐप में प्रोफ़ाइल → प्लान देखें।`;
+        await sendWhatsAppText(waId, basicReply, outboundChannelOpts);
+        return;
+      }
+
       const targetHeadline = sessData.headline || "";
       const frameTags: string[] = Array.isArray(sessData.frameTags) ? sessData.frameTags.map((t: any) => String(t).toLowerCase()) : [];
       const newsType = String(sessData.newsType || (sessData.isBreaking ? "breaking" : "regular")).toLowerCase();
@@ -3435,8 +3462,18 @@ export function registerWhatsAppIntegration(
                 updatedAt: Date.now(),
               }).catch(() => {});
             }
-            const themeLinkReply = `✨ *${chosenTheme.label}* के लिए आपका स्टूडियो लिंक तैयार है!\n\n${sess.data.headline ? `📰 *खबर:* ${sess.data.headline}\n\n` : ""}सीधे इस थीम के साथ फोटो न्यूज़ बनाने के लिए नीचे दिए गए लिंक पर टैप करें:\n👉 ${finalStudioUrl}`;
-            const sent = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+            const themeLinkReply = `✨ *${chosenTheme.label}* के लिए आपका फोटो न्यूज़ ग्राफिक तैयार है!\n\n${sess.data.headline ? `📰 *खबर:* ${sess.data.headline}\n\n` : ""}स्टूडियो में एडिट करने के लिए लिंक:\n👉 ${finalStudioUrl}`;
+            let sent: any = null;
+            if (sess.data.newsId) {
+              const graphicImgUrl = `https://www.ainewsmaker.online/api/whatsapp/news/render-graphic?newsId=${encodeURIComponent(String(sess.data.newsId))}&phone=${encodeURIComponent(waId)}&frameCategory=${encodeURIComponent(chosenTheme.id)}`;
+              try {
+                sent = await sendWhatsAppImage(waId, graphicImgUrl, themeLinkReply.slice(0, 1024), outboundChannelOpts);
+              } catch {
+                sent = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+              }
+            } else {
+              sent = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+            }
             const outMsgId = String(sent?.messages?.[0]?.id || `out-news-link-${messageId}`);
             await requireWrite("whatsapp_messages", sha256(outMsgId), {
               messageId: outMsgId,

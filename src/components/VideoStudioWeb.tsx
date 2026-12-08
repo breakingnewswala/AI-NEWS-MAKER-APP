@@ -847,7 +847,7 @@ function drawAuthoritativeDynamicVideoFrame(
     const activeFont = opts.headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari';
     const isRegularDevanagariFont = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFont.trim());
     const fontVisualScale = isRegularDevanagariFont ? 1.11 : 1.0;
-    const userPxBase = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+    const userPxBase = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
     const dynLineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * scale));
     const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.96 : 1.04) * fontVisualScale) * scale);
@@ -1630,7 +1630,7 @@ function drawVideoCompositionToCanvas(
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       const isF1RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFont.trim());
-      const clampedF1Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+      const clampedF1Size = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
       const f1LineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * (width / 720)));
       const baseF1Size = Math.max(12, Math.round(clampedF1Size * 0.39 * (isF1RegDevanagari ? 1.10 : 1.0) * s));
       let fontSize = baseF1Size;
@@ -2044,7 +2044,7 @@ function drawVideoCompositionToCanvas(
       ctx.shadowOffsetY = 0;
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
-      const clampedF2Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+      const clampedF2Size = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
       let bFontSize = Math.max(18, Math.round(clampedF2Size * 0.62 * s720));
       ctx.font = `bold ${bFontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
       const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
@@ -2165,7 +2165,7 @@ function drawVideoCompositionToCanvas(
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       ctx.fillStyle = '#ffffff';
-      const clampedF3Size = Math.max(20, Math.min(80, opts.headlineFontSize || 72));
+      const clampedF3Size = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
       const hFontSize = Math.max(20, Math.round(clampedF3Size * 0.72 * s720));
       ctx.font = `bold ${hFontSize}px "${activeFont}", "Noto Sans Devanagari", Arial, sans-serif`;
 
@@ -2908,7 +2908,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [headlineFontFamily, setHeadlineFontFamily] = useState<string>(() =>
     effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
   );
-  const [headlineFontSize, setHeadlineFontSize] = useState<number>(72);
+  const [headlineFontSize, setHeadlineFontSize] = useState<number>(84);
   const [headlineWordSpacing, setHeadlineWordSpacing] = useState<number>(4);
   const [headlineLineGap, setHeadlineLineGap] = useState<number>(4);
   const [headlineTextColor, setHeadlineTextColor] = useState<string>('');
@@ -4326,7 +4326,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setHeadlineFontSize(72)}
+                onClick={() => setHeadlineFontSize(84)}
                 className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[9px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
                 title="डिफ़ॉल्ट 72px"
               >
@@ -7372,61 +7372,21 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       )}
 
       <div className="w-full flex flex-col lg:flex-row items-start gap-4 sm:gap-6 pb-28 lg:pb-0">
-        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Frozen 1-7 Pills + Focus Preview on Mobile Step 3 & 4) */}
+        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Preview on Top + 1-7 Strip Below on Mobile Steps 3-6, Hidden on Step 7) */}
         <aside
           className={`w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] flex flex-col gap-2 lg:overflow-y-auto ${
-            isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4)
+            isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6
               ? 'sticky top-0 z-40 bg-[#070D1E] pb-1.5 border-b border-slate-800/80'
               : 'z-20'
           }`}
         >
-          {/* Compact 1-7 Step Pills Frozen at Very Top on Mobile Step 3 & 4 */}
-          {isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) && (
-            <div className="bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl px-2 py-1.5 shadow-lg">
-              <div className="flex items-center gap-1.5 w-full text-[11px] font-bold overflow-x-auto no-scrollbar scroll-smooth">
-                {[
-                  { step: 1, label: 'वीडियो व फ्रेम्स', icon: Film },
-                  { step: 2, label: 'संगीत व ऑडियो', icon: Music },
-                  { step: 3, label: 'हेडलाइन', icon: Type },
-                  { step: 4, label: 'लोकेशन', icon: MapPin },
-                  { step: 5, label: 'लोगो व ब्रांडिंग', icon: Sparkles },
-                  { step: 6, label: 'वॉटरमार्क', icon: Shield },
-                  { step: 7, label: 'डाउनलोड व कैप्शन', icon: Download },
-                ].map((s) => {
-                  const isActive = quickStep === s.step;
-                  const IconComp = s.icon;
-                  return (
-                    <button
-                      key={s.step}
-                      type="button"
-                      onClick={() => setQuickStep(s.step)}
-                      className={`shrink-0 px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer select-none whitespace-nowrap ${
-                        isActive
-                          ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white font-black shadow ring-1 ring-white/30'
-                          : 'bg-slate-800/70 text-slate-300 border border-slate-700'
-                      }`}
-                    >
-                      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-                        isActive ? 'bg-white text-red-600' : 'bg-amber-400 text-neutral-950'
-                      }`}>
-                        {s.step}
-                      </span>
-                      <IconComp className="w-3 h-3 shrink-0" />
-                      <span>{s.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           <div
             className={`w-full bg-black rounded-2xl border border-neutral-800 shadow-2xl flex flex-col items-center ${
-              isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) ? 'p-1.5' : 'p-3 sm:p-4'
+              isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6 ? 'p-1.5' : 'p-3 sm:p-4'
             }`}
           >
-            {/* Top Status: Hidden on Mobile Step 3 & 4 so Focus Preview sits cleanly at top */}
-            {!(isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4)) && (
+            {/* Top Status: Hidden on Mobile Steps 3-6 so Focus Preview sits cleanly at top; Step 7 shows Preview + Reset */}
+            {!(isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6) && (
             <div className="w-full flex items-center justify-between mb-2 px-1 gap-1">
               <div className="flex items-center gap-1.5 text-xs text-neutral-300 font-bold shrink-0">
                 <span className={`w-2.5 h-2.5 rounded-full shadow-sm ${isExporting ? 'bg-amber-400 animate-pulse' : 'bg-red-600'}`} />
@@ -7436,31 +7396,29 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </div>
               <div className="flex items-center gap-1.5">
                 {!(isMobile && quickStep === 7) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setShowSafeZone((prev) => !prev)}
-                      className={`px-2 py-0.5 text-[11px] font-bold rounded-lg border flex items-center gap-1 cursor-pointer transition active:scale-95 ${
-                        showSafeZone
-                          ? 'bg-sky-500/20 text-sky-300 border-sky-400/60 shadow-xs'
-                          : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-400 border-neutral-700'
-                      }`}
-                      title="टेक्स्ट सेफ ज़ोन ऑन/ऑफ करें"
-                    >
-                      <ShieldCheck className={`w-3 h-3 ${showSafeZone ? 'text-sky-400' : 'text-neutral-500'}`} />
-                      <span>{showSafeZone ? 'सेफ ज़ोन: ऑन' : 'सेफ ज़ोन'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetTask}
-                      className="px-2 py-0.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-bold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer transition active:scale-95"
-                      title="वर्तमान संपादन रीसेट करें"
-                    >
-                      <RotateCcw className="w-3 h-3 text-neutral-400" />
-                      <span className="hidden sm:inline">रीसेट</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => setShowSafeZone((prev) => !prev)}
+                    className={`px-2 py-0.5 text-[11px] font-bold rounded-lg border flex items-center gap-1 cursor-pointer transition active:scale-95 ${
+                      showSafeZone
+                        ? 'bg-sky-500/20 text-sky-300 border-sky-400/60 shadow-xs'
+                        : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-400 border-neutral-700'
+                    }`}
+                    title="टेक्स्ट सेफ ज़ोन ऑन/ऑफ करें"
+                  >
+                    <ShieldCheck className={`w-3 h-3 ${showSafeZone ? 'text-sky-400' : 'text-neutral-500'}`} />
+                    <span>{showSafeZone ? 'सेफ ज़ोन: ऑन' : 'सेफ ज़ोन'}</span>
+                  </button>
                 )}
+                <button
+                  type="button"
+                  onClick={handleResetTask}
+                  className="px-2 py-0.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-bold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer transition active:scale-95"
+                  title="वर्तमान संपादन रीसेट करें"
+                >
+                  <RotateCcw className="w-3 h-3 text-neutral-400" />
+                  <span>रीसेट</span>
+                </button>
 
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-neutral-900 border border-neutral-700 text-amber-400 flex items-center gap-1 shrink-0">
                   {isRatioLocked ? '🔒 9:16' : `📺 ${aspect}`}
@@ -8238,10 +8196,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           />
                         ) : (
                           <div
-                            className={`absolute z-25 pointer-events-none flex items-center ${isRightLocDom ? 'justify-end' : 'justify-start'}`}
+                            className={`absolute z-25 pointer-events-none flex items-center ${locRect.x >= 28 && locRect.x <= 45 ? 'justify-center' : isRightLocDom ? 'justify-end' : 'justify-start'}`}
                             style={{
-                              left: isRightLocDom ? undefined : `${locRect.x}%`,
-                              right: isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
+                              left: locRect.x >= 28 && locRect.x <= 45 ? '50%' : isRightLocDom ? undefined : `${locRect.x}%`,
+                              right: locRect.x >= 28 && locRect.x <= 45 ? undefined : isRightLocDom ? `${Math.max(1, 100 - (locRect.x + locRect.width))}%` : undefined,
+                              transform: locRect.x >= 28 && locRect.x <= 45 ? 'translateX(-50%)' : undefined,
                               top: `${locRect.y}%`,
                               maxWidth: '72%',
                               height: `${Math.max(2.0, Math.min(4.6, (locRect.height || 3.1) * domBadgeScaleFactor))}%`,
@@ -8249,7 +8208,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             }}
                           >
                             <div
-                              className="border border-yellow-400 rounded-full px-1.5 py-0.5 shadow-md inline-flex items-center gap-1 whitespace-nowrap"
+                              className="border border-yellow-400 rounded-full px-2 py-0.5 shadow-md inline-flex items-center justify-center text-center gap-1 whitespace-nowrap"
                               style={{
                                 backgroundColor: rawDf?.headerConfig?.locationBgColor || '#DC2626',
                                 color: domLocTextColor,
@@ -8964,6 +8923,46 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </div>
             )}
           </div>
+
+          {/* Compact 1-7 Step Pills Frozen JUST BELOW Preview on Mobile Steps 3, 4, 5 & 6 (Hidden on Step 7) */}
+          {isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6 && (
+            <div className="bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl px-2 py-1.5 shadow-lg">
+              <div className="flex items-center gap-1.5 w-full text-[11px] font-bold overflow-x-auto no-scrollbar scroll-smooth">
+                {[
+                  { step: 1, label: 'वीडियो व फ्रेम्स', icon: Film },
+                  { step: 2, label: 'संगीत व ऑडियो', icon: Music },
+                  { step: 3, label: 'हेडलाइन', icon: Type },
+                  { step: 4, label: 'लोकेशन', icon: MapPin },
+                  { step: 5, label: 'लोगो व ब्रांडिंग', icon: Sparkles },
+                  { step: 6, label: 'वॉटरमार्क', icon: Shield },
+                  { step: 7, label: 'डाउनलोड व कैप्शन', icon: Download },
+                ].map((s) => {
+                  const isActive = quickStep === s.step;
+                  const IconComp = s.icon;
+                  return (
+                    <button
+                      key={s.step}
+                      type="button"
+                      onClick={() => setQuickStep(s.step)}
+                      className={`shrink-0 px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer select-none whitespace-nowrap ${
+                        isActive
+                          ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white font-black shadow ring-1 ring-white/30'
+                          : 'bg-slate-800/70 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                        isActive ? 'bg-white text-red-600' : 'bg-amber-400 text-neutral-950'
+                      }`}>
+                        {s.step}
+                      </span>
+                      <IconComp className="w-3 h-3 shrink-0" />
+                      <span>{s.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </aside>
 
         {/* RIGHT COLUMN (64% Desktop / 66% XL): Hidden on Mobile Step 7 so only the clean Preview + Download screen is shown (no template/stepper header!) */}
@@ -9018,8 +9017,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             /* UNIFIED QUICK VIDEO WORKFLOW (Web & Mobile - 7 Steps)        */
             /* ============================================================ */
             <div className="w-full flex flex-col gap-3 sm:gap-4">
-              {/* Stepper Header Card (Hidden on Mobile Step 3 & 4 since compact 1-7 pills are frozen above Preview) */}
-              <div className={`${isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) ? 'hidden' : 'sticky top-0 lg:top-14 z-30'} bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl`}>
+              {/* Stepper Header Card (Hidden on Mobile Steps 3-6 since compact 1-7 pills are frozen below Preview) */}
+              <div className={`${isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6 ? 'hidden' : 'sticky top-0 lg:top-14 z-30'} bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl`}>
                 <div className="flex flex-col gap-1 pb-2 mb-2 border-b border-slate-800 px-1">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">

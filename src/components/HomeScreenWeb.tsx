@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { cleanNewsDescription } from '../lib/newsDescriptionCleaner';
+import { SearchableDistrictSelect } from './SearchableDistrictSelect';
 import {
   Sparkles,
   Flame,
@@ -377,15 +378,23 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const resolveStateDistricts = (catIdOrName?: string): string[] => {
     const raw = String(catIdOrName || '').trim();
     if (!raw || raw === 'all' || raw === 'favorites' || raw === 'local_alerts') return [];
+    const sortMpDistricts = (list: string[]): string[] => {
+      if (!raw.includes('मध्य प्रदेश') && !raw.includes('मध्यप्रदेश')) return list;
+      const priority = ['भोपाल', 'ग्वालियर', 'इंदौर', 'जबलपुर'];
+      const pSet = new Set(priority);
+      const top = priority.filter((p) => list.includes(p));
+      const rest = list.filter((d) => !pSet.has(d)).sort((a, b) => a.localeCompare(b, 'hi'));
+      return [...top, ...rest];
+    };
     const dynamicSubs = getSubCategoriesForCategory(raw);
-    if (dynamicSubs.length > 0) return dynamicSubs;
+    if (dynamicSubs.length > 0) return sortMpDistricts(dynamicSubs);
     const indiaDists = resolveDistrictsForState(raw);
-    if (indiaDists.length > 0) return indiaDists;
+    if (indiaDists.length > 0) return sortMpDistricts(indiaDists);
     const clean = raw.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim();
     const states = getAllIndianStates();
     const matched = states.find((st) => st === clean || clean.includes(st) || st.includes(clean))
       || (clean.includes('मध्य प्रदेश') || clean.includes('छत्तीसगढ़') ? 'मध्य प्रदेश' : '');
-    return matched ? getDistrictsForState(matched) : [];
+    return matched ? sortMpDistricts(getDistrictsForState(matched)) : [];
   };
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState<boolean>(false);
   const [categorySearchQuery, setCategorySearchQuery] = useState<string>('');
@@ -6525,16 +6534,12 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     const editCatObj = feedCategories.find((c) => c.id === editingPost.category);
                     const editDists = resolveStateDistricts(editCatObj?.name || editingPost.categoryName || editingPost.category);
                     return editDists.length > 0 ? (
-                      <select
+                      <SearchableDistrictSelect
                         value={(editingPost as any).subCategory || editingPost.district || ''}
-                        onChange={(e) => setEditingPost({ ...editingPost, district: e.target.value, ...({ subCategory: e.target.value } as any) })}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden cursor-pointer"
-                      >
-                        <option value="">-- ज़िला चुनें (वैकल्पिक) --</option>
-                        {editDists.map((d) => (
-                          <option key={d} value={d}>{d}</option>
-                        ))}
-                      </select>
+                        onChange={(val) => setEditingPost({ ...editingPost, district: val, ...({ subCategory: val } as any) })}
+                        districts={editDists}
+                        placeholder="-- ज़िला चुनें (वैकल्पिक) --"
+                      />
                     ) : (
                       <input
                         type="text"
@@ -9173,7 +9178,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
       )}
 
       {isNewsAnalyticsOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="bg-slate-900 border-2 border-blue-500/70 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
               <div className="flex items-center gap-2 text-blue-400 font-black text-base">
@@ -9378,16 +9383,12 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     const appCatObj = feedCategories.find((c) => c.id === approvalCategory || c.name === approvalCategory);
                     const appDists = resolveStateDistricts(appCatObj?.name || approvalCategory);
                     return appDists.length > 0 ? (
-                      <select
+                      <SearchableDistrictSelect
                         value={approvalSubCategory}
-                        onChange={(e) => setApprovalSubCategory(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white focus:border-emerald-400 focus:outline-hidden cursor-pointer"
-                      >
-                        <option value="">सभी जिले</option>
-                        {appDists.map((d) => (
-                          <option key={d} value={d}>{d}</option>
-                        ))}
-                      </select>
+                        onChange={(val) => setApprovalSubCategory(val)}
+                        districts={appDists}
+                        placeholder="सभी जिले"
+                      />
                     ) : (
                       <input
                         type="text"
@@ -9893,27 +9894,81 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </div>
                   <div>
                     <label className="block text-[10px] text-slate-400 mb-1">
-                      जिला चुनें {activePrefDistricts.length > 0 ? `(${activePrefDistricts.length})` : ''}
+                      मुख्य ज़िला चुनें {activePrefDistricts.length > 0 ? `(${activePrefDistricts.length})` : ''}
                     </label>
-                    <select
+                    <SearchableDistrictSelect
                       value={localAlertPrefs?.district || userDistrict || ''}
-                      onChange={(e) => {
+                      onChange={(val) => {
                         handleSaveLocalAlertPrefs({
                           ...localAlertPrefs,
                           state: activePrefState,
-                          district: e.target.value,
+                          district: val,
                         });
                       }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:border-amber-400 focus:outline-hidden"
-                    >
-                      <option value="">{activePrefState ? `सभी जिले (${activePrefState})` : 'सभी जिले'}</option>
-                      {activePrefDistricts.map((dist) => (
-                        <option key={dist} value={dist}>{dist}</option>
-                      ))}
-                    </select>
+                      districts={activePrefDistricts}
+                      placeholder={activePrefState ? `सभी जिले (${activePrefState})` : 'सभी जिले'}
+                    />
                   </div>
                 </div>
               </div>
+
+              {/* Favorite Districts (Up to 4 with Heart Icon) */}
+              {(() => {
+                const favStateForDists = activePrefState || 'मध्य प्रदेश';
+                const favDistrictOptions = resolveStateDistricts(favStateForDists);
+                const selectedFavDists: string[] = Array.isArray((localAlertPrefs as any)?.favoriteDistricts)
+                  ? (localAlertPrefs as any).favoriteDistricts
+                  : [];
+                if (favDistrictOptions.length === 0) return null;
+                return (
+                  <div className="p-3 bg-slate-950/60 rounded-xl border border-rose-500/20 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-slate-200 flex items-center gap-1.5">
+                        <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500 shrink-0" />
+                        <span>पसंदीदा जिले चुनें ({favStateForDists})</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                        {selectedFavDists.length}/4
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+                      {favDistrictOptions.map((dist) => {
+                        const isFavDist = selectedFavDists.includes(dist);
+                        return (
+                          <button
+                            key={dist}
+                            type="button"
+                            onClick={() => {
+                              let nextFavs: string[];
+                              if (isFavDist) {
+                                nextFavs = selectedFavDists.filter((d) => d !== dist);
+                              } else {
+                                if (selectedFavDists.length >= 4) {
+                                  alert('आप अधिकतम 4 पसंदीदा जिले चुन सकते हैं।');
+                                  return;
+                                }
+                                nextFavs = [...selectedFavDists, dist];
+                              }
+                              handleSaveLocalAlertPrefs({
+                                ...localAlertPrefs,
+                                ...({ favoriteDistricts: nextFavs } as any),
+                              });
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-left transition cursor-pointer flex items-center justify-between gap-1 ${
+                              isFavDist
+                                ? 'bg-rose-500/20 border-rose-400 text-rose-200 font-bold'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <span className="truncate">{dist}</span>
+                            <Heart className={`w-3 h-3 shrink-0 ${isFavDist ? 'fill-rose-500 text-rose-400' : 'text-slate-600'}`} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div>
                 <div className="font-bold text-slate-200 mb-1.5">पसंदीदा श्रेणियां चुनें:</div>

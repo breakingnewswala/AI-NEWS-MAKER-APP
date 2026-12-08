@@ -71,6 +71,8 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [isCheckingChannel, setIsCheckingChannel] = useState<boolean>(false);
   const [channelStatus, setChannelStatus] = useState<any>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<string>('news_alert');
+  const [paymentFilterTab, setPaymentFilterTab] = useState<'due' | 'paid'>('due');
 
   const handleCheckChannelStatus = async () => {
     setIsCheckingChannel(true);
@@ -92,6 +94,12 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
       setIsCheckingChannel(false);
     }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      handleCheckChannelStatus();
+    }
+  }, [isOpen]);
 
   // Pre-fill from attached article
   useEffect(() => {
@@ -262,6 +270,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
           'x-user-role': 'superadmin',
         },
         body: JSON.stringify({
+          templateName: selectedTemplate,
           targetAudience,
           targetUserEmails: Array.from(selectedEmails),
           customNumbers: customList,
@@ -332,49 +341,147 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4 sm:space-y-5">
-          {/* Production Channel Health Bar (+91 99075 30001) */}
-          <div className="p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-2">
+          {/* Production Number & Live Meta Templates Selector */}
+          <div className="p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span className="font-bold text-emerald-300">प्रोडक्शन नंबर: +1 555-706-1955</span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">ID: 1474022642460639</span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">टेम्प्लेट: news_alert (hi)</span>
               </div>
               <button
                 type="button"
                 onClick={handleCheckChannelStatus}
                 disabled={isCheckingChannel}
-                className="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                title="Meta टेम्पलेट सूची रिफ्रेश करें"
+                className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer disabled:opacity-50"
               >
-                {isCheckingChannel ? 'जाँच हो रही है...' : '🔄 कनेक्शन जाँचें'}
+                {isCheckingChannel ? 'रिफ्रेश हो रहा है...' : '↻ टेम्पलेट्स रिफ्रेश करें'}
               </button>
             </div>
-            {channelStatus && (
-              <div className="text-[11px] pt-1.5 border-t border-slate-800 space-y-1">
-                <div className="flex flex-wrap gap-3 text-slate-300">
-                  <span>
-                    API स्टेटस:{' '}
-                    <strong className={channelStatus.phoneStatus?.ok ? 'text-emerald-400' : 'text-rose-400'}>
-                      {channelStatus.phoneStatus?.ok
-                        ? `${channelStatus.phoneStatus.status || 'CONNECTED'} (${channelStatus.phoneStatus.display_phone_number || '+91 99075 30001'})`
-                        : (channelStatus.phoneStatus?.error || 'Not Connected')}
-                    </strong>
-                  </span>
-                  <span>
-                    news_alert: <strong className="text-amber-300">{channelStatus.templatesStatus?.news_alert || 'Not Found'}</strong>
-                  </span>
-                  <span>
-                    OTP ({channelStatus.otpTemplate || 'profile_otp'}): <strong className="text-sky-300">{channelStatus.templatesStatus?.[channelStatus.otpTemplate || 'profile_otp'] || 'Not Found'}</strong>
-                  </span>
-                </div>
-                {Array.isArray(channelStatus.actionNeeded) && channelStatus.actionNeeded.length > 0 && (
-                  <div className="text-rose-300 space-y-0.5">
-                    {channelStatus.actionNeeded.map((msg: string, i: number) => (
-                      <div key={i}>⚠️ {msg}</div>
-                    ))}
+
+            {/* Live Selectable Meta Templates List */}
+            <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+              <div className="text-[10px] font-bold text-slate-400">Meta स्वीकृत टेम्पलेट्स चुनें:</div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {(() => {
+                  const defaultTpls: Record<string, string> = {
+                    news_alert: 'APPROVED',
+                    payment_reminder: 'APPROVED',
+                    opt_alert: 'APPROVED',
+                    appointment_booking: 'APPROVED',
+                    profile_verification: 'APPROVED',
+                    profile_otp: 'APPROVED',
+                  };
+                  const merged = { ...defaultTpls, ...(channelStatus?.templatesStatus || {}) };
+                  const tplEntries = Object.entries(merged);
+                  return tplEntries.map(([tplName, tplStatus]) => {
+                    const isSel = selectedTemplate === tplName;
+                    return (
+                      <button
+                        key={tplName}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTemplate(tplName);
+                          if (tplName === 'payment_reminder') {
+                            setTargetAudience('selected');
+                          }
+                        }}
+                        className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer flex items-center gap-1.5 ${
+                          isSel
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/40'
+                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        <span>{tplName}</span>
+                        <span className={`text-[9px] px-1.5 py-0.2 rounded-full ${
+                          String(tplStatus).toUpperCase() === 'APPROVED' || String(tplStatus).toUpperCase().startsWith('ACTIVE')
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}>
+                          {String(tplStatus).toUpperCase().startsWith('ACTIVE') ? 'ACTIVE' : String(tplStatus)}
+                        </span>
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+
+            {/* Tiered Delivery Note for news_alert */}
+            {selectedTemplate === 'news_alert' && (
+              <div className="text-[10px] text-slate-400 bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
+                ℹ️ <b className="text-slate-200">Basic/Advanced:</b> केवल पढ़ने का लिंक (Redirect) • <b className="text-amber-300">Pro/VIP/Master Admin:</b> WhatsApp पर सीधे ग्राफिक जेनरेशन सक्षम।
+              </div>
+            )}
+
+            {/* Payment Reminder Client Filter Tabs */}
+            {selectedTemplate === 'payment_reminder' && (
+              <div className="p-2.5 bg-slate-900/90 border border-amber-500/30 rounded-xl space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-black text-amber-300">💳 पेमेंट रिमाइंडर क्लाइंट सूची:</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentFilterTab('due')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                        paymentFilterTab === 'due'
+                          ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+                          : 'bg-slate-950 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      ⏰ बकाया / आगामी पेमेंट
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentFilterTab('paid')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                        paymentFilterTab === 'paid'
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                          : 'bg-slate-950 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      ✅ सफल पेमेंट
+                    </button>
                   </div>
-                )}
+                </div>
+                <div className="max-h-36 overflow-y-auto divide-y divide-slate-800/60 text-[11px]">
+                  {(() => {
+                    const nowTs = Date.now();
+                    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+                    const list = allUsers.filter((u: any) => {
+                      const exp = Number(u.planExpiry || u.subscriptionExpiry || 0);
+                      const isPaidActive = Boolean(u.tier && u.tier !== 'free' && (!exp || exp > nowTs + sevenDaysMs));
+                      return paymentFilterTab === 'paid' ? isPaidActive : !isPaidActive;
+                    });
+                    if (list.length === 0) {
+                      return <div className="py-2 text-center text-slate-500">इस श्रेणी में कोई क्लाइंट नहीं मिला</div>;
+                    }
+                    return list.slice(0, 25).map((u: any) => {
+                      const checked = selectedEmails.has(u.email);
+                      return (
+                        <label key={u.email} className="flex items-center justify-between gap-2 py-1.5 px-1 hover:bg-slate-800/50 cursor-pointer">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = new Set(selectedEmails);
+                                if (checked) next.delete(u.email);
+                                else next.add(u.email);
+                                setSelectedEmails(next);
+                              }}
+                              className="accent-amber-400"
+                            />
+                            <span className="text-white font-semibold truncate">{u.name || u.email}</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400 shrink-0 font-mono">
+                            {u.whatsappNumber || u.mobileNumber || u.tier || 'free'}
+                          </span>
+                        </label>
+                      );
+                    });
+                  })()}
+                </div>
               </div>
             )}
           </div>
@@ -682,8 +789,8 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                       </div>
                     )}
 
-                    {/* Component 3: Summary */}
-                    {summary.trim() && (
+                    {/* Component 3: Summary (skip if identical to headline) */}
+                    {summary.trim() && summary.trim() !== headline.trim() && (
                       <div className="text-slate-100 text-xs">
                         {summary.trim()}
                       </div>

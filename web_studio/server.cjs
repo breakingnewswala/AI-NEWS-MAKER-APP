@@ -9602,6 +9602,18 @@ ${knowledge.slice(0, 1e3)}` };
       channelType
     };
     if (textBody.includes("\u0907\u0938 \u0916\u092C\u0930 \u0915\u0940 \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u092C\u0928\u093E\u090F\u0902") || textBody.includes("\u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u092C\u0928\u093E\u090F\u0902")) {
+      let isProOrVipOrAdmin = false;
+      try {
+        const clean10 = getCleanDigits10(waId);
+        const usersList = typeof options?.getUsersDatabase === "function" ? options.getUsersDatabase() : [];
+        const matchedUser = Array.isArray(usersList) ? usersList.find((u) => u && getCleanDigits10(u.whatsappNumber || u.mobileNumber || "") === clean10) : null;
+        const uTier = String(matchedUser?.tier || matchedUser?.plan || "").toLowerCase();
+        const uRole = String(matchedUser?.role || "").toLowerCase();
+        if (uRole === "admin" || uRole === "superadmin" || uTier.includes("pro") || uTier.includes("vip") || uTier.includes("ultra") || clean10 === "9669802408" || clean10 === "9907530001") {
+          isProOrVipOrAdmin = true;
+        }
+      } catch {
+      }
       let sessData = {};
       try {
         if (centralDb2?.readDoc) {
@@ -9611,6 +9623,16 @@ ${knowledge.slice(0, 1e3)}` };
           }
         }
       } catch {
+      }
+      if (!isProOrVipOrAdmin) {
+        const readLink = sessData.readUrl || (sessData.newsId ? `https://www.ainewsmaker.online/?newsId=${encodeURIComponent(sessData.newsId)}&read=1` : "https://www.ainewsmaker.online/");
+        const basicReply = `\u{1F4F0} *\u0916\u092C\u0930 \u092A\u0922\u093C\u0928\u0947 \u0935 \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0932\u093F\u0902\u0915:*
+\u{1F449} ${readLink}
+
+\u2728 *WhatsApp \u092A\u0930 \u0938\u0940\u0927\u0947 \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u091C\u0947\u0928\u0930\u0947\u091F \u0915\u0930\u0928\u0947 \u0915\u0940 \u0938\u0941\u0935\u093F\u0927\u093E \u0915\u0947\u0935\u0932 Pro \u0935 VIP Desk \u092A\u094D\u0932\u093E\u0928 \u092E\u0947\u0902 \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0964*
+\u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0910\u092A \u092E\u0947\u0902 \u092A\u094D\u0930\u094B\u092B\u093C\u093E\u0907\u0932 \u2192 \u092A\u094D\u0932\u093E\u0928 \u0926\u0947\u0916\u0947\u0902\u0964`;
+        await sendWhatsAppText(waId, basicReply, outboundChannelOpts);
+        return;
       }
       const targetHeadline = sessData.headline || "";
       const frameTags = Array.isArray(sessData.frameTags) ? sessData.frameTags.map((t) => String(t).toLowerCase()) : [];
@@ -9708,13 +9730,23 @@ ${themeListText}`;
               }).catch(() => {
               });
             }
-            const themeLinkReply = `\u2728 *${chosenTheme.label}* \u0915\u0947 \u0932\u093F\u090F \u0906\u092A\u0915\u093E \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0932\u093F\u0902\u0915 \u0924\u0948\u092F\u093E\u0930 \u0939\u0948!
+            const themeLinkReply = `\u2728 *${chosenTheme.label}* \u0915\u0947 \u0932\u093F\u090F \u0906\u092A\u0915\u093E \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0924\u0948\u092F\u093E\u0930 \u0939\u0948!
 
 ${sess.data.headline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${sess.data.headline}
 
-` : ""}\u0938\u0940\u0927\u0947 \u0907\u0938 \u0925\u0940\u092E \u0915\u0947 \u0938\u093E\u0925 \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u0917\u090F \u0932\u093F\u0902\u0915 \u092A\u0930 \u091F\u0948\u092A \u0915\u0930\u0947\u0902:
+` : ""}\u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u092E\u0947\u0902 \u090F\u0921\u093F\u091F \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0932\u093F\u0902\u0915:
 \u{1F449} ${finalStudioUrl}`;
-            const sent2 = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+            let sent2 = null;
+            if (sess.data.newsId) {
+              const graphicImgUrl = `https://www.ainewsmaker.online/api/whatsapp/news/render-graphic?newsId=${encodeURIComponent(String(sess.data.newsId))}&phone=${encodeURIComponent(waId)}&frameCategory=${encodeURIComponent(chosenTheme.id)}`;
+              try {
+                sent2 = await sendWhatsAppImage(waId, graphicImgUrl, themeLinkReply.slice(0, 1024), outboundChannelOpts);
+              } catch {
+                sent2 = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+              }
+            } else {
+              sent2 = await sendWhatsAppText(waId, themeLinkReply, outboundChannelOpts);
+            }
             const outMsgId2 = String(sent2?.messages?.[0]?.id || `out-news-link-${messageId}`);
             await requireWrite("whatsapp_messages", sha2562(outMsgId2), {
               messageId: outMsgId2,
