@@ -182,6 +182,82 @@ export function wrapBalancedHeadlineLines(text: string, maxCharsPerLine: number,
   return rawWrapped.slice(0, targetLines);
 }
 
+let _headlineMeasureCtx: CanvasRenderingContext2D | null = null;
+function getHeadlineMeasureCtx(): CanvasRenderingContext2D | null {
+  if (_headlineMeasureCtx) return _headlineMeasureCtx;
+  if (typeof document === 'undefined') return null;
+  try {
+    const c = document.createElement('canvas');
+    _headlineMeasureCtx = c.getContext('2d');
+  } catch {
+    _headlineMeasureCtx = null;
+  }
+  return _headlineMeasureCtx;
+}
+
+/**
+ * Pixel-accurate DOM headline fitter: wraps text into balanced lines using
+ * `wrapBalancedHeadlineLines` and shrinks fontPx if needed so NO line overflows
+ * `availWidthPx` and triggers an unbalanced secondary browser wrap.
+ */
+export function fitBalancedDomHeadlineLines(opts: {
+  text: string;
+  maxLines: 2 | 3;
+  availWidthPx: number;
+  startFontPx: number;
+  minFontPx?: number;
+  fontFamily?: string;
+  wordSpacingPx?: number;
+  letterSpacingEm?: number;
+}): { lines: string[]; fontPx: number } {
+  const {
+    text,
+    maxLines,
+    availWidthPx,
+    startFontPx,
+    minFontPx = 12,
+    fontFamily = 'Noto Sans Devanagari',
+    wordSpacingPx = 0,
+    letterSpacingEm = 0,
+  } = opts;
+  const cleanText = String(text || '').replace(/\r\n/g, '\n').trim();
+  const safeAvailW = Math.max(120, availWidthPx);
+  const ctx = getHeadlineMeasureCtx();
+
+  let fontPx = Math.max(minFontPx, Math.round(startFontPx));
+  const computeLines = (sz: number) => {
+    const approxChars = Math.max(8, Math.floor(safeAvailW / Math.max(6, sz * 0.48)));
+    return wrapBalancedHeadlineLines(cleanText, approxChars, maxLines);
+  };
+
+  let lines = computeLines(fontPx);
+  if (!ctx) {
+    return { lines, fontPx };
+  }
+
+  const measureLineWidth = (line: string, sz: number): number => {
+    const trimmed = line.trim();
+    if (!trimmed) return 0;
+    ctx.font = `900 ${sz}px "${fontFamily}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
+    const words = trimmed.split(/\s+/).filter(Boolean);
+    const baseW = ctx.measureText(trimmed).width;
+    const extraWordGap = Math.max(0, words.length - 1) * Math.max(0, wordSpacingPx);
+    const extraLetterGap = trimmed.length * sz * Math.max(0, letterSpacingEm);
+    return baseW + extraWordGap + extraLetterGap;
+  };
+
+  while (fontPx > minFontPx) {
+    const fitsAll =
+      lines.length <= maxLines &&
+      lines.every((ln) => measureLineWidth(ln, fontPx) <= safeAvailW);
+    if (fitsAll) break;
+    fontPx -= 1;
+    lines = computeLines(fontPx);
+  }
+
+  return { lines, fontPx };
+}
+
 /**
  * Generates an evenodd CSS polygon clipPath that cuts a transparent window over `videoRect`
  * so an opaque frame overlay PNG/image can wrap header/headline/footer areas without covering <video>.
