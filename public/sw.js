@@ -1,5 +1,5 @@
 // Service Worker for Progressive Web App (PWA) & Web Push Notifications
-const CACHE_NAME = 'news-graphic-studio-v2026-12-08-v4';
+const CACHE_NAME = 'news-graphic-studio-v2026-12-08-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -83,24 +83,29 @@ self.addEventListener('push', (event) => {
     };
   }
 
-  const title = payload.title || 'AI News Maker';
+  const rawTitle = String(payload.title || 'AI News Maker').replace(/^📰\s*ताज़ा\s*खबर:\s*/u, '').trim();
   const newsImage = payload.image || payload.imageUrl || payload.thumbnailUrl || '';
+  const bodyText = payload.headlineOnly
+    ? ''
+    : String(payload.subHeadline || (newsImage ? '' : (payload.message || payload.body || ''))).trim();
   const options = {
-    body: payload.message || payload.body || 'नया समाचार अपडेट उपलब्ध है।',
-    icon: payload.icon || '/icon-192.png',
+    body: bodyText,
+    icon: newsImage || payload.icon || '/icon-192.png',
     badge: payload.badge || '/favicon.png',
     ...(newsImage ? { image: newsImage } : {}),
+    actions: [{ action: 'share', title: '📲 शेयर करें' }],
     tag: payload.id || `notif_${Date.now()}`,
     data: {
-      url: payload.url || (payload.linkTab ? `/?tab=${payload.linkTab}` : '/'),
+      url: payload.url || (payload.newsId || payload.postId ? `/?newsId=${payload.newsId || payload.postId}` : (payload.linkTab ? `/?tab=${payload.linkTab}` : '/')),
       newsId: payload.newsId || payload.postId,
       linkTab: payload.linkTab || 'home',
+      title: rawTitle,
     },
     renotify: true,
     vibrate: [200, 100, 200],
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(self.registration.showNotification(rawTitle, options));
 });
 
 // Notification Click Routing

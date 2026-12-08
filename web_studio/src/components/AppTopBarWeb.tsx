@@ -670,57 +670,93 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
                       {notificationsList.length === 0 ? (
                         <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">कोई नई सूचना नहीं है</div>
                       ) : (
-                        notificationsList.map((n) => (
-                          <div
-                            key={n.id}
-                            onClick={() => {
-                              markNotificationAsRead(n.id);
-                              setNotificationsList(getNotifications());
-                              if ((n as any).newsId || (n as any).postId) {
-                                const targetNewsId = (n as any).newsId || (n as any).postId;
-                                window.dispatchEvent(new CustomEvent('ai_news_open_specific_post', { detail: { postId: targetNewsId, newsId: targetNewsId } }));
-                              } else if ((n as any).videoId) {
-                                window.dispatchEvent(new CustomEvent('ai_news_open_specific_video', { detail: { videoId: (n as any).videoId } }));
-                              } else if (n.linkTab) {
-                                onNavigateToTab(n.linkTab);
-                              }
-                              setShowNotifications(false);
-                            }}
-                            className={`p-2.5 rounded-xl border transition-colors cursor-pointer flex items-start gap-2.5 ${
-                              n.unread
-                                ? 'bg-amber-50/70 dark:bg-slate-950 border-amber-400/60 dark:border-amber-500/40 hover:border-amber-500'
-                                : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 opacity-85'
-                            }`}
-                          >
-                            <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-900 border border-slate-700/80 shrink-0 flex items-center justify-center">
-                              <img
-                                src={(n as any).imageUrl || (n as any).thumbnailUrl || '/logo.png'}
-                                alt="News"
-                                className="w-full h-full object-cover"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).src = '/logo.png';
-                                }}
-                              />
-                              <img
-                                src="/favicon.png"
-                                alt=""
-                                className="w-4 h-4 rounded-sm absolute bottom-0.5 right-0.5 border border-slate-900 bg-slate-950 object-contain"
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 line-clamp-2 leading-snug">
-                                  {n.unread && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
-                                  <span>{n.title}</span>
+                        notificationsList.map((n) => {
+                          const notifImg = (n as any).imageUrl || (n as any).thumbnailUrl || '';
+                          const isSingleExpanded = notificationsList.length === 1 && Boolean(notifImg);
+                          const cleanTitle = String(n.title || '').replace(/^📰\s*ताज़ा\s*खबर:\s*/u, '').trim();
+                          return (
+                            <div
+                              key={n.id}
+                              onClick={() => {
+                                markNotificationAsRead(n.id);
+                                setNotificationsList(getNotifications());
+                                if ((n as any).newsId || (n as any).postId) {
+                                  const targetNewsId = (n as any).newsId || (n as any).postId;
+                                  window.dispatchEvent(new CustomEvent('ai_news_open_specific_post', { detail: { postId: targetNewsId, newsId: targetNewsId } }));
+                                } else if ((n as any).videoId) {
+                                  window.dispatchEvent(new CustomEvent('ai_news_open_specific_video', { detail: { videoId: (n as any).videoId } }));
+                                } else if (n.linkTab) {
+                                  onNavigateToTab(n.linkTab);
+                                }
+                                setShowNotifications(false);
+                              }}
+                              className={`p-2.5 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                                n.unread
+                                  ? 'bg-slate-950 border-amber-500/40 hover:border-amber-500'
+                                  : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 opacity-90'
+                              }`}
+                            >
+                              {/* Top App Header Row: AI News Maker Logo + Name + Time */}
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400">
+                                  <img src="/favicon.png" alt="AI News Maker" className="w-3.5 h-3.5 rounded-sm object-contain" />
+                                  <span className="text-slate-300 font-black">AI News Maker</span>
+                                  <span>•</span>
+                                  <span>{n.time}</span>
                                 </div>
-                                <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0 whitespace-nowrap">{n.time}</span>
+                                {n.unread && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
                               </div>
-                              {n.message && (
-                                <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">{n.message}</div>
+
+                              {isSingleExpanded ? (
+                                /* Single Notification: Dainik Bhaskar Full-Width Photo + Headline + Share */
+                                <div className="space-y-2">
+                                  <div className="text-xs font-black text-white leading-snug">
+                                    {cleanTitle}
+                                  </div>
+                                  <img
+                                    src={notifImg}
+                                    alt={cleanTitle}
+                                    className="w-full h-36 object-cover rounded-xl border border-slate-800"
+                                  />
+                                  <div className="flex items-center justify-between pt-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        const shareUrl = `${window.location.origin}/?newsId=${(n as any).newsId || (n as any).postId || ''}`;
+                                        if (navigator.share) {
+                                          navigator.share({ title: cleanTitle, url: shareUrl }).catch(() => {});
+                                        } else {
+                                          navigator.clipboard?.writeText(`${cleanTitle} - ${shareUrl}`).catch(() => {});
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                                    >
+                                      <span>📲 शेयर करें</span>
+                                    </button>
+                                    <span className="text-[10px] text-slate-500">{n.time}</span>
+                                  </div>
+                                </div>
+                              ) : (
+                                /* Multiple Notifications: Clean Headline + Right Thumbnail (or Headline-Only Inshorts style) */
+                                <div className="flex items-start justify-between gap-2.5">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-xs font-bold text-slate-100 leading-snug line-clamp-3">
+                                      {cleanTitle}
+                                    </div>
+                                  </div>
+                                  {notifImg && (
+                                    <img
+                                      src={notifImg}
+                                      alt=""
+                                      className="w-12 h-12 rounded-lg object-cover border border-slate-800 shrink-0"
+                                    />
+                                  )}
+                                </div>
                               )}
                             </div>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
 

@@ -7372,16 +7372,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       )}
 
       <div className="w-full flex flex-col lg:flex-row items-start gap-4 sm:gap-6 pb-28 lg:pb-0">
-        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Frozen 1-7 Pills + Headline Preview on Mobile Step 3) */}
+        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Frozen 1-7 Pills + Focus Preview on Mobile Step 3 & 4) */}
         <aside
           className={`w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] flex flex-col gap-2 lg:overflow-y-auto ${
-            isMobile && isReadyToUseMode && quickStep === 3
+            isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4)
               ? 'sticky top-0 z-40 bg-[#070D1E] pb-1.5 border-b border-slate-800/80'
               : 'z-20'
           }`}
         >
-          {/* Compact 1-7 Step Pills Frozen at Very Top on Mobile Step 3 (no extra title/swipe hint) */}
-          {isMobile && isReadyToUseMode && quickStep === 3 && (
+          {/* Compact 1-7 Step Pills Frozen at Very Top on Mobile Step 3 & 4 */}
+          {isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) && (
             <div className="bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl px-2 py-1.5 shadow-lg">
               <div className="flex items-center gap-1.5 w-full text-[11px] font-bold overflow-x-auto no-scrollbar scroll-smooth">
                 {[
@@ -7422,11 +7422,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
           <div
             className={`w-full bg-black rounded-2xl border border-neutral-800 shadow-2xl flex flex-col items-center ${
-              isMobile && isReadyToUseMode && quickStep === 3 ? 'p-1.5' : 'p-3 sm:p-4'
+              isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) ? 'p-1.5' : 'p-3 sm:p-4'
             }`}
           >
-            {/* Top Status: Hidden on Mobile Step 3 so Headline Preview sits cleanly at top */}
-            {!(isMobile && isReadyToUseMode && quickStep === 3) && (
+            {/* Top Status: Hidden on Mobile Step 3 & 4 so Focus Preview sits cleanly at top */}
+            {!(isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4)) && (
             <div className="w-full flex items-center justify-between mb-2 px-1 gap-1">
               <div className="flex items-center gap-1.5 text-xs text-neutral-300 font-bold shrink-0">
                 <span className={`w-2.5 h-2.5 rounded-full shadow-sm ${isExporting ? 'bg-amber-400 animate-pulse' : 'bg-red-600'}`} />
@@ -7469,9 +7469,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             </div>
             )}
 
-            {/* Video Preview Container with Jacket Overlay (On Mobile Step 3: crop-focus on Saved Headline Zone — Top, Center, or Bottom) */}
+            {/* Video Preview Container with Jacket Overlay (On Mobile Step 3: Headline Zone; Step 4: Location + Logo Zone) */}
             {(() => {
               const isMobileHeadlineFocus = Boolean(isMobile && isReadyToUseMode && quickStep === 3);
+              const isMobileLocationFocus = Boolean(isMobile && isReadyToUseMode && quickStep === 4);
+              const isMobileStepFocus = isMobileHeadlineFocus || isMobileLocationFocus;
               const isDoubleActiveFrame = Boolean(
                 activeDynamicFrame?.videoConfig?.isDoubleVideo ||
                 (activeDynamicFrame as any)?.isDoubleVideo ||
@@ -7514,7 +7516,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 }
               } catch {}
               const headlineCenterY = Math.max(8, Math.min(92, resolvedZone.y + resolvedZone.height / 2));
-              const mobileFocusInnerStyle: React.CSSProperties | undefined = isMobileHeadlineFocus
+              const locationCenterY = selectedFrameId === 'frame-custom-3line-4-5'
+                ? 30
+                : selectedFrameId === 'frame-custom-full-9-16'
+                ? 82
+                : isDoubleActiveFrame
+                ? 50
+                : 32;
+              const mobileFocusInnerStyle: React.CSSProperties | undefined = isMobileLocationFocus
+                ? { position: 'relative', top: '0%', transform: `translateY(-${Math.max(0, Math.min(68, locationCenterY - 12))}%)` }
+                : isMobileHeadlineFocus
                 ? headlineCenterY <= 22
                   ? { position: 'relative', top: '0%', transform: 'translateY(0%)' }
                   : headlineCenterY >= 74
@@ -7524,7 +7535,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               return (
             <div
               className={
-                isMobileHeadlineFocus
+                isMobileStepFocus
                   ? 'w-full h-[185px] overflow-hidden rounded-xl relative bg-black'
                   : 'w-full'
               }
@@ -7533,7 +7544,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               ref={liveCanvasFrameRef}
               className={`relative w-full ${aspectClass} rounded-2xl overflow-hidden shadow-2xl bg-black border border-neutral-800 flex items-center justify-center group select-none`}
               style={mobileFocusInnerStyle}
-              onClick={isMobileHeadlineFocus ? undefined : togglePlay}
+              onClick={isMobileStepFocus ? undefined : togglePlay}
             >
               {/* Translucent Still Overlay during video export: background preview video stays strictly PAUSED while rendering runs */}
               {isExporting && (
@@ -7633,7 +7644,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         );
                         const isF1RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test((headlineFontFamily || '').trim());
                         const f1DomFontPx = isF1Default
-                          ? Math.max(20, Math.min(34, Math.round(headlineFontSize * 0.40)))
+                          ? Math.max(22, Math.min(36, Math.round(headlineFontSize * 0.44)))
                           : Math.max(14, Math.min(34, Math.round(headlineFontSize * 0.36 * (isF1RegDevanagari ? 1.10 : 1.0))));
                         return f1DomLines.map((line, idx) => (
                           <h3
@@ -8715,8 +8726,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               );
             })()}
 
-            {/* Quick Playback Bar Underneath Canvas (Hidden on Mobile Step 3 so frozen Headline preview stays compact) */}
-            {!(isMobile && isReadyToUseMode && quickStep === 3) && (
+            {/* Quick Playback Bar Underneath Canvas (Hidden on Mobile Step 3 & 4 so frozen preview stays compact) */}
+            {!(isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4)) && (
             <div className="w-full mt-2.5 flex items-center justify-between px-1 text-xs text-neutral-400">
               <button
                 type="button"
@@ -9007,8 +9018,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             /* UNIFIED QUICK VIDEO WORKFLOW (Web & Mobile - 7 Steps)        */
             /* ============================================================ */
             <div className="w-full flex flex-col gap-3 sm:gap-4">
-              {/* Stepper Header Card (Hidden on Mobile Step 3 since compact 1-7 pills are frozen above Headline Preview) */}
-              <div className={`${isMobile && isReadyToUseMode && quickStep === 3 ? 'hidden' : 'sticky top-0 lg:top-14 z-30'} bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl`}>
+              {/* Stepper Header Card (Hidden on Mobile Step 3 & 4 since compact 1-7 pills are frozen above Preview) */}
+              <div className={`${isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) ? 'hidden' : 'sticky top-0 lg:top-14 z-30'} bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl`}>
                 <div className="flex flex-col gap-1 pb-2 mb-2 border-b border-slate-800 px-1">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
