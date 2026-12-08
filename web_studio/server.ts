@@ -14703,7 +14703,7 @@ async function checkAndNotifyPendingRssWhatsApp(force: boolean = false): Promise
       await waIntegration.sendWhatsAppText(targetPhone, msgBody);
       sent = true;
     } else {
-      const waPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1474022642460639").trim();
+      const waPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "1485405447993136").trim();
       if (waToken && waPhoneId) {
         const waResp = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
           method: "POST",

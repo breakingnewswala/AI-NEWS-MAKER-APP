@@ -364,16 +364,14 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
               <div className="text-[10px] font-bold text-slate-400">Meta स्वीकृत टेम्पलेट्स चुनें:</div>
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 {(() => {
-                  const defaultTpls: Record<string, string> = {
-                    news_alert: 'APPROVED',
-                    payment_reminder: 'APPROVED',
-                    opt_alert: 'APPROVED',
-                    appointment_booking: 'APPROVED',
-                    profile_verification: 'APPROVED',
-                    profile_otp: 'APPROVED',
+                  const fallbackTpls: Record<string, string> = {
+                    otp: 'PENDING',
+                    news_alert: 'PENDING',
                   };
-                  const merged = { ...defaultTpls, ...(channelStatus?.templatesStatus || {}) };
-                  const tplEntries = Object.entries(merged);
+                  const liveTpls = channelStatus?.templatesStatus && Object.keys(channelStatus.templatesStatus).length > 0
+                    ? channelStatus.templatesStatus
+                    : fallbackTpls;
+                  const tplEntries = Object.entries(liveTpls);
                   return tplEntries.map(([tplName, tplStatus]) => {
                     const isSel = selectedTemplate === tplName;
                     return (
