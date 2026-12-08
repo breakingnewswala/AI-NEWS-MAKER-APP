@@ -6038,11 +6038,11 @@ export default function App() {
                   id="mobile-studio-sticky-header"
                   className="sticky top-0 md:top-14 z-30 w-full bg-slate-950/98 backdrop-blur-md border-b border-slate-800 shadow-xl px-2 sm:px-4 pt-1.5 pb-1.5 transition-all"
                 >
-                  {/* Row 1: Split Live Preview & Vertical Step Menu (Mobile: 72-75% / 25-28% | Tablet: 70:30) */}
+                  {/* Row 1: Split Live Preview & Vertical Step Menu (Mobile: 67/33 | Tablet: 70:30) */}
                   <div className="flex flex-row items-stretch gap-1.5 sm:gap-2.5 md:gap-4 w-full max-w-md sm:max-w-xl md:max-w-3xl lg:max-w-4xl mx-auto">
                     {/* Left Column: 67%–69% (Mobile) / 70% (Tablet) Actual Proportional Miniature Live Preview */}
                     <div className="w-[67%] sm:w-[69%] md:w-[70%] min-w-0 flex flex-col justify-start">
-                      <div className="flex items-center justify-between px-1 mb-1">
+                      <div className="flex items-center justify-between px-1 mb-1 min-h-[24px]">
                         <div className="flex items-center gap-1.5 text-[9px] sm:text-[10px] md:text-xs font-black text-amber-400 uppercase tracking-wider truncate">
                           <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse motion-reduce:animate-none shrink-0" />
                           <span>लाइव प्रीव्यू</span>
@@ -6083,7 +6083,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="w-full flex items-center justify-center p-1 sm:p-1.5 bg-slate-950/90 rounded-xl sm:rounded-2xl border border-slate-800 shadow-2xl">
+                      <div className="w-full flex-1 flex items-center justify-center p-1 sm:p-1.5 bg-slate-950/90 rounded-xl sm:rounded-2xl border border-slate-800 shadow-2xl">
                         <div className={`w-full max-w-[235px] xs:max-w-[255px] sm:max-w-[295px] md:max-w-[360px] lg:max-w-[400px] ${
                           card.aspectRatio === '9:16' ? 'aspect-[9/16]' : card.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]'
                         } rounded-lg sm:rounded-xl overflow-hidden shadow-2xl ring-1 ring-slate-800 flex items-center justify-center bg-black relative mx-auto`}>
@@ -6098,13 +6098,13 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Right Column: 33%–31% (Mobile) / 30% (Tablet) Vertical Step Menu */}
-                    <div className="w-[33%] sm:w-[31%] md:w-[30%] min-w-0 flex flex-col justify-between py-0.5">
-                      <div className="flex items-center justify-between px-0.5 mb-1">
+                    {/* Right Column: 33%–31% (Mobile) / 30% (Tablet) Connected Full-Height Step Menu */}
+                    <div className="w-[33%] sm:w-[31%] md:w-[30%] min-w-0 flex flex-col justify-start">
+                      <div className="flex items-center justify-between px-0.5 mb-1 min-h-[24px]">
                         <span className="text-[9.5px] sm:text-xs font-black text-amber-400 tracking-tight truncate">
                           एडिटर स्टेप्स
                         </span>
-                        <span className={`text-[8.5px] sm:text-[10px] px-1 py-0.2 rounded-full font-mono font-bold shrink-0 ${
+                        <span className={`text-[8.5px] sm:text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold shrink-0 ${
                           calculateEditorProgress(card, activeStep).is100Percent
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                             : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
@@ -6113,7 +6113,7 @@ export default function App() {
                         </span>
                       </div>
 
-                      <div className="flex-1 flex flex-col justify-between gap-1 sm:gap-1.5">
+                      <div className="flex-1 flex flex-col bg-slate-950/90 rounded-xl sm:rounded-2xl border border-slate-800 p-1 gap-[2px] shadow-2xl">
                         {MOBILE_STUDIO_STEPS.map((s) => {
                           const isCurrentActive = activeMobileStep === s.mobileStep;
                           const stepProgressKey = s.key as keyof ReturnType<typeof calculateEditorProgress>;
@@ -6136,10 +6136,10 @@ export default function App() {
                                 setActiveStep(s.internalStep);
                                 resetMobileEditorScroll();
                               }}
-                              className={`w-full py-1 sm:py-1.5 md:py-2 px-1 sm:px-2 rounded-lg sm:rounded-xl text-[9.5px] sm:text-xs font-bold transition-all flex items-center justify-between cursor-pointer select-none border ${
+                              className={`w-full flex-1 min-h-0 px-1.5 sm:px-2 rounded-lg text-[9.5px] sm:text-xs font-bold transition-all flex items-center justify-between cursor-pointer select-none border ${
                                 isCurrentActive
                                   ? theme.activeBtn
-                                  : 'bg-slate-900/90 text-slate-200 hover:bg-slate-800 border-slate-800/90 hover:text-white'
+                                  : 'bg-slate-900/95 text-slate-200 hover:bg-slate-800 border-slate-800/70 hover:text-white'
                               }`}
                             >
                               <span className="truncate pr-0.5 text-left flex items-center gap-1">

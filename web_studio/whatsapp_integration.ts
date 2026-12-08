@@ -2698,7 +2698,8 @@ export function registerWhatsAppIntegration(
               { type: "text", text: trimToCompleteWordOrSentence(summary || headline || "", 480) },
             ];
 
-        const templatePayload: any = {
+        const dynamicUrlSuffix = newsId ? `?newsId=${encodeURIComponent(newsId)}` : "?read=1";
+        const buildTemplatePayload = (urlBtnIndex: string | null) => ({
           messaging_product: "whatsapp",
           recipient_type: "individual",
           to,
@@ -2715,17 +2716,17 @@ export function registerWhatsAppIntegration(
                 type: "body",
                 parameters: bodyParams,
               },
-              ...(!isSixVarNewsAlert
+              ...(urlBtnIndex !== null
                 ? [{
                     type: "button",
                     sub_type: "url",
-                    index: "0",
-                    parameters: [{ type: "text", text: newsId ? `?newsId=${encodeURIComponent(newsId)}` : "" }],
+                    index: urlBtnIndex,
+                    parameters: [{ type: "text", text: dynamicUrlSuffix }],
                   }]
                 : []),
             ],
           },
-        };
+        });
 
         if (process.env.NODE_ENV === "test" || token.startsWith("test_")) {
           console.log(`[WhatsApp:NewsBroadcast:TestMode] Mock template message dispatched via interactive URL button to ${maskedTo}`);
@@ -2736,20 +2737,31 @@ export function registerWhatsAppIntegration(
           };
         }
 
-        const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(templatePayload),
-        });
-        const result = await response.json().catch(() => ({}));
-        if (response.ok && result?.messages?.[0]?.id) {
-          console.log(`[WhatsApp:NewsBroadcast] Template message dispatched via interactive URL button to ${maskedTo}`);
-          return { method: "meta_template_url_button", templateName: newsTemplate, result };
+        // Try dynamic URL button (index "1" when Quick Reply is above CTA, fallback "0", fallback static without button)
+        const btnIndicesToTry: Array<string | null> = isSixVarNewsAlert ? ["1", "0", null] : ["0", null];
+        let lastResult: any = {};
+        let lastStatus = 0;
+        for (const btnIdx of btnIndicesToTry) {
+          const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(buildTemplatePayload(btnIdx)),
+          });
+          lastStatus = response.status;
+          lastResult = await response.json().catch(() => ({}));
+          if (response.ok && lastResult?.messages?.[0]?.id) {
+            console.log(`[WhatsApp:NewsBroadcast] Template message dispatched (btnIndex=${btnIdx ?? "none"}) to ${maskedTo}`);
+            return { method: "meta_template_url_button", templateName: newsTemplate, result: lastResult };
+          }
+          const errCode = lastResult?.error?.code;
+          if (errCode !== 132000 && errCode !== 131009 && errCode !== 132012) {
+            break;
+          }
         }
-        console.warn(`[WhatsApp:NewsBroadcast] Template ${newsTemplate} rejected (${response.status}):`, JSON.stringify(result));
+        console.warn(`[WhatsApp:NewsBroadcast] Template ${newsTemplate} rejected (${lastStatus}):`, JSON.stringify(lastResult));
       } catch (err: any) {
         console.warn(`[WhatsApp:NewsBroadcast] Template send exception:`, err?.message);
       }

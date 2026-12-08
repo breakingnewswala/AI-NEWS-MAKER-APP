@@ -943,23 +943,25 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
       <div className="w-full bg-gradient-to-br from-slate-900 via-slate-900/95 to-slate-950 border border-amber-500/40 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-5">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start sm:items-center gap-3 w-full">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center text-slate-950 shadow-md shrink-0">
               <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base sm:text-lg font-black text-white">
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+                <h3 className="text-base sm:text-lg font-black text-white leading-tight">
                   AI न्यूज़ स्क्रिप्ट मेकर
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">
-                  प्रेस नोट से न्यूज़ स्टोरी
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 font-bold border border-red-500/30">
-                  PRO & VIP DESK
-                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30 whitespace-nowrap">
+                    प्रेस नोट से न्यूज़ स्टोरी
+                  </span>
+                  <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30 whitespace-nowrap">
+                    Pro &amp; VIP डेस्क केवल
+                  </span>
+                </div>
               </div>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
                 प्रेस विज्ञप्ति, बयान या कच्ची स्क्रिप्ट से AI द्वारा मुख्य हेडलाइन, सब-हेडलाइन और संपूर्ण न्यूज़ स्टोरी तैयार करें
               </p>
             </div>

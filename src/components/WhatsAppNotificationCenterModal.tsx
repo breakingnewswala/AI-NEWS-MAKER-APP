@@ -298,25 +298,25 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-[110] bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-black">
-              <MessageSquare className="w-5 h-5 text-emerald-400" />
+        <div className="px-3.5 py-3 sm:px-5 sm:py-4 border-b border-slate-800 bg-slate-950/90 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-black shrink-0">
+              <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-black text-white">
-                  WhatsApp Notification Center
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-sm sm:text-base font-black text-white truncate">
+                  WhatsApp सूचना केंद्र
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center gap-1">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center gap-1 shrink-0">
                   <ShieldCheck className="w-2.5 h-2.5" />
-                  <span>Admin Panel</span>
+                  <span>एडमिन पैनल</span>
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[10.5px] sm:text-[11px] text-slate-400 truncate">
                 आधिकारिक WhatsApp (+1 555-706-1955) से सत्यापित पाठकों व पत्रकारों को समाचार अलर्ट भेजें
               </p>
             </div>
@@ -324,14 +324,14 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4 sm:space-y-5">
           {/* Production Channel Health Bar (+91 99075 30001) */}
           <div className="p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -411,40 +411,40 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
           )}
 
           {/* SECTION 1: TARGET AUDIENCE & RECIPIENTS */}
-          <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-black text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
-                <Users className="w-3.5 h-3.5" />
-                <span>1. लक्षित दर्शक (Target Audience)</span>
+          <div className="p-3 sm:p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-2.5 sm:space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-black text-amber-400 flex items-center gap-1.5 tracking-wide">
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>1. लक्षित दर्शक</span>
               </label>
-              <span className="text-xs font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-800">
+              <span className="text-[11px] font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-800 shrink-0">
                 चयनित प्राप्तकर्ता: <b>{calculatedRecipientCount}</b>
               </span>
             </div>
 
-            {/* Audience Radios */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {/* Audience Selector: Horizontal Scroll on Mobile, 4-Col Grid on Web/Tablet */}
+            <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1 sm:pb-0 sm:grid sm:grid-cols-4 sm:overflow-visible">
               {[
                 { id: 'all', label: 'सभी पात्र उपयोगकर्ता' },
-                { id: 'basic', label: 'Basic प्लान' },
-                { id: 'advance', label: 'Advanced प्लान' },
-                { id: 'pro', label: 'Pro प्लान' },
-                { id: 'vip', label: 'VIP Desk' },
-                { id: 'selected', label: 'व्यक्तिगत चयन (Manual)' },
+                { id: 'basic', label: 'बेसिक प्लान' },
+                { id: 'advance', label: 'एडवांस्ड प्लान' },
+                { id: 'pro', label: 'प्रो प्लान' },
+                { id: 'vip', label: 'VIP डेस्क' },
+                { id: 'selected', label: 'व्यक्तिगत चयन' },
                 { id: 'custom', label: 'कस्टम नंबर लिस्ट' },
               ].map((aud) => (
                 <button
                   key={aud.id}
                   type="button"
                   onClick={() => setTargetAudience(aud.id as any)}
-                  className={`p-2 rounded-xl text-xs font-bold border flex items-center gap-2 transition cursor-pointer ${
+                  className={`shrink-0 sm:shrink px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
                     targetAudience === aud.id
                       ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm'
                       : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                   }`}
                 >
-                  <Radio className={`w-3.5 h-3.5 ${targetAudience === aud.id ? 'text-emerald-400' : 'text-slate-600'}`} />
-                  <span className="truncate">{aud.label}</span>
+                  <Radio className={`w-3.5 h-3.5 shrink-0 ${targetAudience === aud.id ? 'text-emerald-400' : 'text-slate-600'}`} />
+                  <span className="whitespace-nowrap sm:truncate">{aud.label}</span>
                 </button>
               ))}
             </div>
@@ -538,31 +538,31 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
           {/* SECTION 2: CATEGORY & MESSAGE COMPOSITION */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-3">
-              <label className="text-xs font-black text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <label className="text-xs font-black text-amber-400 flex items-center gap-1.5 tracking-wide">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>2. संदेश विवरण (Message Details)</span>
+                <span>2. संदेश विवरण</span>
               </label>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">समाचार श्रेणी (Category):</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">समाचार श्रेणी:</label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden cursor-pointer"
                 >
-                  <option value="Breaking News">🚨 Breaking News (ब्रेकिंग न्यूज़)</option>
-                  <option value="National">🇮🇳 National (राष्ट्रीय)</option>
-                  <option value="State">🏛️ State / Regional (राज्य / प्रादेशिक)</option>
-                  <option value="Politics">🗳️ Politics (राजनीति)</option>
-                  <option value="Sports">🏏 Sports (खेल)</option>
-                  <option value="Business">📈 Business / Finance (व्यापार)</option>
-                  <option value="Technology">💻 Technology / AI (तकनीक)</option>
-                  <option value="Product Updates">⚡ AI News Maker Updates (उत्पाद अपडेट)</option>
+                  <option value="Breaking News">🚨 ब्रेकिंग न्यूज़</option>
+                  <option value="National">🇮🇳 राष्ट्रीय समाचार</option>
+                  <option value="State">🏛️ राज्य / प्रादेशिक</option>
+                  <option value="Politics">🗳️ राजनीति</option>
+                  <option value="Sports">🏏 खेल</option>
+                  <option value="Business">📈 व्यापार / वित्त</option>
+                  <option value="Technology">💻 तकनीक / AI</option>
+                  <option value="Product Updates">⚡ AI News Maker अपडेट</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">समाचार हेडलाइन (Headline):</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">समाचार हेडलाइन:</label>
                 <input
                   type="text"
                   value={headline}
@@ -573,7 +573,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">संक्षिप्त विवरण (Summary):</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">संक्षिप्त विवरण:</label>
                 <textarea
                   rows={2}
                   value={summary}
@@ -584,7 +584,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">अतिरिक्त संदेश (Custom Message):</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">अतिरिक्त संदेश:</label>
                 <textarea
                   rows={2}
                   value={customMessage}
@@ -640,7 +640,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
               )}
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">खबर लिंक (Article URL):</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">खबर लिंक:</label>
                 <input
                   type="text"
                   value={articleUrl}
@@ -755,19 +755,19 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
         </div>
 
         {/* Modal Footer Controls */}
-        <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950 flex items-center justify-between shrink-0">
-          <div className="text-xs text-slate-400">
+        <div className="px-3.5 py-3 sm:px-5 sm:py-3.5 border-t border-slate-800 bg-slate-950 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shrink-0">
+          <div className="text-xs text-slate-400 whitespace-nowrap">
             लक्षित प्राप्तकर्ता: <b className="text-emerald-400 font-bold">{calculatedRecipientCount}</b>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={onClose}
               disabled={isSending}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition cursor-pointer"
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition cursor-pointer whitespace-nowrap"
             >
-              रद्द करें (Cancel)
+              रद्द करें
             </button>
 
             <button
@@ -784,7 +784,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                 setConfirmSendOpen(true);
               }}
               disabled={isSending || calculatedRecipientCount === 0 || !headline.trim()}
-              className={`px-5 py-2 rounded-xl text-xs font-black shadow-lg flex items-center gap-1.5 transition ${
+              className={`px-4 py-2 rounded-xl text-xs font-black shadow-lg flex items-center gap-1.5 transition whitespace-nowrap ${
                 isSending || calculatedRecipientCount === 0 || !headline.trim()
                   ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
                   : 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 cursor-pointer active:scale-95 shadow-emerald-500/20'
@@ -798,7 +798,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
               ) : (
                 <>
                   <Send className="w-3.5 h-3.5" />
-                  <span>कैंपेन भेजें (Send Campaign)</span>
+                  <span>कैंपेन भेजें</span>
                 </>
               )}
             </button>
@@ -807,7 +807,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
 
         {/* Final Confirmation Modal */}
         {confirmSendOpen && (
-          <div className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[120] bg-black/80 flex items-center justify-center p-4">
             <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
               <div className="flex items-center gap-2 text-amber-400 font-black text-sm">
                 <AlertCircle className="w-5 h-5 text-amber-400" />
