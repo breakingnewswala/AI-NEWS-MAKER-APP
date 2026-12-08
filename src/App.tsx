@@ -4812,7 +4812,8 @@ export default function App() {
       if (posts && posts.length > 0) {
         const found = posts.find((p) => String(p.id) === String(targetNewsId));
         if (found) {
-          handleOpenStudioWithNews(found);
+          // Always open read-only news popup first; never auto-generate graphics until user clicks "इस खबर से ग्राफिक बनाएं"
+          setActiveNewsDetailPost(found);
           sessionStorage.removeItem('pending_news_deep_link');
         }
       }
@@ -5051,46 +5052,81 @@ export default function App() {
   const isAllowedInApp = isUserAuthenticated && (isSuperOrAdmin || isOnboardingCompleted);
 
   if (!isPublicLegalPage && (!isAllowedInApp || showAuthWelcomeScreen)) {
-    if (!publicDeepLinkDismissed && publicDeepLinkPost) {
+    if (publicDeepLinkPost) {
       const externalBrowserUrl = typeof window !== 'undefined' ? window.location.href : 'https://www.ainewsmaker.online/';
-      return (
-        <div className="min-h-screen bg-[#070D1E] text-slate-100 flex flex-col font-sans w-full max-w-full overflow-x-clip">
-          <div className="sticky top-0 z-50 flex items-center justify-between gap-2 px-3 py-2 bg-slate-950/95 border-b border-slate-800">
-            <span className="text-xs font-black text-amber-400 truncate">AI NEWS MAKER • समाचार रीडर</span>
-            <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={externalBrowserUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold border border-slate-700"
-              >
-                Chrome में खोलें
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setPublicDeepLinkDismissed(true);
-                  setShowAuthWelcomeScreen(true);
+      if (!publicDeepLinkDismissed) {
+        return (
+          <div className="min-h-screen bg-[#070D1E] text-slate-100 flex flex-col font-sans w-full max-w-full overflow-x-clip">
+            <div className="sticky top-0 z-50 flex items-center justify-between gap-2 px-3 py-2 bg-slate-950/95 border-b border-slate-800">
+              <span className="text-xs font-black text-amber-400 truncate">AI NEWS MAKER • समाचार रीडर</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={externalBrowserUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold border border-slate-700"
+                >
+                  Chrome में खोलें
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPublicDeepLinkDismissed(true);
+                    setShowAuthWelcomeScreen(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black"
+                >
+                  लॉगिन / साइन अप
+                </button>
+              </div>
+            </div>
+            <Suspense fallback={<div className="p-8 text-center text-slate-400 text-sm">खबर लोड हो रही है...</div>}>
+              <NewsDetailModal
+                post={publicDeepLinkPost}
+                currentUser={currentUser}
+                onClose={() => setPublicDeepLinkDismissed(true)}
+                onOpenStudio={() => {
+                  window.open(`https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(String(publicDeepLinkPost.id))}`, '_blank', 'noopener,noreferrer');
                 }}
-                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black"
-              >
-                लॉगिन / फोटो न्यूज़ बनाएं
-              </button>
+              />
+            </Suspense>
+          </div>
+        );
+      }
+      if (!showAuthWelcomeScreen) {
+        return (
+          <div className="min-h-screen bg-[#070D1E] text-slate-100 flex flex-col items-center justify-center p-5 text-center space-y-4">
+            <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-2xl">
+              <h2 className="text-base font-black text-amber-400">AI NEWS MAKER</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">{publicDeepLinkPost.title}</p>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPublicDeepLinkDismissed(false)}
+                  className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 cursor-pointer"
+                >
+                  📰 खबर फिर से पढ़ें
+                </button>
+                <a
+                  href={`https://www.ainewsmaker.online/studio?newsId=${encodeURIComponent(String(publicDeepLinkPost.id))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs font-black"
+                >
+                  ✨ Chrome में खोलें व ग्राफिक बनाएं
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowAuthWelcomeScreen(true)}
+                  className="w-full py-2 rounded-xl text-slate-400 hover:text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  लॉगिन / नया अकाउंट बनाएं →
+                </button>
+              </div>
             </div>
           </div>
-          <Suspense fallback={<div className="p-8 text-center text-slate-400 text-sm">खबर लोड हो रही है...</div>}>
-            <NewsDetailModal
-              post={publicDeepLinkPost}
-              currentUser={currentUser}
-              onClose={() => setPublicDeepLinkDismissed(true)}
-              onOpenStudio={() => {
-                setPublicDeepLinkDismissed(true);
-                setShowAuthWelcomeScreen(true);
-              }}
-            />
-          </Suspense>
-        </div>
-      );
+        );
+      }
     }
 
     return (

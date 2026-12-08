@@ -1442,7 +1442,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     });
   }
 
-  if (card.layout === 'inset-circle' || card.showCirclePhoto || Boolean(card.images?.insetCircle) || Boolean(card.circlePhotoUrl)) {
+  if (card.layout === 'inset-circle') {
     availableCropPhotos.push({
       key: 'insetCircle',
       label: 'सर्कल फोटो (Circle Photo)',
@@ -2182,8 +2182,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           </div>
 
-          {/* 8 Frame Category Filter Buttons — Sticky/Frozen on scroll */}
-          <div className="sticky top-0 z-30 bg-neutral-950/95 backdrop-blur-md -mx-1 px-1 py-1.5 border-b border-neutral-800/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {/* Frame Category Filter Buttons — Placed cleanly in flow so it never overlaps frozen Preview */}
+          <div className="bg-neutral-950/95 -mx-1 px-1 py-1.5 border-b border-neutral-800/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {frameCategoryItems.map((cat) => {
               const isActive = selectedFrameCategory === cat.id;
               return (
@@ -2525,13 +2525,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                         </div>
                       </div>
 
-                      {/* Description */}
-                      <p className="text-[11px] text-neutral-400 line-clamp-2 leading-relaxed">
-                        {f.description}
-                      </p>
-
-                      {/* Footer Action / Status Strip */}
-                      <div className="pt-2 border-t border-neutral-800/80 flex items-center justify-between text-[10px]">
+                      {/* Clean Card: Only Template Heading + Status/Plan Badges (no extra subtitle clutter) */}
+                      <div className="pt-1 border-t border-neutral-800/60 flex items-center justify-between text-[10px]">
                         {((f as any).isTestFrame || f.categoryLabel === 'TEST_FRAMES') && (isMaster || isAdmin) && (
                           <button
                             type="button"
@@ -3272,8 +3267,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 pb-1">
-          <div className="flex items-center gap-1.5">
+        <div className="space-y-1.5 pt-1 pb-1">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -3319,11 +3314,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   formattedHeadline: formatted,
                 });
               }}
-              className="px-2.5 py-1 bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-black rounded-lg text-xs flex items-center gap-1 shadow transition-all cursor-pointer"
+              className="px-2 py-1.5 bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-black rounded-lg text-[11px] flex items-center justify-center gap-1 shadow transition-all cursor-pointer whitespace-nowrap"
               title="हेडलाइन को संतुलित 3 लाइनों में विभाजित करें"
             >
-              <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
-              <span>✨ 3 लाइनें</span>
+              <Sparkles className="w-3 h-3 text-neutral-950 shrink-0" />
+              <span>3 लाइन</span>
             </button>
 
             <button
@@ -3333,7 +3328,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                 if (!raw) return;
                 const words = raw.split(' ').filter(Boolean);
                 if (words.length < 4) {
-                  // If fewer than 4 words, pad or split cleanly
                   const formatted = words.join('\n');
                   onChange({
                     headline: formatted,
@@ -3357,11 +3351,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   formattedHeadline: formatted,
                 });
               }}
-              className="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-lg text-xs flex items-center gap-1 shadow transition-all cursor-pointer"
+              className="px-2 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-lg text-[11px] flex items-center justify-center gap-1 shadow transition-all cursor-pointer whitespace-nowrap"
               title="हेडलाइन को संतुलित 4 लाइनों में विभाजित करें"
             >
-              <Sparkles className="w-3.5 h-3.5 text-white" />
-              <span>✨ 4 लाइनें</span>
+              <Sparkles className="w-3 h-3 text-white shrink-0" />
+              <span>4 लाइन</span>
             </button>
 
             <button
@@ -3390,11 +3384,11 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   formattedHeadline: formatted,
                 });
               }}
-              className="px-2.5 py-1 bg-blue-500 hover:bg-blue-400 text-white font-black rounded-lg text-xs flex items-center gap-1 shadow transition-all cursor-pointer"
+              className="px-2 py-1.5 bg-blue-500 hover:bg-blue-400 text-white font-black rounded-lg text-[11px] flex items-center justify-center gap-1 shadow transition-all cursor-pointer whitespace-nowrap"
               title="हेडलाइन को संतुलित 2 लाइनों में विभाजित करें"
             >
-              <Sparkles className="w-3.5 h-3.5 text-white" />
-              <span>✨ 2 लाइनें</span>
+              <Sparkles className="w-3 h-3 text-white shrink-0" />
+              <span>2 लाइन</span>
             </button>
 
             <button
@@ -3417,10 +3411,10 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   headlineFontSize: autoSize,
                 });
               }}
-              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-lg text-xs flex items-center gap-1 shadow transition-all cursor-pointer"
+              className="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-lg text-[11px] flex items-center justify-center gap-1 shadow transition-all cursor-pointer whitespace-nowrap"
               title="हेडलाइन की लाइनें व फ़ॉन्ट साइज ऑटो-बैलेंस करें"
             >
-              <span>⚖️ टेक्स्ट बैलेंस</span>
+              <span>⚖️ बैलेंस</span>
             </button>
 
             <button
@@ -3432,7 +3426,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   formattedHeadline: single,
                 });
               }}
-              className="px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-medium rounded-lg text-xs transition-all cursor-pointer"
+              className="px-2 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold rounded-lg text-[11px] flex items-center justify-center transition-all cursor-pointer whitespace-nowrap col-span-2 sm:col-span-1"
               title="लाइन ब्रेक हटाकर 1 लाइन करें"
             >
               1 लाइन (ऑटो)

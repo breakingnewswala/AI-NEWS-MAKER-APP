@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, MapPin, Clock, Heart, Loader2, Copy, Download, ExternalLink, Check } from 'lucide-react';
+import { X, MapPin, Clock, Heart, Loader2, ExternalLink, Sparkles } from 'lucide-react';
 import { NewsFeedPost } from '../data/newsFeedData';
 import { cleanNewsDescription } from '../lib/newsDescriptionCleaner';
 import { getApiUrl } from '../lib/apiConfig';
@@ -248,62 +248,14 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
         {/* Modal Actions Footer */}
         <div className="pt-3 border-t border-slate-800 space-y-2">
           <div className="flex items-center gap-2 flex-wrap w-full">
-            <button
-              type="button"
-              onClick={async () => {
-                const fullScript = cleanNewsDescription(
-                  scrapedData?.content || scrapedData?.description || rawDescription
-                );
-                const textToCopy = fullScript ? `${headline}\n\n${fullScript}` : headline;
-                try {
-                  await navigator.clipboard.writeText(textToCopy);
-                } catch {
-                  const ta = document.createElement('textarea');
-                  ta.value = textToCopy;
-                  document.body.appendChild(ta);
-                  ta.select();
-                  document.execCommand('copy');
-                  document.body.removeChild(ta);
-                }
-                setCopiedScript(true);
-                setTimeout(() => setCopiedScript(false), 2000);
-              }}
-              className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-            >
-              {copiedScript ? <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
-              <span>{copiedScript ? 'कॉपी हुआ!' : 'स्क्रिप्ट कॉपी करें'}</span>
-            </button>
-
-            {thumbnailUrl && (
+            {onOpenStudio && (
               <button
                 type="button"
-                disabled={downloadingPhoto}
-                onClick={async () => {
-                  setDownloadingPhoto(true);
-                  try {
-                    const fetchUrl = thumbnailUrl.startsWith('http')
-                      ? getApiUrl(`/api/proxy-image?url=${encodeURIComponent(thumbnailUrl)}`)
-                      : thumbnailUrl;
-                    const resp = await fetch(fetchUrl);
-                    const blob = await resp.blob();
-                    const blobUrl = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = blobUrl;
-                    a.download = `news-photo-${Date.now()}.jpg`;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
-                  } catch {
-                    window.open(thumbnailUrl, '_blank', 'noopener,noreferrer');
-                  } finally {
-                    setDownloadingPhoto(false);
-                  }
-                }}
-                className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 disabled:opacity-60"
+                onClick={() => onOpenStudio(post)}
+                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 shadow-lg"
               >
-                {downloadingPhoto ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Download className="w-3.5 h-3.5 shrink-0" />}
-                <span>{downloadingPhoto ? 'डाउनलोड...' : 'फ़ोटो डाउनलोड'}</span>
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>इस खबर से ग्राफिक बनाएं</span>
               </button>
             )}
 
@@ -312,7 +264,7 @@ export const NewsDetailModal: React.FC<NewsDetailModalProps> = ({
                 href={post.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
               >
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 <span>वेबसाइट पर जाएं</span>

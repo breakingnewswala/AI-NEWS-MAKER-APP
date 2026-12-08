@@ -9531,7 +9531,9 @@ ${knowledge.slice(0, 1e3)}` };
     const channelDisplayNumber = isVipSupportChannel ? getSupportDisplayNumber() : (process.env.WHATSAPP_DISPLAY_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || "+1 555-706-1955").trim();
     const maskedWa = maskWaId(waId);
     console.log(`[WhatsApp:Inbound] Inbound message received: id=${messageId}, from=${maskedWa}, channel=${channelType} (${channelDisplayNumber}), type=${message.type || "unknown"}`);
-    const textBody = message.type === "text" ? String(message.text?.body || "").trim() : "";
+    const textBody = message.type === "text" ? String(message.text?.body || "").trim() : message.type === "button" ? String(message.button?.text || message.button?.payload || "").trim() : message.type === "interactive" ? String(
+      message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || message.interactive?.button_reply?.id || message.interactive?.list_reply?.id || ""
+    ).trim() : "";
     const messageDocId = sha2562(messageId);
     const conversationId = isVipSupportChannel ? sha2562(`vip_support_${waId}`) : sha2562(waId);
     const now = Date.now();
@@ -9659,21 +9661,79 @@ ${knowledge.slice(0, 1e3)}` };
           { id: "Special Frames", label: "\u0938\u094D\u092A\u0947\u0936\u0932 \u092B\u094D\u0930\u0947\u092E (Special)" }
         ];
       }
+      let prePublishedHeadlines = [];
+      let resolvedNewsId = String(sessData.newsId || "").trim();
+      let resolvedHeadline = String(sessData.headline || "").trim();
+      try {
+        const editorial = typeof options?.getApprovedEditorialDatabase === "function" ? options.getApprovedEditorialDatabase() : {};
+        const allNews = typeof options?.getNewsDatabase === "function" ? options.getNewsDatabase() : [];
+        let postObj = resolvedNewsId && editorial?.[resolvedNewsId] ? editorial[resolvedNewsId] : Array.isArray(allNews) ? allNews.find((p) => p && String(p.id) === resolvedNewsId) : null;
+        if (!postObj && Array.isArray(allNews)) {
+          postObj = allNews.find((p) => p && (p.isPrePublished || p.editorialApproved || p.isApproved)) || allNews[0];
+          if (postObj) {
+            resolvedNewsId = String(postObj.id || "");
+            resolvedHeadline = resolvedHeadline || String(postObj.title || "");
+          }
+        }
+        const rawPool = [];
+        if (postObj) {
+          if (Array.isArray(postObj.approvedHeadlines)) rawPool.push(...postObj.approvedHeadlines);
+          if (Array.isArray(postObj.headlineOptions)) rawPool.push(...postObj.headlineOptions);
+          if (postObj.title) rawPool.push(String(postObj.title));
+        } else if (resolvedHeadline) {
+          rawPool.push(resolvedHeadline);
+        }
+        const seenH = /* @__PURE__ */ new Set();
+        for (const h of rawPool) {
+          const cleanH = String(h || "").replace(/\s+/g, " ").trim();
+          if (cleanH && !seenH.has(cleanH)) {
+            seenH.add(cleanH);
+            prePublishedHeadlines.push(cleanH);
+          }
+        }
+        if (resolvedHeadline && prePublishedHeadlines.length < 10) {
+          const baseShort = resolvedHeadline.split(/[।,.]/)[0].trim() || resolvedHeadline;
+          const suffixes = [
+            `\u092C\u0921\u093C\u0940 \u0916\u092C\u0930: ${resolvedHeadline}`,
+            `${baseShort} \u2014 \u091C\u093E\u0928\u093F\u090F \u092A\u0942\u0930\u093E \u092E\u093E\u092E\u0932\u093E`,
+            `\u0924\u093E\u091C\u093C\u093E \u0905\u092A\u0921\u0947\u091F: ${resolvedHeadline}`,
+            `\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F: ${baseShort}`,
+            `\u092A\u094D\u0930\u092E\u0941\u0916 \u0938\u092E\u093E\u091A\u093E\u0930: ${resolvedHeadline}`,
+            `\u0935\u093F\u0936\u0947\u0937 \u0935\u093F\u0936\u094D\u0932\u0947\u0937\u0923: ${baseShort}`,
+            `\u0932\u093E\u0907\u0935 \u0905\u092A\u0921\u0947\u091F: ${resolvedHeadline}`,
+            `\u0905\u0939\u092E \u092B\u0948\u0938\u0932\u093E: ${baseShort}`,
+            `\u0924\u0947\u091C\u093C\u0940 \u0938\u0947 \u0935\u093E\u092F\u0930\u0932 \u0916\u092C\u0930: ${baseShort}`
+          ];
+          for (const s of suffixes) {
+            if (prePublishedHeadlines.length >= 10) break;
+            if (!seenH.has(s)) {
+              seenH.add(s);
+              prePublishedHeadlines.push(s);
+            }
+          }
+        }
+      } catch {
+      }
       if (centralDb2?.writeDoc) {
         centralDb2.writeDoc("whatsapp_news_sessions", sha2562(waId), {
           ...sessData,
           waId,
+          newsId: resolvedNewsId,
+          headline: resolvedHeadline,
           awaitingThemeChoice: true,
+          awaitingStep: "category",
           eligibleThemes,
+          prePublishedHeadlines: prePublishedHeadlines.slice(0, 10),
+          headlineOffset: 0,
           updatedAt: Date.now()
         }).catch(() => {
         });
       }
       const numIcons = ["1\uFE0F\u20E3", "2\uFE0F\u20E3", "3\uFE0F\u20E3", "4\uFE0F\u20E3"];
       const themeListText = eligibleThemes.map((th, idx) => `${numIcons[idx] || `${idx + 1}.`} *${th.label}*`).join("\n");
-      const studioReply = `\u{1F3A8} *\u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0925\u0940\u092E \u091A\u0941\u0928\u0947\u0902*
+      const studioReply = `\u{1F3A8} *\u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0925\u0940\u092E \u091A\u0941\u0928\u0947\u0902 (\u0938\u094D\u091F\u0947\u092A 1/3)*
 
-${targetHeadline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${targetHeadline}
+${resolvedHeadline ? `\u{1F4F0} *\u092A\u094D\u0930\u0940-\u092A\u092C\u094D\u0932\u093F\u0936\u094D\u0921 \u0916\u092C\u0930:* ${resolvedHeadline}
 
 ` : ""}\u0907\u0938 \u0916\u092C\u0930 \u0915\u0947 \u0932\u093F\u090F \u0909\u092A\u0932\u092C\u094D\u0927 \u0925\u0940\u092E \u092E\u0947\u0902 \u0938\u0947 \u0915\u094B\u0908 \u090F\u0915 \u0928\u0902\u092C\u0930 (\u091C\u0948\u0938\u0947 *1*, *2*...) \u092F\u093E \u0925\u0940\u092E \u0915\u093E \u0928\u093E\u092E \u0932\u093F\u0916\u0915\u0930 \u092D\u0947\u091C\u0947\u0902:
 
@@ -9703,42 +9763,143 @@ ${themeListText}`;
       const trimmedLower = textBody.trim().toLowerCase();
       if (trimmedLower && centralDb2?.readDoc) {
         const sess = await centralDb2.readDoc("whatsapp_news_sessions", sha2562(waId));
-        if (sess?.success && sess.data?.awaitingThemeChoice && Array.isArray(sess.data?.eligibleThemes) && sess.data.eligibleThemes.length > 0) {
-          const themes = sess.data.eligibleThemes;
-          let chosenTheme = null;
-          const numMatch = trimmedLower.match(/^([1-4])/);
-          if (numMatch) {
-            const idx = Number(numMatch[1]) - 1;
-            if (themes[idx]) chosenTheme = themes[idx];
-          } else {
-            chosenTheme = themes.find((t) => {
-              const idLow = t.id.toLowerCase();
-              const lblLow = t.label.toLowerCase();
-              return lblLow.includes(trimmedLower) || idLow.includes(trimmedLower) || trimmedLower.includes("\u0930\u0947\u0917\u0941\u0932\u0930") && idLow.includes("regular") || trimmedLower.includes("\u092A\u0948\u0915\u0947\u091C") && idLow.includes("package") || trimmedLower.includes("\u0938\u094D\u092A\u0947\u0936\u0932") && idLow.includes("special") || trimmedLower.includes("\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917") && idLow.includes("breaking") || trimmedLower.includes("\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940") && idLow.includes("\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940") || trimmedLower.includes("\u0938\u0941\u0935\u093F\u091A\u093E\u0930") && idLow.includes("suvichar");
-            }) || null;
+        const sd = sess?.success ? sess.data : null;
+        if (sd && (sd.awaitingThemeChoice || sd.awaitingStep)) {
+          const step = sd.awaitingStep || "category";
+          const numIcons = ["1\uFE0F\u20E3", "2\uFE0F\u20E3", "3\uFE0F\u20E3", "4\uFE0F\u20E3", "5\uFE0F\u20E3", "6\uFE0F\u20E3", "7\uFE0F\u20E3", "8\uFE0F\u20E3", "9\uFE0F\u20E3", "\u{1F51F}"];
+          if (step === "category" && Array.isArray(sd.eligibleThemes) && sd.eligibleThemes.length > 0) {
+            const themes = sd.eligibleThemes;
+            let chosenTheme = null;
+            const numMatch = trimmedLower.match(/^([1-4])/);
+            if (numMatch) {
+              chosenTheme = themes[Number(numMatch[1]) - 1] || null;
+            } else {
+              chosenTheme = themes.find((t) => {
+                const idLow = t.id.toLowerCase();
+                const lblLow = t.label.toLowerCase();
+                return lblLow.includes(trimmedLower) || idLow.includes(trimmedLower) || trimmedLower.includes("\u0930\u0947\u0917\u0941\u0932\u0930") && idLow.includes("regular") || trimmedLower.includes("\u092A\u0948\u0915\u0947\u091C") && idLow.includes("package") || trimmedLower.includes("\u0938\u094D\u092A\u0947\u0936\u0932") && idLow.includes("special") || trimmedLower.includes("\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917") && idLow.includes("breaking") || trimmedLower.includes("\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940") && idLow.includes("\u092C\u092F\u093E\u0928\u092C\u093E\u091C\u0940") || trimmedLower.includes("\u0938\u0941\u0935\u093F\u091A\u093E\u0930") && idLow.includes("suvichar");
+              }) || null;
+            }
+            if (chosenTheme) {
+              const allHeadlines = Array.isArray(sd.prePublishedHeadlines) && sd.prePublishedHeadlines.length > 0 ? sd.prePublishedHeadlines : [sd.headline || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u092A\u0921\u0947\u091F"];
+              const first5 = allHeadlines.slice(0, 5);
+              if (centralDb2?.writeDoc) {
+                centralDb2.writeDoc("whatsapp_news_sessions", sha2562(waId), {
+                  ...sd,
+                  awaitingThemeChoice: true,
+                  awaitingStep: "headline",
+                  selectedTheme: chosenTheme,
+                  headlineOffset: 0,
+                  updatedAt: Date.now()
+                }).catch(() => {
+                });
+              }
+              const listStr = first5.map((h, i) => `${numIcons[i]} ${h}`).join("\n");
+              const moreLine = allHeadlines.length > 5 ? `
+
+6\uFE0F\u20E3 *5 \u0914\u0930 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u0926\u093F\u0916\u093E\u090F\u0902 (\u0915\u0941\u0932 ${allHeadlines.length})*` : "";
+              const replyTxt = `\u{1F4DD} *\u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u091A\u0941\u0928\u0947\u0902 (\u0938\u094D\u091F\u0947\u092A 2/3 \u2014 ${chosenTheme.label})*
+
+\u0928\u0940\u091A\u0947 \u0926\u0940 \u0917\u0908 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 \u092E\u0947\u0902 \u0938\u0947 \u0915\u094B\u0908 \u090F\u0915 \u0928\u0902\u092C\u0930 (*1* \u0938\u0947 *${first5.length}*) \u091A\u0941\u0928\u0947\u0902:${moreLine ? "" : ""}
+
+${listStr}${moreLine}`;
+              await sendWhatsAppText(waId, replyTxt, outboundChannelOpts);
+              return;
+            }
           }
-          if (chosenTheme) {
-            const baseUrl = String(sess.data.studioUrl || "https://www.ainewsmaker.online/studio");
+          if (step === "headline") {
+            const allHeadlines = Array.isArray(sd.prePublishedHeadlines) && sd.prePublishedHeadlines.length > 0 ? sd.prePublishedHeadlines : [sd.headline || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u092A\u0921\u0947\u091F"];
+            const offset = Number(sd.headlineOffset || 0);
+            if ((trimmedLower.startsWith("6") || trimmedLower.includes("\u0914\u0930") || trimmedLower.includes("more")) && offset === 0 && allHeadlines.length > 5) {
+              const next5 = allHeadlines.slice(5, 10);
+              if (centralDb2?.writeDoc) {
+                centralDb2.writeDoc("whatsapp_news_sessions", sha2562(waId), {
+                  ...sd,
+                  headlineOffset: 5,
+                  updatedAt: Date.now()
+                }).catch(() => {
+                });
+              }
+              const listStr = next5.map((h, i) => `${numIcons[i + 5] || `${i + 6}.`} ${h}`).join("\n");
+              const replyTxt = `\u{1F4DD} *\u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 5 \u0939\u0947\u0921\u0932\u093E\u0907\u0928 (6\u2013${5 + next5.length})*
+
+\u0905\u092C *1* \u0938\u0947 *${5 + next5.length}* \u092E\u0947\u0902 \u0938\u0947 \u0915\u094B\u0908 \u090F\u0915 \u0928\u0902\u092C\u0930 \u0932\u093F\u0916\u0915\u0930 \u092D\u0947\u091C\u0947\u0902:
+
+${listStr}`;
+              await sendWhatsAppText(waId, replyTxt, outboundChannelOpts);
+              return;
+            }
+            const hNumMatch = trimmedLower.match(/^([1-9]|10)\b/);
+            if (hNumMatch) {
+              const chosenNum = Number(hNumMatch[1]);
+              const chosenHeadline = allHeadlines[chosenNum - 1] || allHeadlines[0];
+              const themeObj = sd.selectedTheme || { id: "Regular Frames", label: "\u0930\u0947\u0917\u0941\u0932\u0930 \u092B\u094D\u0930\u0947\u092E" };
+              let categoryFrames = [];
+              try {
+                const rawFrames = typeof options?.getDynamicFramesDatabase === "function" ? options.getDynamicFramesDatabase() : [];
+                if (Array.isArray(rawFrames)) {
+                  const themeKey = String(themeObj.id || "").toLowerCase();
+                  categoryFrames = rawFrames.filter((f) => f && f.approvalStatus === "APPROVED" && String(f.designCategory || f.newsFrameCategory || "").toLowerCase().includes(themeKey.split(" ")[0])).slice(0, 6).map((f, idx) => ({ id: String(f.id), label: String(f.name || `\u092B\u094D\u0930\u0947\u092E ${idx + 1}`) }));
+                }
+              } catch {
+              }
+              if (categoryFrames.length === 0) {
+                categoryFrames = [
+                  { id: "graphic_001", label: `${themeObj.label} \u2014 \u092B\u094D\u0930\u0947\u092E 1` },
+                  { id: "graphic_002", label: `${themeObj.label} \u2014 \u092B\u094D\u0930\u0947\u092E 2` },
+                  { id: "graphic_003", label: `${themeObj.label} \u2014 \u092B\u094D\u0930\u0947\u092E 3` },
+                  { id: "graphic_004", label: `${themeObj.label} \u2014 \u092B\u094D\u0930\u0947\u092E 4` },
+                  { id: "jacket-original", label: `${themeObj.label} \u2014 \u092B\u094D\u0930\u0947\u092E 5` }
+                ];
+              }
+              if (centralDb2?.writeDoc) {
+                centralDb2.writeDoc("whatsapp_news_sessions", sha2562(waId), {
+                  ...sd,
+                  awaitingThemeChoice: true,
+                  awaitingStep: "frame",
+                  selectedHeadline: chosenHeadline,
+                  eligibleFrames: categoryFrames,
+                  updatedAt: Date.now()
+                }).catch(() => {
+                });
+              }
+              const frameListStr = categoryFrames.map((fr, i) => `${numIcons[i] || `${i + 1}.`} *${fr.label}*`).join("\n");
+              const frameReply = `\u{1F5BC}\uFE0F *\u092B\u094D\u0930\u0947\u092E \u0921\u093F\u091C\u093C\u093E\u0907\u0928 \u091A\u0941\u0928\u0947\u0902 (\u0938\u094D\u091F\u0947\u092A 3/3 \u2014 ${themeObj.label})*
+
+\u0905\u092A\u0928\u093E \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092A\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F *1* \u0938\u0947 *${categoryFrames.length}* \u092E\u0947\u0902 \u0938\u0947 \u0915\u094B\u0908 \u090F\u0915 \u0928\u0902\u092C\u0930 \u092D\u0947\u091C\u0947\u0902:
+
+${frameListStr}`;
+              await sendWhatsAppText(waId, frameReply, outboundChannelOpts);
+              return;
+            }
+          }
+          if (step === "frame" && Array.isArray(sd.eligibleFrames) && sd.eligibleFrames.length > 0) {
+            const fMatch = trimmedLower.match(/^([1-9])/);
+            const chosenFrame = fMatch ? sd.eligibleFrames[Number(fMatch[1]) - 1] || sd.eligibleFrames[0] : sd.eligibleFrames[0];
+            const themeObj = sd.selectedTheme || { id: "Regular Frames", label: "\u0930\u0947\u0917\u0941\u0932\u0930 \u092B\u094D\u0930\u0947\u092E" };
+            const finalHeadline = sd.selectedHeadline || sd.headline || "";
+            const baseUrl = String(sd.studioUrl || "https://www.ainewsmaker.online/studio");
             const sep = baseUrl.includes("?") ? "&" : "?";
-            const finalStudioUrl = `${baseUrl}${sep}frameCategory=${encodeURIComponent(chosenTheme.id)}`;
+            const finalStudioUrl = `${baseUrl}${sep}frameCategory=${encodeURIComponent(themeObj.id)}&frameId=${encodeURIComponent(chosenFrame.id)}`;
             if (centralDb2?.writeDoc) {
               centralDb2.writeDoc("whatsapp_news_sessions", sha2562(waId), {
-                ...sess.data,
+                ...sd,
                 awaitingThemeChoice: false,
-                selectedTheme: chosenTheme.id,
+                awaitingStep: null,
+                selectedFrame: chosenFrame,
                 updatedAt: Date.now()
               }).catch(() => {
               });
             }
-            const themeLinkReply = `\u2728 *${chosenTheme.label}* \u0915\u0947 \u0932\u093F\u090F \u0906\u092A\u0915\u093E \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0924\u0948\u092F\u093E\u0930 \u0939\u0948!
+            const themeLinkReply = `\u2728 *${chosenFrame.label}* \u092A\u0930 \u0906\u092A\u0915\u093E \u092B\u094B\u091F\u094B \u0928\u094D\u092F\u0942\u091C\u093C \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0924\u0948\u092F\u093E\u0930 \u0939\u0948!
 
-${sess.data.headline ? `\u{1F4F0} *\u0916\u092C\u0930:* ${sess.data.headline}
+\u{1F4F0} *\u0939\u0947\u0921\u0932\u093E\u0907\u0928:* ${finalHeadline}
 
-` : ""}\u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u092E\u0947\u0902 \u090F\u0921\u093F\u091F \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0932\u093F\u0902\u0915:
+\u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u092E\u0947\u0902 \u0906\u0917\u0947 \u090F\u0921\u093F\u091F \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F:
 \u{1F449} ${finalStudioUrl}`;
             let sent2 = null;
-            if (sess.data.newsId) {
-              const graphicImgUrl = `https://www.ainewsmaker.online/api/whatsapp/news/render-graphic?newsId=${encodeURIComponent(String(sess.data.newsId))}&phone=${encodeURIComponent(waId)}&frameCategory=${encodeURIComponent(chosenTheme.id)}`;
+            if (sd.newsId) {
+              const graphicImgUrl = `https://www.ainewsmaker.online/api/whatsapp/news/render-graphic?newsId=${encodeURIComponent(String(sd.newsId))}&phone=${encodeURIComponent(waId)}&frameCategory=${encodeURIComponent(themeObj.id)}&frameId=${encodeURIComponent(chosenFrame.id)}&headline=${encodeURIComponent(finalHeadline)}`;
               try {
                 sent2 = await sendWhatsAppImage(waId, graphicImgUrl, themeLinkReply.slice(0, 1024), outboundChannelOpts);
               } catch {

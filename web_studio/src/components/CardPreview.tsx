@@ -876,7 +876,13 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                     fontSize: `${effectiveFontSize}px`,
                     fontFamily: `"${card.headlineFontFamily || df?.typographyConfig?.primaryFontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                     fontWeight: 900,
-                    textShadow: isIvory || isBlackText ? 'none' : (isLightTemplate ? 'none' : '0 2px 6px rgba(0,0,0,0.85)'),
+                    textShadow: card.headlineShadowEnabled === false
+                      ? 'none'
+                      : (card.headlineShadowEnabled === true || (!isIvory && !isBlackText && !isLightTemplate))
+                        ? '0 2px 6px rgba(0,0,0,0.92), 0 0 2px rgba(0,0,0,0.95)'
+                        : 'none',
+                    WebkitTextStroke: card.headlineOutlineEnabled ? '1.2px rgba(0,0,0,0.95)' : undefined,
+                    paintOrder: card.headlineOutlineEnabled ? 'stroke fill' : undefined,
                     marginRight: (tIdx < line.length - 1 && !isNextPunctuation)
                       ? `${Math.max(1.5, Math.round(effectiveFontSize * 0.26))}px`
                       : undefined,
@@ -2260,7 +2266,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
 
               {/* Dynamic Date Stamp (Always visible when showDate !== false with authentic Date Box/Badge support) */}
               {(df.headerConfig?.showDate || card.showDate !== false) && card.showDate !== false && (() => {
-                const rot = card.dateRotation ?? df.headerConfig?.dateRotation ?? 270;
+                const rot = card.dateRotation ?? df.headerConfig?.dateRotation ?? 0;
                 const showDateBox = card.dateShowBox !== false && (Boolean(card.dateBoxColor) || Boolean(df.headerConfig?.dateBgColor) || df.headerConfig?.dateStampStyle !== 'only_text');
                 const dateBg = showDateBox ? (card.dateBoxColor || df.headerConfig?.dateBgColor || 'rgba(0,0,0,0.75)') : undefined;
                 const dateColor = df.headerConfig?.dateTextColor || '#CBD5E1';
@@ -2667,8 +2673,9 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
                         fontFamily: `"${card.headlineFontFamily || df.typographyConfig?.primaryFontFamily || slot0?.fontFamily || 'Baloo 2'}", "Noto Sans Devanagari", sans-serif`,
                         fontSize: `${Math.max(7, Math.round(effectivePreviewFontSize * tbOverflowScale))}px`,
                         textAlign: effectiveHeadlineAlign,
-                        textShadow: card.headlineShadowEnabled === false ? 'none' : undefined,
-                        WebkitTextStroke: card.headlineOutlineEnabled ? '1.2px rgba(0, 0, 0, 0.85)' : undefined,
+                        textShadow: card.headlineShadowEnabled === false ? 'none' : '0 2px 6px rgba(0,0,0,0.92), 0 0 2px rgba(0,0,0,0.95)',
+                        WebkitTextStroke: card.headlineOutlineEnabled ? '1.3px rgba(0, 0, 0, 0.95)' : undefined,
+                        paintOrder: card.headlineOutlineEnabled ? 'stroke fill' : undefined,
                       }}
                     >
                       {renderFormattedHeadline(resolvedHlColor, resolvedHlHighlight)}
@@ -3330,7 +3337,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
           {/* Bottom Master Branding Footer (Bottom 0 to 8.0%):
               Renders user's actual saved Footer with correct social media icons */}
           <div
-            className="absolute inset-x-0 bottom-0 z-30 flex items-center pointer-events-auto shadow-[0_-2px_10px_rgba(0,0,0,0.1)]"
+            className="absolute inset-x-0 bottom-0 z-30 flex items-center pointer-events-auto shadow-[0_-2px_10px_rgba(0,0,0,0.1)] px-1.5 overflow-hidden"
             style={{
               height: '8.0%',
               backgroundColor: card.footerBgColor || activeBasicTheme.footerBgColor,
