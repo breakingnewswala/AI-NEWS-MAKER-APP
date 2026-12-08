@@ -14792,12 +14792,12 @@ app.get("/api/health", (_req, res) => {
   });
 });
 app.use(import_express.default.json({
-  limit: "100mb",
+  limit: "150mb",
   verify: (req, _res, buf) => {
     req.rawBody = buf && buf.length > 0 ? buf.toString("utf8") : "";
   }
 }));
-app.use(import_express.default.urlencoded({ extended: true, limit: "100mb" }));
+app.use(import_express.default.urlencoded({ extended: true, limit: "150mb" }));
 app.use("/api/admin/videos/upload-chunk", import_express.default.raw({ type: "application/octet-stream", limit: "24mb" }));
 app.use("/api/video/convert-to-mp4", import_express.default.raw({ type: ["video/*", "application/octet-stream"], limit: "125mb" }));
 app.use((req, res, next) => {
@@ -19785,9 +19785,9 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
         return res.status(403).json({ error: "\u{1F512} \u090F\u0928\u093F\u092E\u0947\u091F\u0947\u0921 GIF \u0932\u094B\u0917\u094B \u0915\u0947\u0935\u0932 Pro, VIP Desk \u0914\u0930 Master Admin \u0915\u0947 \u0932\u093F\u090F \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0964" });
       }
     }
-    const maxBytes = isGif ? 20 * 1024 * 1024 : 10 * 1024 * 1024;
+    const maxBytes = isGif ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
     if (buf.length > maxBytes) {
-      return res.status(413).json({ error: isGif ? "GIF \u092B\u093C\u093E\u0907\u0932 \u0915\u093E \u0906\u0915\u093E\u0930 20MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" : "\u092B\u093C\u093E\u0907\u0932 \u0915\u093E \u0906\u0915\u093E\u0930 10MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" });
+      return res.status(413).json({ error: isGif ? "GIF \u092B\u093C\u093E\u0907\u0932 \u0915\u093E \u0906\u0915\u093E\u0930 100MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" : "\u092B\u093C\u093E\u0907\u0932 \u0915\u093E \u0906\u0915\u093E\u0930 10MB \u0938\u0947 \u0905\u0927\u093F\u0915 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" });
     }
     const originalSize = buf.length;
     let compressedGif = false;
@@ -19811,7 +19811,7 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
                 "0",
                 tmpOut
               ],
-              { timeout: 25e3, maxBuffer: 4 * 1024 * 1024 },
+              { timeout: 6e4, maxBuffer: 16 * 1024 * 1024 },
               () => resolve()
             );
           });
@@ -38407,7 +38407,10 @@ app.post("/api/process-news-command", enforceUserAccessMiddleware, async (req, r
       const db = loadApprovedEditorialDatabase();
       const approvedRecord = db[requestedNewsId];
       const hasFillerPhrase = (txt) => /(?:शासन स्तर पर|प्रशासनिक व विभागीय स्तर पर जरूरी कदम|मामले में नया घटनाक्रम सामने आया|विशेष डेस्क|विशेष डैश|प्रशासनिक स्तर पर आवश्यक संज्ञान)/u.test(txt || "");
-      if (approvedRecord && approvedRecord.isPrePublished === true && Array.isArray(approvedRecord.headlines) && approvedRecord.headlines.length >= 5 && approvedRecord.headlines.every((h) => typeof h === "string" && h.trim().length >= 20 && countHeadlineVisibleCharacters(h) <= 120 && !hasFillerPhrase(h))) {
+      const isProOrVipHeadlineTier = ["admin", "superadmin", "pro", "ultra", "vip", "enterprise"].some(
+        (k) => userTier.includes(k) || String(userResolution.role || "").toLowerCase().includes(k)
+      );
+      if (!isProOrVipHeadlineTier && approvedRecord && approvedRecord.isPrePublished === true && Array.isArray(approvedRecord.headlines) && approvedRecord.headlines.length >= 5 && approvedRecord.headlines.every((h) => typeof h === "string" && h.trim().length >= 20 && countHeadlineVisibleCharacters(h) <= 120 && !hasFillerPhrase(h))) {
         const finalHeadlines = fitHeadlinesTo5TierRanges(
           approvedRecord.headlines,
           approvedRecord.captionDetailed || approvedRecord.title,
@@ -44574,15 +44577,30 @@ async function dispatchDevelopmentModeLiveNotifications(state) {
   }
   for (const sub of subs) {
     const cleanPhone = String(sub.phone || "").replace(/\D/g, "").slice(-10);
-    if (cleanPhone.length === 10 && typeof waIntegration?.sendWhatsAppText === "function") {
-      const waId = `91${cleanPhone}@s.whatsapp.net`;
+    if (cleanPhone.length === 10 && waIntegration) {
+      const waRecipient = `91${cleanPhone}`;
       const msg = `\u2705 *AI News Maker \u0905\u092C \u0932\u093E\u0907\u0935 \u0939\u0948!*
 
 \u0928\u092E\u0938\u094D\u0924\u0947 ${sub.name || "\u092F\u0942\u091C\u093C\u0930"}, \u0910\u092A \u0914\u0930 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0915\u093E \u0921\u0947\u0935\u0932\u092A\u092E\u0947\u0902\u091F \u0905\u092A\u0921\u0947\u091F \u092A\u0942\u0930\u093E \u0939\u094B \u0917\u092F\u093E \u0939\u0948\u0964 \u0905\u092C \u0906\u092A \u0924\u0941\u0930\u0902\u0924 \u0932\u0949\u0917\u093F\u0928 \u0915\u0930\u0915\u0947 \u0917\u094D\u0930\u093E\u092B\u093F\u0915\u094D\u0938 \u0914\u0930 \u0930\u0940\u0932\u094D\u0938 \u092C\u0928\u093E \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964
 
-\u{1F517} https://ainewsmaker.online`;
-      waIntegration.sendWhatsAppText(waId, msg).catch(() => {
-      });
+\u{1F517} https://www.ainewsmaker.online`;
+      try {
+        let ok = false;
+        if (typeof waIntegration.sendWhatsAppText === "function") {
+          const res = await waIntegration.sendWhatsAppText(waRecipient, msg);
+          ok = Boolean(res?.ok || res?.success || res?.messages);
+        }
+        if (!ok && typeof waIntegration.sendWhatsAppTemplate === "function") {
+          const tplName = process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert";
+          const tplLang = process.env.WHATSAPP_NEWS_TEMPLATE_LANG || "hi";
+          await waIntegration.sendWhatsAppTemplate(waRecipient, tplName, tplLang, [
+            sub.name || "\u092F\u0942\u091C\u093C\u0930",
+            "AI News Maker \u0905\u092C \u0932\u093E\u0907\u0935 \u0939\u094B \u0917\u092F\u093E \u0939\u0948! https://www.ainewsmaker.online"
+          ]).catch(() => {
+          });
+        }
+      } catch {
+      }
     }
   }
 }
@@ -44699,7 +44717,29 @@ app.post("/api/admin/development-mode", requireAdminMiddleware, async (req, res)
     return res.status(500).json({ error: cleanErrorMessage(err) });
   }
 });
-app.post("/api/development-mode/notify", (req, res) => {
+app.get("/api/admin/development-mode/subscribers", requireAdminMiddleware, async (req, res) => {
+  try {
+    if (!isAuthorizedMasterAdmin(req)) {
+      return res.status(403).json({ error: "\u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0939\u0940 \u0928\u094B\u091F\u093F\u092B\u093E\u0908 \u0905\u0928\u0941\u0930\u094B\u0927 \u0921\u0947\u091F\u093E\u092C\u0947\u0938 \u0926\u0947\u0916 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964" });
+    }
+    const state = await loadDevelopmentModeStateAsync();
+    const active = Array.isArray(state.subscribers) ? state.subscribers : [];
+    const history = Array.isArray(state.subscribersHistory) ? state.subscribersHistory : [];
+    const mergedMap = /* @__PURE__ */ new Map();
+    for (const s of [...active, ...history]) {
+      const key = `${(s.email || "").toLowerCase()}_${s.phone || ""}`;
+      if (!mergedMap.has(key)) mergedMap.set(key, s);
+    }
+    return res.json({
+      success: true,
+      activeCount: active.length,
+      subscribers: Array.from(mergedMap.values())
+    });
+  } catch (err) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+app.post("/api/development-mode/notify", async (req, res) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const phone = String(req.body?.phone || "").replace(/\D/g, "").slice(-10);
@@ -44707,19 +44747,28 @@ app.post("/api/development-mode/notify", (req, res) => {
     if (!email && phone.length < 10) {
       return res.status(400).json({ error: "\u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u092A\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0908\u092E\u0947\u0932 \u092F\u093E 10 \u0905\u0902\u0915\u094B\u0902 \u0915\u093E WhatsApp \u0928\u0902\u092C\u0930 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964" });
     }
-    const state = loadDevelopmentModeState();
+    const state = await loadDevelopmentModeStateAsync();
+    const entry = {
+      email: email || void 0,
+      phone: phone.length === 10 ? phone : void 0,
+      name: name || void 0,
+      subscribedAt: Date.now()
+    };
     const exists = state.subscribers.some(
       (s) => email && s.email === email || phone.length === 10 && s.phone === phone
     );
     if (!exists) {
-      state.subscribers.push({
-        email: email || void 0,
-        phone: phone.length === 10 ? phone : void 0,
-        name: name || void 0,
-        subscribedAt: Date.now()
-      });
-      saveDevelopmentModeState(state);
+      state.subscribers.push(entry);
     }
+    const hist = Array.isArray(state.subscribersHistory) ? state.subscribersHistory : [];
+    const existsHist = hist.some(
+      (s) => email && s.email === email || phone.length === 10 && s.phone === phone
+    );
+    if (!existsHist) {
+      hist.unshift(entry);
+      state.subscribersHistory = hist.slice(0, 2e3);
+    }
+    saveDevelopmentModeState(state);
     return res.json({
       success: true,
       message: "\u0932\u093E\u0907\u0935 \u0939\u094B\u0924\u0947 \u0939\u0940 \u0906\u092A\u0915\u094B \u0910\u092A \u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0914\u0930 WhatsApp \u0915\u0947 \u092E\u093E\u0927\u094D\u092F\u092E \u0938\u0947 \u0938\u0942\u091A\u093F\u0924 \u0915\u093F\u092F\u093E \u091C\u093E\u090F\u0917\u093E!",

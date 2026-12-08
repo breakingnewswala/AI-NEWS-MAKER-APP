@@ -1681,8 +1681,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
       showAppWarning(msg, 'अमान्य फाइल');
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      const msg = 'GIF फ़ाइल का आकार 20MB से अधिक नहीं हो सकता।';
+    if (file.size > 100 * 1024 * 1024) {
+      const msg = 'GIF फ़ाइल का आकार 100MB से अधिक नहीं हो सकता।';
       setGifUploadError(msg);
       showAppWarning(msg, 'फ़ाइल आकार सीमा');
       return;
@@ -2756,20 +2756,29 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
   useEffect(() => {
     const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
     if (!isUserSuperAdmin(cleanEmail)) return;
-    fetch(getApiUrl('/api/development-mode'), { cache: 'no-cache' })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.success && d.developmentMode) {
-          setDevModeState({
-            enabled: Boolean(d.developmentMode.enabled),
-            durationMinutes: d.developmentMode.durationMinutes || 30,
-            endsAt: d.developmentMode.endsAt || 0,
-            remainingMs: d.developmentMode.remainingMs || 0,
-            subscriberCount: d.developmentMode.subscriberCount || 0,
-          });
-        }
-      })
-      .catch(() => {});
+    let active = true;
+    const syncDevState = () => {
+      fetch(getApiUrl('/api/development-mode'), { cache: 'no-cache' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (active && d?.success && d.developmentMode) {
+            setDevModeState({
+              enabled: Boolean(d.developmentMode.enabled),
+              durationMinutes: d.developmentMode.durationMinutes || 30,
+              endsAt: d.developmentMode.endsAt || 0,
+              remainingMs: d.developmentMode.remainingMs || 0,
+              subscriberCount: d.developmentMode.subscriberCount || 0,
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    syncDevState();
+    const poll = setInterval(syncDevState, 5000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
   }, [currentUser?.email, effectiveUser?.email]);
 
   useEffect(() => {

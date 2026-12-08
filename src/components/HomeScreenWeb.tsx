@@ -2227,6 +2227,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
           formattedHeadline: rawSuvicharFormattedHeadline.trim() || finalTitle,
           suvicharCategories: rawSuvicharCategories,
           isUploadedGraphic: rawSuvicharIsUploadedGraphic,
+          textBreakingRibbonId: rawTextBreakingRibbonId || BUILTIN_RIBBONS[0]?.id || 'speed-blue-red',
+          textBreakingRibbonUrl: BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.url || BUILTIN_RIBBONS[0]?.url,
+          textBreakingRibbonLabel: BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.name || 'BREAKING NEWS',
         } as any : {}),
         ...(isHealth ? { healthCategories: rawHealthCategories } as any : {}),
         subheadline: resolvedSubheadline,
@@ -2282,9 +2285,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
           subheadlines: tbSubheadlines,
           textBreakingBgUrl: isTextBreaking ? (rawTextBreakingBgUrl || undefined) : undefined,
           textBreakingBgHex: isTextBreaking ? (rawTextBreakingBgHex || '#F8FAFC') : undefined,
-          textBreakingRibbonId: isTextBreaking ? (rawTextBreakingRibbonId || BUILTIN_RIBBONS[0]?.id || 'speed-blue-red') : undefined,
-          textBreakingRibbonUrl: isTextBreaking ? (BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.url || BUILTIN_RIBBONS[0]?.url) : undefined,
-          textBreakingRibbonLabel: isTextBreaking ? (BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.name || 'BREAKING NEWS') : undefined,
+          textBreakingRibbonId: (isTextBreaking || isSuvichar) ? (rawTextBreakingRibbonId || BUILTIN_RIBBONS[0]?.id || 'speed-blue-red') : undefined,
+          textBreakingRibbonUrl: (isTextBreaking || isSuvichar) ? (BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.url || BUILTIN_RIBBONS[0]?.url) : undefined,
+          textBreakingRibbonLabel: (isTextBreaking || isSuvichar) ? (BUILTIN_RIBBONS.find((r) => r.id === rawTextBreakingRibbonId)?.name || 'BREAKING NEWS') : undefined,
           badgeText: isSuvichar ? (rawSuvicharBadge.trim() || '🌅 आज का विचार') : undefined,
           thoughtQuote: isSuvichar ? (rawSuvicharThoughtQuote.trim() || undefined) : undefined,
           formattedHeadline: isSuvichar ? (rawSuvicharFormattedHeadline.trim() || finalTitle) : undefined,
@@ -7545,6 +7548,30 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         </button>
                       </div>
                     )}
+                  </div>
+
+                  {/* Primary Ribbon Picker for Suvichar */}
+                  <div className="space-y-1.5 pt-2 border-t border-amber-500/20">
+                    <span className="text-[11px] font-bold text-amber-200 block">
+                      🎀 प्राइमरी रिबन चुनें (Primary Ribbon):
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {BUILTIN_RIBBONS.slice(0, 6).map((rib) => (
+                        <button
+                          key={`suvichar-rib-${rib.id}`}
+                          type="button"
+                          onClick={() => setRawTextBreakingRibbonId(rib.id)}
+                          className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition ${
+                            rawTextBreakingRibbonId === rib.id
+                              ? 'border-red-500 bg-red-950/50 ring-1 ring-red-400'
+                              : 'border-slate-700 bg-slate-900 hover:border-slate-500'
+                          }`}
+                        >
+                          <img src={rib.url} alt={rib.name} className="h-5 w-full object-contain" />
+                          <span className="text-[9px] font-bold text-slate-200 truncate w-full text-center">{rib.name}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}

@@ -156,12 +156,12 @@ app.get("/api/health", (_req, res) => {
 
 // Increase payload limits for video and image uploads & capture rawBody for webhook HMAC verification
 app.use(express.json({
-  limit: "100mb",
+  limit: "150mb",
   verify: (req: any, _res, buf) => {
     req.rawBody = buf && buf.length > 0 ? buf.toString("utf8") : "";
   },
 }));
-app.use(express.urlencoded({ extended: true, limit: "100mb" }));
+app.use(express.urlencoded({ extended: true, limit: "150mb" }));
 app.use('/api/admin/videos/upload-chunk', express.raw({ type: 'application/octet-stream', limit: '24mb' }));
 app.use('/api/video/convert-to-mp4', express.raw({ type: ['video/*', 'application/octet-stream'], limit: '125mb' }));
 
@@ -6520,10 +6520,10 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
       }
     }
 
-    // File upload security: 20MB limit for GIF (compressed below), 10MB for static images
-    const maxBytes = isGif ? 20 * 1024 * 1024 : 10 * 1024 * 1024;
+    // File upload security: 100MB limit for GIF (compressed via ffmpeg below), 10MB for static images
+    const maxBytes = isGif ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
     if (buf.length > maxBytes) {
-      return res.status(413).json({ error: isGif ? "GIF फ़ाइल का आकार 20MB से अधिक नहीं हो सकता।" : "फ़ाइल का आकार 10MB से अधिक नहीं हो सकता।" });
+      return res.status(413).json({ error: isGif ? "GIF फ़ाइल का आकार 100MB से अधिक नहीं हो सकता।" : "फ़ाइल का आकार 10MB से अधिक नहीं हो सकता।" });
     }
 
     const originalSize = buf.length;
@@ -6554,7 +6554,7 @@ app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
                 "0",
                 tmpOut,
               ],
-              { timeout: 25000, maxBuffer: 4 * 1024 * 1024 },
+              { timeout: 60000, maxBuffer: 16 * 1024 * 1024 },
               () => resolve()
             );
           });
@@ -29281,8 +29281,12 @@ app.post("/api/process-news-command", enforceUserAccessMiddleware, async (req, r
       const approvedRecord = db[requestedNewsId];
       const hasFillerPhrase = (txt: string) =>
         /(?:शासन स्तर पर|प्रशासनिक व विभागीय स्तर पर जरूरी कदम|मामले में नया घटनाक्रम सामने आया|विशेष डेस्क|विशेष डैश|प्रशासनिक स्तर पर आवश्यक संज्ञान)/u.test(txt || "");
+      const isProOrVipHeadlineTier = ["admin", "superadmin", "pro", "ultra", "vip", "enterprise"].some(
+        (k) => userTier.includes(k) || String(userResolution.role || "").toLowerCase().includes(k)
+      );
 
       if (
+        !isProOrVipHeadlineTier &&
         approvedRecord &&
         approvedRecord.isPrePublished === true &&
         Array.isArray(approvedRecord.headlines) &&
@@ -36529,6 +36533,7 @@ interface DevelopmentModeState {
   headline: string;
   tagline: string;
   subscribers: DevModeSubscriber[];
+  subscribersHistory?: DevModeSubscriber[];
   updatedBy?: string;
 }
 
@@ -36585,10 +36590,24 @@ async function dispatchDevelopmentModeLiveNotifications(state: DevelopmentModeSt
 
   for (const sub of subs) {
     const cleanPhone = String(sub.phone || "").replace(/\D/g, "").slice(-10);
-    if (cleanPhone.length === 10 && typeof waIntegration?.sendWhatsAppText === "function") {
-      const waId = `91${cleanPhone}@s.whatsapp.net`;
-      const msg = `✅ *AI News Maker अब लाइव है!*\n\nनमस्ते ${sub.name || "यूज़र"}, ऐप और वेबसाइट का डेवलपमेंट अपडेट पूरा हो गया है। अब आप तुरंत लॉगिन करके ग्राफिक्स और रील्स बना सकते हैं।\n\n🔗 https://ainewsmaker.online`;
-      waIntegration.sendWhatsAppText(waId, msg).catch(() => {});
+    if (cleanPhone.length === 10 && waIntegration) {
+      const waRecipient = `91${cleanPhone}`;
+      const msg = `✅ *AI News Maker अब लाइव है!*\n\nनमस्ते ${sub.name || "यूज़र"}, ऐप और वेबसाइट का डेवलपमेंट अपडेट पूरा हो गया है। अब आप तुरंत लॉगिन करके ग्राफिक्स और रील्स बना सकते हैं।\n\n🔗 https://www.ainewsmaker.online`;
+      try {
+        let ok = false;
+        if (typeof waIntegration.sendWhatsAppText === "function") {
+          const res: any = await waIntegration.sendWhatsAppText(waRecipient, msg);
+          ok = Boolean(res?.ok || res?.success || res?.messages);
+        }
+        if (!ok && typeof waIntegration.sendWhatsAppTemplate === "function") {
+          const tplName = process.env.WHATSAPP_NEWS_TEMPLATE || "news_alert";
+          const tplLang = process.env.WHATSAPP_NEWS_TEMPLATE_LANG || "hi";
+          await waIntegration.sendWhatsAppTemplate(waRecipient, tplName, tplLang, [
+            sub.name || "यूज़र",
+            "AI News Maker अब लाइव हो गया है! https://www.ainewsmaker.online",
+          ]).catch(() => {});
+        }
+      } catch {}
     }
   }
 }
@@ -36706,7 +36725,30 @@ app.post("/api/admin/development-mode", requireAdminMiddleware, async (req, res)
   }
 });
 
-app.post("/api/development-mode/notify", (req, res) => {
+app.get("/api/admin/development-mode/subscribers", requireAdminMiddleware, async (req, res) => {
+  try {
+    if (!isAuthorizedMasterAdmin(req)) {
+      return res.status(403).json({ error: "केवल मास्टर एडमिन ही नोटिफाई अनुरोध डेटाबेस देख सकते हैं।" });
+    }
+    const state = await loadDevelopmentModeStateAsync();
+    const active = Array.isArray(state.subscribers) ? state.subscribers : [];
+    const history = Array.isArray(state.subscribersHistory) ? state.subscribersHistory : [];
+    const mergedMap = new Map<string, DevModeSubscriber>();
+    for (const s of [...active, ...history]) {
+      const key = `${(s.email || "").toLowerCase()}_${s.phone || ""}`;
+      if (!mergedMap.has(key)) mergedMap.set(key, s);
+    }
+    return res.json({
+      success: true,
+      activeCount: active.length,
+      subscribers: Array.from(mergedMap.values()),
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/development-mode/notify", async (req, res) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const phone = String(req.body?.phone || "").replace(/\D/g, "").slice(-10);
@@ -36714,19 +36756,28 @@ app.post("/api/development-mode/notify", (req, res) => {
     if (!email && phone.length < 10) {
       return res.status(400).json({ error: "नोटिफिकेशन पाने के लिए ईमेल या 10 अंकों का WhatsApp नंबर दर्ज करें।" });
     }
-    const state = loadDevelopmentModeState();
+    const state = await loadDevelopmentModeStateAsync();
+    const entry: DevModeSubscriber = {
+      email: email || undefined,
+      phone: phone.length === 10 ? phone : undefined,
+      name: name || undefined,
+      subscribedAt: Date.now(),
+    };
     const exists = state.subscribers.some(
       (s) => (email && s.email === email) || (phone.length === 10 && s.phone === phone)
     );
     if (!exists) {
-      state.subscribers.push({
-        email: email || undefined,
-        phone: phone.length === 10 ? phone : undefined,
-        name: name || undefined,
-        subscribedAt: Date.now(),
-      });
-      saveDevelopmentModeState(state);
+      state.subscribers.push(entry);
     }
+    const hist = Array.isArray(state.subscribersHistory) ? state.subscribersHistory : [];
+    const existsHist = hist.some(
+      (s) => (email && s.email === email) || (phone.length === 10 && s.phone === phone)
+    );
+    if (!existsHist) {
+      hist.unshift(entry);
+      state.subscribersHistory = hist.slice(0, 2000);
+    }
+    saveDevelopmentModeState(state);
     return res.json({
       success: true,
       message: "लाइव होते ही आपको ऐप नोटिफिकेशन और WhatsApp के माध्यम से सूचित किया जाएगा!",

@@ -13,6 +13,7 @@ import {
   CheckCircle,
   Crown,
   MessageSquare,
+  Phone,
 } from 'lucide-react';
 import { APP_SUPPORT_CONFIG } from '../lib/supportConfig';
 import { getUserSubscription } from '../lib/userPlanManager';
@@ -246,7 +247,21 @@ export const HelpAndPoliciesView: React.FC<HelpAndPoliciesViewProps> = ({ isComp
               <span className="text-[11px] text-emerald-400 font-bold">24x7 सहायता डेस्क</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
+                <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
+                  <Phone className="w-4 h-4" />
+                  <span>कांटेक्ट सपोर्ट नंबर (Helpline)</span>
+                </div>
+                <a
+                  href={`tel:+91${APP_SUPPORT_CONFIG.supportPhone}`}
+                  className="text-white hover:text-emerald-300 font-mono text-xs sm:text-sm font-black block"
+                >
+                  +91 {APP_SUPPORT_CONFIG.supportPhone}
+                </a>
+                <p className="text-[11px] text-slate-400">कॉल व WhatsApp सपोर्ट (24x7 सहायता)</p>
+              </div>
+
               <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
                 <div className="flex items-center gap-2 text-amber-400 font-bold text-xs">
                   <Mail className="w-4 h-4" />

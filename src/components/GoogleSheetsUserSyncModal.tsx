@@ -23,6 +23,7 @@ import {
   APPS_SCRIPT_TEMPLATE_CODE,
 } from '../lib/googleSheetsUserSync';
 import { getPlanUsers, PlanUserRecord } from '../lib/userPlanManager';
+import { getApiUrl, getAdminAuthHeadersAsync } from '../lib/apiConfig';
 
 interface GoogleSheetsUserSyncModalProps {
   isOpen: boolean;
@@ -36,6 +37,8 @@ export const GoogleSheetsUserSyncModal: React.FC<GoogleSheetsUserSyncModalProps>
   const [activeTab, setActiveTab] = useState<'sync' | 'script' | 'users'>('sync');
   const [webhookUrl, setWebhookUrlState] = useState<string>(() => getUsersSheetWebhookUrl());
   const [usersList, setUsersList] = useState<PlanUserRecord[]>(() => getPlanUsers());
+  const [devNotifySubscribers, setDevNotifySubscribers] = useState<any[]>([]);
+  const [exportCategory, setExportCategory] = useState<'all' | 'dev_notify' | 'vip' | 'pro' | 'advance' | 'basic' | 'trial'>('all');
   const [lastSyncTime, setLastSyncTime] = useState<number | null>(() => getLastUsersSyncTime());
 
   const [isSyncing, setIsSyncing] = useState(false);
@@ -47,8 +50,64 @@ export const GoogleSheetsUserSyncModal: React.FC<GoogleSheetsUserSyncModalProps>
       setUsersList(getPlanUsers());
       setWebhookUrlState(getUsersSheetWebhookUrl());
       setLastSyncTime(getLastUsersSyncTime());
+      (async () => {
+        try {
+          const headers = await getAdminAuthHeadersAsync();
+          const [uRes, dRes] = await Promise.all([
+            fetch(getApiUrl('/api/admin/users'), { headers }),
+            fetch(getApiUrl('/api/admin/development-mode/subscribers'), { headers }),
+          ]);
+          const uData = await uRes.json().catch(() => null);
+          if (uData && Array.isArray(uData.users) && uData.users.length > 0) {
+            setUsersList(uData.users);
+          }
+          const dData = await dRes.json().catch(() => null);
+          if (dData?.success && Array.isArray(dData.subscribers)) {
+            setDevNotifySubscribers(dData.subscribers);
+          }
+        } catch {}
+      })();
     }
   }, [isOpen]);
+
+  const filteredExportUsers = React.useMemo<PlanUserRecord[]>(() => {
+    if (exportCategory === 'dev_notify') {
+      return devNotifySubscribers.map((s, idx) => ({
+        userId: `dev_sub_${idx}_${s.phone || s.email || idx}`,
+        email: s.email || '—',
+        name: s.name || 'Dev-Mode Visitor',
+        channelName: 'Dev-Mode Alert Request',
+        mobile: s.phone || '',
+        mobileNumber: s.phone || '',
+        whatsappNumber: s.phone || '',
+        tier: 'dev_notify' as any,
+        planName: 'Dev-Mode Notify Request',
+        activatedAt: s.subscribedAt || Date.now(),
+        createdAt: s.subscribedAt || Date.now(),
+        district: '',
+        state: '',
+      })) as any;
+    }
+    if (exportCategory === 'all') return usersList;
+    return usersList.filter((u: any) => {
+      const t = String(u.tier || u.planId || u.subscriptionTier || 'basic').toLowerCase();
+      if (exportCategory === 'trial') return Boolean(u.isTrialActive);
+      if (exportCategory === 'vip') return t.includes('vip') || t.includes('ultra') || t.includes('enterprise');
+      if (exportCategory === 'pro') return t === 'pro';
+      if (exportCategory === 'advance') return t === 'advance';
+      return !t.includes('vip') && t !== 'pro' && t !== 'advance';
+    });
+  }, [usersList, devNotifySubscribers, exportCategory]);
+
+  const exportFilteredJson = () => {
+    const blob = new Blob([JSON.stringify(filteredExportUsers, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ai-news-maker-users-${exportCategory}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleSaveWebhook = (url: string) => {
     setWebhookUrlState(url);
@@ -59,7 +118,7 @@ export const GoogleSheetsUserSyncModal: React.FC<GoogleSheetsUserSyncModalProps>
     setIsSyncing(true);
     setStatusMessage(null);
     try {
-      const res = await syncUsersToGoogleSheet(usersList);
+      const res = await syncUsersToGoogleSheet(filteredExportUsers);
       setLastSyncTime(Date.now());
       setStatusMessage({
         type: 'success',
@@ -197,25 +256,66 @@ export const GoogleSheetsUserSyncModal: React.FC<GoogleSheetsUserSyncModalProps>
                 </div>
               )}
 
-              <div className="pt-2 flex flex-col sm:flex-row items-center gap-3 justify-between">
+              {/* Category-Wise Extraction Filter (Master Admin Only) */}
+              <div className="p-3 bg-slate-900/90 border border-amber-500/30 rounded-xl space-y-2">
+                <label className="block text-[11px] font-black text-amber-300">
+                  📂 श्रेणी-वार यूज़र डेटा चुनें (Category-Wise Extract):
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'all', label: `सभी यूज़र्स (${usersList.length})` },
+                    { id: 'dev_notify', label: `🔔 डेवलपमेंट मोड नोटिफाई (${devNotifySubscribers.length})` },
+                    { id: 'vip', label: '💎 VIP DESK' },
+                    { id: 'pro', label: '🚀 PRO' },
+                    { id: 'advance', label: '⚡ Advance' },
+                    { id: 'basic', label: '📌 Basic' },
+                    { id: 'trial', label: '🎁 Free Trial' },
+                  ].map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setExportCategory(cat.id as any)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                        exportCategory === cat.id
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 flex flex-col sm:flex-row items-center gap-2.5 justify-between">
                 <button
                   type="button"
                   onClick={handleRunSync}
                   disabled={isSyncing}
-                  className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg transition cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg transition cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-                  <span>{isSyncing ? 'सिंक हो रहा है...' : 'अभी सभी यूज़र्स गूगल शीट में सिंक करें'}</span>
+                  <span>{isSyncing ? 'सिंक हो रहा है...' : `गूगल शीट सिंक (${filteredExportUsers.length})`}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => exportUsersToCsv(usersList)}
-                  className="w-full sm:w-auto px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition cursor-pointer"
-                >
-                  <Download className="w-4 h-4 text-emerald-400" />
-                  <span>गूगल शीट संगत CSV डाउनलोड करें ({usersList.length})</span>
-                </button>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => exportUsersToCsv(filteredExportUsers)}
+                    className="flex-1 sm:flex-initial px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-emerald-400" />
+                    <span>CSV ({filteredExportUsers.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportFilteredJson}
+                    className="flex-1 sm:flex-initial px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-sky-400" />
+                    <span>JSON</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -225,18 +325,18 @@ export const GoogleSheetsUserSyncModal: React.FC<GoogleSheetsUserSyncModalProps>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-300">
-                  कुल रजिस्टर्ड यूज़र्स: {usersList.length}
+                  चयनित श्रेणी में यूज़र्स: {filteredExportUsers.length}
                 </span>
                 <button
                   type="button"
-                  onClick={() => exportUsersToCsv(usersList)}
+                  onClick={() => exportUsersToCsv(filteredExportUsers)}
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" /> CSV एक्सपोर्ट
                 </button>
               </div>
 
-              {usersList.length === 0 ? (
+              {filteredExportUsers.length === 0 ? (
                 <div className="p-8 text-center bg-slate-900/60 border border-slate-800 rounded-xl text-xs text-slate-400">
                   कोई रजिस्टर्ड यूज़र रिकॉर्ड उपलब्ध नहीं है।
                 </div>
@@ -253,14 +353,14 @@ export const GoogleSheetsUserSyncModal: React.FC<GoogleSheetsUserSyncModalProps>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/80 text-slate-300">
-                      {usersList.map((u, i) => (
-                        <tr key={u.email || i} className="hover:bg-slate-850">
+                      {filteredExportUsers.map((u: any, i) => (
+                        <tr key={u.email || u.mobile || i} className="hover:bg-slate-850">
                           <td className="p-2.5 font-medium">
                             <div className="text-white font-bold">{u.name || 'यूज़र'}</div>
                             <div className="text-[10px] text-slate-400">{u.email || u.userId}</div>
                           </td>
                           <td className="p-2.5 text-slate-300">{u.channelName || '—'}</td>
-                          <td className="p-2.5 font-mono text-[11px] text-emerald-300">{u.mobile || '—'}</td>
+                          <td className="p-2.5 font-mono text-[11px] text-emerald-300">{u.mobile || u.mobileNumber || '—'}</td>
                           <td className="p-2.5 font-bold">
                             <span className={`px-2 py-0.5 rounded text-[10px] ${
                               u.tier === 'ultra' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' :

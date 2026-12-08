@@ -5812,8 +5812,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 <span>नया लाइव RSS Feed स्रोत जोड़ें</span>
               </h4>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-end">
+                <div className="md:col-span-4">
                   <label className="block text-slate-300 font-bold mb-1">चैनल चुनें या नया नाम लिखें *</label>
                   <div className="space-y-1.5">
                     <select
@@ -5838,7 +5838,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     />
                   </div>
                 </div>
-                <div>
+                <div className="md:col-span-4">
                   <label className="block text-slate-300 font-bold mb-1">RSS Feed XML URL *</label>
                   <input
                     type="url"
@@ -5853,7 +5853,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-mono focus:border-amber-400 focus:outline-hidden"
                   />
                 </div>
-                <div>
+                <div className="md:col-span-2">
                   <label className="block text-slate-300 font-bold mb-1">डिफ़ॉल्ट श्रेणी</label>
                   <select
                     value={newSourceCategory}
@@ -5865,15 +5865,16 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     ))}
                   </select>
                 </div>
+                <div className="md:col-span-2">
+                  <button
+                    type="submit"
+                    className="w-full py-2 px-4 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>RSS स्रोत जोड़ें</span>
+                  </button>
+                </div>
               </div>
-
-              <button
-                type="submit"
-                className="py-2.5 px-5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-              >
-                <Plus className="w-4 h-4" />
-                <span>RSS स्रोत जोड़ें</span>
-              </button>
             </form>
           </div>
 
@@ -6363,8 +6364,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 <span>नया लाइव वेब लिंक स्रोत जोड़ें</span>
               </h4>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-end">
+                <div className="md:col-span-4">
                   <label className="block text-slate-300 font-bold mb-1">चैनल / न्यूज़ पोर्टल चुनें या नाम लिखें *</label>
                   <div className="space-y-1.5">
                     <select
@@ -6392,7 +6393,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     />
                   </div>
                 </div>
-                <div>
+                <div className="md:col-span-4">
                   <label className="block text-slate-300 font-bold mb-1">वेबसाइट / आर्टिकल URL *</label>
                   <input
                     type="url"
@@ -6403,7 +6404,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-mono focus:border-cyan-400 focus:outline-hidden"
                   />
                 </div>
-                <div>
+                <div className="md:col-span-2">
                   <label className="block text-slate-300 font-bold mb-1">श्रेणी</label>
                   <select
                     value={newSourceCategory}
@@ -6415,15 +6416,16 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     ))}
                   </select>
                 </div>
+                <div className="md:col-span-2">
+                  <button
+                    type="submit"
+                    className="w-full py-2 px-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>वेब लिंक जोड़ें</span>
+                  </button>
+                </div>
               </div>
-
-              <button
-                type="submit"
-                className="py-2.5 px-5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-              >
-                <Plus className="w-4 h-4" />
-                <span>वेब लिंक जोड़ें</span>
-              </button>
             </form>
           </div>
 

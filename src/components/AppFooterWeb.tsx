@@ -5,6 +5,7 @@ import {
   Mail,
   Crown,
   ExternalLink,
+  Phone,
 } from 'lucide-react';
 import { CANONICAL_12_FEATURES, CanonicalFeature } from '../data/canonicalFeatures';
 import { APP_SUPPORT_CONFIG } from '../lib/supportConfig';
@@ -248,19 +249,24 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
                 </button>
               </div>
 
-              {/* Direct email bar */}
-              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-center sm:justify-start gap-2 text-xs text-slate-300">
-                <Mail className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              {/* Direct email & helpline phone bar */}
+              <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1.5 text-xs text-slate-300">
+                <a
+                  href={`tel:+91${APP_SUPPORT_CONFIG.supportPhone}`}
+                  className="inline-flex items-center gap-1.5 font-mono font-bold text-emerald-400 hover:text-emerald-300 transition-colors"
+                  title="सपोर्ट हेल्पलाइन नंबर पर कॉल करें"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                  <span>+91 {APP_SUPPORT_CONFIG.supportPhone}</span>
+                </a>
                 <a
                   href={`mailto:${APP_SUPPORT_CONFIG.supportEmail}`}
-                  className="font-semibold text-slate-200 hover:text-amber-300 underline underline-offset-2 transition-colors truncate"
+                  className="inline-flex items-center gap-1.5 font-semibold text-slate-200 hover:text-amber-300 underline underline-offset-2 transition-colors truncate"
                   title="सीधा ईमेल भेजें"
                 >
-                  {APP_SUPPORT_CONFIG.supportEmail}
+                  <Mail className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>{APP_SUPPORT_CONFIG.supportEmail}</span>
                 </a>
-                <span className="text-[11px] text-slate-400 hidden sm:inline">
-                  (ईमेल पर भी संपर्क कर सकते हैं)
-                </span>
               </div>
             </div>
           </div>
