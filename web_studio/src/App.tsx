@@ -1882,10 +1882,24 @@ export default function App() {
   const [publicDeepLinkPost, setPublicDeepLinkPost] = useState<NewsPost | null>(null);
   const [publicDeepLinkDismissed, setPublicDeepLinkDismissed] = useState<boolean>(false);
 
+  const extractNewsIdFromLocation = (): string => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery =
+        params.get('newsId') || params.get('articleId') || params.get('article') || params.get('news') || '';
+      if (fromQuery.trim()) return fromQuery.trim();
+      const pathname = window.location.pathname || '';
+      const pathMatch = pathname.match(/^\/(?:news|article)\/([^/?#]+)\/?$/i);
+      if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]).trim();
+    } catch {}
+    return '';
+  };
+
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const newsIdParam = params.get('newsId') || params.get('articleId');
+      const newsIdParam = extractNewsIdFromLocation();
       const frameCategoryParam = params.get('frameCategory');
       if (frameCategoryParam) {
         sessionStorage.setItem('pending_frame_category', frameCategoryParam);
@@ -2114,7 +2128,7 @@ export default function App() {
     try {
       if (typeof window !== 'undefined') {
         const urlParams = new URLSearchParams(window.location.search);
-        hasExplicitNewsContext = Boolean(urlParams.get('newsId') || urlParams.get('draftId') || sessionStorage.getItem('active_news_edit_id'));
+        hasExplicitNewsContext = Boolean(extractNewsIdFromLocation() || urlParams.get('draftId') || sessionStorage.getItem('active_news_edit_id'));
       }
     } catch {}
 
@@ -4799,12 +4813,11 @@ export default function App() {
     }
   };
 
-  // Deep-link news resolution from WhatsApp CTA or shared URL (?newsId=... or ?articleId=...)
+  // Deep-link news resolution from WhatsApp CTA or shared URL (?newsId=..., ?articleId=..., /news/:id, /article/:id)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const targetNewsId = urlParams.get('newsId') || urlParams.get('articleId') || sessionStorage.getItem('pending_news_deep_link');
+      const targetNewsId = extractNewsIdFromLocation() || sessionStorage.getItem('pending_news_deep_link');
       if (!targetNewsId) return;
 
       sessionStorage.setItem('pending_news_deep_link', targetNewsId);
@@ -4815,8 +4828,22 @@ export default function App() {
           // Always open read-only news popup first; never auto-generate graphics until user clicks "इस खबर से ग्राफिक बनाएं"
           setActiveNewsDetailPost(found);
           sessionStorage.removeItem('pending_news_deep_link');
+          return;
         }
       }
+      let cancelled = false;
+      fetch(`/api/news-posts/${encodeURIComponent(targetNewsId)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled && data?.post) {
+            setActiveNewsDetailPost(data.post);
+            sessionStorage.removeItem('pending_news_deep_link');
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
     } catch {}
   }, [posts]);
 
