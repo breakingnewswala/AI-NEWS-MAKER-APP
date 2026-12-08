@@ -1,1 +1,0 @@
-const p={supportEmail:"support.ainewsmaker@gmail.com",supportPhone:"9907530001",supportPhoneFormatted:"+91 9907530001",notificationWhatsAppNumber:"+1 555-706-1955",vipSupportWhatsAppNumber:"+91 9907530001",vipSupportWhatsAppDigits:"919907530001",officialPortalUrl:"https://www.ainewsmaker.online/",officialDomain:"ainewsmaker.online"};export{p as A};

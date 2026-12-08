@@ -2075,7 +2075,7 @@ export function registerWhatsAppIntegration(
   const webhookPath = "/api/whatsapp/webhook";
 
   // Dual-Channel Support Configuration (+91 99075 30001 Main OTP/Alerts vs +91 9907530001 Support Desk)
-  const DEFAULT_SUPPORT_PHONE_NUMBER_ID = "1428023400397744";
+  const DEFAULT_SUPPORT_PHONE_NUMBER_ID = "1485405447993136";
   let cachedSupportPhoneNumberId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
   let lastSupportPhoneLookupAt = 0;
   const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 99075-30001").replace(/\D/g, "") || "919907530001";
@@ -7636,7 +7636,7 @@ AI News Maker परिवार में आपका हार्दिक �
 
   /**
    * GET /api/admin/whatsapp/channel-status
-   * Live Meta Graph API diagnostic for +91 99075 30001 (1428023400397744), OTP & news_alert templates.
+   * Live Meta Graph API diagnostic for +91 99075 30001 (1485405447993136), OTP & news_alert templates.
    */
   app.get("/api/admin/whatsapp/channel-status", requireAdmin, async (_req: any, res: any) => {
     const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();

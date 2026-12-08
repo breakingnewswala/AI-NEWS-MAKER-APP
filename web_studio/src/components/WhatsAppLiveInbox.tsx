@@ -1402,7 +1402,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
 
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="px-1.5 py-0.5 bg-slate-800 text-slate-400 text-[9px] font-bold rounded border border-slate-700">
-                            +1 555-706-1955
+                            +91 99075 30001
                           </span>
                           {isWaiting && (
                             <span className="px-1.5 py-0.5 bg-red-500/20 text-red-300 text-[9px] font-bold rounded border border-red-500/30">

@@ -417,7 +417,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
   const [waLinkLoading, setWaLinkLoading] = useState<boolean>(false);
   const [waGeneratedCode, setWaGeneratedCode] = useState<string>('');
   const [waCodeExpiresIn, setWaCodeExpiresIn] = useState<number>(0);
-  const [waOfficialNumber, setWaOfficialNumber] = useState<string>('+1 555-706-1955');
+  const [waOfficialNumber, setWaOfficialNumber] = useState<string>('+91 99075 30001');
   const [waLinkMsg, setWaLinkMsg] = useState<string>('');
 
   // Fetch WhatsApp Link status on mount / email change

@@ -15510,7 +15510,7 @@ app.post("/api/whatsapp/link/generate-code", requireAuthMiddleware, async (req: 
 
     recentLinkCodeRequests.set(userEmail, now);
 
-    const officialNumber = process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955";
+    const officialNumber = process.env.WHATSAPP_DISPLAY_NUMBER || "+91 99075 30001";
     return res.json({
       success: true,
       code,

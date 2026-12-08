@@ -8525,7 +8525,7 @@ var releaseVerifiedPhoneNumber = async (cleanPhone, countryCode, email, centralD
 };
 function registerWhatsAppIntegration(app2, centralDb2, options) {
   const webhookPath = "/api/whatsapp/webhook";
-  const DEFAULT_SUPPORT_PHONE_NUMBER_ID = "1428023400397744";
+  const DEFAULT_SUPPORT_PHONE_NUMBER_ID = "1485405447993136";
   let cachedSupportPhoneNumberId = (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER_ID || DEFAULT_SUPPORT_PHONE_NUMBER_ID).trim();
   let lastSupportPhoneLookupAt = 0;
   const getSupportPhoneDigits = () => (process.env.WHATSAPP_SUPPORT_PHONE_NUMBER || "+91 99075-30001").replace(/\D/g, "") || "919907530001";
@@ -28053,7 +28053,7 @@ app.post("/api/whatsapp/link/generate-code", requireAuthMiddleware, async (req, 
       await centralDb.writeDoc("whatsapp_link_requests", reqDocId, linkDoc);
     }
     recentLinkCodeRequests.set(userEmail, now);
-    const officialNumber = process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955";
+    const officialNumber = process.env.WHATSAPP_DISPLAY_NUMBER || "+91 99075 30001";
     return res.json({
       success: true,
       code,

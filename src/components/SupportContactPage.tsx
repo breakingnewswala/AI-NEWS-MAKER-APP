@@ -310,7 +310,7 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
           </div>
         </div>
 
-        {/* Dedicated PRO & VIP DESK Direct WhatsApp Support (+1 555-706-1955) */}
+        {/* Dedicated PRO & VIP DESK Direct WhatsApp Support (+91 99075 30001) */}
         {(() => {
           const sub = getUserSubscription();
           const tier = String(sub?.tier || (currentUser as any)?.tier || '').toLowerCase();

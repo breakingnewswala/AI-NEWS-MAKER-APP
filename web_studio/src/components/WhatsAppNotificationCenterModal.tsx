@@ -326,7 +326,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                 </span>
               </div>
               <p className="text-[10.5px] sm:text-[11px] text-slate-400 truncate">
-                आधिकारिक WhatsApp (+1 555-706-1955) से सत्यापित पाठकों व पत्रकारों को समाचार अलर्ट भेजें
+                आधिकारिक WhatsApp (+91 99075 30001) से सत्यापित पाठकों व पत्रकारों को समाचार अलर्ट भेजें
               </p>
             </div>
           </div>
@@ -346,7 +346,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="font-bold text-emerald-300">प्रोडक्शन नंबर: +1 555-706-1955</span>
+                <span className="font-bold text-emerald-300">प्रोडक्शन नंबर: +91 99075 30001</span>
               </div>
               <button
                 type="button"
@@ -767,7 +767,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-800 text-xs text-slate-400">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>WhatsApp Sender: <b>+1 555-706-1955</b></span>
+                    <span>WhatsApp Sender: <b>+91 99075 30001</b></span>
                   </div>
 
                   {/* Message Bubble with Ordered Components */}
@@ -919,7 +919,7 @@ export const WhatsAppNotificationCenterModal: React.FC<WhatsAppNotificationCente
                 <span>कैंपेन भेजने की पुष्टि करें</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                क्या आप वाकई <b>{calculatedRecipientCount}</b> उपयोगकर्ताओं को आधिकारिक WhatsApp (+1 555-706-1955) से यह समाचार नोटिफिकेशन भेजना चाहते हैं?
+                क्या आप वाकई <b>{calculatedRecipientCount}</b> उपयोगकर्ताओं को आधिकारिक WhatsApp (+91 99075 30001) से यह समाचार नोटिफिकेशन भेजना चाहते हैं?
               </p>
               <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-[11px] text-slate-400 space-y-1">
                 <div><b>श्रेणी:</b> {category}</div>
