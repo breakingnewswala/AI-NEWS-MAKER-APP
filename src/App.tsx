@@ -646,10 +646,6 @@ export default function App() {
   const isTaskOverlayOpenRef = useRef<boolean>(false);
   const loginGraceUntilRef = useRef<number>(Date.now() + 12000);
 
-  useEffect(() => {
-    loginGraceUntilRef.current = Date.now() + 12000;
-  }, [currentUser?.email]);
-
   const canShowBreakingPopupOnHome = (): boolean => {
     if (currentTabRef.current !== 'home' && currentTabRef.current !== 'videos') return false;
     if (isAdminUserRef.current) return false;
@@ -1525,6 +1521,10 @@ export default function App() {
       return null;
     }
   });
+
+  useEffect(() => {
+    loginGraceUntilRef.current = Date.now() + 12000;
+  }, [currentUser?.email]);
 
   const hydrateCloudUserProfile = async (cleanEmail: string) => {
     if (!cleanEmail) return;
