@@ -9161,6 +9161,105 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     let lastError = null;
     for (const tName of candidateTemplates) {
       for (const tLang of candidateLangs) {
+        if (tName === "otp") {
+          const fourParamPayloads = [
+            {
+              messaging_product: "whatsapp",
+              recipient_type: "individual",
+              to,
+              type: "template",
+              template: {
+                name: "otp",
+                language: { code: tLang || "en_US" },
+                components: [
+                  {
+                    type: "body",
+                    parameters: [
+                      { type: "text", text: String(otpCode) },
+                      { type: "text", text: "AI News Maker" },
+                      { type: "text", text: `${validityMinutes} minutes` },
+                      { type: "text", text: "+91 99075 30001" }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              messaging_product: "whatsapp",
+              recipient_type: "individual",
+              to,
+              type: "template",
+              template: {
+                name: "otp",
+                language: { code: tLang || "en_US" },
+                components: [
+                  {
+                    type: "body",
+                    parameters: [
+                      { type: "text", text: String(otpCode) },
+                      { type: "text", text: "AI News Maker" },
+                      { type: "text", text: `${validityMinutes} minutes` },
+                      { type: "text", text: "+91 99075 30001" }
+                    ]
+                  },
+                  {
+                    type: "button",
+                    sub_type: "url",
+                    index: "0",
+                    parameters: [{ type: "text", text: String(otpCode) }]
+                  }
+                ]
+              }
+            },
+            {
+              messaging_product: "whatsapp",
+              recipient_type: "individual",
+              to,
+              type: "template",
+              template: {
+                name: "otp",
+                language: { code: tLang || "en_US" },
+                components: [
+                  {
+                    type: "body",
+                    parameters: [
+                      { type: "text", text: String(otpCode) },
+                      { type: "text", text: "AI News Maker" },
+                      { type: "text", text: `${validityMinutes} minutes` },
+                      { type: "text", text: "+91 99075 30001" }
+                    ]
+                  },
+                  {
+                    type: "button",
+                    sub_type: "copy_code",
+                    index: "0",
+                    parameters: [{ type: "coupon_code", text: String(otpCode) }]
+                  }
+                ]
+              }
+            }
+          ];
+          for (const pOtp of fourParamPayloads) {
+            try {
+              const resOtp = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify(pOtp)
+              });
+              const resultOtp = await resOtp.json().catch(() => ({}));
+              if (resOtp.ok && resultOtp?.messages?.[0]?.id) {
+                console.log(`[WhatsApp:OTP] Template OTP sent successfully via 'otp' (${tLang}): id=${resultOtp.messages[0].id}`);
+                return resultOtp;
+              }
+              lastError = resultOtp?.error || resultOtp;
+            } catch (err) {
+              lastError = err;
+            }
+          }
+        }
         if (tName === "profile_otp") {
           try {
             const payloadProfileOtp = {
