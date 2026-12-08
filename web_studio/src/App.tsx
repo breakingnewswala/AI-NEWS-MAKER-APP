@@ -5297,19 +5297,23 @@ export default function App() {
           }}
           onBackToHome={() => {
             try {
+              localStorage.setItem('user_explicitly_logged_out', 'true');
+              localStorage.removeItem('ai_news_user');
               localStorage.removeItem('show_auth_welcome_screen');
-              localStorage.removeItem('auth_current_step');
+              localStorage.setItem('auth_current_step', '1');
               sessionStorage.removeItem('google_login_redirect_pending');
               localStorage.removeItem('google_login_redirect_pending');
               clearAuthTokens();
             } catch {}
             setCurrentUser(null);
             setIsOnboardingCompleted(false);
-            setShowAuthWelcomeScreen(false);
+            setShowAuthWelcomeScreen(true);
             navigateToTab('home');
           }}
           onSwitchAccount={() => {
             try {
+              localStorage.setItem('user_explicitly_logged_out', 'true');
+              localStorage.removeItem('ai_news_user');
               localStorage.setItem('auth_current_step', '1');
               sessionStorage.removeItem('google_login_redirect_pending');
               localStorage.removeItem('google_login_redirect_pending');

@@ -23141,17 +23141,20 @@ function maskApiKey(key: string): string {
 interface ClassifiedKeyError {
   type: "quota" | "billing" | "invalid" | "bad_request" | "server" | "network" | "unknown";
   isRetryable: boolean;
+  isDailyQuota?: boolean;
   cooldownMs: number;
   userFacingError: string;
   healthStatus: "healthy" | "quota_exceeded" | "invalid" | "error";
   shouldDisableKey: boolean;
 }
 
+const freeKeyTrafficState = new Map<string, { inFlight: number; lastUsedAt: number }>();
+
 function classifyApiKeyError(err: any): ClassifiedKeyError {
   const errMsg = String(err?.message || err?.error || err || "").toLowerCase();
   const status = err?.status || err?.statusCode || 0;
 
-  // 1. Quota / Rate Limiting (HTTP 429) — check BEFORE generic "billing" text because 429 messages mention billing details
+  // 1. Quota / Rate Limiting (HTTP 429) — distinguish Daily RPD exhaustion vs temporary RPM/Burst
   if (
     status === 429 ||
     errMsg.includes("429") ||
@@ -23160,11 +23163,21 @@ function classifyApiKeyError(err: any): ClassifiedKeyError {
     errMsg.includes("too many requests") ||
     errMsg.includes("quota")
   ) {
+    const isDaily =
+      errMsg.includes("per day") ||
+      errMsg.includes("per_day") ||
+      errMsg.includes("daily") ||
+      errMsg.includes("requestsperday") ||
+      errMsg.includes("per_model_per_day") ||
+      errMsg.includes("limit: 0");
     return {
       type: "quota",
       isRetryable: true,
-      cooldownMs: 60 * 1000, // 60 seconds rate limit cooldown
-      userFacingError: "दैनिक कोटा / रेट लिमिट समाप्त (429 Quota Exhausted)",
+      isDailyQuota: isDaily,
+      cooldownMs: isDaily ? 30 * 60 * 1000 : 65 * 1000, // 30m for true Daily RPD exhaustion, 65s for temporary RPM/burst
+      userFacingError: isDaily
+        ? "दैनिक कोटा समाप्त (Daily RPD Quota Exhausted)"
+        : "अस्थायी रेट लिमिट (RPM/Burst - 65s कूलडाउन)",
       healthStatus: "quota_exceeded",
       shouldDisableKey: false,
     };
@@ -23731,15 +23744,26 @@ async function executeGeminiWithKeyPool<T>(
   let lastEncounteredErr: any = null;
 
   if (candidateKeys.length > 0) {
-    const startIndex = freeKeyRoundRobinIndex % candidateKeys.length;
+    // Least-loaded + LRU selection spreads concurrent traffic evenly across all 5 free keys
+    candidateKeys.sort((a, b) => {
+      const sa = freeKeyTrafficState.get(a.id) || { inFlight: 0, lastUsedAt: 0 };
+      const sb = freeKeyTrafficState.get(b.id) || { inFlight: 0, lastUsedAt: 0 };
+      if (sa.inFlight !== sb.inFlight) return sa.inFlight - sb.inFlight;
+      return sa.lastUsedAt - sb.lastUsedAt;
+    });
     freeKeyRoundRobinIndex = (freeKeyRoundRobinIndex + 1) % candidateKeys.length;
 
     for (let i = 0; i < candidateKeys.length; i++) {
-      const candidate = candidateKeys[(startIndex + i) % candidateKeys.length];
+      const candidate = candidateKeys[i];
       const cleanKey = (candidate.key || "").trim();
 
       if (!cleanKey || attemptedKeys.has(cleanKey)) continue;
       attemptedKeys.add(cleanKey);
+
+      const traffic = freeKeyTrafficState.get(candidate.id) || { inFlight: 0, lastUsedAt: 0 };
+      traffic.inFlight += 1;
+      traffic.lastUsedAt = Date.now();
+      freeKeyTrafficState.set(candidate.id, traffic);
 
       const start = Date.now();
       try {
@@ -23777,15 +23801,42 @@ async function executeGeminiWithKeyPool<T>(
           saveApiKeysVault(vault).catch((e: any) => console.warn("[KeyPool Failover Sync]", e?.message));
         }
 
+        // Notify Master Admin immediately when 1, 2, 3... keys hit true Daily RPD Quota Exhaustion
+        if (classified.isDailyQuota && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+          const activeFree = vault.freeKeys.filter((k) => k.status === "active");
+          const dailyExhaustedCount = activeFree.filter(
+            (k) => (k.lastError || "").includes("Daily RPD") && k.cooldownUntil && k.cooldownUntil > Date.now()
+          ).length;
+          if (dailyExhaustedCount >= 1) {
+            const remaining = Math.max(0, activeFree.length - dailyExhaustedCount);
+            waIntegration
+              .sendApiDownWhatsAppAlert(
+                `Gemini Free Pool (${dailyExhaustedCount}/${activeFree.length} Daily Quota)`,
+                `Key "${candidate.label}" का दैनिक कोटा समाप्त हो गया है। शेष सक्रिय: ${remaining}/${activeFree.length}`,
+                { immediate: true, cooldownKeyOverride: `gemini_daily_quota_tier_${dailyExhaustedCount}` }
+              )
+              .catch(() => {});
+          }
+        }
+
         const hasMoreCandidates = i < candidateKeys.length - 1;
         if (hasMoreCandidates) {
           console.log(
             `[KeyPool Failover] Free Key "${candidate.label}" (${candidate.id}) failed with ${classified.type} (${classified.userFacingError}). Failing over to next candidate...`
           );
+          // Gentle pacing before failing over on RPM/burst 429 so all 5 keys don't trip in 50ms
+          if (classified.type === "quota" && !classified.isDailyQuota) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+          }
         } else {
           console.log(
             `[KeyPool] Free Key "${candidate.label}" (${candidate.id}) entered cooldown (${classified.type}: ${classified.userFacingError}).`
           );
+        }
+      } finally {
+        const tState = freeKeyTrafficState.get(candidate.id);
+        if (tState) {
+          tState.inFlight = Math.max(0, tState.inFlight - 1);
         }
       }
     }
@@ -23823,7 +23874,12 @@ async function executeGeminiWithKeyPool<T>(
   (exhaustionErr as any).errorTypes = Array.from(errorTypesEncountered);
   (exhaustionErr as any).lastError = lastEncounteredErr;
   if (totalAttempted > 0 && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
-    waIntegration.sendApiDownWhatsAppAlert("Gemini AI KeyPool", exhaustionErr.message).catch(() => {});
+    waIntegration
+      .sendApiDownWhatsAppAlert("Gemini AI KeyPool (ALL KEYS DOWN)", exhaustionErr.message, {
+        immediate: true,
+        cooldownKeyOverride: "gemini_all_keys_exhausted",
+      })
+      .catch(() => {});
   }
   throw exhaustionErr;
 }

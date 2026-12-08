@@ -8403,12 +8403,16 @@ AI News Maker परिवार में आपका हार्दिक �
    * ONLY after sustained consecutive API errors (3+ within 10 mins) and enforces a
    * persistent 4-hour cooldown across PM2 restarts to prevent back-to-back alerts.
    */
-  async function sendApiDownWhatsAppAlert(serviceName: string, errorDetails: string): Promise<boolean> {
+  async function sendApiDownWhatsAppAlert(
+    serviceName: string,
+    errorDetails: string,
+    opts?: { immediate?: boolean; cooldownKeyOverride?: string }
+  ): Promise<boolean> {
     try {
       const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
       if (!token || token.startsWith("test_") || process.env.NODE_ENV === "test") return false;
 
-      const cooldownKey = String(serviceName || "system").trim().toLowerCase();
+      const cooldownKey = String(opts?.cooldownKeyOverride || serviceName || "system").trim().toLowerCase();
       const now = Date.now();
 
       // 1. Check in-memory cooldown first
@@ -8417,15 +8421,17 @@ AI News Maker परिवार में आपका हार्दिक �
         return false;
       }
 
-      // 2. Require sustained consecutive failures before alerting (ignore transient 1-off blips)
-      const prevStreak = apiDownFailureStreaks.get(cooldownKey);
-      const streak =
-        prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS
-          ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt }
-          : { count: 1, firstAt: now };
-      apiDownFailureStreaks.set(cooldownKey, streak);
-      if (streak.count < API_DOWN_MIN_STREAK) {
-        return false;
+      // 2. Require sustained consecutive failures unless immediate=true (e.g. daily quota tier or all keys exhausted)
+      if (!opts?.immediate) {
+        const prevStreak = apiDownFailureStreaks.get(cooldownKey);
+        const streak =
+          prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS
+            ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt }
+            : { count: 1, firstAt: now };
+        apiDownFailureStreaks.set(cooldownKey, streak);
+        if (streak.count < API_DOWN_MIN_STREAK) {
+          return false;
+        }
       }
 
       // 3. Check persistent cooldown in Firestore so PM2 restarts never trigger back-to-back alerts

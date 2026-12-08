@@ -14125,21 +14125,23 @@ _\u092F\u0939 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u092
       return { created: false, exists: false };
     }
   }
-  async function sendApiDownWhatsAppAlert(serviceName, errorDetails) {
+  async function sendApiDownWhatsAppAlert(serviceName, errorDetails, opts) {
     try {
       const token = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
       if (!token || token.startsWith("test_") || process.env.NODE_ENV === "test") return false;
-      const cooldownKey = String(serviceName || "system").trim().toLowerCase();
+      const cooldownKey = String(opts?.cooldownKeyOverride || serviceName || "system").trim().toLowerCase();
       const now = Date.now();
       let lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
       if (now - lastSent < API_DOWN_COOLDOWN_MS) {
         return false;
       }
-      const prevStreak = apiDownFailureStreaks.get(cooldownKey);
-      const streak = prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt } : { count: 1, firstAt: now };
-      apiDownFailureStreaks.set(cooldownKey, streak);
-      if (streak.count < API_DOWN_MIN_STREAK) {
-        return false;
+      if (!opts?.immediate) {
+        const prevStreak = apiDownFailureStreaks.get(cooldownKey);
+        const streak = prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt } : { count: 1, firstAt: now };
+        apiDownFailureStreaks.set(cooldownKey, streak);
+        if (streak.count < API_DOWN_MIN_STREAK) {
+          return false;
+        }
       }
       const stateDocId = sha2562(`api_down_alert_${cooldownKey}`);
       if (centralDb2?.readDoc) {
@@ -34922,16 +34924,19 @@ function maskApiKey(key) {
   if (trimmed.length <= 10) return `${trimmed.slice(0, 3)}...${trimmed.slice(-2)}`;
   return `${trimmed.slice(0, 6)}...${trimmed.slice(-4)}`;
 }
+var freeKeyTrafficState = /* @__PURE__ */ new Map();
 function classifyApiKeyError(err) {
   const errMsg = String(err?.message || err?.error || err || "").toLowerCase();
   const status = err?.status || err?.statusCode || 0;
   if (status === 429 || errMsg.includes("429") || errMsg.includes("resource_exhausted") || errMsg.includes("rate limit") || errMsg.includes("too many requests") || errMsg.includes("quota")) {
+    const isDaily = errMsg.includes("per day") || errMsg.includes("per_day") || errMsg.includes("daily") || errMsg.includes("requestsperday") || errMsg.includes("per_model_per_day") || errMsg.includes("limit: 0");
     return {
       type: "quota",
       isRetryable: true,
-      cooldownMs: 60 * 1e3,
-      // 60 seconds rate limit cooldown
-      userFacingError: "\u0926\u0948\u0928\u093F\u0915 \u0915\u094B\u091F\u093E / \u0930\u0947\u091F \u0932\u093F\u092E\u093F\u091F \u0938\u092E\u093E\u092A\u094D\u0924 (429 Quota Exhausted)",
+      isDailyQuota: isDaily,
+      cooldownMs: isDaily ? 30 * 60 * 1e3 : 65 * 1e3,
+      // 30m for true Daily RPD exhaustion, 65s for temporary RPM/burst
+      userFacingError: isDaily ? "\u0926\u0948\u0928\u093F\u0915 \u0915\u094B\u091F\u093E \u0938\u092E\u093E\u092A\u094D\u0924 (Daily RPD Quota Exhausted)" : "\u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0947\u091F \u0932\u093F\u092E\u093F\u091F (RPM/Burst - 65s \u0915\u0942\u0932\u0921\u093E\u0909\u0928)",
       healthStatus: "quota_exceeded",
       shouldDisableKey: false
     };
@@ -35336,13 +35341,22 @@ async function executeGeminiWithKeyPool(action, isVip = false) {
   const errorTypesEncountered = /* @__PURE__ */ new Set();
   let lastEncounteredErr = null;
   if (candidateKeys.length > 0) {
-    const startIndex = freeKeyRoundRobinIndex % candidateKeys.length;
+    candidateKeys.sort((a, b) => {
+      const sa = freeKeyTrafficState.get(a.id) || { inFlight: 0, lastUsedAt: 0 };
+      const sb = freeKeyTrafficState.get(b.id) || { inFlight: 0, lastUsedAt: 0 };
+      if (sa.inFlight !== sb.inFlight) return sa.inFlight - sb.inFlight;
+      return sa.lastUsedAt - sb.lastUsedAt;
+    });
     freeKeyRoundRobinIndex = (freeKeyRoundRobinIndex + 1) % candidateKeys.length;
     for (let i = 0; i < candidateKeys.length; i++) {
-      const candidate = candidateKeys[(startIndex + i) % candidateKeys.length];
+      const candidate = candidateKeys[i];
       const cleanKey = (candidate.key || "").trim();
       if (!cleanKey || attemptedKeys.has(cleanKey)) continue;
       attemptedKeys.add(cleanKey);
+      const traffic = freeKeyTrafficState.get(candidate.id) || { inFlight: 0, lastUsedAt: 0 };
+      traffic.inFlight += 1;
+      traffic.lastUsedAt = Date.now();
+      freeKeyTrafficState.set(candidate.id, traffic);
       const start = Date.now();
       try {
         const ai = new import_genai2.GoogleGenAI({
@@ -35376,15 +35390,38 @@ async function executeGeminiWithKeyPool(action, isVip = false) {
         if (classified.cooldownMs > 0 || classified.shouldDisableKey) {
           saveApiKeysVault(vault).catch((e) => console.warn("[KeyPool Failover Sync]", e?.message));
         }
+        if (classified.isDailyQuota && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+          const activeFree = vault.freeKeys.filter((k) => k.status === "active");
+          const dailyExhaustedCount = activeFree.filter(
+            (k) => (k.lastError || "").includes("Daily RPD") && k.cooldownUntil && k.cooldownUntil > Date.now()
+          ).length;
+          if (dailyExhaustedCount >= 1) {
+            const remaining = Math.max(0, activeFree.length - dailyExhaustedCount);
+            waIntegration.sendApiDownWhatsAppAlert(
+              `Gemini Free Pool (${dailyExhaustedCount}/${activeFree.length} Daily Quota)`,
+              `Key "${candidate.label}" \u0915\u093E \u0926\u0948\u0928\u093F\u0915 \u0915\u094B\u091F\u093E \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u0917\u092F\u093E \u0939\u0948\u0964 \u0936\u0947\u0937 \u0938\u0915\u094D\u0930\u093F\u092F: ${remaining}/${activeFree.length}`,
+              { immediate: true, cooldownKeyOverride: `gemini_daily_quota_tier_${dailyExhaustedCount}` }
+            ).catch(() => {
+            });
+          }
+        }
         const hasMoreCandidates = i < candidateKeys.length - 1;
         if (hasMoreCandidates) {
           console.log(
             `[KeyPool Failover] Free Key "${candidate.label}" (${candidate.id}) failed with ${classified.type} (${classified.userFacingError}). Failing over to next candidate...`
           );
+          if (classified.type === "quota" && !classified.isDailyQuota) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+          }
         } else {
           console.log(
             `[KeyPool] Free Key "${candidate.label}" (${candidate.id}) entered cooldown (${classified.type}: ${classified.userFacingError}).`
           );
+        }
+      } finally {
+        const tState = freeKeyTrafficState.get(candidate.id);
+        if (tState) {
+          tState.inFlight = Math.max(0, tState.inFlight - 1);
         }
       }
     }
@@ -35414,7 +35451,10 @@ async function executeGeminiWithKeyPool(action, isVip = false) {
   exhaustionErr.errorTypes = Array.from(errorTypesEncountered);
   exhaustionErr.lastError = lastEncounteredErr;
   if (totalAttempted > 0 && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
-    waIntegration.sendApiDownWhatsAppAlert("Gemini AI KeyPool", exhaustionErr.message).catch(() => {
+    waIntegration.sendApiDownWhatsAppAlert("Gemini AI KeyPool (ALL KEYS DOWN)", exhaustionErr.message, {
+      immediate: true,
+      cooldownKeyOverride: "gemini_all_keys_exhausted"
+    }).catch(() => {
     });
   }
   throw exhaustionErr;

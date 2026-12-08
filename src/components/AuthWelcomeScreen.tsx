@@ -311,9 +311,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       } catch {}
     }
     const shouldEnterStep2 =
-      initialStep === 2 ||
-      (Boolean(currentUser?.email) && !isUserAdmin(currentUser) && stepFromStorage === '2') ||
-      (Boolean(savedNonAdminUser) && stepFromStorage === '2');
+      explicitLogout !== 'true' &&
+      (initialStep === 2 ||
+        (Boolean(currentUser?.email) && !isUserAdmin(currentUser) && stepFromStorage === '2') ||
+        (Boolean(savedNonAdminUser) && stepFromStorage === '2'));
     if (shouldEnterStep2 && currentStep !== 2) {
       if (savedNonAdminUser) {
         setTempRegisteredUser((prev) => prev || savedNonAdminUser);
@@ -803,12 +804,14 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
   const handleSwitchGoogleEmail = async () => {
     try {
-      await signOut(auth);
-    } catch {}
-    try {
+      safeLocalStorageSet('user_explicitly_logged_out', 'true');
+      safeLocalStorageRemove('ai_news_user');
       safeLocalStorageSet('auth_current_step', '1');
       sessionStorage.removeItem('google_login_redirect_pending');
       safeLocalStorageRemove('google_login_redirect_pending');
+    } catch {}
+    try {
+      await signOut(auth);
     } catch {}
     setTempRegisteredUser(null);
     setIsGoogleLoggedIn(false);
@@ -819,13 +822,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
   const handleBackToHome = async () => {
     try {
-      await signOut(auth);
-    } catch {}
-    try {
+      safeLocalStorageSet('user_explicitly_logged_out', 'true');
+      safeLocalStorageRemove('ai_news_user');
       safeLocalStorageRemove('show_auth_welcome_screen');
-      safeLocalStorageRemove('auth_current_step');
+      safeLocalStorageSet('auth_current_step', '1');
       sessionStorage.removeItem('google_login_redirect_pending');
       safeLocalStorageRemove('google_login_redirect_pending');
+    } catch {}
+    try {
+      await signOut(auth);
     } catch {}
     setTempRegisteredUser(null);
     setIsGoogleLoggedIn(false);
