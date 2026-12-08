@@ -686,22 +686,39 @@ export const AppTopBarWeb: React.FC<AppTopBarWebProps> = ({
                               }
                               setShowNotifications(false);
                             }}
-                            className={`p-2.5 rounded-xl border space-y-1 transition-colors cursor-pointer ${
+                            className={`p-2.5 rounded-xl border transition-colors cursor-pointer flex items-start gap-2.5 ${
                               n.unread
                                 ? 'bg-amber-50/70 dark:bg-slate-950 border-amber-400/60 dark:border-amber-500/40 hover:border-amber-500'
-                                : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 opacity-80'
+                                : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 opacity-85'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                {n.unread && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
-                                <span>{n.title}</span>
-                              </div>
-                              <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">{n.time}</span>
+                            <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-900 border border-slate-700/80 shrink-0 flex items-center justify-center">
+                              <img
+                                src={(n as any).imageUrl || (n as any).thumbnailUrl || '/logo.png'}
+                                alt="News"
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src = '/logo.png';
+                                }}
+                              />
+                              <img
+                                src="/favicon.png"
+                                alt=""
+                                className="w-4 h-4 rounded-sm absolute bottom-0.5 right-0.5 border border-slate-900 bg-slate-950 object-contain"
+                              />
                             </div>
-                            {n.message && (
-                              <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">{n.message}</div>
-                            )}
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 line-clamp-2 leading-snug">
+                                  {n.unread && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
+                                  <span>{n.title}</span>
+                                </div>
+                                <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0 whitespace-nowrap">{n.time}</span>
+                              </div>
+                              {n.message && (
+                                <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">{n.message}</div>
+                              )}
+                            </div>
                           </div>
                         ))
                       )}

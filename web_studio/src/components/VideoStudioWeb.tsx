@@ -4318,7 +4318,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => setHeadlineFontSize((prev) => Math.min(80, prev + 2))}
+                onClick={() => setHeadlineFontSize((prev) => Math.min(100, prev + 2))}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
                 title="साइज़ बढ़ाएं"
               >
@@ -4337,7 +4337,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           <input
             type="range"
             min={22}
-            max={80}
+            max={100}
             step={1}
             value={headlineFontSize}
             onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
@@ -4346,7 +4346,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           <div className="flex justify-between text-[8px] sm:text-[9px] text-slate-500 font-mono">
             <span>22px</span>
             <span className="text-amber-400 font-bold">72px</span>
-            <span>80px</span>
+            <span>100px</span>
           </div>
         </div>
 
@@ -4472,18 +4472,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         </div>
       </div>
 
-      {/* Interactive Word Highlight Picker & Color Presets (1-2 words auto-highlighted by default) */}
-      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2.5">
+      {/* Interactive Word Highlight Picker & Compact Color Presets */}
+      <div className="p-3 bg-slate-950/90 rounded-xl border border-slate-800 space-y-2">
         <div className="flex items-center justify-between text-xs flex-wrap gap-1.5">
-          <div className="flex flex-col leading-snug">
-            <span className="font-bold text-amber-300 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>हाइलाइट करने के लिए</span>
-            </span>
-            <span className="text-[10px] font-semibold text-slate-300 pl-5">
-              शब्द चयनित रंग में दिखेंगे:
-            </span>
-          </div>
+          <span className="font-bold text-amber-300 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>हाइलाइट करने के लिए कलर:</span>
+          </span>
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-bold text-amber-400">
               {headlineHighlightWords.length} शब्द चुने गए
@@ -4509,29 +4504,40 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             <span>🔒 शब्द हाइलाइट बदलाव व कलर कस्टमाइज़ेशन ADVANCE, PRO और VIP Desk में उपलब्ध है (डिफ़ॉल्ट हाइलाइट सक्रिय)।</span>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-slate-900/90 rounded-lg border border-slate-800">
-            <span className="text-[11px] text-slate-300 font-semibold flex items-center gap-1">
-              <Palette className="w-3.5 h-3.5 text-amber-400" />
-              <span>हाइलाइट रंग:</span>
-            </span>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {HIGHLIGHT_COLOR_PRESETS.map((hc) => {
-                const isSel = headlineHighlightColor.toUpperCase() === hc.color.toUpperCase();
-                return (
-                  <button
-                    key={hc.color}
-                    type="button"
-                    onClick={() => setHeadlineHighlightColor(hc.color)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
-                      isSel ? 'ring-2 ring-amber-400 font-black scale-105 shadow-sm' : 'border-slate-700 opacity-90'
-                    } ${hc.bg} ${hc.text}`}
-                  >
-                    <span>{hc.label}</span>
-                    {isSel && <span>✓</span>}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {HIGHLIGHT_COLOR_PRESETS.map((hc) => {
+              const isSel = headlineHighlightColor.toUpperCase() === hc.color.toUpperCase();
+              return (
+                <button
+                  key={hc.color}
+                  type="button"
+                  onClick={() => setHeadlineHighlightColor(hc.color)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                    isSel
+                      ? 'border-amber-400 bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/60 shadow-sm'
+                      : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                  }`}
+                >
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0"
+                    style={{ backgroundColor: hc.color }}
+                  />
+                  <span className="whitespace-nowrap">{hc.label}</span>
+                </button>
+              );
+            })}
+            <label
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/90 hover:border-slate-600 text-[11px] font-bold text-slate-300 cursor-pointer"
+              title="कस्टम हाइलाइट रंग चुनें"
+            >
+              <input
+                type="color"
+                value={headlineHighlightColor || '#FFE600'}
+                onChange={(e) => setHeadlineHighlightColor(e.target.value)}
+                className="w-4 h-4 rounded border-0 bg-transparent p-0 cursor-pointer"
+              />
+              <span>कस्टम</span>
+            </label>
           </div>
         )}
 

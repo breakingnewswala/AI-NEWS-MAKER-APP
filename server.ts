@@ -7729,11 +7729,16 @@ interface StoredNotification {
   title: string;
   message?: string;
   time: string;
-  timestamp: number;
+  timestamp?: number;
+  createdAt?: number;
   unread: boolean;
-  type: 'news' | 'system' | 'plan' | 'admin' | 'studio';
+  type?: 'news' | 'system' | 'plan' | 'admin' | 'studio' | string;
   targetUserEmail?: string;
   linkTab?: string;
+  newsId?: string;
+  postId?: string;
+  imageUrl?: string;
+  channelLogo?: string;
 }
 
 function cleanGenerateUsername(requestedUsername?: string, fullName?: string, existingUsername?: string, channelNameEn?: string): string {
@@ -10574,9 +10579,13 @@ app.post(["/api/notifications/broadcast", "/api/notifications/alert"], requireAd
       title,
       message: message || "",
       time: new Date().toLocaleTimeString("hi-IN", { hour: "2-digit", minute: "2-digit" }),
+      timestamp: Date.now(),
       unread: true,
+      type: "news",
       newsId: newsId || postId,
       postId: newsId || postId,
+      imageUrl: imageUrl || "",
+      channelLogo: "/icon-192.png",
       linkTab: linkTab || "home",
       targetUserEmail: targetUserEmail || "all",
       createdAt: Date.now(),

@@ -1,5 +1,5 @@
 // Service Worker for Progressive Web App (PWA) & Web Push Notifications
-const CACHE_NAME = 'news-graphic-studio-v2026-12-08-v3';
+const CACHE_NAME = 'news-graphic-studio-v2026-12-08-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -84,10 +84,12 @@ self.addEventListener('push', (event) => {
   }
 
   const title = payload.title || 'AI News Maker';
+  const newsImage = payload.image || payload.imageUrl || payload.thumbnailUrl || '';
   const options = {
     body: payload.message || payload.body || 'नया समाचार अपडेट उपलब्ध है।',
-    icon: payload.icon || '/assets/ai_news_maker_logo.png',
-    badge: '/assets/ai_news_maker_logo.png',
+    icon: payload.icon || '/icon-192.png',
+    badge: payload.badge || '/favicon.png',
+    ...(newsImage ? { image: newsImage } : {}),
     tag: payload.id || `notif_${Date.now()}`,
     data: {
       url: payload.url || (payload.linkTab ? `/?tab=${payload.linkTab}` : '/'),

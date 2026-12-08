@@ -2346,9 +2346,9 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 space-y-5">
-        {/* Dynamic Video Categories Horizontal Filter Bar */}
-        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-2 space-y-5">
+        {/* Dynamic Video Categories Horizontal Filter Bar (Sticky on Mobile & Desktop) */}
+        <div className="sticky top-14 z-30 -mx-3 sm:-mx-6 lg:-mx-8 px-3 sm:px-6 lg:px-8 py-2.5 bg-[#070D1E]/95 backdrop-blur-md border-b border-slate-800/80 flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setSelectedCategoryFilter('all')}

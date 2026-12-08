@@ -5524,9 +5524,8 @@ AI News Maker परिवार में आपका हार्दिक �
         } catch {}
       }
 
-      const supportConvsRaw = Array.from(convMap.values()).filter(
-        (conv) => conv.channelType === "vip_support" || isSupportChannelMetadata(conv.channelPhoneNumberId, conv.channelDisplayNumber)
-      );
+      // Show all regular WhatsApp AI support conversations in the Home floating chat drawer
+      const supportConvsRaw = Array.from(convMap.values());
 
       const enriched = await Promise.all(
         supportConvsRaw.map(async (conv) => {
@@ -5564,9 +5563,10 @@ AI News Maker परिवार में आपका हार्दिक �
       const priorityUnreadCount = enriched.filter((c) => c.isPriorityTier).reduce((sum, c) => sum + (c.unreadCount || 0), 0);
       const supportPhoneNumberId = await resolveSupportPhoneNumberId();
 
+      const regularDisplayNumber = (process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955").trim();
       return res.json({
         success: true,
-        supportNumber: getSupportDisplayNumber(),
+        supportNumber: regularDisplayNumber,
         supportPhoneNumberId,
         totalCount: enriched.length,
         unreadCount: unreadSupportCount,

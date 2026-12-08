@@ -3267,17 +3267,17 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               <button
                 type="button"
                 onClick={() => {
-                  setAdminPendingOnly(!adminPendingOnly);
-                  if (!adminPendingOnly) setAdminPublishedOnly(false);
+                  fetch(getApiUrl('/api/analytics/feed-summary?type=news'))
+                    .then(r => r.json())
+                    .then(d => { if (d.success) setNewsAnalyticsData(d); })
+                    .catch(() => {});
+                  setIsNewsAnalyticsOpen(true);
                 }}
-                className={`py-1.5 px-1 rounded-xl text-center flex items-center justify-center gap-1 active:scale-95 transition shadow-xs cursor-pointer border text-[10px] truncate ${
-                  adminPendingOnly
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
-                    : 'bg-slate-950 text-amber-300 border-slate-800 font-bold'
-                }`}
-                title="लंबित RSS खबरें देखें"
+                className="py-1.5 px-1 rounded-xl text-center flex items-center justify-center gap-1 active:scale-95 transition shadow-xs cursor-pointer border text-[10px] truncate bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white border-blue-500 font-bold"
+                title="न्यूज़ एनालिटिक्स देखें"
               >
-                <span className="truncate">⏳ लंबित ({pendingRssCount})</span>
+                <BarChart3 className="w-3 h-3 text-white shrink-0" />
+                <span className="truncate">एनालिटिक्स</span>
               </button>
             </div>
           </div>
@@ -3434,25 +3434,24 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 <span className="text-[10px] font-bold text-white/90 mt-0.5">कच्ची खबर जोड़ें</span>
               </button>
 
-              {/* Card 2: Pending News */}
+              {/* Card 2: Analytics */}
               <button
                 type="button"
                 onClick={() => {
-                  setAdminPendingOnly(!adminPendingOnly);
-                  if (!adminPendingOnly) setAdminPublishedOnly(false);
+                  fetch(getApiUrl('/api/analytics/feed-summary?type=news'))
+                    .then(r => r.json())
+                    .then(d => { if (d.success) setNewsAnalyticsData(d); })
+                    .catch(() => {});
+                  setIsNewsAnalyticsOpen(true);
                 }}
-                className={`flex flex-col items-center justify-center p-2.5 rounded-xl border shadow-xs active:scale-95 transition-all duration-150 cursor-pointer text-center ${
-                  adminPendingOnly
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
-                    : 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 border-slate-200 dark:border-slate-800'
-                }`}
-                title="लंबित RSS खबरें फ़िल्टर करें"
+                className="flex flex-col items-center justify-center p-2.5 rounded-xl border shadow-xs active:scale-95 transition-all duration-150 cursor-pointer text-center bg-gradient-to-br from-blue-600/20 to-indigo-600/20 text-blue-300 border-blue-500/40"
+                title="न्यूज़ एनालिटिक्स देखें"
               >
-                <div className="flex items-center gap-1 font-black text-sm">
-                  <Clock className={`w-4 h-4 shrink-0 ${adminPendingOnly ? 'text-slate-950' : 'text-amber-500'}`} />
-                  <span>{pendingRssCount}</span>
+                <div className="flex items-center gap-1 font-black text-xs">
+                  <BarChart3 className="w-4 h-4 shrink-0 text-blue-400" />
+                  <span>एनालिटिक्स</span>
                 </div>
-                <span className={`text-[10px] font-bold mt-0.5 ${adminPendingOnly ? 'text-slate-950 font-black' : 'text-slate-500 dark:text-slate-400'}`}>लंबित खबरें</span>
+                <span className="text-[10px] font-bold text-slate-300 mt-0.5">लंबित: {pendingRssCount}</span>
               </button>
 
               {/* Card 3: Refresh Button */}
@@ -4357,8 +4356,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       <FolderTree className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
-                        सक्रिय श्रेणी (Active Category)
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold tracking-wider">
+                        सक्रिय श्रेणी
                       </div>
                       <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
                         {selectedCategory === 'all' ? 'सभी खबरें (समस्त श्रेणियाँ)' : selectedCatName}
@@ -9678,32 +9677,62 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
         );
       })()}
 
-      {/* Local Alerts Preferences Modal (Requirement 9) */}
-      {isLocalAlertModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl text-left">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
-                <MapPin className="w-4 h-4" />
-                <span>लोकल अलर्ट प्राथमिकताएं (Local Alerts)</span>
+      {/* Local Alerts Preferences Modal (Compact Scrollable Card with Sticky Header & Footer) */}
+      {isLocalAlertModalOpen && (() => {
+        const seenStateKeys = new Set<string>();
+        const uniqueStateCats = feedCategories.filter((c) => {
+          if (resolveStateDistricts(c.name).length === 0) return false;
+          const clean = c.name.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim()
+            .replace(/मध्यप्रदेश/g, 'मध्य प्रदेश')
+            .replace(/उत्तरप्रदेश/g, 'उत्तर प्रदेश')
+            .replace(/झारखण्ड/g, 'झारखंड');
+          if (!clean || clean === 'मप्र-छत्तीसगढ़' || seenStateKeys.has(clean)) return false;
+          seenStateKeys.add(clean);
+          return true;
+        });
+
+        const seenCatKeys = new Set<string>();
+        const uniquePrefCats = feedCategories.filter((c) => {
+          if (c.id === 'all' || c.id === 'favorites' || c.id === 'local_alerts') return false;
+          const clean = c.name.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim()
+            .replace(/मध्यप्रदेश/g, 'मध्य प्रदेश')
+            .replace(/उत्तरप्रदेश/g, 'उत्तर प्रदेश')
+            .replace(/झारखण्ड/g, 'झारखंड');
+          if (!clean || clean === 'मप्र-छत्तीसगढ़' || seenCatKeys.has(clean)) return false;
+          seenCatKeys.add(clean);
+          return true;
+        });
+
+        const activePrefState = localAlertPrefs?.state || userState || '';
+        const activePrefDistricts = resolveStateDistricts(activePrefState);
+
+        return (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-slate-900 border-2 border-amber-500/40 rounded-2xl max-w-md w-full max-h-[82vh] flex flex-col overflow-hidden shadow-2xl text-left">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 shrink-0 bg-slate-900">
+              <div className="flex items-center gap-2 text-amber-400 font-black text-sm">
+                <MapPin className="w-4 h-4 shrink-0" />
+                <span>मेरी प्राथमिकताएं (Local Alerts)</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsLocalAlertModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+                className="px-2 py-1 bg-slate-800 hover:bg-red-900/60 text-slate-200 hover:text-white rounded-lg cursor-pointer text-xs font-bold flex items-center gap-1"
+                aria-label="बंद करें"
               >
-                ✕
+                <X className="w-4 h-4" />
+                <span>बंद करें</span>
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-slate-300">
-              <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-2.5">
-                <div className="text-[11px] font-bold text-amber-300">अपना पसंदीदा राज्य व जिला चुनें (Priority Feed):</div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs text-slate-300">
+              <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-2.5">
+                <div className="text-[11px] font-bold text-amber-300">अपना पसंदीदा राज्य व जिला चुनें:</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10px] text-slate-400 mb-1">राज्य चुनें</label>
                     <select
-                      value={localAlertPrefs?.state || userState || ''}
+                      value={activePrefState}
                       onChange={(e) => {
                         const newState = e.target.value;
                         handleSaveLocalAlertPrefs({
@@ -9712,36 +9741,39 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           district: '',
                         });
                       }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-hidden"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:border-amber-400 focus:outline-hidden"
                     >
                       <option value="">सभी राज्य</option>
-                      {feedCategories
-                        .filter((c) => resolveStateDistricts(c.name).length > 0)
-                        .map((c) => {
-                          const cleanStName = c.name.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim();
-                          return (
-                            <option key={c.id} value={cleanStName}>
-                              {c.name}
-                            </option>
-                          );
-                        })}
+                      {uniqueStateCats.map((c) => {
+                        const cleanStName = c.name.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim()
+                          .replace(/मध्यप्रदेश/g, 'मध्य प्रदेश')
+                          .replace(/उत्तरप्रदेश/g, 'उत्तर प्रदेश')
+                          .replace(/झारखण्ड/g, 'झारखंड');
+                        return (
+                          <option key={c.id} value={cleanStName}>
+                            {cleanStName}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">जिला चुनें</label>
+                    <label className="block text-[10px] text-slate-400 mb-1">
+                      जिला चुनें {activePrefDistricts.length > 0 ? `(${activePrefDistricts.length})` : ''}
+                    </label>
                     <select
                       value={localAlertPrefs?.district || userDistrict || ''}
                       onChange={(e) => {
                         handleSaveLocalAlertPrefs({
                           ...localAlertPrefs,
-                          state: localAlertPrefs?.state || userState || '',
+                          state: activePrefState,
                           district: e.target.value,
                         });
                       }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-hidden"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:border-amber-400 focus:outline-hidden"
                     >
-                      <option value="">सभी जिले</option>
-                      {resolveStateDistricts(localAlertPrefs?.state || userState || '').map((dist) => (
+                      <option value="">{activePrefState ? `सभी जिले (${activePrefState})` : 'सभी जिले'}</option>
+                      {activePrefDistricts.map((dist) => (
                         <option key={dist} value={dist}>{dist}</option>
                       ))}
                     </select>
@@ -9752,7 +9784,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               <div>
                 <div className="font-bold text-slate-200 mb-1.5">पसंदीदा श्रेणियां चुनें:</div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {feedCategories.filter((c) => c.id !== 'all' && c.id !== 'favorites' && c.id !== 'local_alerts').map((cat) => {
+                  {uniquePrefCats.map((cat) => {
                     const isSelected = (localAlertPrefs?.categories || []).includes(cat.name);
                     return (
                       <button
@@ -9835,18 +9867,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-800 flex justify-end">
+            <div className="px-4 py-3 border-t border-slate-800 flex justify-end shrink-0 bg-slate-900">
               <button
                 type="button"
                 onClick={() => setIsLocalAlertModalOpen(false)}
                 className="px-4 py-2 bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black text-xs rounded-xl shadow hover:from-amber-400 hover:to-yellow-400 cursor-pointer"
               >
-                पूर्ण (Done)
+                ✓ सहेजें व बंद करें
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Cashfree Payment Modal for Graphic Pack (Component 8) */}
       {cashfreeModalPlan && (

@@ -210,7 +210,7 @@ export const RefundCancellationPolicyPage: React.FC<RefundCancellationPolicyPage
               </div>
               <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-1">
                 <span className="font-bold text-slate-400 block">हेल्पलाइन व WhatsApp सपोर्ट:</span>
-                <span className="font-mono text-white font-bold block">+1 555-706-1955</span>
+                <span className="font-mono text-white font-bold block">+91 9907530001</span>
                 <span className="text-[11px] text-slate-400 block">समय: सोमवार–शनिवार (सुबह 9:00 से रात 8:00 IST)</span>
               </div>
             </div>

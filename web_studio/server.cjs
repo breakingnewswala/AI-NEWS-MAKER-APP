@@ -11640,9 +11640,7 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
         } catch {
         }
       }
-      const supportConvsRaw = Array.from(convMap.values()).filter(
-        (conv) => conv.channelType === "vip_support" || isSupportChannelMetadata(conv.channelPhoneNumberId, conv.channelDisplayNumber)
-      );
+      const supportConvsRaw = Array.from(convMap.values());
       const enriched = await Promise.all(
         supportConvsRaw.map(async (conv) => {
           const phone = conv.waId || conv.customerPhone || "";
@@ -11675,9 +11673,10 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
       const unreadSupportCount = enriched.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
       const priorityUnreadCount = enriched.filter((c) => c.isPriorityTier).reduce((sum, c) => sum + (c.unreadCount || 0), 0);
       const supportPhoneNumberId = await resolveSupportPhoneNumberId();
+      const regularDisplayNumber = (process.env.WHATSAPP_DISPLAY_NUMBER || "+1 555-706-1955").trim();
       return res.json({
         success: true,
-        supportNumber: getSupportDisplayNumber(),
+        supportNumber: regularDisplayNumber,
         supportPhoneNumberId,
         totalCount: enriched.length,
         unreadCount: unreadSupportCount,
@@ -23402,9 +23401,13 @@ app.post(["/api/notifications/broadcast", "/api/notifications/alert"], requireAd
       title,
       message: message || "",
       time: (/* @__PURE__ */ new Date()).toLocaleTimeString("hi-IN", { hour: "2-digit", minute: "2-digit" }),
+      timestamp: Date.now(),
       unread: true,
+      type: "news",
       newsId: newsId || postId,
       postId: newsId || postId,
+      imageUrl: imageUrl || "",
+      channelLogo: "/icon-192.png",
       linkTab: linkTab || "home",
       targetUserEmail: targetUserEmail || "all",
       createdAt: Date.now()

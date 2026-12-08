@@ -7250,8 +7250,8 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Master Admin Floating VIP & PRO WhatsApp Support Bubble (+91 9907530001) */}
-      {isAdminUser && (
+      {/* Home-Screen Only Admin WhatsApp AI Support Bubble */}
+      {isAdminUser && currentTab === 'home' && (
         <AdminVipSupportBubble
           currentUser={currentUser}
           activeTab={currentTab}

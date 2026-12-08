@@ -264,7 +264,7 @@ export const AdminVipSupportBubble: React.FC<AdminVipSupportBubbleProps> = ({
               )}
               <div className="min-w-0">
                 <div className="text-xs font-black text-white flex items-center gap-1.5 truncate">
-                  <span>{selectedConv ? selectedConv.customerName : 'PRO / VIP डायरेक्ट सपोर्ट'}</span>
+                  <span>{selectedConv ? selectedConv.customerName : 'WhatsApp AI सपोर्ट चैट'}</span>
                   {priorityUnreadCount > 0 && !selectedConv && (
                     <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 text-[9px] font-black">
                       {priorityUnreadCount} VIP
@@ -319,10 +319,10 @@ export const AdminVipSupportBubble: React.FC<AdminVipSupportBubbleProps> = ({
                 <div className="p-6 text-center space-y-2">
                   <Sparkles className="w-7 h-7 text-emerald-400/60 mx-auto" />
                   <p className="text-xs font-bold text-slate-300">
-                    {supportNumber} पर अभी कोई नई सपोर्ट चैट नहीं है
+                    WhatsApp AI सपोर्ट ({supportNumber}) पर अभी कोई नई चैट नहीं है
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    जैसे ही कोई PRO या VIP DESK यूज़र मैसेज करेगा, आपको यहाँ व मोबाइल नोटिफिकेशन पर तुरंत अलर्ट मिलेगा।
+                    जैसे ही कोई यूज़र हमारे रेगुलर WhatsApp नंबर पर संदेश भेजेगा, AI ऑटो-चैट और पूरा वार्तालाप यहाँ दिखेगा।
                   </p>
                 </div>
               ) : (
