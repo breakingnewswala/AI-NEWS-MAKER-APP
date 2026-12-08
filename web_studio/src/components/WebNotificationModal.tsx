@@ -60,8 +60,8 @@ export const WebNotificationModal: React.FC<WebNotificationModalProps> = ({
   // Pre-fill from post
   useEffect(() => {
     if (post) {
-      setNotificationTitle(post.title ? `🚨 ब्रेकिंग न्यूज़: ${post.title.slice(0, 60)}` : '🚨 ब्रेकिंग न्यूज़ अलर्ट');
-      setNotificationMessage(post.summary ? post.summary.slice(0, 160) : (post.content || '').slice(0, 160));
+      setNotificationTitle(post.breaking ? '🚨 ब्रेकिंग न्यूज़' : '📰 ताज़ा खबर');
+      setNotificationMessage((post.title || post.summary || (post as any).content || '').slice(0, 180));
       setIsBreakingAlert(Boolean(post.breaking));
     }
   }, [post]);
@@ -181,6 +181,7 @@ export const WebNotificationModal: React.FC<WebNotificationModalProps> = ({
         addNotification({
           title: payload.title,
           message: payload.message,
+          imageUrl: payload.imageUrl,
           newsId: payload.newsId,
           postId: payload.postId,
           linkTab: 'home',

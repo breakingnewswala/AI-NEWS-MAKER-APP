@@ -13,6 +13,7 @@ export interface AppNotification {
   newsId?: string;
   postId?: string;
   videoId?: string;
+  imageUrl?: string;
 }
 
 const STORAGE_KEY = 'ai_news_real_notifications_v1';
@@ -150,6 +151,10 @@ export function addNotification(notif: Omit<AppNotification, 'id' | 'timestamp' 
     unread: notif.unread !== undefined ? notif.unread : true,
     type: notif.type || 'news',
     linkTab: notif.linkTab,
+    newsId: notif.newsId,
+    postId: notif.postId,
+    videoId: notif.videoId,
+    imageUrl: notif.imageUrl,
   };
 
   const seenSoundIds = getSeenSoundNotifIds();
@@ -163,37 +168,46 @@ export function addNotification(notif: Omit<AppNotification, 'id' | 'timestamp' 
 
   // Trigger Native Browser / Service Worker Notification if permitted
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+    const resolvedIcon = full.imageUrl || '/assets/ai_news_maker_logo.png';
+    const resolvedBadge = '/notification-badge.png';
+    const resolvedBody = full.message || 'AI News Maker नया नोटिफिकेशन';
+    const resolvedUrl = full.newsId || full.postId
+      ? `/?newsId=${encodeURIComponent(String(full.newsId || full.postId))}`
+      : (full.linkTab ? `/?tab=${full.linkTab}` : '/');
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.ready.then((reg) => {
         reg.showNotification(full.title, {
-          body: full.message || 'AI News Maker नया नोटिफिकेशन',
-          icon: '/assets/ai_news_maker_logo.png',
-          badge: '/assets/ai_news_maker_logo.png',
+          body: resolvedBody,
+          icon: resolvedIcon,
+          badge: resolvedBadge,
+          ...(full.imageUrl ? { image: full.imageUrl } : {}),
           data: {
-            url: full.linkTab ? `/?tab=${full.linkTab}` : '/',
+            url: resolvedUrl,
+            newsId: full.newsId || full.postId,
             linkTab: full.linkTab || 'home',
           },
-        }).catch(() => {
+        } as any).catch(() => {
           try {
             new Notification(full.title, {
-              body: full.message || 'AI News Maker नया नोटिफिकेशन',
-              icon: '/assets/ai_news_maker_logo.png',
+              body: resolvedBody,
+              icon: resolvedIcon,
             });
           } catch {}
         });
       }).catch(() => {
         try {
           new Notification(full.title, {
-            body: full.message || 'AI News Maker नया नोटिफिकेशन',
-            icon: '/assets/ai_news_maker_logo.png',
+            body: resolvedBody,
+            icon: resolvedIcon,
           });
         } catch {}
       });
     } else {
       try {
         new Notification(full.title, {
-          body: full.message || 'AI News Maker नया नोटिफिकेशन',
-          icon: '/assets/ai_news_maker_logo.png',
+          body: resolvedBody,
+          icon: resolvedIcon,
         });
       } catch {}
     }

@@ -1197,8 +1197,11 @@ export default function App() {
                   if (!suppressPopupOutsideHomeOrVideos) {
                     addNotification({
                       id: `approved_news_${p.id}`,
-                      title: p.breaking ? `🚨 ब्रेकिंग न्यूज़: ${p.title}` : `📰 ताज़ा खबर: ${p.title}`,
-                      message: p.summary || p.title,
+                      title: p.breaking ? '🚨 ब्रेकिंग न्यूज़' : '📰 ताज़ा खबर',
+                      message: p.title || p.summary || 'नया समाचार अपडेट',
+                      imageUrl: p.manualThumbnailUrl || p.imageUrl || p.image || p.thumbnailUrl || '',
+                      newsId: String(p.id),
+                      postId: String(p.id),
                       time: 'अभी-अभी',
                       type: 'news',
                       linkTab: 'home',

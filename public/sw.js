@@ -83,15 +83,19 @@ self.addEventListener('push', (event) => {
     };
   }
 
-  const rawTitle = String(payload.title || 'AI News Maker').replace(/^📰\s*ताज़ा\s*खबर:\s*/u, '').trim();
+  const incomingTitle = String(payload.title || '📰 ताज़ा खबर').trim();
+  const isBreakingNotif = incomingTitle.includes('ब्रेकिंग');
+  const strippedHeadline = incomingTitle.replace(/^(?:🚨|📰)?\s*(?:ब्रेकिंग\s*न्यूज़|ताज़ा\s*खबर)\s*[:\-–]\s*/u, '').trim();
+  const rawTitle = strippedHeadline
+    ? (isBreakingNotif ? '🚨 ब्रेकिंग न्यूज़' : '📰 ताज़ा खबर')
+    : incomingTitle;
   const newsImage = payload.image || payload.imageUrl || payload.thumbnailUrl || '';
-  const bodyText = payload.headlineOnly
-    ? ''
-    : String(payload.subHeadline || (newsImage ? '' : (payload.message || payload.body || ''))).trim();
+  const rawBody = String(payload.subHeadline || payload.message || payload.body || strippedHeadline || '').trim();
+  const bodyText = rawBody || strippedHeadline;
   const options = {
     body: bodyText,
-    icon: newsImage || payload.icon || '/icon-192.png',
-    badge: payload.badge || '/favicon.png',
+    icon: newsImage || payload.icon || '/assets/ai_news_maker_logo.png',
+    badge: payload.badge || '/notification-badge.png',
     ...(newsImage ? { image: newsImage } : {}),
     actions: [{ action: 'share', title: '📲 शेयर करें' }],
     tag: payload.id || `notif_${Date.now()}`,
