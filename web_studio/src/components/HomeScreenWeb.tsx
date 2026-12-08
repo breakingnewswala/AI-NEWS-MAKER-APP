@@ -3267,17 +3267,17 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               <button
                 type="button"
                 onClick={() => {
-                  fetch(getApiUrl('/api/analytics/feed-summary?type=news'))
-                    .then(r => r.json())
-                    .then(d => { if (d.success) setNewsAnalyticsData(d); })
-                    .catch(() => {});
-                  setIsNewsAnalyticsOpen(true);
+                  setAdminPendingOnly(!adminPendingOnly);
+                  if (!adminPendingOnly) setAdminPublishedOnly(false);
                 }}
-                className="py-1.5 px-1 rounded-xl text-center flex items-center justify-center gap-1 active:scale-95 transition shadow-xs cursor-pointer border text-[10px] truncate bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white border-blue-500 font-bold"
-                title="न्यूज़ एनालिटिक्स देखें"
+                className={`py-1.5 px-1 rounded-xl text-center flex items-center justify-center gap-1 active:scale-95 transition shadow-xs cursor-pointer border text-[10px] truncate ${
+                  adminPendingOnly
+                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                    : 'bg-slate-950 text-amber-300 border-slate-800 font-bold'
+                }`}
+                title="लंबित RSS खबरें देखें"
               >
-                <BarChart3 className="w-3 h-3 text-white shrink-0" />
-                <span className="truncate">एनालिटिक्स</span>
+                <span className="truncate">⏳ लंबित ({pendingRssCount})</span>
               </button>
             </div>
           </div>
@@ -9196,40 +9196,37 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
         {/* Floating Back to Top Button */}
       {/* News Approval & Pre-Publish Configuration Modal */}
       {pendingApprovalPost && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border-2 border-emerald-500/40 rounded-2xl w-full max-w-[92vw] sm:max-w-md max-h-[82vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
-            <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-black">
-                  <Check className="w-5 h-5 text-emerald-400" />
+            <div className="px-4 py-3 border-b border-slate-800 bg-slate-950/90 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-black shrink-0">
+                  <Check className="w-4 h-4 text-emerald-400" />
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-black text-white">
+                  <h3 className="text-sm font-black text-white">
                     स्वीकृति एवं प्रकाशन पूर्व सेटिंग्स
                   </h3>
-                  <p className="text-[11px] text-slate-400">
-                    खबर प्रकाशित करने से पहले फोटो टैग और ग्राफिक लेआउट चुनें
-                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setPendingApprovalPost(null)}
-                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+                className="w-7 h-7 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Body */}
-            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+            <div className="p-4 space-y-3 flex-1 overflow-y-auto">
               {/* News Preview Snippet */}
-              <div className="p-3 bg-slate-950/90 border border-slate-800 rounded-xl flex items-center gap-3">
+              <div className="p-2.5 bg-slate-950/90 border border-slate-800 rounded-xl flex items-center gap-2.5">
                 <img
                   src={getPostThumbnail(pendingApprovalPost)}
                   alt=""
-                  className="w-14 h-14 object-cover rounded-lg border border-slate-700 shrink-0"
+                  className="w-12 h-12 object-cover rounded-lg border border-slate-700 shrink-0"
                   referrerPolicy="no-referrer"
                   onError={(e) => {
                     const currentSrc = (e.target as HTMLImageElement).src || '';
@@ -9245,17 +9242,17 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   <span className="text-[10px] text-amber-400 font-bold block truncate">
                     स्रोत: {cleanViewerChannel(pendingApprovalPost.sourceChannel)}
                   </span>
-                  <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug">
+                  <h4 className="text-xs font-bold text-white line-clamp-2 leading-snug">
                     {cleanViewerHeadline(pendingApprovalPost.title)}
                   </h4>
                 </div>
               </div>
 
-              {/* 0. Category & Optional District Sub-Category Selection */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-950/80 border border-slate-800 rounded-xl">
+              {/* 0. Category & Sub-Category on Single Row */}
+              <div className="grid grid-cols-2 gap-2 p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl">
                 <div>
-                  <label className="text-[11px] font-black text-amber-400 block mb-1">
-                    📂 कैटेगरी (Category):
+                  <label className="text-[10px] font-black text-amber-400 block mb-1 truncate">
+                    📂 कैटेगरी:
                   </label>
                   <select
                     value={approvalCategory}
@@ -9263,7 +9260,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       setApprovalCategory(e.target.value);
                       setApprovalSubCategory('');
                     }}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-hidden cursor-pointer"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white focus:border-amber-400 focus:outline-hidden cursor-pointer"
                   >
                     {feedCategories.filter((c) => c.id !== 'all' && c.id !== 'favorites').map((c, idx) => (
                       <option key={`${c.id}-${idx}`} value={c.id}>{c.name}</option>
@@ -9271,8 +9268,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] font-black text-emerald-300 block mb-1">
-                    📍 सब-कैटेगरी / ज़िला (वैकल्पिक — ज़िला अलर्ट हेतु):
+                  <label className="text-[10px] font-black text-emerald-300 block mb-1 truncate">
+                    📍 सब-कैटेगरी / ज़िला:
                   </label>
                   {(() => {
                     const appCatObj = feedCategories.find((c) => c.id === approvalCategory || c.name === approvalCategory);
@@ -9281,9 +9278,9 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       <select
                         value={approvalSubCategory}
                         onChange={(e) => setApprovalSubCategory(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-hidden cursor-pointer"
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white focus:border-emerald-400 focus:outline-hidden cursor-pointer"
                       >
-                        <option value="">-- कोई नहीं / पूरे राज्य के लिए --</option>
+                        <option value="">सभी जिले</option>
                         {appDists.map((d) => (
                           <option key={d} value={d}>{d}</option>
                         ))}
@@ -9293,67 +9290,63 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                         type="text"
                         value={approvalSubCategory}
                         onChange={(e) => setApprovalSubCategory(e.target.value)}
-                        placeholder="वैकल्पिक ज़िला / उप-श्रेणी लिखें..."
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-hidden"
+                        placeholder="वैकल्पिक..."
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white focus:border-emerald-400 focus:outline-hidden"
                       />
                     );
                   })()}
                 </div>
               </div>
 
-              {/* 1. Photo Tag Selection */}
-              <div className="space-y-2">
-                <label className="text-xs font-black text-amber-400 flex items-center gap-1.5">
-                  <span>🏷️</span>
-                  <span>फोटो टैग चयन (Photo Tag):</span>
+              {/* 1. Photo Tag Selection (Single Line, Compact) */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-black text-amber-400 flex items-center gap-1">
+                  <span>🏷️ फोटो टैग चयन:</span>
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: 'NONE' as const, label: 'कोई नहीं / सामान्य', desc: 'मूल स्रोत फोटो' },
-                    { id: 'AI_GENERATED' as const, label: 'AI जनरेटेड', desc: 'एआई जनरेटेड फोटो' },
-                    { id: 'SYMBOLIC' as const, label: 'प्रतीकात्मक फोटो', desc: 'सांकेतिक फोटो' },
+                    { id: 'NONE' as const, label: 'कोई नहीं' },
+                    { id: 'AI_GENERATED' as const, label: 'AI जनरेटेड' },
+                    { id: 'SYMBOLIC' as const, label: 'प्रतीकात्मक' },
                   ].map((tag) => (
                     <button
                       key={tag.id}
                       type="button"
                       onClick={() => setApprovalPhotoTag(tag.id)}
-                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                      className={`py-2 px-1.5 rounded-xl border text-center transition cursor-pointer ${
                         approvalPhotoTag === tag.id
                           ? 'border-amber-400 bg-amber-500/20 text-white shadow-sm ring-1 ring-amber-400/50'
-                          : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
+                          : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <span className="text-xs font-bold block text-white">{tag.label}</span>
-                      <span className="text-[10px] text-slate-400 mt-1 block">{tag.desc}</span>
+                      <span className="text-[11px] font-bold block truncate">{tag.label}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* 2. Layout Mode Selection */}
-              <div className="space-y-2">
-                <label className="text-xs font-black text-amber-400 flex items-center gap-1.5">
-                  <span>📐</span>
-                  <span>लेआउट प्रारूप (Graphic Layout):</span>
+              {/* 2. Layout Mode Selection (Single Line, Compact) */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-black text-amber-400 flex items-center gap-1">
+                  <span>📐 लेआउट प्रारूप:</span>
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: 'single' as CardLayout, label: 'सिंगल फोटो', desc: '1 मुख्य फोटो' },
-                    { id: 'double' as CardLayout, label: 'दो फोटो', desc: '50-50 दो फोटो' },
-                    { id: 'inset-circle' as CardLayout, label: '1 फोटो + 1 सर्कल', desc: 'फ्लोटिंग सर्कल' },
+                    { id: 'single' as CardLayout, label: 'सिंगल फोटो' },
+                    { id: 'double' as CardLayout, label: 'दो फोटो' },
+                    { id: 'inset-circle' as CardLayout, label: '1 फोटो + 1 सर्कल' },
                   ].map((lay) => (
                     <button
                       key={lay.id}
                       type="button"
                       onClick={() => setApprovalLayoutMode(lay.id)}
-                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                      className={`py-2 px-1.5 rounded-xl border text-center transition cursor-pointer ${
                         approvalLayoutMode === lay.id
                           ? 'border-emerald-400 bg-emerald-500/20 text-white shadow-sm ring-1 ring-emerald-400/50'
-                          : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
+                          : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <span className="text-xs font-bold block text-white">{lay.label}</span>
-                      <span className="text-[10px] text-slate-400 mt-1 block">{lay.desc}</span>
+                      <span className="text-[11px] font-bold block truncate">{lay.label}</span>
                     </button>
                   ))}
                 </div>
@@ -9707,12 +9700,12 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
         const activePrefDistricts = resolveStateDistricts(activePrefState);
 
         return (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-slate-900 border-2 border-amber-500/40 rounded-2xl max-w-md w-full max-h-[82vh] flex flex-col overflow-hidden shadow-2xl text-left">
+        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border-2 border-amber-500/40 rounded-2xl max-w-[92vw] sm:max-w-md w-full max-h-[76vh] flex flex-col overflow-hidden shadow-2xl text-left">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 shrink-0 bg-slate-900">
               <div className="flex items-center gap-2 text-amber-400 font-black text-sm">
                 <MapPin className="w-4 h-4 shrink-0" />
-                <span>मेरी प्राथमिकताएं (Local Alerts)</span>
+                <span>मेरी प्राथमिकताएं</span>
               </div>
               <button
                 type="button"

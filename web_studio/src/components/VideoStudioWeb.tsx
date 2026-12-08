@@ -3761,7 +3761,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     // 1. Valid video
     const hasVideo = Boolean((videoUrl && videoUrl.trim()) || (clips.length > 0 && clips.some((c) => c.url && c.url.trim())));
     if (!hasVideo) {
-      missing.push({ key: 'video', label: 'वीडियो जोड़ें (Add Video)', step: 1 });
+      missing.push({ key: 'video', label: 'वीडियो जोड़ें', step: 1 });
     }
 
     // 2. Aspect ratio
@@ -3785,7 +3785,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
     // 5. Headline entered (trimmed non-empty)
     const hasHeadline = Boolean(headline && headline.trim().length > 0);
     if (!hasHeadline) {
-      missing.push({ key: 'headline', label: 'मुख्य हेडलाइन दर्ज करें (Headline Required)', step: 3 });
+      missing.push({ key: 'headline', label: 'मुख्य हेडलाइन दर्ज करें', step: 3 });
     }
 
     // 6. Location entered (required only when showLocation is ON)
@@ -4213,7 +4213,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         <div className="flex items-center justify-between text-xs text-slate-300 font-bold flex-wrap gap-2">
           <div className="flex items-center gap-1.5">
             <Type className="w-3.5 h-3.5 text-amber-400" />
-            <span>हेडलाइन फ़ॉन्ट (Font Family):</span>
+            <span>हेडलाइन फ़ॉन्ट:</span>
             <span className="text-amber-300 font-mono text-[11px] font-bold px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
               {headlineFontFamily}
             </span>
@@ -7632,7 +7632,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           3
                         );
                         const isF1RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test((headlineFontFamily || '').trim());
-                        const f1DomFontPx = Math.max(12, Math.min(28, Math.round(headlineFontSize * 0.34 * (isF1RegDevanagari ? 1.10 : 1.0))));
+                        const f1DomFontPx = isF1Default
+                          ? Math.max(20, Math.min(34, Math.round(headlineFontSize * 0.40)))
+                          : Math.max(14, Math.min(34, Math.round(headlineFontSize * 0.36 * (isF1RegDevanagari ? 1.10 : 1.0))));
                         return f1DomLines.map((line, idx) => (
                           <h3
                             key={idx}
@@ -8812,11 +8814,10 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   </div>
                 )}
 
-                {/* Step 7 Layout Hierarchy: On Mobile Step 7, replace upper Download button with Caption button so bottom bar remains the single Download button */}
+                {/* Step 7: Show both Download & Caption buttons on Mobile and Desktop */}
                 {quickStep === 7 ? (
                   <div className="flex flex-col gap-2.5 w-full">
-                    {!isMobile && (
-                      completedDownloadUrl && !(typeof window !== 'undefined' && (window as any).AndroidBridge) ? (
+                    {completedDownloadUrl && !(typeof window !== 'undefined' && (window as any).AndroidBridge) ? (
                         <a
                           href={completedDownloadUrl}
                           download={completedDownloadFilename || generateVideoDownloadFileName('webm')}
@@ -8848,12 +8849,11 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               : completedDownloadUrl
                               ? `✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`
                               : quickVideoValidation.isValid
-                              ? '🚀 फुल HD वीडियो डाउनलोड करें (1080p)'
+                              ? '🚀 फुल HD वीडियो डाउनलोड करें'
                               : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
                           </span>
                         </button>
-                      )
-                    )}
+                      )}
 
                     {quickStep === 7 && (
                       <button
@@ -10335,7 +10335,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         {isExporting
                           ? 'वीडियो रेंडर हो रहा है...'
                           : quickVideoValidation.isValid
-                          ? '🚀 फुल HD वीडियो डाउनलोड करें (Download 1080p)'
+                          ? '🚀 फुल HD वीडियो डाउनलोड करें'
                           : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} आवश्यक फ़ील्ड बाकी)`}
                       </span>
                     </button>

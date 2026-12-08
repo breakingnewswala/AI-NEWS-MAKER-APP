@@ -2623,10 +2623,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
             <form onSubmit={handleAdminSubmitVideo} className="space-y-5">
               {/* Single vs Double Video Mode Selector */}
               <div className="p-3 bg-slate-950 rounded-xl border border-purple-500/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-purple-300">वीडियो मोड चुनें (Single vs Double Video):</span>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-black text-purple-300">वीडियो मोड चुनें:</span>
                   <span className="text-[10px] text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded border border-purple-500/30 font-bold">
-                    Double Video = Pro & VIP Desk Only • समान अवधि अनिवार्य
+                    डबल वीडियो (PRO व VIP डेस्क) • समान अवधि अनिवार्य
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -2637,7 +2637,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                       !adminIsDoubleVideo ? 'bg-amber-500/20 border-amber-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-400'
                     }`}
                   >
-                    सिंगल वीडियो (Single Video)
+                    सिंगल वीडियो
                   </button>
                   <button
                     type="button"
@@ -2646,7 +2646,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                       adminIsDoubleVideo ? 'bg-purple-500/20 border-purple-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-400'
                     }`}
                   >
-                    डबल वीडियो (Video 1 + Video 2)
+                    डबल वीडियो (1 + 2)
                   </button>
                 </div>
               </div>
@@ -2706,7 +2706,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                         </span>
                         {!adminIsDoubleVideo && (
                           <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                            0 MB स्टोरेज • Single Video
+                            0 MB स्टोरेज • सिंगल वीडियो
                           </span>
                         )}
                       </div>
@@ -2938,7 +2938,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               <div className="p-3.5 bg-emerald-950/25 rounded-xl border border-emerald-500/40 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-black text-emerald-300">
-                    📋 ChatGPT मैटर पेस्ट करें (1-Click में Title, Caption, Location व 4 Headlines भरें):
+                    📋 स्मार्ट मैटर पेस्ट करें (एक क्लिक में शीर्षक, कैप्शन, लोकेशन व 4 हेडलाइंस भरें):
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <button
@@ -2974,7 +2974,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 <textarea
                   rows={3}
                   value={chatGptPasteText}
-                  placeholder="ChatGPT से कॉपी किया गया पूरा टेक्स्ट यहाँ पेस्ट करें (शीर्षक, कैप्शन, लोकेशन और 4 हेडलाइंस स्पेस के साथ)..."
+                  placeholder="AI से कॉपी किया गया पूरा हिंदी टेक्स्ट यहाँ पेस्ट करें (शीर्षक, कैप्शन, लोकेशन और 4 हेडलाइंस)..."
                   onChange={(e) => {
                     const raw = e.target.value;
                     setChatGptPasteText(raw);
@@ -3187,7 +3187,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                       <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[11px] font-black">
                         6
                       </span>
-                      <span>वीडियो विजिबिलिटी क्षेत्र चुनें (4:5 Core Region Selection):</span>
+                      <span>वीडियो विजिबिलिटी क्षेत्र चुनें:</span>
                     </label>
 
                     <label className="flex items-center gap-2 cursor-pointer bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 hover:border-slate-700">
@@ -3246,9 +3246,9 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                           <div className="flex items-center gap-2">
                             <span className="text-[11px] font-bold text-slate-400">क्विक प्रीसेट:</span>
                             {[
-                              { label: 'शीर्ष (Top)', val: 5 },
-                              { label: 'मध्य (Center)', val: 30 },
-                              { label: 'तल (Bottom)', val: 80 },
+                              { label: 'शीर्ष', val: 5 },
+                              { label: 'मध्य', val: 30 },
+                              { label: 'तल', val: 80 },
                             ].map((preset) => (
                               <button
                                 key={preset.val}
