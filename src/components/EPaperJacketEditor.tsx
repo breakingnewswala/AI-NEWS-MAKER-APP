@@ -31,7 +31,7 @@ import { EPaperAdControl } from './EPaperAdControl';
 interface EPaperJacketEditorProps {
   card: NewsCardData;
   onChange: (updates: Partial<NewsCardData>) => void;
-  activeSection?: 'ai-pressnote' | 'content' | 'photos' | 'ads' | 'caption';
+  activeSection?: 'ai-pressnote' | 'content' | 'theme' | 'photos' | 'ads' | 'caption';
   hideInternalTabs?: boolean;
 }
 
@@ -41,7 +41,7 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
   activeSection = 'ai-pressnote',
   hideInternalTabs = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'ai-pressnote' | 'content' | 'photos' | 'ads' | 'caption'>(activeSection);
+  const [activeTab, setActiveTab] = useState<'ai-pressnote' | 'content' | 'theme' | 'photos' | 'ads' | 'caption'>(activeSection);
 
   React.useEffect(() => {
     if (activeSection) {
@@ -271,7 +271,7 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
     <div className="space-y-4">
       {/* Tab Navigation */}
       {!hideInternalTabs && (
-        <div className="grid grid-cols-5 gap-1 p-1 bg-neutral-950/80 rounded-xl border border-neutral-800">
+        <div className="grid grid-cols-6 gap-1 p-1 bg-neutral-950/80 rounded-xl border border-neutral-800">
         <button
           type="button"
           onClick={() => setActiveTab('ai-pressnote')}
@@ -295,6 +295,18 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
         >
           <Type className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">खबर</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('theme')}
+          className={`py-2 px-1 text-[11px] font-bold rounded-lg flex flex-col sm:flex-row items-center justify-center gap-1 transition-all cursor-pointer ${
+            activeTab === 'theme'
+              ? 'bg-red-600 text-white shadow-md'
+              : 'text-neutral-400 hover:text-white hover:bg-neutral-900'
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">थीम/कॉलम</span>
         </button>
         <button
           type="button"
@@ -483,144 +495,9 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
         </div>
       )}
 
-      {/* 2. CONTENT EDIT TAB */}
+      {/* 2. CONTENT EDIT TAB (Clean: Headline, Sub-Headline, Byline, Story Body, Quote, Highlights) */}
       {activeTab === 'content' && (
         <div className="space-y-3.5">
-          {/* Authentic Newspaper Theme & Typography Section */}
-          <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-3 shadow-sm">
-            <div className="flex items-center justify-between border-b border-neutral-800 pb-2">
-              <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                <span>अखबार रियलिस्टिक थीम व फॉन्ट शैली (Authentic Newspaper Print)</span>
-              </span>
-              <span className="text-[10px] text-neutral-400">दैनिक भास्कर व अमर उजाला स्टाइल</span>
-            </div>
-
-            {/* Font Family Selector */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-neutral-300 block">
-                प्रामाणिक अखबार फॉन्ट (Authentic Devanagari Typography):
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {[
-                  {
-                    id: 'serif-traditional',
-                    title: 'पारंपरिक सेरिफ़',
-                    fontName: 'Noto Serif',
-                    desc: 'दैनिक भास्कर व अमर उजाला',
-                    badge: 'अनुशंसित',
-                  },
-                  {
-                    id: 'serif-martel',
-                    title: 'मार्टेल सेरिफ़',
-                    fontName: 'Martel Serif',
-                    desc: 'प्रीमियम संपादकीय लुक',
-                    badge: 'संपादकीय',
-                  },
-                  {
-                    id: 'sans-modern',
-                    title: 'आधुनिक संस',
-                    fontName: 'Noto Sans',
-                    desc: 'क्रिस्प डिजिटल ई-पेपर',
-                    badge: 'मॉडर्न',
-                  },
-                  {
-                    id: 'baloo',
-                    title: 'बालू 2',
-                    fontName: 'Baloo 2',
-                    desc: 'राउंडेड डिस्प्ले',
-                    badge: 'क्लासिक',
-                  },
-                ].map((f) => {
-                  const currentFont = card.epaperFontFamily || 'serif-traditional';
-                  const isSel = currentFont === f.id;
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => onChange({ epaperFontFamily: f.id as any })}
-                      className={`p-2 rounded-lg border text-left cursor-pointer transition-all ${
-                        isSel
-                          ? 'bg-amber-400/15 border-amber-400 text-white shadow-sm'
-                          : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-neutral-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-white leading-tight">{f.title}</span>
-                        <span className={`text-[8px] px-1 py-0.2 rounded font-bold ${
-                          isSel ? 'bg-amber-400 text-neutral-950' : 'bg-neutral-800 text-neutral-400'
-                        }`}>
-                          {f.badge}
-                        </span>
-                      </div>
-                      <p className="text-[9px] text-neutral-400 mt-1 leading-snug">{f.desc}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Paper Theme & Drop Cap Toggles */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              {/* Paper Tone */}
-              <div>
-                <label className="text-[11px] font-bold text-neutral-300 block mb-1">
-                  कागज की रंगत (Paper Tone):
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onChange({ epaperTheme: 'subtle-cream' })}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                      (card.epaperTheme || 'subtle-cream') === 'subtle-cream'
-                        ? 'bg-amber-900/30 border-amber-400 text-amber-200 shadow'
-                        : 'bg-neutral-950 border-neutral-800 text-neutral-400'
-                    }`}
-                  >
-                    <span>📜</span>
-                    <span>न्यूजप्रिंट क्रीम (ऑफ-व्हाइट)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChange({ epaperTheme: 'pure-white' })}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                      card.epaperTheme === 'pure-white'
-                        ? 'bg-neutral-800 border-white text-white shadow'
-                        : 'bg-neutral-950 border-neutral-800 text-neutral-400'
-                    }`}
-                  >
-                    <span>📄</span>
-                    <span>प्योर व्हाइट</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Drop Cap Toggle */}
-              <div>
-                <label className="text-[11px] font-bold text-neutral-300 block mb-1">
-                  अखबार ड्रॉप कैप (Drop Cap):
-                </label>
-                <button
-                  type="button"
-                  onClick={() => onChange({ epaperDropCap: !(card.epaperDropCap ?? true) })}
-                  className={`w-full py-1.5 px-2 rounded-lg text-xs font-bold border flex items-center justify-between cursor-pointer transition-all ${
-                    (card.epaperDropCap ?? true)
-                      ? 'bg-emerald-950/40 border-emerald-500 text-emerald-300'
-                      : 'bg-neutral-950 border-neutral-800 text-neutral-400'
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5">
-                    <span className="font-serif font-black text-sm text-red-500 bg-neutral-900 px-1 rounded">अ</span>
-                    <span>पहला अक्षर बड़ा (अखबार ड्रॉप कैप)</span>
-                  </span>
-                  <span className="text-[10px] uppercase font-mono font-bold">
-                    {(card.epaperDropCap ?? true) ? 'सक्रिय (ON)' : 'बंद (OFF)'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-
           {/* Kicker / Category Ribbon */}
           <div>
             <label className="text-[11px] font-bold text-neutral-300 mb-1 block">
@@ -721,72 +598,6 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               placeholder="उदा. 📢 अब आप भी भेजें अपनी खबर हम तक: 96698-02408"
               className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-red-300 font-bold focus:outline-none focus:border-red-500 font-['Baloo_2']"
             />
-            <p className="text-[10px] text-neutral-400 mt-1">
-              यहाँ रिपोर्टर के नाम के साथ अपना व्हाट्सएप्प नंबर या संदेश लिख सकते हैं जो पाठकों को खबर भेजने हेतु प्रेरित करेगा।
-            </p>
-          </div>
-
-          {/* Story Column Layout Selector */}
-          <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
-                <span>📰</span>
-                <span>अखबार खबर का कॉलम लेआउट (Justified Format):</span>
-              </label>
-              <span className="text-[10px] text-emerald-400 font-semibold bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.5 rounded">
-                100% Justified
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {[
-                {
-                  id: '2_equal_cols',
-                  title: '2 समान कॉलम (Continuous)',
-                  desc: 'पूरी खबर 2 बराबर कॉलम में (फोटो के नीचे)',
-                  icon: '⚖️',
-                },
-                {
-                  id: '2_cols_with_quote',
-                  title: '2 कॉलम + अधिकारी/नेता का बयान',
-                  desc: 'कॉलम 2 में बयान बॉक्स + खबर',
-                  icon: '💬',
-                },
-                {
-                  id: '2_cols_with_highlights',
-                  title: '2 कॉलम + मुख्य बिंदु',
-                  desc: 'कॉलम 2 में अहम बिंदु इनसेट बॉक्स',
-                  icon: '📌',
-                },
-                {
-                  id: 'story_with_highlights',
-                  title: 'बाएं पूरी खबर + दाएं बिंदु (क्लासिक)',
-                  desc: 'बाएं 60% खबर, दाएं पूरा इनसेट बॉक्स',
-                  icon: '📑',
-                },
-              ].map((opt) => {
-                const currentStoryLayout = card.epaperStoryLayout || '2_equal_cols';
-                const isSelected = currentStoryLayout === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChange({ epaperStoryLayout: opt.id as any })}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-red-600/20 border-red-500 text-white shadow-md'
-                        : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:border-neutral-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-base">{opt.icon}</span>
-                      <span className="text-xs font-bold text-white leading-tight">{opt.title}</span>
-                    </div>
-                    <p className="text-[10px] text-neutral-400 mt-1 leading-snug">{opt.desc}</p>
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {/* Leader / Official Quote Box */}
@@ -865,75 +676,6 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               placeholder="पूरी खबर का विवरण (उदा. निवाड़ी (विशेष संवाददाता): शहर के मुख्य तिराहे पर देर रात...)"
               className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-xs text-neutral-200 leading-relaxed focus:outline-none focus:border-red-500 font-['Noto_Serif_Devanagari',serif]"
             />
-
-            {/* Quick Size Presets & Auto-Fit */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
-              <span className="text-[10px] text-neutral-400 font-medium">त्वरित साइज:</span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const wordCount = (card.epaperArticleBody || '').trim().split(/\s+/).filter(Boolean).length;
-                    const hasBottomStrip = card.epaperAd?.showAd && card.epaperAd.placement === 'bottom_strip';
-                    let idealSize = 17;
-                    if (wordCount > 180) idealSize = 14;
-                    else if (wordCount > 130) idealSize = 15;
-                    else if (wordCount > 95) idealSize = 16;
-                    else if (wordCount > 65) idealSize = 17;
-                    else if (wordCount > 40) idealSize = 19;
-                    else idealSize = 21;
-
-                    if (hasBottomStrip && idealSize > 14) {
-                      idealSize -= 1;
-                    }
-                    onChange({ epaperFontSize: idealSize });
-                  }}
-                  className="px-2 py-0.5 rounded text-[10px] font-bold border border-yellow-500/60 bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 cursor-pointer transition-all flex items-center gap-1"
-                  title="खबर की लंबाई व विज्ञापन के अनुसार स्वतः सर्वश्रेष्ठ साइज सेट करें"
-                >
-                  ⚡ ऑटो-फिट
-                </button>
-                {[
-                  { size: 15, label: '15px (अधिक खबर)' },
-                  { size: 17, label: '17px (मानक अखबार)' },
-                  { size: 20, label: '20px (बड़ा व स्पष्ट)' },
-                ].map((preset) => {
-                  const current = card.epaperFontSize || 17;
-                  const isSel = current === preset.size;
-                  return (
-                    <button
-                      key={preset.size}
-                      type="button"
-                      onClick={() => onChange({ epaperFontSize: preset.size })}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition-all ${
-                        isSel
-                          ? 'bg-amber-400 text-neutral-950 border-amber-400 shadow-sm'
-                          : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Fine Slider */}
-            <div className="flex items-center gap-2 mt-2 px-1">
-              <span className="text-[10px] text-neutral-500 font-mono">14px</span>
-              <input
-                type="range"
-                min={14}
-                max={24}
-                value={card.epaperFontSize || 17}
-                onChange={(e) => onChange({ epaperFontSize: parseInt(e.target.value, 10) })}
-                className="flex-1 accent-amber-400 cursor-pointer"
-              />
-              <span className="text-[10px] text-neutral-500 font-mono">24px</span>
-            </div>
-            <p className="text-[10px] text-neutral-400 mt-1">
-              💡 <b>सुझाव:</b> 90 से 130 शब्दों की खबर 17px पर दोनों कॉलम में पूरी तरह फिट होकर बिना कटे स्पष्ट दिखती है।
-            </p>
           </div>
 
           {/* Highlights / Inset Box */}
@@ -984,6 +726,269 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* 2B. THEME, TYPOGRAPHY & COLUMN LAYOUT TAB */}
+      {activeTab === 'theme' && (
+        <div className="space-y-3.5">
+          {/* Authentic Newspaper Theme & Typography Section */}
+          <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-3 shadow-sm">
+            <div className="flex items-center justify-between border-b border-neutral-800 pb-2">
+              <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                <span>अखबार रियलिस्टिक थीम व फॉन्ट शैली</span>
+              </span>
+              <span className="text-[10px] text-neutral-400">दैनिक भास्कर व अमर उजाला स्टाइल</span>
+            </div>
+
+            {/* Font Family Selector */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-neutral-300 block">
+                प्रामाणिक अखबार फॉन्ट (Devanagari Typography):
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  {
+                    id: 'serif-traditional',
+                    title: 'पारंपरिक सेरिफ़',
+                    desc: 'दैनिक भास्कर व अमर उजाला',
+                    badge: 'अनुशंसित',
+                  },
+                  {
+                    id: 'serif-martel',
+                    title: 'मार्टेल सेरिफ़',
+                    desc: 'प्रीमियम संपादकीय लुक',
+                    badge: 'संपादकीय',
+                  },
+                  {
+                    id: 'sans-modern',
+                    title: 'आधुनिक संस',
+                    desc: 'क्रिस्प डिजिटल ई-पेपर',
+                    badge: 'मॉडर्न',
+                  },
+                  {
+                    id: 'baloo',
+                    title: 'बालू 2',
+                    desc: 'राउंडेड डिस्प्ले',
+                    badge: 'क्लासिक',
+                  },
+                ].map((f) => {
+                  const currentFont = card.epaperFontFamily || 'serif-traditional';
+                  const isSel = currentFont === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => onChange({ epaperFontFamily: f.id as any })}
+                      className={`p-2 rounded-lg border text-left cursor-pointer transition-all ${
+                        isSel
+                          ? 'bg-amber-400/15 border-amber-400 text-white shadow-sm'
+                          : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-white leading-tight">{f.title}</span>
+                        <span className={`text-[8px] px-1 py-0.2 rounded font-bold ${
+                          isSel ? 'bg-amber-400 text-neutral-950' : 'bg-neutral-800 text-neutral-400'
+                        }`}>
+                          {f.badge}
+                        </span>
+                      </div>
+                      <p className="text-[9px] text-neutral-400 mt-1 leading-snug">{f.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Paper Theme & Drop Cap Toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <div>
+                <label className="text-[11px] font-bold text-neutral-300 block mb-1">
+                  अखबार की रंगत (Paper Tone):
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ epaperTheme: 'subtle-cream' })}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      (card.epaperTheme || 'subtle-cream') === 'subtle-cream'
+                        ? 'bg-amber-900/30 border-amber-400 text-amber-200 shadow'
+                        : 'bg-neutral-950 border-neutral-800 text-neutral-400'
+                    }`}
+                  >
+                    <span>📜</span>
+                    <span>न्यूजप्रिंट क्रीम</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ epaperTheme: 'pure-white' })}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      card.epaperTheme === 'pure-white'
+                        ? 'bg-neutral-800 border-white text-white shadow'
+                        : 'bg-neutral-950 border-neutral-800 text-neutral-400'
+                    }`}
+                  >
+                    <span>📄</span>
+                    <span>प्योर व्हाइट</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-neutral-300 block mb-1">
+                  अखबार ड्रॉप कैप (Drop Cap):
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onChange({ epaperDropCap: !(card.epaperDropCap ?? true) })}
+                  className={`w-full py-1.5 px-2 rounded-lg text-xs font-bold border flex items-center justify-between cursor-pointer transition-all ${
+                    (card.epaperDropCap ?? true)
+                      ? 'bg-emerald-950/40 border-emerald-500 text-emerald-300'
+                      : 'bg-neutral-950 border-neutral-800 text-neutral-400'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span className="font-serif font-black text-sm text-red-500 bg-neutral-900 px-1 rounded">अ</span>
+                    <span>पहला अक्षर बड़ा</span>
+                  </span>
+                  <span className="text-[10px] uppercase font-mono font-bold">
+                    {(card.epaperDropCap ?? true) ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Story Column Layout Selector */}
+          <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
+                <span>📰</span>
+                <span>अखबार का कॉलम लेआउट (Justified Format):</span>
+              </label>
+              <span className="text-[10px] text-emerald-400 font-semibold bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.5 rounded">
+                100% Justified
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {[
+                {
+                  id: '2_equal_cols',
+                  title: '2 समान कॉलम (Continuous)',
+                  desc: 'पूरी खबर 2 बराबर कॉलम में',
+                  icon: '⚖️',
+                },
+                {
+                  id: '2_cols_with_quote',
+                  title: '2 कॉलम + अधिकारी/नेता का बयान',
+                  desc: 'कॉलम 2 में बयान बॉक्स + खबर',
+                  icon: '💬',
+                },
+                {
+                  id: '2_cols_with_highlights',
+                  title: '2 कॉलम + मुख्य बिंदु',
+                  desc: 'कॉलम 2 में अहम बिंदु इनसेट बॉक्स',
+                  icon: '📌',
+                },
+                {
+                  id: 'story_with_highlights',
+                  title: 'बाएं पूरी खबर + दाएं बिंदु',
+                  desc: 'बाएं 60% खबर, दाएं पूरा इनसेट बॉक्स',
+                  icon: '📑',
+                },
+              ].map((opt) => {
+                const currentStoryLayout = card.epaperStoryLayout || '2_equal_cols';
+                const isSelected = currentStoryLayout === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChange({ epaperStoryLayout: opt.id as any })}
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-red-600/20 border-red-500 text-white shadow-md'
+                        : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:border-neutral-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-base">{opt.icon}</span>
+                      <span className="text-xs font-bold text-white leading-tight">{opt.title}</span>
+                    </div>
+                    <p className="text-[10px] text-neutral-400 mt-1 leading-snug">{opt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Story Font Size & Auto-Fit */}
+          <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-amber-400" />
+                <span>खबर के टेक्स्ट का साइज:</span>
+              </span>
+              <span className="font-mono text-xs text-amber-300 font-bold">{card.epaperFontSize || 17}px</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const wordCount = (card.epaperArticleBody || '').trim().split(/\s+/).filter(Boolean).length;
+                  const hasBottomStrip = card.epaperAd?.showAd && card.epaperAd.placement === 'bottom_strip';
+                  let idealSize = 17;
+                  if (wordCount > 180) idealSize = 14;
+                  else if (wordCount > 130) idealSize = 15;
+                  else if (wordCount > 95) idealSize = 16;
+                  else if (wordCount > 65) idealSize = 17;
+                  else if (wordCount > 40) idealSize = 19;
+                  else idealSize = 21;
+                  if (hasBottomStrip && idealSize > 14) idealSize -= 1;
+                  onChange({ epaperFontSize: idealSize });
+                }}
+                className="px-2 py-1 rounded text-[10px] font-bold border border-yellow-500/60 bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 cursor-pointer transition-all"
+              >
+                ⚡ ऑटो-फिट
+              </button>
+              {[
+                { size: 15, label: '15px (अधिक खबर)' },
+                { size: 17, label: '17px (मानक)' },
+                { size: 20, label: '20px (बड़ा)' },
+              ].map((preset) => {
+                const current = card.epaperFontSize || 17;
+                const isSel = current === preset.size;
+                return (
+                  <button
+                    key={preset.size}
+                    type="button"
+                    onClick={() => onChange({ epaperFontSize: preset.size })}
+                    className={`px-2 py-1 rounded text-[10px] font-bold border cursor-pointer transition-all ${
+                      isSel
+                        ? 'bg-amber-400 text-neutral-950 border-amber-400 shadow-sm'
+                        : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <span className="text-[10px] text-neutral-500 font-mono">14px</span>
+              <input
+                type="range"
+                min={14}
+                max={24}
+                value={card.epaperFontSize || 17}
+                onChange={(e) => onChange({ epaperFontSize: parseInt(e.target.value, 10) })}
+                className="flex-1 accent-amber-400 cursor-pointer"
+              />
+              <span className="text-[10px] text-neutral-500 font-mono">24px</span>
+            </div>
+          </div>
         </div>
       )}
 

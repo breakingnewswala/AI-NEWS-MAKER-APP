@@ -25,7 +25,7 @@ import {
   updateAssetLibraryItem,
   deleteAssetLibraryItem,
 } from '../lib/dynamicFramesManager';
-import { getAuthToken, ensureAuthToken } from '../lib/apiConfig';
+import { getAuthToken, ensureAuthToken, getAdminAuthHeadersAsync } from '../lib/apiConfig';
 import {
   CUSTOM_FOOTER_SOCIAL_PLATFORMS,
   getCustomFooterSocialSvgDataUrl,
@@ -217,6 +217,15 @@ export const AdminAssetLibrariesManager: React.FC<AdminAssetLibrariesManagerProp
     try {
       let token = await ensureAuthToken().catch(() => '');
       if (!token) token = getAuthToken();
+      if (!token) {
+        try {
+          const adminHeaders = await getAdminAuthHeadersAsync();
+          const authHeader = adminHeaders?.Authorization || '';
+          if (authHeader.startsWith('Bearer ')) {
+            token = authHeader.slice(7).trim();
+          }
+        } catch {}
+      }
       if (!token) {
         showToast('⚠️ व्यवस्थापक प्रमाणीकरण आवश्यक है। कृपया पुनः लॉगिन करें।');
         setIsSavingMarking(false);

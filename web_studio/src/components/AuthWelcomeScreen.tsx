@@ -802,17 +802,52 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   const [tempRegisteredUser, setTempRegisteredUser] = useState<ReporterUser | null>(null);
   const [isGoogleLoggedIn, setIsGoogleLoggedIn] = useState<boolean>(false);
 
-  const handleSwitchGoogleEmail = async () => {
+  const clearCachedGoogleSession = async () => {
     try {
-      safeLocalStorageSet('user_explicitly_logged_out', 'true');
-      safeLocalStorageRemove('ai_news_user');
-      safeLocalStorageSet('auth_current_step', '1');
+      const prevGoogleToken = localStorage.getItem('google_access_token') || '';
+      const gAccounts = (window as any).google?.accounts;
+      if (gAccounts?.id) {
+        try {
+          gAccounts.id.disableAutoSelect?.();
+          gAccounts.id.cancel?.();
+        } catch {}
+      }
+      if (prevGoogleToken && gAccounts?.oauth2?.revoke) {
+        try {
+          gAccounts.oauth2.revoke(prevGoogleToken, () => {});
+        } catch {}
+      }
+      googleTokenClientRef.current = null;
+      googleSignInLockRef.current = false;
+      sessionStorage.setItem('force_google_account_select', '1');
       sessionStorage.removeItem('google_login_redirect_pending');
-      safeLocalStorageRemove('google_login_redirect_pending');
+
+      const keysToClear = [
+        'ai_news_user',
+        'reporter_auth_session',
+        'firebase_id_token',
+        'google_access_token',
+        'ai_news_auth_token',
+        'auth_token',
+        'google_login_redirect_pending',
+      ];
+      keysToClear.forEach((k) => {
+        safeLocalStorageRemove(k);
+        try { sessionStorage.removeItem(k); } catch {}
+      });
+      safeLocalStorageSet('user_explicitly_logged_out', 'true');
+      safeLocalStorageSet('auth_current_step', '1');
+    } catch {}
+    try {
+      (window as any).AndroidBridge?.signOutGoogle?.();
     } catch {}
     try {
       await signOut(auth);
     } catch {}
+  };
+
+  const handleSwitchGoogleEmail = async () => {
+    await clearCachedGoogleSession();
     setTempRegisteredUser(null);
     setIsGoogleLoggedIn(false);
     setSetupWizardStep(1);
@@ -822,16 +857,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
 
   const handleBackToHome = async () => {
     try {
-      safeLocalStorageSet('user_explicitly_logged_out', 'true');
-      safeLocalStorageRemove('ai_news_user');
       safeLocalStorageRemove('show_auth_welcome_screen');
-      safeLocalStorageSet('auth_current_step', '1');
-      sessionStorage.removeItem('google_login_redirect_pending');
-      safeLocalStorageRemove('google_login_redirect_pending');
     } catch {}
-    try {
-      await signOut(auth);
-    } catch {}
+    await clearCachedGoogleSession();
     setTempRegisteredUser(null);
     setIsGoogleLoggedIn(false);
     setSetupWizardStep(1);
@@ -1805,9 +1833,18 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     setLoginErrorMsg('');
 
     const gisClient = getOrInitGoogleTokenClient();
+    const forceAccountPrompt = (() => {
+      try {
+        if (sessionStorage.getItem('force_google_account_select') === '1') {
+          sessionStorage.removeItem('force_google_account_select');
+          return 'select_account consent';
+        }
+      } catch {}
+      return 'select_account';
+    })();
     if (gisClient) {
       try {
-        gisClient.requestAccessToken({ prompt: 'select_account' });
+        gisClient.requestAccessToken({ prompt: forceAccountPrompt });
         return;
       } catch (gisErr) {
         console.warn('GIS fallback trigger error:', gisErr);
@@ -1880,9 +1917,18 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     //    Invoke Google Identity Services OAuth2 Token Client SYNCHRONOUSLY inside click gesture.
     //    Bypasses Firebase IdentityToolkit App Check 401 on custom domains (ainewsmaker.online).
     const gisClient = getOrInitGoogleTokenClient();
+    const forceAccountPrompt = (() => {
+      try {
+        if (sessionStorage.getItem('force_google_account_select') === '1') {
+          sessionStorage.removeItem('force_google_account_select');
+          return 'select_account consent';
+        }
+      } catch {}
+      return 'select_account';
+    })();
     if (gisClient) {
       try {
-        gisClient.requestAccessToken({ prompt: 'select_account' });
+        gisClient.requestAccessToken({ prompt: forceAccountPrompt });
         return;
       } catch (syncGisErr) {
         console.warn('Synchronous GIS tokenClient trigger notice:', syncGisErr);

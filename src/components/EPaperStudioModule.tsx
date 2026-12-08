@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { NewsCardData, AspectRatio } from '../types';
 import { EPaperJacketEditor } from './EPaperJacketEditor';
-import { CardPreview } from './CardPreview';
+import { EPaperLiveCanvas } from './EPaperLiveCanvas';
 import { renderCardToCanvas, downloadCanvas } from '../lib/CanvasExporter';
 import { getAuthHeaders, getApiUrl } from '../lib/apiConfig';
 import { setActiveHeaderPng } from '../lib/headerUtils';
@@ -102,16 +102,17 @@ const NEWSPAPER_FOOTER_PRESETS = [
 ];
 
 const STUDIO_STEPS: Array<{
-  id: 1 | 2 | 3 | 4 | 5;
+  id: 1 | 2 | 3 | 4 | 5 | 6;
   shortLabel: string;
   label: string;
-  editorSection?: 'ai-pressnote' | 'content' | 'photos' | 'ads' | 'caption';
+  editorSection?: 'ai-pressnote' | 'content' | 'theme' | 'photos' | 'ads' | 'caption';
 }> = [
-  { id: 1, shortLabel: '1. फ्रेम/हेडर', label: '1. साइज, टेम्पलेट व हेडर/फुटर' },
+  { id: 1, shortLabel: '1. फ्रेम/हेडर', label: '1. साइज, टेम्पलेट, दिनांक व हेडर/फुटर' },
   { id: 2, shortLabel: '2. प्रेस नोट', label: '2. होम फ़ीड / AI प्रेस नोट', editorSection: 'ai-pressnote' },
-  { id: 3, shortLabel: '3. खबर/फ़ॉन्ट', label: '3. खबर, अखबारी फ़ॉन्ट व कॉलम', editorSection: 'content' },
-  { id: 4, shortLabel: '4. फोटो (1-3)', label: '4. मल्टी-फोटो ग्रिड व क्रॉप', editorSection: 'photos' },
-  { id: 5, shortLabel: '5. विज्ञापन/डाउनलोड', label: '5. विज्ञापन, कैप्शन व एक्सपोर्ट', editorSection: 'ads' },
+  { id: 3, shortLabel: '3. हेडलाइन/खबर', label: '3. हेडलाइन, बायलाइन व खबर', editorSection: 'content' },
+  { id: 4, shortLabel: '4. थीम/कॉलम', label: '4. अखबार थीम, फ़ॉन्ट व कॉलम', editorSection: 'theme' },
+  { id: 5, shortLabel: '5. फोटो (1-3)', label: '5. मल्टी-फोटो ग्रिड व क्रॉप', editorSection: 'photos' },
+  { id: 6, shortLabel: '6. विज्ञापन/डाउनलोड', label: '6. विज्ञापन, कैप्शन व एक्सपोर्ट', editorSection: 'ads' },
 ];
 
 export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
@@ -119,8 +120,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   isAdmin = false,
 }) => {
   const [subMode, setSubMode] = useState<'studio' | 'generator'>('studio');
-  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4 | 5>(1);
-  const [step5SubView, setStep5SubView] = useState<'ads' | 'caption'>('ads');
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [step6SubView, setStep6SubView] = useState<'ads' | 'caption'>('ads');
 
   const [templates, setTemplates] = useState<EPaperTemplateItem[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
@@ -600,8 +601,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           {/* MOBILE FROZEN HEADER BAR (Photo News Studio UX: Left Preview + Right Steps) */}
           <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 shadow-2xl">
             <div className="flex items-start gap-3">
-              <div className="w-[142px] shrink-0">
-                <CardPreview card={card} onChange={updateCard} showPreviewWatermark={true} />
+              <div className="w-[136px] shrink-0">
+                <EPaperLiveCanvas card={card} compact={true} />
                 <div className="text-[9px] text-center text-amber-300 font-bold mt-1 truncate">
                   {ratioDimensionsLabel}
                 </div>
@@ -609,7 +610,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
 
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-black text-amber-300">स्टेप {activeStep}/5</span>
+                  <span className="text-[11px] font-black text-amber-300">स्टेप {activeStep}/6</span>
                   <button
                     type="button"
                     disabled={isExporting}
@@ -621,13 +622,13 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-1">
+                <div className="grid grid-cols-2 gap-1">
                   {STUDIO_STEPS.map((st) => (
                     <button
                       key={st.id}
                       type="button"
                       onClick={() => setActiveStep(st.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-black text-left transition cursor-pointer ${
+                      className={`px-2 py-1.5 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer ${
                         activeStep === st.id
                           ? 'bg-red-600 text-white shadow'
                           : 'bg-slate-900 text-slate-300 border border-slate-800'
@@ -663,20 +664,20 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
 
                 <div className="flex justify-center bg-black/50 rounded-xl p-2 border border-slate-800">
                   <div className={`w-full ${card.aspectRatio === '16:9' ? 'max-w-[440px]' : card.aspectRatio === '9:16' ? 'max-w-[290px]' : 'max-w-[380px]'}`}>
-                    <CardPreview card={card} onChange={updateCard} showPreviewWatermark={true} />
+                    <EPaperLiveCanvas card={card} />
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7 space-y-3">
-              <div className="hidden lg:grid grid-cols-5 gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl">
+            <div className="lg:col-span-7 space-y-3 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1">
+              <div className="hidden lg:grid grid-cols-6 gap-1 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20">
                 {STUDIO_STEPS.map((st) => (
                   <button
                     key={st.id}
                     type="button"
                     onClick={() => setActiveStep(st.id)}
-                    className={`py-2 px-2 rounded-xl text-[11px] font-black transition cursor-pointer text-center ${
+                    className={`py-2 px-1.5 rounded-xl text-[10.5px] font-black transition cursor-pointer text-center truncate ${
                       activeStep === st.id
                         ? 'bg-red-600 text-white shadow-md'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -703,10 +704,10 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         <span>पिछला</span>
                       </button>
                     )}
-                    {activeStep < 5 && (
+                    {activeStep < 6 && (
                       <button
                         type="button"
-                        onClick={() => setActiveStep((prev) => Math.min(5, prev + 1) as any)}
+                        onClick={() => setActiveStep((prev) => Math.min(6, prev + 1) as any)}
                         className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer"
                       >
                         <span>अगला</span>
@@ -853,7 +854,20 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-2 flex justify-end">
+                    <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => updateCard({ showDate: card.showDate === false })}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-2 ${
+                          card.showDate !== false
+                            ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
+                            : 'bg-slate-950 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        <span>📅 ई-पेपर पर दिनांक:</span>
+                        <span>{card.showDate !== false ? 'दिखाएं (ON)' : 'बंद (OFF)'}</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -934,15 +948,17 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                 ) : activeStep === 3 ? (
                   <EPaperJacketEditor card={card} onChange={updateCard} activeSection="content" hideInternalTabs={true} />
                 ) : activeStep === 4 ? (
+                  <EPaperJacketEditor card={card} onChange={updateCard} activeSection="theme" hideInternalTabs={true} />
+                ) : activeStep === 5 ? (
                   <EPaperJacketEditor card={card} onChange={updateCard} activeSection="photos" hideInternalTabs={true} />
                 ) : (
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
                       <button
                         type="button"
-                        onClick={() => setStep5SubView('ads')}
+                        onClick={() => setStep6SubView('ads')}
                         className={`py-2 rounded-lg text-xs font-black cursor-pointer flex items-center justify-center gap-1.5 ${
-                          step5SubView === 'ads' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-white'
+                          step6SubView === 'ads' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-white'
                         }`}
                       >
                         <Megaphone className="w-3.5 h-3.5" />
@@ -950,9 +966,9 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setStep5SubView('caption')}
+                        onClick={() => setStep6SubView('caption')}
                         className={`py-2 rounded-lg text-xs font-black cursor-pointer flex items-center justify-center gap-1.5 ${
-                          step5SubView === 'caption' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-white'
+                          step6SubView === 'caption' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-white'
                         }`}
                       >
                         <Type className="w-3.5 h-3.5" />
@@ -963,7 +979,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     <EPaperJacketEditor
                       card={card}
                       onChange={updateCard}
-                      activeSection={step5SubView}
+                      activeSection={step6SubView}
                       hideInternalTabs={true}
                     />
                   </div>

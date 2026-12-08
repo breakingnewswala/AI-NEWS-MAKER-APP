@@ -44,7 +44,7 @@ import {
   CheckCircle,
   FileText,
 } from 'lucide-react';
-import { getApiUrl, getAdminAuthHeadersAsync } from '../lib/apiConfig';
+import { getApiUrl, getAuthHeaders, getAdminAuthHeadersAsync } from '../lib/apiConfig';
 
 async function waFetch(path: string, init?: RequestInit): Promise<Response> {
   const adminHeaders = await getAdminAuthHeadersAsync();
@@ -264,6 +264,7 @@ export const WhatsAppLiveInbox: React.FC<WhatsAppLiveInboxProps> = ({ currentUse
           templateLang: activeTpl?.language || 'hi',
           parameters: paramsArray,
           headerImage: fallbackHeaderImg,
+          templateComponents: activeTpl?.components || undefined,
           customPreviewText: renderTemplateLivePreview(),
         }),
       });

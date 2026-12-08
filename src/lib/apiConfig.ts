@@ -300,18 +300,42 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
           if (isAdminEndpoint) {
             // Check if active session user actually has admin privileges
             let isUserAnAdmin = false;
+            let isMasterAdmin = false;
             try {
               const raw = localStorage.getItem('reporter_auth_session') || localStorage.getItem('ai_news_user');
               if (raw) {
                 const u = JSON.parse(raw);
+                const em = String(u.email || '').toLowerCase().trim();
+                isMasterAdmin =
+                  em === 'breakingnewswala.com@gmail.com' ||
+                  em === 'breakingnewsvala.com@gmail.com' ||
+                  em === 'admin.ainewsmaker@gmail.com';
                 isUserAnAdmin = Boolean(
                   u.role === 'admin' ||
                   u.role === 'superadmin' ||
-                  u.email === 'breakingnewswala.com@gmail.com' ||
+                  isMasterAdmin ||
                   u.isAdmin
                 );
               }
             } catch {}
+
+            // Auto-heal Master Admin JWT silently and retry once before raising any auth event
+            if (isMasterAdmin) {
+              try {
+                const healedHeaders = await getAdminAuthHeadersAsync();
+                if (healedHeaders?.Authorization) {
+                  const healedInit: RequestInit = { ...(init || {}) };
+                  healedInit.headers = {
+                    ...((healedInit.headers as Record<string, string>) || {}),
+                    ...healedHeaders,
+                  };
+                  response = await originalFetch(input, healedInit);
+                  if (response.status !== 401) {
+                    return response;
+                  }
+                }
+              } catch {}
+            }
 
             // NEVER call clearAuthTokens() on 401! Clearing tokens wipes localStorage on transient 401s.
             // Check if active tab is specifically an Admin dashboard and user has performed an explicit interaction

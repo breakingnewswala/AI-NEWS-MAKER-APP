@@ -12779,7 +12779,7 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
   app2.post("/api/admin/whatsapp/conversations/:id/send-template", requireAdmin, async (req, res) => {
     try {
       const convId = String(req.params.id || "").trim();
-      const { templateName, templateLang = "hi", parameters = [], headerImage, customPreviewText } = req.body || {};
+      const { templateName, templateLang = "hi", parameters = [], headerImage, templateComponents, carouselCards, customPreviewText } = req.body || {};
       if (!convId) return res.status(400).json({ success: false, error: "Missing conversation ID" });
       if (!templateName) return res.status(400).json({ success: false, error: "\u0915\u0943\u092A\u092F\u093E \u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0915\u093E \u0928\u093E\u092E \u091A\u0941\u0928\u0947\u0902 (Template name is required)" });
       let convDoc = null;
@@ -12811,6 +12811,69 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
             type: "text",
             text: String(p ?? "").slice(0, 1024)
           }))
+        });
+      }
+      const hasCarouselComp = Array.isArray(carouselCards) || Array.isArray(templateComponents) && templateComponents.some((c) => String(c?.type || "").toUpperCase() === "CAROUSEL") || String(templateName).toLowerCase().includes("carousel");
+      if (hasCarouselComp) {
+        let cardsToSend = Array.isArray(carouselCards) ? carouselCards : [];
+        if (cardsToSend.length === 0) {
+          let recentNews = [];
+          try {
+            const newsDbPath = import_path.default.join(process.cwd(), "news_database.json");
+            if (import_fs.default.existsSync(newsDbPath)) {
+              const raw = JSON.parse(import_fs.default.readFileSync(newsDbPath, "utf8"));
+              const list = Array.isArray(raw) ? raw : Array.isArray(raw?.posts) ? raw.posts : [];
+              recentNews = list.filter((p) => p?.title && (p?.imageUrl || p?.image || p?.thumbnailUrl)).slice(0, 2);
+            }
+          } catch {
+          }
+          const tplCarousel = Array.isArray(templateComponents) ? templateComponents.find((c) => String(c?.type || "").toUpperCase() === "CAROUSEL") : null;
+          const cardCount = Math.max(2, Array.isArray(tplCarousel?.cards) ? tplCarousel.cards.length : 2);
+          cardsToSend = Array.from({ length: cardCount }).map((_, idx) => {
+            const post = recentNews[idx];
+            const imgUrl = post?.imageUrl || post?.image || post?.thumbnailUrl || "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
+            const cardTitle = String(post?.title || parameters[idx] || `\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u092C\u0941\u0932\u0947\u091F\u093F\u0928 ${idx + 1}`).slice(0, 160);
+            const cardSummary = String(post?.summary || post?.description || parameters[1] || "\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u092A\u0922\u093C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u092C\u091F\u0928 \u092A\u0930 \u0915\u094D\u0932\u093F\u0915 \u0915\u0930\u0947\u0902\u0964").slice(0, 160);
+            const urlSuffix = post?.id ? `news/${encodeURIComponent(String(post.id))}` : "";
+            const tplCardComps = tplCarousel?.cards?.[idx]?.components || [];
+            const cardComps = [
+              {
+                type: "header",
+                parameters: [{ type: "image", image: { link: imgUrl } }]
+              }
+            ];
+            const bodyComp = tplCardComps.find((c) => String(c?.type || "").toUpperCase() === "BODY");
+            const bodyVarMatches = String(bodyComp?.text || "").match(/\{\{\d+\}\}/g) || [];
+            if (bodyVarMatches.length >= 2) {
+              cardComps.push({
+                type: "body",
+                parameters: [
+                  { type: "text", text: cardTitle },
+                  { type: "text", text: cardSummary }
+                ]
+              });
+            } else if (bodyVarMatches.length === 1 || !bodyComp) {
+              cardComps.push({
+                type: "body",
+                parameters: [{ type: "text", text: cardTitle }]
+              });
+            }
+            const btnComp = tplCardComps.find((c) => String(c?.type || "").toUpperCase() === "BUTTONS");
+            const hasUrlBtn = Array.isArray(btnComp?.buttons) ? btnComp.buttons.some((b) => b?.type === "URL" && String(b?.url || "").includes("{{")) : true;
+            if (hasUrlBtn) {
+              cardComps.push({
+                type: "button",
+                sub_type: "url",
+                index: "0",
+                parameters: [{ type: "text", text: urlSuffix }]
+              });
+            }
+            return { card_index: idx, components: cardComps };
+          });
+        }
+        components.push({
+          type: "carousel",
+          cards: cardsToSend
         });
       }
       const operatorEmail = req.user?.email || "operator";

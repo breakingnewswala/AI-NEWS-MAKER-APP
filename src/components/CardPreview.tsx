@@ -2108,7 +2108,7 @@ export const CardPreview: React.FC<CardPreviewProps> = ({ card: rawCard, scale =
       })()}
 
       {/* 2C. DATE STAMP: Vertical along Right Wall, Rotated 90° - Topmost Visual Layer (Standard frames only; Dynamic frames use their own date layer) */}
-      {card.showDate !== false && !currentDynamicFrame && !card.customDynamicFrame && !card.frameDesign?.startsWith('df_') && (
+      {card.showDate !== false && !currentDynamicFrame && !card.customDynamicFrame && !card.frameDesign?.startsWith('df_') && card.frameDesign !== 'jacket-epaper' && (
         <div
           className="absolute right-3 sm:right-4 top-[22%] -translate-y-1/2 pointer-events-none z-50 flex items-center justify-center select-none"
           style={{ width: '32px', height: '180px' }}

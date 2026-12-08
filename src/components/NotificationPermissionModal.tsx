@@ -55,16 +55,9 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
       setIsDenied(false);
     }
 
-    // Show gentle banner after user has seen the UI (1.8s delay)
-    const timer = setTimeout(() => {
-      // Re-verify before opening so granted users are never prompted
-      const freshStatus = getNotificationPermissionStatus();
-      if (freshStatus !== 'granted') {
-        setIsOpen(true);
-      }
-    }, 1800);
-
-    return () => clearTimeout(timer);
+    // Do not auto-pop notification permission modal immediately on login/mount.
+    // Wait for explicit user action via 'ai_news_open_notification_permission_modal'.
+    setIsOpen(false);
   }, []);
 
   useEffect(() => {
@@ -73,12 +66,21 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
     const handlePermissionChange = () => {
       evaluatePermission();
     };
+    const handleExplicitOpen = () => {
+      const freshStatus = getNotificationPermissionStatus();
+      if (freshStatus !== 'granted') {
+        setIsDenied(freshStatus === 'denied');
+        setIsOpen(true);
+      }
+    };
 
     window.addEventListener('ai_news_notification_permission_changed', handlePermissionChange);
+    window.addEventListener('ai_news_open_notification_permission_modal', handleExplicitOpen);
     window.addEventListener('focus', handlePermissionChange);
 
     return () => {
       window.removeEventListener('ai_news_notification_permission_changed', handlePermissionChange);
+      window.removeEventListener('ai_news_open_notification_permission_modal', handleExplicitOpen);
       window.removeEventListener('focus', handlePermissionChange);
     };
   }, [evaluatePermission]);

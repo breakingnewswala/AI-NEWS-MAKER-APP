@@ -644,6 +644,11 @@ export default function App() {
   const currentTabRef = useRef<AppTab>(currentTab);
   const isAdminUserRef = useRef<boolean>(false);
   const isTaskOverlayOpenRef = useRef<boolean>(false);
+  const loginGraceUntilRef = useRef<number>(Date.now() + 12000);
+
+  useEffect(() => {
+    loginGraceUntilRef.current = Date.now() + 12000;
+  }, [currentUser?.email]);
 
   const canShowBreakingPopupOnHome = (): boolean => {
     if (currentTabRef.current !== 'home' && currentTabRef.current !== 'videos') return false;
@@ -2536,6 +2541,13 @@ export default function App() {
       // Priority 5: Strictly ignore if user is unauthenticated or not an admin
       if (currentUser && !isUserAdmin(currentUser)) return;
       if (!currentUser) return;
+      // Suppress transient auth toast during initial post-login hydration window
+      if (Date.now() < loginGraceUntilRef.current) return;
+      // Suppress for Master Admin (auto-healing JWT handles Master Admin silently)
+      const em = String(currentUser.email || '').toLowerCase().trim();
+      if (em === 'breakingnewswala.com@gmail.com' || em === 'breakingnewsvala.com@gmail.com' || em === 'admin.ainewsmaker@gmail.com') {
+        return;
+      }
       // Requirement 6: Check active tab. If user is on 'home', 'studio', 'videos', or 'newsroom', suppress the toast!
       const activeTab = currentTab;
       if (activeTab !== 'admin' || ['home', 'studio', 'videos', 'newsroom'].includes(activeTab)) return;
@@ -2644,6 +2656,8 @@ export default function App() {
     };
 
     const handleInAppNotification = (e: any) => {
+      // Suppress immediate news notification popups right after login/app open
+      if (Date.now() < loginGraceUntilRef.current) return;
       const title = e.detail?.title || 'नई सूचना';
       const body = e.detail?.body || e.detail?.message || '';
       showToast(`🔔 ${title}${body ? ': ' + body.slice(0, 45) : ''}`);

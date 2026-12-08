@@ -6847,7 +6847,7 @@ AI News Maker परिवार में आपका हार्दिक �
   app.post("/api/admin/whatsapp/conversations/:id/send-template", requireAdmin, async (req: any, res: any) => {
     try {
       const convId = String(req.params.id || "").trim();
-      const { templateName, templateLang = "hi", parameters = [], headerImage, customPreviewText } = req.body || {};
+      const { templateName, templateLang = "hi", parameters = [], headerImage, templateComponents, carouselCards, customPreviewText } = req.body || {};
 
       if (!convId) return res.status(400).json({ success: false, error: "Missing conversation ID" });
       if (!templateName) return res.status(400).json({ success: false, error: "कृपया स्वीकृत टेम्पलेट का नाम चुनें (Template name is required)" });
@@ -6885,6 +6885,80 @@ AI News Maker परिवार में आपका हार्दिक �
             type: "text",
             text: String(p ?? "").slice(0, 1024),
           })),
+        });
+      }
+
+      const hasCarouselComp =
+        Array.isArray(carouselCards) ||
+        (Array.isArray(templateComponents) && templateComponents.some((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")) ||
+        String(templateName).toLowerCase().includes("carousel");
+
+      if (hasCarouselComp) {
+        let cardsToSend = Array.isArray(carouselCards) ? carouselCards : [];
+        if (cardsToSend.length === 0) {
+          let recentNews: any[] = [];
+          try {
+            const newsDbPath = path.join(process.cwd(), "news_database.json");
+            if (fs.existsSync(newsDbPath)) {
+              const raw = JSON.parse(fs.readFileSync(newsDbPath, "utf8"));
+              const list = Array.isArray(raw) ? raw : Array.isArray(raw?.posts) ? raw.posts : [];
+              recentNews = list.filter((p: any) => p?.title && (p?.imageUrl || p?.image || p?.thumbnailUrl)).slice(0, 2);
+            }
+          } catch {}
+
+          const tplCarousel = Array.isArray(templateComponents)
+            ? templateComponents.find((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")
+            : null;
+          const cardCount = Math.max(2, Array.isArray(tplCarousel?.cards) ? tplCarousel.cards.length : 2);
+
+          cardsToSend = Array.from({ length: cardCount }).map((_, idx) => {
+            const post = recentNews[idx];
+            const imgUrl = post?.imageUrl || post?.image || post?.thumbnailUrl || "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
+            const cardTitle = String(post?.title || parameters[idx] || `ताज़ा समाचार बुलेटिन ${idx + 1}`).slice(0, 160);
+            const cardSummary = String(post?.summary || post?.description || parameters[1] || "पूरी खबर पढ़ने के लिए नीचे दिए बटन पर क्लिक करें।").slice(0, 160);
+            const urlSuffix = post?.id ? `news/${encodeURIComponent(String(post.id))}` : "";
+
+            const tplCardComps = tplCarousel?.cards?.[idx]?.components || [];
+            const cardComps: any[] = [
+              {
+                type: "header",
+                parameters: [{ type: "image", image: { link: imgUrl } }],
+              },
+            ];
+            const bodyComp = tplCardComps.find((c: any) => String(c?.type || "").toUpperCase() === "BODY");
+            const bodyVarMatches = String(bodyComp?.text || "").match(/\{\{\d+\}\}/g) || [];
+            if (bodyVarMatches.length >= 2) {
+              cardComps.push({
+                type: "body",
+                parameters: [
+                  { type: "text", text: cardTitle },
+                  { type: "text", text: cardSummary },
+                ],
+              });
+            } else if (bodyVarMatches.length === 1 || !bodyComp) {
+              cardComps.push({
+                type: "body",
+                parameters: [{ type: "text", text: cardTitle }],
+              });
+            }
+            const btnComp = tplCardComps.find((c: any) => String(c?.type || "").toUpperCase() === "BUTTONS");
+            const hasUrlBtn = Array.isArray(btnComp?.buttons)
+              ? btnComp.buttons.some((b: any) => b?.type === "URL" && String(b?.url || "").includes("{{"))
+              : true;
+            if (hasUrlBtn) {
+              cardComps.push({
+                type: "button",
+                sub_type: "url",
+                index: "0",
+                parameters: [{ type: "text", text: urlSuffix }],
+              });
+            }
+            return { card_index: idx, components: cardComps };
+          });
+        }
+        components.push({
+          type: "carousel",
+          cards: cardsToSend,
         });
       }
 

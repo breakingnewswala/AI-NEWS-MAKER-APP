@@ -2774,7 +2774,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
         </div>
 
         {/* Section 4: ePaper (Theme-aware for Light & Dark mode) */}
-        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl transition-all">
+        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-visible shadow-sm dark:shadow-xl transition-all">
           <button
             type="button"
             onClick={() => toggleSection('epaper')}
