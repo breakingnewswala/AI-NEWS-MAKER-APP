@@ -59,7 +59,7 @@ import { isChannelRestricted } from '../lib/restrictedChannelsManager';
 import { HelpAndPoliciesView } from './HelpAndPoliciesView';
 import { getApiUrl, ensureAuthToken, setAuthToken, getAuthToken, isTokenExpired } from '../lib/apiConfig';
 import { safeLocalStorageSet, safeLocalStorageGet, safeLocalStorageRemove, compressImageBase64 } from '../lib/storageUtils';
-import { GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, onAuthStateChanged } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth, FIREBASE_CONFIG } from '../lib/firebaseConfig';
 import {
   getAllIndianStates,
@@ -95,6 +95,8 @@ export interface AuthWelcomeScreenProps {
   onCompleteDetails: (profile: ChannelProfile, updatedUser?: ReporterUser) => void;
   onOpenGoogleApiGuide?: () => void;
   onClose?: () => void;
+  onBackToHome?: () => void;
+  onSwitchAccount?: () => void;
 }
 
 export const KNOWN_REGISTERED_USERS: Record<
@@ -798,6 +800,43 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   );
   const [tempRegisteredUser, setTempRegisteredUser] = useState<ReporterUser | null>(null);
   const [isGoogleLoggedIn, setIsGoogleLoggedIn] = useState<boolean>(false);
+
+  const handleSwitchGoogleEmail = async () => {
+    try {
+      await signOut(auth);
+    } catch {}
+    try {
+      safeLocalStorageSet('auth_current_step', '1');
+      sessionStorage.removeItem('google_login_redirect_pending');
+      safeLocalStorageRemove('google_login_redirect_pending');
+    } catch {}
+    setTempRegisteredUser(null);
+    setIsGoogleLoggedIn(false);
+    setSetupWizardStep(1);
+    setCurrentStep(1);
+    onSwitchAccount?.();
+  };
+
+  const handleBackToHome = async () => {
+    try {
+      await signOut(auth);
+    } catch {}
+    try {
+      safeLocalStorageRemove('show_auth_welcome_screen');
+      safeLocalStorageRemove('auth_current_step');
+      sessionStorage.removeItem('google_login_redirect_pending');
+      safeLocalStorageRemove('google_login_redirect_pending');
+    } catch {}
+    setTempRegisteredUser(null);
+    setIsGoogleLoggedIn(false);
+    setSetupWizardStep(1);
+    setCurrentStep(1);
+    if (onBackToHome) {
+      onBackToHome();
+    } else {
+      onClose?.();
+    }
+  };
 
   // Logo Cropper Modal & File Inputs
   const [isCropperOpen, setIsCropperOpen] = useState<boolean>(false);
@@ -2762,35 +2801,56 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               <div className="hidden lg:flex lg:col-span-4 flex-col justify-between bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border border-amber-500/40 rounded-3xl p-5 shadow-2xl relative overflow-hidden">
                 <div className="space-y-3.5 relative z-10">
                   {/* Glowing Logo & Brand Title */}
-                  <div className="flex items-center gap-3">
-                    <div className="relative w-12 h-12 rounded-2xl bg-white border-2 border-amber-400 p-0.5 overflow-hidden shrink-0 shadow-lg shadow-amber-500/20">
-                      <img
-                        src="/assets/ai_news_maker_logo.png"
-                        alt="Logo"
-                        className="w-full h-full object-cover rounded-xl"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLElement).style.display = 'none';
-                        }}
-                      />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-12 h-12 rounded-2xl bg-white border-2 border-amber-400 p-0.5 overflow-hidden shrink-0 shadow-lg shadow-amber-500/20">
+                        <img
+                          src="/assets/ai_news_maker_logo.png"
+                          alt="Logo"
+                          className="w-full h-full object-cover rounded-xl"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-base font-black text-white tracking-wide truncate">
+                          AI NEWS MAKER
+                        </h2>
+                        <span className="text-[10px] text-amber-400 font-bold block truncate">
+                          स्मार्ट डिजिटल न्यूज़ स्टूडियो
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <h2 className="text-base font-black text-white tracking-wide">
-                        AI NEWS MAKER
-                      </h2>
-                      <span className="text-[10px] text-amber-400 font-bold block">
-                        स्मार्ट डिजिटल न्यूज़ स्टूडियो
-                      </span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleBackToHome}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200 flex items-center gap-1 shrink-0 cursor-pointer transition"
+                      title="होम पेज पर वापस जाएं"
+                    >
+                      <ArrowLeft className="w-3 h-3" />
+                      <span>होम</span>
+                    </button>
                   </div>
 
                   {/* Google Verified Account Chip */}
-                  <div className="p-2.5 bg-slate-950/90 rounded-2xl border border-emerald-500/40 space-y-1">
-                    <div className="flex items-center justify-between">
+                  <div className="p-2.5 bg-slate-950/90 rounded-2xl border border-emerald-500/40 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="text-[10px] font-bold text-slate-400">सत्यापित खाता:</span>
-                      <span className="text-[9px] text-emerald-400 font-bold bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-700 flex items-center gap-1">
-                        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
-                        Google Verified
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[9px] text-emerald-400 font-bold bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-700 flex items-center gap-1">
+                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
+                          Verified
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleSwitchGoogleEmail}
+                          className="text-[9px] text-amber-300 hover:text-amber-200 font-bold bg-amber-500/15 hover:bg-amber-500/25 px-2 py-0.5 rounded-full border border-amber-500/40 cursor-pointer transition"
+                          title="दूसरा Google ईमेल चुनें"
+                        >
+                          ईमेल बदलें
+                        </button>
+                      </div>
                     </div>
                     <span className="text-xs font-mono font-bold text-white truncate block">
                       {(currentUser?.email || tempRegisteredUser?.email || '').toLowerCase() || 'authenticated@gmail.com'}
@@ -2851,7 +2911,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      हेल्पलाइन: <span className="font-mono text-emerald-400 font-bold">+1 555-706-1955</span>
+                      हेल्पलाइन: <span className="font-mono text-emerald-400 font-bold">+91 9907530001</span>
                     </p>
                     <p className="text-[10px] text-slate-300 leading-tight truncate">
                       ईमेल: <span className="font-mono text-sky-400 font-bold">support.ainewsmaker@gmail.com</span>
@@ -2897,14 +2957,14 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
               <div className="lg:col-span-8 flex flex-col justify-between space-y-3">
                 {/* Header Plate (Mobile & Compact View) */}
                 <div className="lg:hidden bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border border-amber-500/40 rounded-2xl p-3 shadow-xl flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-red-600 flex items-center justify-center text-slate-950 text-base shadow shrink-0">
                       🎨
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <h2 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
-                        <span>चैनल व रिपोर्टर विवरण सेटअप</span>
-                        <span className="px-1.5 py-0.5 bg-amber-400 text-slate-950 text-[9px] font-black rounded-full uppercase">
+                        <span className="truncate">चैनल व रिपोर्टर विवरण सेटअप</span>
+                        <span className="px-1.5 py-0.5 bg-amber-400 text-slate-950 text-[9px] font-black rounded-full uppercase shrink-0">
                           Verified
                         </span>
                       </h2>
@@ -2913,6 +2973,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       </p>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleBackToHome}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-100 flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition"
+                    title="होम पेज पर वापस जाएं"
+                  >
+                    <ArrowLeft className="w-3 h-3" />
+                    <span>होम</span>
+                  </button>
                 </div>
 
                 {/* Mobile-Only Horizontal Scrollable Benefit Cards (Swipeable Carousel) */}
@@ -2957,7 +3026,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       <span className="text-[9px] text-amber-400 font-mono">24x7</span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      हेल्पलाइन: <span className="text-emerald-400 font-mono font-bold">+1 555-706-1955</span> • <span className="text-sky-400 font-mono font-bold">support.ainewsmaker@gmail.com</span>
+                      हेल्पलाइन: <span className="text-emerald-400 font-mono font-bold">+91 9907530001</span> • <span className="text-sky-400 font-mono font-bold">support.ainewsmaker@gmail.com</span>
                     </p>
                   </div>
                 </div>
@@ -3085,7 +3154,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   <span>A. पत्रकार / संपादक विवरण व संपर्क नंबर</span>
                 </h3>
 
-                {/* Google Authenticated Primary Email (Read-Only) */}
+                {/* Google Authenticated Primary Email (Read-Only with Switch Option) */}
                 <div className="p-3 bg-slate-900/90 rounded-xl border border-blue-500/40 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <Mail className="w-4 h-4 text-blue-400 shrink-0" />
@@ -3096,10 +3165,20 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       </span>
                     </div>
                   </div>
-                  <span className="px-2.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold rounded-full shrink-0 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                    Verified
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold rounded-full flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                      Verified
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSwitchGoogleEmail}
+                      className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 text-[10px] font-black rounded-lg cursor-pointer transition active:scale-95"
+                      title="गलत ईमेल चुन लिया है? दूसरा Google अकाउंट चुनें"
+                    >
+                      ईमेल बदलें
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-3">

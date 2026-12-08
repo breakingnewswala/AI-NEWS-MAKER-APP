@@ -7463,7 +7463,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             </div>
             )}
 
-            {/* Video Preview Container with Jacket Overlay (On Mobile Step 3: crop-focus on Headline Space — Top for Single Window, Center for Two Window) */}
+            {/* Video Preview Container with Jacket Overlay (On Mobile Step 3: crop-focus on Saved Headline Zone — Top, Center, or Bottom) */}
             {(() => {
               const isMobileHeadlineFocus = Boolean(isMobile && isReadyToUseMode && quickStep === 3);
               const isDoubleActiveFrame = Boolean(
@@ -7471,28 +7471,63 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                 (activeDynamicFrame as any)?.isDoubleVideo ||
                 selectedFrameId.includes('double')
               );
-              const dynHeadlineY = Number(
-                (activeDynamicFrame as any)?.headlineRect?.y ??
-                (activeDynamicFrame as any)?.textLayers?.[0]?.y ??
-                (isDoubleActiveFrame ? 45 : 8)
-              );
-              const headlineAlignClass = isDoubleActiveFrame || (dynHeadlineY >= 30 && dynHeadlineY < 70)
-                ? 'items-center'
-                : dynHeadlineY >= 70
-                ? 'items-end'
-                : 'items-start';
+              const rawDfForFocus = activeDynamicFrame?.rawDynamicFrame;
+              const vConfForFocus = rawDfForFocus
+                ? normalizeVideoConfig(
+                    {
+                      ...(activeDynamicFrame?.videoConfig || rawDfForFocus?.videoConfig || {}),
+                      isDoubleVideo: isDoubleActiveFrame,
+                    },
+                    (activeDynamicFrame?.aspectRatio || rawDfForFocus?.aspectRatio || '9:16') as any,
+                    rawDfForFocus?.textSlots?.[0]?.rect
+                  )
+                : null;
+              const computedHeadlineRect =
+                vConfForFocus?.headlineRect ||
+                (activeDynamicFrame as any)?.headlineRect ||
+                (selectedFrameId === 'frame-custom-3line-4-5'
+                  ? { x: 4, y: 6, width: 92, height: 18 }
+                  : selectedFrameId === 'frame-custom-full-9-16'
+                  ? { x: 3, y: 78, width: 94, height: 16 }
+                  : isDoubleActiveFrame
+                  ? { x: 3, y: 42, width: 94, height: 16 }
+                  : { x: 4, y: 8, width: 92, height: 18 });
+              let resolvedZone = {
+                y: Number(computedHeadlineRect?.y ?? (isDoubleActiveFrame ? 42 : 8)),
+                height: Number(computedHeadlineRect?.height ?? 16),
+              };
+              try {
+                const storeKey = 'ai_news_video_headline_focus_map_v1';
+                const cachedRaw = localStorage.getItem(storeKey);
+                const cachedMap = cachedRaw ? JSON.parse(cachedRaw) : {};
+                if (activeDynamicFrame || selectedFrameId) {
+                  cachedMap[selectedFrameId] = resolvedZone;
+                  localStorage.setItem(storeKey, JSON.stringify(cachedMap));
+                } else if (cachedMap[selectedFrameId]) {
+                  resolvedZone = cachedMap[selectedFrameId];
+                }
+              } catch {}
+              const headlineCenterY = Math.max(8, Math.min(92, resolvedZone.y + resolvedZone.height / 2));
+              const mobileFocusInnerStyle: React.CSSProperties | undefined = isMobileHeadlineFocus
+                ? headlineCenterY <= 22
+                  ? { position: 'relative', top: '0%', transform: 'translateY(0%)' }
+                  : headlineCenterY >= 74
+                  ? { position: 'relative', top: '100%', transform: 'translateY(-100%)' }
+                  : { position: 'relative', top: '50%', transform: `translateY(-${headlineCenterY}%)` }
+                : undefined;
               return (
             <div
               className={
                 isMobileHeadlineFocus
-                  ? `w-full h-[185px] overflow-hidden rounded-xl flex justify-center ${headlineAlignClass}`
+                  ? 'w-full h-[185px] overflow-hidden rounded-xl relative bg-black'
                   : 'w-full'
               }
             >
             <div
               ref={liveCanvasFrameRef}
               className={`relative w-full ${aspectClass} rounded-2xl overflow-hidden shadow-2xl bg-black border border-neutral-800 flex items-center justify-center group select-none`}
-              onClick={togglePlay}
+              style={mobileFocusInnerStyle}
+              onClick={isMobileHeadlineFocus ? undefined : togglePlay}
             >
               {/* Translucent Still Overlay during video export: background preview video stays strictly PAUSED while rendering runs */}
               {isExporting && (
@@ -7686,8 +7721,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           <div className="absolute inset-0 pointer-events-none z-20 bg-white/80 animate-ping" />
                         )}
 
-                        {/* Play indicator */}
-                        {!isPlaying && (
+                        {/* Play indicator (hidden on Mobile Step 3 Headline Focus so center headlines stay unobstructed) */}
+                        {!isPlaying && !isMobileHeadlineFocus && (
                           <div className="absolute inset-0 bg-black/35 flex items-center justify-center pointer-events-none z-10">
                             <div className="w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-2xl border border-amber-400/50 scale-100 group-hover:scale-110 transition-transform">
                               <Play className="w-6 h-6 fill-white ml-0.5" />
@@ -7788,8 +7823,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         <div className="absolute inset-0 pointer-events-none z-20 bg-white/80 animate-ping" />
                       )}
 
-                      {/* Play/Pause Center Indicator */}
-                      {!isPlaying && (
+                      {/* Play/Pause Center Indicator (hidden on Mobile Step 3 Headline Focus) */}
+                      {!isPlaying && !isMobileHeadlineFocus && (
                         <div className="absolute inset-0 bg-black/35 flex items-center justify-center pointer-events-none z-10">
                           <div className="w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-2xl border border-amber-400/50 scale-100 group-hover:scale-110 transition-transform">
                             <Play className="w-6 h-6 fill-white ml-0.5" />
@@ -8771,46 +8806,47 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   </div>
                 )}
 
-                {/* Step 7 Layout Hierarchy: Single Save/Download Button directly below preview, Captions visible beneath it */}
+                {/* Step 7 Layout Hierarchy: On Mobile Step 7, replace upper Download button with Caption button so bottom bar remains the single Download button */}
                 {quickStep === 7 ? (
                   <div className="flex flex-col gap-2.5 w-full">
-                    {/* Single Primary Download / Save Again Button */}
-                    {completedDownloadUrl && !(typeof window !== 'undefined' && (window as any).AndroidBridge) ? (
-                      <a
-                        href={completedDownloadUrl}
-                        download={completedDownloadFilename || generateVideoDownloadFileName('webm')}
-                        onClick={() => showToast('✅ वीडियो आपके डिवाइस में सेव हो रहा है!')}
-                        className="w-full py-4 px-4 font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95"
-                        title="तैयार वीडियो सेव करें"
-                      >
-                        <Download className="w-5 h-5 shrink-0" />
-                        <span>{`✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`}</span>
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadVideo(false)}
-                        disabled={isExporting || !quickVideoValidation.isValid}
-                        className={`w-full py-4 px-4 font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all ${
-                          completedDownloadUrl
-                            ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95'
-                            : quickVideoValidation.isValid && !isExporting
-                            ? 'bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white cursor-pointer active:scale-95'
-                            : 'bg-neutral-800/80 text-neutral-500 cursor-not-allowed border border-neutral-700'
-                        }`}
-                        title={quickVideoValidation.isValid ? 'वीडियो डाउनलोड करें' : 'डाउनलोड के लिए सभी आवश्यक चरण पूरे करें'}
-                      >
-                        <Download className="w-4 h-4 shrink-0" />
-                        <span>
-                          {isExporting
-                            ? 'वीडियो रेंडर हो रहा है...'
-                            : completedDownloadUrl
-                            ? `✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`
-                            : quickVideoValidation.isValid
-                            ? '🚀 फुल HD वीडियो डाउनलोड करें (1080p)'
-                            : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
-                        </span>
-                      </button>
+                    {!isMobile && (
+                      completedDownloadUrl && !(typeof window !== 'undefined' && (window as any).AndroidBridge) ? (
+                        <a
+                          href={completedDownloadUrl}
+                          download={completedDownloadFilename || generateVideoDownloadFileName('webm')}
+                          onClick={() => showToast('✅ वीडियो आपके डिवाइस में सेव हो रहा है!')}
+                          className="w-full py-4 px-4 font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95"
+                          title="तैयार वीडियो सेव करें"
+                        >
+                          <Download className="w-5 h-5 shrink-0" />
+                          <span>{`✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`}</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadVideo(false)}
+                          disabled={isExporting || !quickVideoValidation.isValid}
+                          className={`w-full py-4 px-4 font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all ${
+                            completedDownloadUrl
+                              ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white cursor-pointer active:scale-95'
+                              : quickVideoValidation.isValid && !isExporting
+                              ? 'bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white cursor-pointer active:scale-95'
+                              : 'bg-neutral-800/80 text-neutral-500 cursor-not-allowed border border-neutral-700'
+                          }`}
+                          title={quickVideoValidation.isValid ? 'वीडियो डाउनलोड करें' : 'डाउनलोड के लिए सभी आवश्यक चरण पूरे करें'}
+                        >
+                          <Download className="w-4 h-4 shrink-0" />
+                          <span>
+                            {isExporting
+                              ? 'वीडियो रेंडर हो रहा है...'
+                              : completedDownloadUrl
+                              ? `✅ पुनः सेव करें${completedFileSizeLabel ? ` (${completedFileSizeLabel})` : ''}`
+                              : quickVideoValidation.isValid
+                              ? '🚀 फुल HD वीडियो डाउनलोड करें (1080p)'
+                              : `❌ डाउनलोड लॉक है (${quickVideoValidation.missingItems.length} चरण बाकी)`}
+                          </span>
+                        </button>
+                      )
                     )}
 
                     {quickStep === 7 && (

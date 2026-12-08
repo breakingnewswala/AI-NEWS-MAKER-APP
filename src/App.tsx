@@ -5178,6 +5178,30 @@ export default function App() {
               setShowAuthWelcomeScreen(false);
             }
           }}
+          onBackToHome={() => {
+            try {
+              localStorage.removeItem('show_auth_welcome_screen');
+              localStorage.removeItem('auth_current_step');
+              sessionStorage.removeItem('google_login_redirect_pending');
+              localStorage.removeItem('google_login_redirect_pending');
+              clearAuthTokens();
+            } catch {}
+            setCurrentUser(null);
+            setIsOnboardingCompleted(false);
+            setShowAuthWelcomeScreen(false);
+            navigateToTab('home');
+          }}
+          onSwitchAccount={() => {
+            try {
+              localStorage.setItem('auth_current_step', '1');
+              sessionStorage.removeItem('google_login_redirect_pending');
+              localStorage.removeItem('google_login_redirect_pending');
+              clearAuthTokens();
+            } catch {}
+            setCurrentUser(null);
+            setIsOnboardingCompleted(false);
+            setShowAuthWelcomeScreen(true);
+          }}
         />
         </Suspense>
       </div>
