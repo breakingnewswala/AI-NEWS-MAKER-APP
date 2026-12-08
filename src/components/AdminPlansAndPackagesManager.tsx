@@ -151,6 +151,9 @@ import {
   toggleCategoryStatus,
   deleteCategoryItem,
   moveCategoryOrder,
+  getSubCategoriesForCategory,
+  addSubCategory,
+  deleteSubCategory,
 } from '../lib/categoryManager';
 import { AdminApiKeysManager } from './AdminApiKeysManager';
 import { AdminSecurityAndTeamManager } from './AdminSecurityAndTeamManager';
@@ -885,6 +888,26 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
     if (feedCategories.length <= 1) return;
     deleteCategoryItem(id);
     setFeedCategories(getAllCategories());
+  };
+
+  // Sub-Category Manager State & Handlers
+  const [selectedSubCatParentId, setSelectedSubCatParentId] = useState<string>('entertainment');
+  const [newSubCatInput, setNewSubCatInput] = useState<string>('');
+
+  const handleAddSubCategoryUnified = (e: React.FormEvent) => {
+    e.preventDefault();
+    const sub = newSubCatInput.trim();
+    if (!sub || !selectedSubCatParentId) return;
+    try {
+      setFeedCategories(addSubCategory(selectedSubCatParentId, sub));
+      setNewSubCatInput('');
+    } catch (err: any) {
+      alert(err.message || 'त्रुटि');
+    }
+  };
+
+  const handleDeleteSubCategoryUnified = (parentId: string, subName: string) => {
+    setFeedCategories(deleteSubCategory(parentId, subName));
   };
 
   // Logo Change Requests State
@@ -6718,6 +6741,77 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     )}
                   </div>
                 ))}
+              </div>
+
+              {/* Sub-Category Manager Panel */}
+              <div className="mt-6 pt-5 border-t border-slate-800 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <FolderTree className="w-4 h-4 text-emerald-400" />
+                    <h5 className="text-xs sm:text-sm font-black text-emerald-300">
+                      सब-कैटेगरी व जिला प्रबंधन (Sub-Category Manager)
+                    </h5>
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    किसी भी श्रेणी के अंदर उप-श्रेणी (जैसे बॉलीवुड, टीवी, या जिला) जोड़ें
+                  </span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select
+                    value={selectedSubCatParentId}
+                    onChange={(e) => setSelectedSubCatParentId(e.target.value)}
+                    className="sm:w-64 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-300 focus:border-emerald-400 focus:outline-hidden cursor-pointer"
+                  >
+                    {feedCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({getSubCategoriesForCategory(c.id).length})
+                      </option>
+                    ))}
+                  </select>
+
+                  <form onSubmit={handleAddSubCategoryUnified} className="flex-1 flex items-center gap-2 min-w-0">
+                    <input
+                      type="text"
+                      value={newSubCatInput}
+                      onChange={(e) => setNewSubCatInput(e.target.value)}
+                      placeholder="नई सब-कैटेगरी जोड़ें (उदा. बॉलीवुड, हॉलीवुड, टीवी...)"
+                      className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-hidden"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3.5 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs rounded-xl shadow cursor-pointer transition flex items-center gap-1 shrink-0 whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>सब-कैटेगरी जोड़ें</span>
+                    </button>
+                  </form>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto p-2.5 bg-slate-900/60 border border-slate-800 rounded-xl">
+                  {getSubCategoriesForCategory(selectedSubCatParentId).length === 0 ? (
+                    <span className="text-xs text-slate-500 py-1 px-2">
+                      इस श्रेणी में अभी कोई सब-कैटेगरी नहीं है — ऊपर से नई सब-कैटेगरी जोड़ें।
+                    </span>
+                  ) : (
+                    getSubCategoriesForCategory(selectedSubCatParentId).map((sub) => (
+                      <span
+                        key={sub}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200"
+                      >
+                        <span>{sub}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSubCategoryUnified(selectedSubCatParentId, sub)}
+                          className="text-slate-500 hover:text-red-400 transition cursor-pointer"
+                          title="सब-कैटेगरी हटाएं"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
           )}

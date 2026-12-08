@@ -100,7 +100,8 @@ import {
   syncAllSourcesLive,
 } from '../lib/rssSourceManager';
 import { fetchRemoteRestrictedChannels, RestrictedChannel } from '../lib/restrictedChannelsManager';
-import { getActiveCategories, CategoryItem } from '../lib/categoryManager';
+import { getActiveCategories, getSubCategoriesForCategory, CategoryItem } from '../lib/categoryManager';
+import { resolveDistrictsForState } from '../lib/indiaStatesDistricts';
 
 const GRAPHIC_PACK_20_7D_PLAN: any = {
   id: 'GRAPHIC_PACK_20_7D',
@@ -374,8 +375,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [visibleFeedLimit, setVisibleFeedLimit] = useState<number>(30);
 
   const resolveStateDistricts = (catIdOrName?: string): string[] => {
-    const clean = String(catIdOrName || '').replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim();
-    if (!clean || clean === 'all' || clean === 'favorites' || clean === 'local_alerts') return [];
+    const raw = String(catIdOrName || '').trim();
+    if (!raw || raw === 'all' || raw === 'favorites' || raw === 'local_alerts') return [];
+    const dynamicSubs = getSubCategoriesForCategory(raw);
+    if (dynamicSubs.length > 0) return dynamicSubs;
+    const indiaDists = resolveDistrictsForState(raw);
+    if (indiaDists.length > 0) return indiaDists;
+    const clean = raw.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim();
     const states = getAllIndianStates();
     const matched = states.find((st) => st === clean || clean.includes(st) || st.includes(clean))
       || (clean.includes('मध्य प्रदेश') || clean.includes('छत्तीसगढ़') ? 'मध्य प्रदेश' : '');
@@ -3011,41 +3017,49 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
       });
     }
 
-    // Part 18: Local News Personalization & Local Alerts Ranking (Requirement 9)
-    if (selectedCategory === 'local_alerts' || userDistrict || userState) {
-      const cleanDist = (userDistrict || localAlertPrefs?.district || '').toLowerCase();
-      const cleanSt = (userState || localAlertPrefs?.state || '').toLowerCase();
+    // Part 18: Local News Personalization & User Preferences Priority Ranking
+    const hasPrefs = Boolean(
+      selectedCategory === 'local_alerts' ||
+      userDistrict ||
+      userState ||
+      localAlertPrefs?.district ||
+      localAlertPrefs?.state ||
+      (localAlertPrefs?.categories && localAlertPrefs.categories.length > 0) ||
+      (localAlertPrefs?.topics && localAlertPrefs.topics.length > 0)
+    );
+    if (hasPrefs) {
+      const cleanDist = (localAlertPrefs?.district || userDistrict || '').toLowerCase();
+      const cleanSt = (localAlertPrefs?.state || userState || '').toLowerCase();
       const prefCats = (localAlertPrefs?.categories || []).map((c: string) => c.toLowerCase());
       const prefTopics = (localAlertPrefs?.topics || []).map((t: string) => t.toLowerCase());
 
       return baseFiltered.sort((a, b) => {
         const getPriorityScore = (post: any): number => {
-          const explicitDist = (post.targetDistrict || post.district || '').toLowerCase();
+          const explicitDist = (post.subCategory || post.targetDistrict || post.district || '').toLowerCase();
           const explicitSt = (post.targetState || '').toLowerCase();
           const loc = (post.location || post.district || '').toLowerCase();
           const title = (post.title || '').toLowerCase();
           const desc = (post.summary || post.description || '').toLowerCase();
           const cat = (post.category || post.categoryName || '').toLowerCase();
 
-          // Priority 1: User's District (Score 350 if explicitly assigned to district, 300 if mentioned)
+          // Priority 1: User's District / Sub-Category
           if (cleanDist && explicitDist && (explicitDist === cleanDist || explicitDist.includes(cleanDist) || cleanDist.includes(explicitDist))) {
             return 350;
           }
           if (cleanDist && (loc.includes(cleanDist) || title.includes(cleanDist) || desc.includes(cleanDist))) {
             return 300;
           }
-          // Priority 2: User's State (Score 200)
-          if (cleanSt && ((explicitSt && explicitSt.includes(cleanSt)) || loc.includes(cleanSt) || title.includes(cleanSt) || desc.includes(cleanSt))) {
+          // Priority 2: User's State
+          if (cleanSt && ((explicitSt && explicitSt.includes(cleanSt)) || cat.includes(cleanSt) || loc.includes(cleanSt) || title.includes(cleanSt) || desc.includes(cleanSt))) {
             return 200;
           }
-          // Priority 3: Selected Category / Topic match (Score 100)
+          // Priority 3: Selected Category / Topic match
           if (prefCats.length > 0 && prefCats.some((c: string) => cat.includes(c) || c.includes(cat))) {
             return 100;
           }
           if (prefTopics.length > 0 && prefTopics.some((t: string) => title.includes(t) || desc.includes(t))) {
             return 100;
           }
-          // Priority 4: Other eligible news (Score 0)
           return 0;
         };
 
@@ -3061,7 +3075,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
     }
 
     return [...baseFiltered].sort((a, b) => getPostTime(b) - getPostTime(a));
-  }, [combinedPosts, canModerate, adminPendingOnly, adminPublishedOnly, adminBonusOnly, adminFilterChannel, selectedCategory, feedCategories, approvedRssIds, userDistrict, userState, userFavorites, retentionConfig]);
+  }, [combinedPosts, canModerate, adminPendingOnly, adminPublishedOnly, adminBonusOnly, adminFilterChannel, selectedCategory, selectedSubCategory, feedCategories, approvedRssIds, userDistrict, userState, localAlertPrefs, userFavorites, retentionConfig]);
 
   const breakingPosts = visiblePosts.filter((p) => p.breaking).length > 0
     ? visiblePosts.filter((p) => p.breaking)
@@ -3253,23 +3267,23 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               <button
                 type="button"
                 onClick={() => {
-                  fetch(getApiUrl('/api/analytics/feed-summary?type=news'))
-                    .then(r => r.json())
-                    .then(d => { if (d.success) setNewsAnalyticsData(d); })
-                    .catch(() => {});
-                  setIsNewsAnalyticsOpen(true);
+                  setAdminPendingOnly(!adminPendingOnly);
+                  if (!adminPendingOnly) setAdminPublishedOnly(false);
                 }}
-                className="py-1.5 px-1 rounded-xl text-center flex items-center justify-center gap-1 active:scale-95 transition shadow-xs cursor-pointer border text-[10px] truncate bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white border-blue-500 font-bold"
-                title="न्यूज़ एनालिटिक्स देखें"
+                className={`py-1.5 px-1 rounded-xl text-center flex items-center justify-center gap-1 active:scale-95 transition shadow-xs cursor-pointer border text-[10px] truncate ${
+                  adminPendingOnly
+                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                    : 'bg-slate-950 text-amber-300 border-slate-800 font-bold'
+                }`}
+                title="लंबित RSS खबरें देखें"
               >
-                <BarChart3 className="w-3 h-3 text-white shrink-0" />
-                <span className="truncate">एनालिटिक्स</span>
+                <span className="truncate">⏳ लंबित ({pendingRssCount})</span>
               </button>
             </div>
           </div>
 
-          {/* Desktop Admin Bar */}
-          <div className="hidden sm:block relative z-20 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-amber-500/30 text-slate-800 dark:text-white px-3 sm:px-6 lg:px-8 py-2.5 shadow-sm dark:shadow-xl backdrop-blur-md">
+          {/* Desktop Admin Bar (Sticky on scroll for Admin & Master Admin) */}
+          <div className="hidden sm:block sticky top-14 z-30 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-amber-500/30 text-slate-800 dark:text-white px-3 sm:px-6 lg:px-8 py-2.5 shadow-sm dark:shadow-xl backdrop-blur-md">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <div className="flex items-center gap-2">
               <Sliders className="w-4 h-4 text-amber-400 shrink-0" />
@@ -3368,6 +3382,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               >
                 <RefreshCw className={`w-3 h-3 text-amber-400 ${isAutoSyncingRss ? 'animate-spin' : ''}`} />
                 <span>{isAutoSyncingRss ? 'सिंक हो रहा है...' : '10 मि. ऑटो-सिंक'}</span>
+              </button>
+
+              {/* Category Selector inside Sticky Admin Bar */}
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(true)}
+                className="px-2.5 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs rounded-lg shadow-sm flex items-center gap-1.5 cursor-pointer transition max-w-[180px]"
+                title="खबरों की श्रेणी चुनें या क्रम बदलें"
+              >
+                <span className="truncate">
+                  श्रेणी चुनें: {selectedCategory === 'all' ? 'सभी खबरें' : selectedCategory === 'favorites' ? 'पसंदीदा' : selectedCategory === 'local_alerts' ? 'लोकल अलर्ट' : (selectedCatObj?.name || selectedCategory)}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
               </button>
 
               {/* Raw News Button */}
@@ -4339,18 +4366,28 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     </div>
                   </div>
 
-                  {/* Mobile inline quick reset / preferences when filtered */}
+                  {/* Mobile inline quick reset / My Preferences */}
                   <div className="flex sm:hidden items-center gap-1.5 shrink-0">
-                    {selectedCategory === 'local_alerts' && (
-                      <button
-                        type="button"
-                        onClick={() => setIsLocalAlertModalOpen(true)}
-                        className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[11px] rounded-lg border border-amber-500/30 flex items-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap"
-                      >
-                        <MapPin className="w-3 h-3 text-amber-400" />
-                        <span>प्राथमिकताएं</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory(selectedCategory === 'local_alerts' ? 'all' : 'local_alerts')}
+                      className={`px-2 py-1 font-bold text-[11px] rounded-lg border flex items-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap ${
+                        selectedCategory === 'local_alerts'
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                          : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-500/30'
+                      }`}
+                    >
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      <span>मेरी प्राथमिकताएं</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsLocalAlertModalOpen(true)}
+                      className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] rounded-lg border border-slate-700 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                      title="प्राथमिकताएं सेट करें"
+                    >
+                      ⚙️
+                    </button>
                     {selectedCategory !== 'all' && (
                       <button
                         type="button"
@@ -4364,16 +4401,27 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 </div>
 
                 <div className="flex flex-nowrap items-center gap-2 w-full sm:w-auto sm:shrink-0 sm:justify-end">
-                  {selectedCategory === 'local_alerts' && (
-                    <button
-                      type="button"
-                      onClick={() => setIsLocalAlertModalOpen(true)}
-                      className="hidden sm:inline-flex px-3 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs rounded-xl border border-amber-500/30 items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                      <span>⚙️ प्राथमिकताएं</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory(selectedCategory === 'local_alerts' ? 'all' : 'local_alerts')}
+                    className={`hidden sm:inline-flex px-3 py-2 font-bold text-xs rounded-xl border items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap ${
+                      selectedCategory === 'local_alerts'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-md'
+                        : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-500/30'
+                    }`}
+                    title="अपनी चुनी हुई राज्य/जिला व श्रेणी की प्राथमिकता खबरें सबसे ऊपर देखें"
+                  >
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span>मेरी प्राथमिकताएं</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsLocalAlertModalOpen(true)}
+                    className="hidden sm:inline-flex px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 items-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                    title="पसंदीदा राज्य, जिला और श्रेणियां चुनें"
+                  >
+                    <span>⚙️ सेट करें</span>
+                  </button>
                   {selectedCategory !== 'all' && (
                     <button
                       type="button"
@@ -5024,13 +5072,22 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             🎙️ बयानबाजी
                           </span>
                         )}
-                        {/* Category Badge with distinct visual style (avoid duplicate बयानबाजी pill) */}
+                        {/* Category Badge + District/Sub-Category Dual Badge */}
                         {!(post.newsType === 'bayanbazi' && post.categoryName === 'बयानबाजी') && (
                           <span className={`px-2.5 py-0.5 backdrop-blur-sm ${catTheme.badgeBg} text-[11px] font-bold rounded-md flex items-center gap-1`}>
                             <span className={`w-1.5 h-1.5 rounded-full ${catTheme.accentDot}`} />
                             {post.categoryName}
                           </span>
                         )}
+                        {(() => {
+                          const subLabel = String((post as any).subCategory || post.district || (post as any).targetDistrict || '').trim();
+                          if (!subLabel || subLabel === post.categoryName) return null;
+                          return (
+                            <span className="px-2 py-0.5 bg-slate-950/85 text-amber-300 border border-amber-500/40 backdrop-blur-sm text-[11px] font-bold rounded-md flex items-center gap-1 shadow-sm">
+                              <span>🏙️ {subLabel}</span>
+                            </span>
+                          );
+                        })()}
 
                         {/* Pre-Published Approved Editorial Badge - Admin Only */}
                         {canModerate && (post.status === 'pre_published' || (post as any).status === 'PRE_PUBLISHED' || Boolean((post as any).isPrePublished)) && (
@@ -9640,23 +9697,56 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             </div>
 
             <div className="space-y-3 text-xs text-slate-300">
-              <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-1">
-                <div className="text-[11px] font-bold text-slate-400">आपकी प्रोफ़ाइल लोकेशन:</div>
-                <div className="font-bold text-white text-sm">
-                  {userDistrict ? `जिला: ${userDistrict}` : 'जिला: सेट नहीं'} {userState ? `| राज्य: ${userState}` : '| राज्य: सेट नहीं'}
+              <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-2.5">
+                <div className="text-[11px] font-bold text-amber-300">अपना पसंदीदा राज्य व जिला चुनें (Priority Feed):</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">राज्य चुनें</label>
+                    <select
+                      value={localAlertPrefs?.state || userState || ''}
+                      onChange={(e) => {
+                        const newState = e.target.value;
+                        handleSaveLocalAlertPrefs({
+                          ...localAlertPrefs,
+                          state: newState,
+                          district: '',
+                        });
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-hidden"
+                    >
+                      <option value="">सभी राज्य</option>
+                      {feedCategories
+                        .filter((c) => resolveStateDistricts(c.name).length > 0)
+                        .map((c) => {
+                          const cleanStName = c.name.replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '').trim();
+                          return (
+                            <option key={c.id} value={cleanStName}>
+                              {c.name}
+                            </option>
+                          );
+                        })}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">जिला चुनें</label>
+                    <select
+                      value={localAlertPrefs?.district || userDistrict || ''}
+                      onChange={(e) => {
+                        handleSaveLocalAlertPrefs({
+                          ...localAlertPrefs,
+                          state: localAlertPrefs?.state || userState || '',
+                          district: e.target.value,
+                        });
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-hidden"
+                    >
+                      <option value="">सभी जिले</option>
+                      {resolveStateDistricts(localAlertPrefs?.state || userState || '').map((dist) => (
+                        <option key={dist} value={dist}>{dist}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                {(!userDistrict || !userState) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsLocalAlertModalOpen(false);
-                      onNavigateToTab?.('profile');
-                    }}
-                    className="text-amber-400 hover:underline text-[11px] mt-1 block cursor-pointer"
-                  >
-                    प्रोफ़ाइल में जिला व राज्य सेट करें ➔
-                  </button>
-                )}
               </div>
 
               <div>

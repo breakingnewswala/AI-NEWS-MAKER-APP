@@ -14,13 +14,30 @@ try {
   if (fs.existsSync(rootSrc)) {
     fs.cpSync(rootSrc, studioSrc, { recursive: true, force: true });
   }
-  const filesToSync = ['server.ts', 'whatsapp_integration.ts', 'index.html', 'asset_libraries_db.json', 'dynamic_frames_db.json', 'deleted_frames_tombstone.json', 'plans_catalog_database.json'];
+  const filesToSync = [
+    'server.ts',
+    'whatsapp_integration.ts',
+    'server_firestore_adapter.cjs',
+    'firestore_database_service.cjs',
+    'cloud_storage_service.cjs',
+    'index.html',
+    'asset_libraries_db.json',
+    'dynamic_frames_db.json',
+    'deleted_frames_tombstone.json',
+    'plans_catalog_database.json',
+  ];
   for (const file of filesToSync) {
     const srcFile = path.join(rootDir, file);
     const destFile = path.join(webStudioDir, file);
     if (fs.existsSync(srcFile)) {
       fs.copyFileSync(srcFile, destFile);
     }
+  }
+  const rootSw = path.join(rootDir, 'public', 'sw.js');
+  const studioSw = path.join(webStudioDir, 'public', 'sw.js');
+  if (fs.existsSync(rootSw)) {
+    fs.mkdirSync(path.dirname(studioSw), { recursive: true });
+    fs.copyFileSync(rootSw, studioSw);
   }
   const rootWellKnown = path.join(rootDir, 'public', '.well-known');
   const studioWellKnown = path.join(webStudioDir, 'public', '.well-known');

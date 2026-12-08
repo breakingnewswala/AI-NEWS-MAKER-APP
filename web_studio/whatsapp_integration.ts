@@ -3106,12 +3106,10 @@ export function registerWhatsAppIntegration(
   };
 
   const generateSupportReply = async (userMessage: string): Promise<{ reply: string | null; reason?: string; errorCategory?: string }> => {
-    // Check both standard GEMINI_API_KEY and hyphenated GEMINI_API-KEY from Cloud Run secrets
-    const apiKey = (process.env.GEMINI_API_KEY || process.env["GEMINI_API-KEY"] || "").trim();
-    // Default to gemini-3.5-flash which is active, supported, and free of 404/deprecation errors
-    const configuredModel = (process.env.WHATSAPP_GEMINI_MODEL || "gemini-3.5-flash").trim();
-    // Normalize deprecated 2.5 models to 3.5-flash to prevent 404 ApiErrors
-    const model = (configuredModel === "gemini-2.5-flash" || configuredModel === "gemini-2.0-flash") ? "gemini-3.5-flash" : configuredModel;
+    // Check paid key, standard GEMINI_API_KEY, and hyphenated GEMINI_API-KEY
+    const apiKey = (process.env.GEMINI_PAID_API_KEY || process.env.GEMINI_API_KEY || process.env["GEMINI_API-KEY"] || "").trim();
+    const configuredModel = (process.env.WHATSAPP_GEMINI_MODEL || "gemini-2.5-flash").trim();
+    const model = configuredModel || "gemini-2.5-flash";
 
     if (!apiKey) {
       console.warn("[WhatsApp:Gemini] CONFIG_MISSING: Neither GEMINI_API_KEY nor GEMINI_API-KEY is set");
@@ -3131,7 +3129,7 @@ export function registerWhatsAppIntegration(
           "सपोर्ट: किसी भी तकनीकी, बिलिंग या खाता समस्या के लिए support.ainewsmaker@gmail.com पर ईमेल करें या सहायता डेस्क पेज का उपयोग करें।",
         ].join("\n");
 
-    const candidateModels = Array.from(new Set([model, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean)));
+    const candidateModels = Array.from(new Set([model, "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-2.0-flash"].filter(Boolean)));
     try {
       const ai = new GoogleGenAI({ apiKey });
       let answer = "";

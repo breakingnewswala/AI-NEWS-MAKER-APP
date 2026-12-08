@@ -76,11 +76,9 @@ function sanitizePlanCatalogEntry(plan) {
 
 class CentralFirestoreDatabaseService {
   constructor(options = {}) {
-    this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || 'ai-news-maker-app';
-    this.databaseId = options.databaseId || options.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || 'ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd';
-    this.useFirestore = options.useFirestore !== undefined 
-      ? options.useFirestore 
-      : (process.env.USE_FIRESTORE === 'true' || adapter.USE_FIRESTORE || Boolean(process.env.FIRESTORE_EMULATOR_HOST));
+    this._explicitProjectId = options.projectId || null;
+    this._explicitDatabaseId = options.databaseId || options.firestoreDatabaseId || null;
+    this._explicitUseFirestore = options.useFirestore !== undefined ? Boolean(options.useFirestore) : null;
     
     // In-memory live cache for ultra-fast reads & synchronous backward compatibility
     this.cache = {
@@ -112,7 +110,7 @@ class CentralFirestoreDatabaseService {
     // Configurable Cache TTLs (Task 1: Multi-instance Cache Consistency)
     this.cacheTtl = {
       news: 60 * 1000,
-      videos: 60 * 1000,
+      videos: 15 * 1000,
       rssSources: 120 * 1000,
       channels: 120 * 1000,
       plans: 300 * 1000,
@@ -128,12 +126,34 @@ class CentralFirestoreDatabaseService {
     this.cacheTimestamps = new Map();
   }
 
+  get projectId() {
+    return this._explicitProjectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || 'ai-news-maker-app';
+  }
+  set projectId(val) {
+    this._explicitProjectId = val || null;
+  }
+
+  get databaseId() {
+    return this._explicitDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || 'ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd';
+  }
+  set databaseId(val) {
+    this._explicitDatabaseId = val || null;
+  }
+
+  get useFirestore() {
+    if (this._explicitUseFirestore !== null) return this._explicitUseFirestore;
+    return process.env.USE_FIRESTORE === 'true' || Boolean(adapter.USE_FIRESTORE) || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+  }
+  set useFirestore(val) {
+    this._explicitUseFirestore = val === null || val === undefined ? null : Boolean(val);
+  }
+
   setDatabaseId(dbId) {
-    this.databaseId = dbId;
+    this._explicitDatabaseId = dbId;
   }
 
   setUseFirestore(flag) {
-    this.useFirestore = Boolean(flag);
+    this._explicitUseFirestore = Boolean(flag);
   }
 
   // Explicit cache invalidation (Task 1)
@@ -950,6 +970,43 @@ class CentralFirestoreDatabaseService {
       const filtered = videos.filter((v) => v.id !== cleanId);
       this._saveLocalJson('videos_database.json', filtered);
       return { success: true };
+    }
+  }
+
+  async getDeletedVideoIds() {
+    if (!this.useFirestore) {
+      return new Set(this._loadLocalJson('deleted_videos_ids.json', []));
+    }
+    try {
+      const read = await this.readDoc('system_config', 'deleted_videos_ledger');
+      if (read && read.success && read.data && Array.isArray(read.data.ids)) {
+        return new Set(read.data.ids.map((id) => String(id).trim()).filter(Boolean));
+      }
+    } catch {}
+    return new Set();
+  }
+
+  async markVideoDeleted(videoId) {
+    const cleanId = String(videoId || '').trim();
+    if (!cleanId) return { success: false };
+    if (!this.useFirestore) {
+      const existing = new Set(this._loadLocalJson('deleted_videos_ids.json', []));
+      existing.add(cleanId);
+      this._saveLocalJson('deleted_videos_ids.json', Array.from(existing));
+      return { success: true };
+    }
+    try {
+      const current = await this.getDeletedVideoIds();
+      current.add(cleanId);
+      const idsArray = Array.from(current).slice(-500);
+      await this.writeDoc('system_config', 'deleted_videos_ledger', {
+        id: 'deleted_videos_ledger',
+        ids: idsArray,
+        updatedAt: Date.now(),
+      });
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: e?.message || 'delete ledger error' };
     }
   }
 

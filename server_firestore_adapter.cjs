@@ -11,12 +11,18 @@ try {
   }
 } catch {}
 
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId || 'ai-news-maker-app';
-const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || firebaseConfig?.firestoreDatabaseId || 'ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd';
-const STORAGE_BUCKET = process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket || 'ai-news-maker-app.firebasestorage.app';
-
-// Controlled Feature Flag: Defaults to FALSE until live Cloud Run connectivity is proven
-const USE_FIRESTORE = process.env.USE_FIRESTORE === 'true';
+function getProjectId() {
+  return process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId || 'ai-news-maker-app';
+}
+function getDatabaseId() {
+  return process.env.FIRESTORE_DATABASE_ID || firebaseConfig?.firestoreDatabaseId || 'ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd';
+}
+function getStorageBucket() {
+  return process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket || 'ai-news-maker-app.firebasestorage.app';
+}
+function isFirestoreEnabled() {
+  return process.env.USE_FIRESTORE === 'true';
+}
 
 let cachedToken = null;
 let tokenExpiry = 0;
@@ -210,7 +216,7 @@ async function firestoreWriteDoc(collection, docId, data) {
     if (v !== undefined) fields[k] = toFirestoreField(v);
   }
   const payload = JSON.stringify({ fields });
-  const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+  const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
 
   return new Promise((resolve) => {
     const req = https.request(
@@ -220,7 +226,7 @@ async function firestoreWriteDoc(collection, docId, data) {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
-          'x-goog-user-project': PROJECT_ID,
+          'x-goog-user-project': getProjectId(),
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(payload),
         },
@@ -253,7 +259,7 @@ async function firestoreReadDoc(collection, docId) {
   const token = await getMetadataAccessToken();
   if (!token) return { success: false, error: 'No access token available' };
 
-  const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+  const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
 
   return new Promise((resolve) => {
     const req = https.request(
@@ -263,7 +269,7 @@ async function firestoreReadDoc(collection, docId) {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
-          'x-goog-user-project': PROJECT_ID,
+          'x-goog-user-project': getProjectId(),
         },
         timeout: 10000,
       },
@@ -305,7 +311,7 @@ async function uploadToFirebaseStorage(destinationPath, buffer, contentType = 'i
   }
 
   const encodedPath = encodeURIComponent(destinationPath);
-  const uploadUrl = `/v0/b/${STORAGE_BUCKET}/o?name=${encodedPath}&uploadType=media`;
+  const uploadUrl = `/v0/b/${getStorageBucket()}/o?name=${encodedPath}&uploadType=media`;
 
   return new Promise((resolve) => {
     const req = https.request(
@@ -328,7 +334,7 @@ async function uploadToFirebaseStorage(destinationPath, buffer, contentType = 'i
           if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
             try {
               const parsed = JSON.parse(body);
-              const publicDownloadUrl = `https://firebasestorage.googleapis.com/v0/b/${STORAGE_BUCKET}/o/${encodedPath}?alt=media`;
+              const publicDownloadUrl = `https://firebasestorage.googleapis.com/v0/b/${getStorageBucket()}/o/${encodedPath}?alt=media`;
               resolve({ success: true, url: publicDownloadUrl, data: parsed });
             } catch {
               resolve({ success: true });
@@ -359,7 +365,7 @@ async function runDiagnosticSelfTest() {
     diagnosticPing: 'ok',
     testedAt: Date.now(),
     serviceAccount: sa,
-    databaseId: DATABASE_ID,
+    databaseId: getDatabaseId(),
   };
 
   const writeRes = await firestoreWriteDoc('system_health', testId, testPayload);
@@ -368,7 +374,7 @@ async function runDiagnosticSelfTest() {
       success: false,
       stage: 'write',
       serviceAccount: sa,
-      databaseId: DATABASE_ID,
+      databaseId: getDatabaseId(),
       statusCode: writeRes.statusCode,
       error: writeRes.error || 'Write failed',
     };
@@ -380,7 +386,7 @@ async function runDiagnosticSelfTest() {
       success: false,
       stage: 'read',
       serviceAccount: sa,
-      databaseId: DATABASE_ID,
+      databaseId: getDatabaseId(),
       statusCode: readRes.statusCode,
       error: readRes.error || 'Read failed',
     };
@@ -397,10 +403,14 @@ async function runDiagnosticSelfTest() {
 }
 
 module.exports = {
-  PROJECT_ID,
-  DATABASE_ID,
-  STORAGE_BUCKET,
-  USE_FIRESTORE,
+  get PROJECT_ID() { return getProjectId(); },
+  get DATABASE_ID() { return getDatabaseId(); },
+  get STORAGE_BUCKET() { return getStorageBucket(); },
+  get USE_FIRESTORE() { return isFirestoreEnabled(); },
+  getProjectId,
+  getDatabaseId,
+  getStorageBucket,
+  isFirestoreEnabled,
   getMetadataAccessToken,
   getRuntimeServiceAccount,
   firestoreWriteDoc,
@@ -413,7 +423,7 @@ async function firestoreDeleteDoc(collection, docId) {
   const token = await getMetadataAccessToken();
   if (!token) return { success: false, error: 'No access token available' };
 
-  const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+  const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
 
   return new Promise((resolve) => {
     const req = https.request(
@@ -423,7 +433,7 @@ async function firestoreDeleteDoc(collection, docId) {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,
-          'x-goog-user-project': PROJECT_ID,
+          'x-goog-user-project': getProjectId(),
         },
         timeout: 10000,
       },
@@ -453,7 +463,7 @@ async function firestoreListDocs(collection, pageSize = 100) {
   const token = await getMetadataAccessToken();
   if (!token) return { success: false, error: 'No access token available' };
 
-  const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}?pageSize=${pageSize}`;
+  const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}?pageSize=${pageSize}`;
 
   return new Promise((resolve) => {
     const req = https.request(
@@ -463,7 +473,7 @@ async function firestoreListDocs(collection, pageSize = 100) {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
-          'x-goog-user-project': PROJECT_ID,
+          'x-goog-user-project': getProjectId(),
         },
         timeout: 10000,
       },

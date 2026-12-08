@@ -1,32 +1,72 @@
 // Centralized Dynamic Category Manager for AI News Maker
 // Single Source of Truth for Home Feed, Video Feed, RSS Dashboard, and Web Links Dashboard
 import { getApiUrl, getAuthHeaders } from './apiConfig';
+import { STATE_CATEGORY_PRESETS, resolveDistrictsForState, stripCategoryDecorations } from './indiaStatesDistricts';
 
 export interface CategoryItem {
   id: string;
   name: string;
   isActive: boolean;
   order?: number;
+  subCategories?: string[];
 }
 
-export const DEFAULT_PRESET_CATEGORIES: CategoryItem[] = [
+const BASE_NON_STATE_CATEGORIES: CategoryItem[] = [
   { id: 'breaking', name: '⚡ ब्रेकिंग न्यूज़', isActive: true, order: 1 },
   { id: 'politics', name: '🏛️ राजनीति व चुनाव', isActive: true, order: 2 },
-  { id: 'state', name: '📍 मध्य प्रदेश', isActive: true, order: 3 },
   { id: 'national', name: '🇮🇳 देश / राष्ट्रीय', isActive: true, order: 4 },
-  { id: 'up', name: '📍 उत्तर प्रदेश', isActive: true, order: 5 },
-  { id: 'bihar', name: '📍 बिहार', isActive: true, order: 6 },
-  { id: 'rajasthan', name: '📍 राजस्थान', isActive: true, order: 7 },
-  { id: 'tech', name: '💻 टेक्नोलॉजी', isActive: true, order: 8 },
-  { id: 'business', name: '📈 कारोबार व व्यापार', isActive: true, order: 9 },
-  { id: 'sports', name: '🏏 खेल', isActive: true, order: 10 },
-  { id: 'entertainment', name: '🎬 मनोरंजन', isActive: true, order: 11 },
-  { id: 'crime', name: '🚨 क्राइम / अपराध', isActive: true, order: 12 },
-  { id: 'accident', name: '🚨 हादसा व दुर्घटना', isActive: true, order: 13 },
-  { id: 'agriculture', name: '🌾 खेती-किसानी', isActive: true, order: 14 },
-  { id: 'health', name: '🏥 स्वास्थ्य', isActive: true, order: 15 },
-  { id: 'special', name: '📑 विशेष रिपोर्ट', isActive: true, order: 16 },
+  { id: 'tech', name: '💻 टेक्नोलॉजी', isActive: true, order: 37 },
+  { id: 'business', name: '📈 कारोबार व व्यापार', isActive: true, order: 38 },
+  { id: 'sports', name: '🏏 खेल', isActive: true, order: 39 },
+  { id: 'entertainment', name: '🎬 मनोरंजन', isActive: true, order: 40, subCategories: ['बॉलीवुड', 'हॉलीवुड', 'टीवी व ओटीटी', 'संगीत'] },
+  { id: 'crime', name: '🚨 क्राइम / अपराध', isActive: true, order: 41 },
+  { id: 'accident', name: '🚨 हादसा व दुर्घटना', isActive: true, order: 42 },
+  { id: 'agriculture', name: '🌾 खेती-किसानी', isActive: true, order: 43 },
+  { id: 'health', name: '🏥 स्वास्थ्य', isActive: true, order: 44 },
+  { id: 'special', name: '📑 विशेष रिपोर्ट', isActive: true, order: 45 },
 ];
+
+export const DEFAULT_PRESET_CATEGORIES: CategoryItem[] = [
+  ...BASE_NON_STATE_CATEGORIES,
+  ...STATE_CATEGORY_PRESETS.map((s) => ({
+    id: s.id,
+    name: s.name,
+    isActive: true,
+    order: s.order,
+    subCategories: resolveDistrictsForState(s.name),
+  })),
+].sort((a, b) => (a.order || 999) - (b.order || 999));
+
+export function mergeWithDefaultCategories(existing: CategoryItem[]): CategoryItem[] {
+  const list = Array.isArray(existing) ? existing.map((c) => ({ ...c })) : [];
+  const byId = new Set(list.map((c) => c.id));
+  const byCleanName = new Set(list.map((c) => stripCategoryDecorations(c.name).toLowerCase()));
+
+  // Ensure existing categories preserve or receive default subCategories if they match a state
+  for (const cat of list) {
+    if (!Array.isArray(cat.subCategories) || cat.subCategories.length === 0) {
+      const dists = resolveDistrictsForState(cat.name || cat.id);
+      if (dists.length > 0) {
+        cat.subCategories = dists;
+      } else {
+        const presetMatch = DEFAULT_PRESET_CATEGORIES.find((p) => p.id === cat.id);
+        if (presetMatch?.subCategories?.length) {
+          cat.subCategories = [...presetMatch.subCategories];
+        }
+      }
+    }
+  }
+
+  for (const preset of DEFAULT_PRESET_CATEGORIES) {
+    const cleanPreset = stripCategoryDecorations(preset.name).toLowerCase();
+    if (!byId.has(preset.id) && !byCleanName.has(cleanPreset)) {
+      list.push({ ...preset, order: preset.order ?? list.length + 1 });
+      byId.add(preset.id);
+      byCleanName.add(cleanPreset);
+    }
+  }
+  return list;
+}
 
 const STORAGE_KEY_CATEGORIES_V2 = 'ai_news_unified_categories_v2';
 const STORAGE_KEY_LEGACY_LIST = 'ai_news_unified_categories_list';
@@ -43,11 +83,12 @@ export async function syncCategoriesFromBackend(): Promise<CategoryItem[]> {
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data.categories) && data.categories.length > 0) {
-        localStorage.setItem(STORAGE_KEY_CATEGORIES_V2, JSON.stringify(data.categories));
-        const names = data.categories.filter((c: any) => c.isActive !== false).map((c: any) => c.name);
+        const merged = mergeWithDefaultCategories(data.categories);
+        localStorage.setItem(STORAGE_KEY_CATEGORIES_V2, JSON.stringify(merged));
+        const names = merged.filter((c: any) => c.isActive !== false).map((c: any) => c.name);
         localStorage.setItem(STORAGE_KEY_LEGACY_LIST, JSON.stringify(names));
-        window.dispatchEvent(new CustomEvent('ai_news_categories_updated', { detail: data.categories }));
-        return data.categories;
+        window.dispatchEvent(new CustomEvent('ai_news_categories_updated', { detail: merged }));
+        return merged;
       }
     }
   } catch (err) {
@@ -71,7 +112,7 @@ export function getAllCategories(): CategoryItem[] {
     if (rawV2) {
       const parsed = JSON.parse(rawV2);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return mergeWithDefaultCategories(parsed);
       }
     }
 
@@ -205,4 +246,72 @@ export function moveCategoryOrder(id: string, direction: 'up' | 'down'): Categor
   const reindexed = categories.map((c, i) => ({ ...c, order: i + 1 }));
   saveAllCategories(reindexed);
   return reindexed;
+}
+
+export function getSubCategoriesForCategory(catIdOrName: string): string[] {
+  const cleanTarget = stripCategoryDecorations(catIdOrName).toLowerCase();
+  if (!cleanTarget) return [];
+  const all = getAllCategories();
+  const found = all.find(
+    (c) =>
+      c.id === catIdOrName ||
+      c.name === catIdOrName ||
+      stripCategoryDecorations(c.name).toLowerCase() === cleanTarget
+  );
+  if (found && Array.isArray(found.subCategories) && found.subCategories.length > 0) {
+    return found.subCategories;
+  }
+  return resolveDistrictsForState(catIdOrName);
+}
+
+export function addSubCategory(catIdOrName: string, subName: string): CategoryItem[] {
+  const trimmed = subName.trim();
+  if (!trimmed) throw new Error('Sub-category name cannot be empty');
+  const categories = getAllCategories();
+  const cleanTarget = stripCategoryDecorations(catIdOrName).toLowerCase();
+  const idx = categories.findIndex(
+    (c) => c.id === catIdOrName || c.name === catIdOrName || stripCategoryDecorations(c.name).toLowerCase() === cleanTarget
+  );
+  if (idx === -1) return categories;
+  const existingSubs = Array.isArray(categories[idx].subCategories) ? [...categories[idx].subCategories!] : [];
+  if (!existingSubs.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+    existingSubs.push(trimmed);
+  }
+  categories[idx] = { ...categories[idx], subCategories: existingSubs };
+  saveAllCategories(categories);
+  return categories;
+}
+
+export function updateSubCategoryName(catIdOrName: string, oldName: string, newName: string): CategoryItem[] {
+  const trimmed = newName.trim();
+  if (!trimmed) throw new Error('Sub-category name cannot be empty');
+  const categories = getAllCategories();
+  const cleanTarget = stripCategoryDecorations(catIdOrName).toLowerCase();
+  const idx = categories.findIndex(
+    (c) => c.id === catIdOrName || c.name === catIdOrName || stripCategoryDecorations(c.name).toLowerCase() === cleanTarget
+  );
+  if (idx === -1) return categories;
+  const existingSubs = Array.isArray(categories[idx].subCategories) ? [...categories[idx].subCategories!] : [];
+  categories[idx] = {
+    ...categories[idx],
+    subCategories: existingSubs.map((s) => (s === oldName ? trimmed : s)),
+  };
+  saveAllCategories(categories);
+  return categories;
+}
+
+export function deleteSubCategory(catIdOrName: string, subName: string): CategoryItem[] {
+  const categories = getAllCategories();
+  const cleanTarget = stripCategoryDecorations(catIdOrName).toLowerCase();
+  const idx = categories.findIndex(
+    (c) => c.id === catIdOrName || c.name === catIdOrName || stripCategoryDecorations(c.name).toLowerCase() === cleanTarget
+  );
+  if (idx === -1) return categories;
+  const existingSubs = Array.isArray(categories[idx].subCategories) ? [...categories[idx].subCategories!] : [];
+  categories[idx] = {
+    ...categories[idx],
+    subCategories: existingSubs.filter((s) => s !== subName),
+  };
+  saveAllCategories(categories);
+  return categories;
 }

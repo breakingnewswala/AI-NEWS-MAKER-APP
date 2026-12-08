@@ -44,10 +44,18 @@ var require_server_firestore_adapter = __commonJS({
       }
     } catch {
     }
-    var PROJECT_ID = process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId || "ai-news-maker-app";
-    var DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || firebaseConfig?.firestoreDatabaseId || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
-    var STORAGE_BUCKET = process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket || "ai-news-maker-app.firebasestorage.app";
-    var USE_FIRESTORE = process.env.USE_FIRESTORE === "true";
+    function getProjectId() {
+      return process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId || "ai-news-maker-app";
+    }
+    function getDatabaseId() {
+      return process.env.FIRESTORE_DATABASE_ID || firebaseConfig?.firestoreDatabaseId || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
+    }
+    function getStorageBucket() {
+      return process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket || "ai-news-maker-app.firebasestorage.app";
+    }
+    function isFirestoreEnabled() {
+      return process.env.USE_FIRESTORE === "true";
+    }
     var cachedToken = null;
     var tokenExpiry = 0;
     function getMetadataAccessTokenInternal() {
@@ -98,6 +106,33 @@ var require_server_firestore_adapter = __commonJS({
           tokenExpiry = Date.now() + 3e5;
           return cachedToken;
         }
+      }
+      try {
+        const saPathCandidates = [
+          process.env.GOOGLE_APPLICATION_CREDENTIALS,
+          path3.join(process.cwd(), "firebase-service-account.json")
+        ].filter(Boolean);
+        const validSaPath = saPathCandidates.find((p) => fs3.existsSync(p));
+        if (validSaPath) {
+          const { GoogleAuth } = require("google-auth-library");
+          const auth = new GoogleAuth({
+            keyFile: validSaPath,
+            scopes: [
+              "https://www.googleapis.com/auth/datastore",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          });
+          const client = await auth.getClient();
+          const tokenResp = await client.getAccessToken();
+          const saToken = typeof tokenResp === "string" ? tokenResp : tokenResp?.token;
+          if (saToken) {
+            cachedToken = saToken;
+            tokenExpiry = Date.now() + 27e5;
+            return cachedToken;
+          }
+        }
+      } catch (saErr) {
+        console.warn("[FirestoreAdapter] Service account token minting failed:", saErr?.message || saErr);
       }
       try {
         const { execSync } = require("child_process");
@@ -192,7 +227,7 @@ var require_server_firestore_adapter = __commonJS({
         if (v !== void 0) fields[k] = toFirestoreField(v);
       }
       const payload = JSON.stringify({ fields });
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -201,10 +236,11 @@ var require_server_firestore_adapter = __commonJS({
             method: "PATCH",
             headers: {
               Authorization: `Bearer ${token}`,
+              "x-goog-user-project": getProjectId(),
               "Content-Type": "application/json",
               "Content-Length": Buffer.byteLength(payload)
             },
-            timeout: 4e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -231,7 +267,7 @@ var require_server_firestore_adapter = __commonJS({
     async function firestoreReadDoc2(collection, docId) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -239,9 +275,10 @@ var require_server_firestore_adapter = __commonJS({
             path: docPath,
             method: "GET",
             headers: {
-              Authorization: `Bearer ${token}`
+              Authorization: `Bearer ${token}`,
+              "x-goog-user-project": getProjectId()
             },
-            timeout: 4e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -276,7 +313,7 @@ var require_server_firestore_adapter = __commonJS({
         return { success: false, error: "No access token for Firebase Storage" };
       }
       const encodedPath = encodeURIComponent(destinationPath);
-      const uploadUrl = `/v0/b/${STORAGE_BUCKET}/o?name=${encodedPath}&uploadType=media`;
+      const uploadUrl = `/v0/b/${getStorageBucket()}/o?name=${encodedPath}&uploadType=media`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -298,7 +335,7 @@ var require_server_firestore_adapter = __commonJS({
               if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
                 try {
                   const parsed = JSON.parse(body);
-                  const publicDownloadUrl = `https://firebasestorage.googleapis.com/v0/b/${STORAGE_BUCKET}/o/${encodedPath}?alt=media`;
+                  const publicDownloadUrl = `https://firebasestorage.googleapis.com/v0/b/${getStorageBucket()}/o/${encodedPath}?alt=media`;
                   resolve({ success: true, url: publicDownloadUrl, data: parsed });
                 } catch {
                   resolve({ success: true });
@@ -325,7 +362,7 @@ var require_server_firestore_adapter = __commonJS({
         diagnosticPing: "ok",
         testedAt: Date.now(),
         serviceAccount: sa,
-        databaseId: DATABASE_ID
+        databaseId: getDatabaseId()
       };
       const writeRes = await firestoreWriteDoc2("system_health", testId, testPayload);
       if (!writeRes.success) {
@@ -333,7 +370,7 @@ var require_server_firestore_adapter = __commonJS({
           success: false,
           stage: "write",
           serviceAccount: sa,
-          databaseId: DATABASE_ID,
+          databaseId: getDatabaseId(),
           statusCode: writeRes.statusCode,
           error: writeRes.error || "Write failed"
         };
@@ -344,7 +381,7 @@ var require_server_firestore_adapter = __commonJS({
           success: false,
           stage: "read",
           serviceAccount: sa,
-          databaseId: DATABASE_ID,
+          databaseId: getDatabaseId(),
           statusCode: readRes.statusCode,
           error: readRes.error || "Read failed"
         };
@@ -359,10 +396,22 @@ var require_server_firestore_adapter = __commonJS({
       };
     }
     module2.exports = {
-      PROJECT_ID,
-      DATABASE_ID,
-      STORAGE_BUCKET,
-      USE_FIRESTORE,
+      get PROJECT_ID() {
+        return getProjectId();
+      },
+      get DATABASE_ID() {
+        return getDatabaseId();
+      },
+      get STORAGE_BUCKET() {
+        return getStorageBucket();
+      },
+      get USE_FIRESTORE() {
+        return isFirestoreEnabled();
+      },
+      getProjectId,
+      getDatabaseId,
+      getStorageBucket,
+      isFirestoreEnabled,
       getMetadataAccessToken,
       getRuntimeServiceAccount,
       firestoreWriteDoc: firestoreWriteDoc2,
@@ -373,7 +422,7 @@ var require_server_firestore_adapter = __commonJS({
     async function firestoreDeleteDoc(collection, docId) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -381,9 +430,10 @@ var require_server_firestore_adapter = __commonJS({
             path: docPath,
             method: "DELETE",
             headers: {
-              Authorization: `Bearer ${token}`
+              Authorization: `Bearer ${token}`,
+              "x-goog-user-project": getProjectId()
             },
-            timeout: 4e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -409,7 +459,7 @@ var require_server_firestore_adapter = __commonJS({
     async function firestoreListDocs(collection, pageSize = 100) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}?pageSize=${pageSize}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}?pageSize=${pageSize}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -417,9 +467,10 @@ var require_server_firestore_adapter = __commonJS({
             path: docPath,
             method: "GET",
             headers: {
-              Authorization: `Bearer ${token}`
+              Authorization: `Bearer ${token}`,
+              "x-goog-user-project": getProjectId()
             },
-            timeout: 5e3
+            timeout: 1e4
           },
           (res) => {
             const chunks = [];
@@ -433,7 +484,7 @@ var require_server_firestore_adapter = __commonJS({
                     const data = fromFirestoreDoc(doc);
                     const parts = (doc.name || "").split("/");
                     const id = parts[parts.length - 1];
-                    return { id, ...data };
+                    return { ...data, id, firestoreDocId: id };
                   });
                   resolve({ success: true, documents, statusCode: res.statusCode });
                 } catch (e) {
@@ -832,10 +883,18 @@ var require_server_firestore_adapter2 = __commonJS({
       }
     } catch {
     }
-    var PROJECT_ID = process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId || "ai-news-maker-app";
-    var DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || firebaseConfig?.firestoreDatabaseId || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
-    var STORAGE_BUCKET = process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket || "ai-news-maker-app.firebasestorage.app";
-    var USE_FIRESTORE = process.env.USE_FIRESTORE === "true";
+    function getProjectId() {
+      return process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId || "ai-news-maker-app";
+    }
+    function getDatabaseId() {
+      return process.env.FIRESTORE_DATABASE_ID || firebaseConfig?.firestoreDatabaseId || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
+    }
+    function getStorageBucket() {
+      return process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket || "ai-news-maker-app.firebasestorage.app";
+    }
+    function isFirestoreEnabled() {
+      return process.env.USE_FIRESTORE === "true";
+    }
     var cachedToken = null;
     var tokenExpiry = 0;
     function getMetadataAccessTokenInternal() {
@@ -1007,7 +1066,7 @@ var require_server_firestore_adapter2 = __commonJS({
         if (v !== void 0) fields[k] = toFirestoreField(v);
       }
       const payload = JSON.stringify({ fields });
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -1016,7 +1075,7 @@ var require_server_firestore_adapter2 = __commonJS({
             method: "PATCH",
             headers: {
               Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID,
+              "x-goog-user-project": getProjectId(),
               "Content-Type": "application/json",
               "Content-Length": Buffer.byteLength(payload)
             },
@@ -1047,7 +1106,7 @@ var require_server_firestore_adapter2 = __commonJS({
     async function firestoreReadDoc2(collection, docId) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -1056,7 +1115,7 @@ var require_server_firestore_adapter2 = __commonJS({
             method: "GET",
             headers: {
               Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID
+              "x-goog-user-project": getProjectId()
             },
             timeout: 1e4
           },
@@ -1093,7 +1152,7 @@ var require_server_firestore_adapter2 = __commonJS({
         return { success: false, error: "No access token for Firebase Storage" };
       }
       const encodedPath = encodeURIComponent(destinationPath);
-      const uploadUrl = `/v0/b/${STORAGE_BUCKET}/o?name=${encodedPath}&uploadType=media`;
+      const uploadUrl = `/v0/b/${getStorageBucket()}/o?name=${encodedPath}&uploadType=media`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -1115,7 +1174,7 @@ var require_server_firestore_adapter2 = __commonJS({
               if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
                 try {
                   const parsed = JSON.parse(body);
-                  const publicDownloadUrl = `https://firebasestorage.googleapis.com/v0/b/${STORAGE_BUCKET}/o/${encodedPath}?alt=media`;
+                  const publicDownloadUrl = `https://firebasestorage.googleapis.com/v0/b/${getStorageBucket()}/o/${encodedPath}?alt=media`;
                   resolve({ success: true, url: publicDownloadUrl, data: parsed });
                 } catch {
                   resolve({ success: true });
@@ -1142,7 +1201,7 @@ var require_server_firestore_adapter2 = __commonJS({
         diagnosticPing: "ok",
         testedAt: Date.now(),
         serviceAccount: sa,
-        databaseId: DATABASE_ID
+        databaseId: getDatabaseId()
       };
       const writeRes = await firestoreWriteDoc2("system_health", testId, testPayload);
       if (!writeRes.success) {
@@ -1150,7 +1209,7 @@ var require_server_firestore_adapter2 = __commonJS({
           success: false,
           stage: "write",
           serviceAccount: sa,
-          databaseId: DATABASE_ID,
+          databaseId: getDatabaseId(),
           statusCode: writeRes.statusCode,
           error: writeRes.error || "Write failed"
         };
@@ -1161,7 +1220,7 @@ var require_server_firestore_adapter2 = __commonJS({
           success: false,
           stage: "read",
           serviceAccount: sa,
-          databaseId: DATABASE_ID,
+          databaseId: getDatabaseId(),
           statusCode: readRes.statusCode,
           error: readRes.error || "Read failed"
         };
@@ -1176,10 +1235,22 @@ var require_server_firestore_adapter2 = __commonJS({
       };
     }
     module2.exports = {
-      PROJECT_ID,
-      DATABASE_ID,
-      STORAGE_BUCKET,
-      USE_FIRESTORE,
+      get PROJECT_ID() {
+        return getProjectId();
+      },
+      get DATABASE_ID() {
+        return getDatabaseId();
+      },
+      get STORAGE_BUCKET() {
+        return getStorageBucket();
+      },
+      get USE_FIRESTORE() {
+        return isFirestoreEnabled();
+      },
+      getProjectId,
+      getDatabaseId,
+      getStorageBucket,
+      isFirestoreEnabled,
       getMetadataAccessToken,
       getRuntimeServiceAccount,
       firestoreWriteDoc: firestoreWriteDoc2,
@@ -1190,7 +1261,7 @@ var require_server_firestore_adapter2 = __commonJS({
     async function firestoreDeleteDoc(collection, docId) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(docId)}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}/${encodeURIComponent(docId)}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -1199,7 +1270,7 @@ var require_server_firestore_adapter2 = __commonJS({
             method: "DELETE",
             headers: {
               Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID
+              "x-goog-user-project": getProjectId()
             },
             timeout: 1e4
           },
@@ -1227,7 +1298,7 @@ var require_server_firestore_adapter2 = __commonJS({
     async function firestoreListDocs(collection, pageSize = 100) {
       const token = await getMetadataAccessToken();
       if (!token) return { success: false, error: "No access token available" };
-      const docPath = `/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}?pageSize=${pageSize}`;
+      const docPath = `/v1/projects/${getProjectId()}/databases/${getDatabaseId()}/documents/${collection}?pageSize=${pageSize}`;
       return new Promise((resolve) => {
         const req = https2.request(
           {
@@ -1236,7 +1307,7 @@ var require_server_firestore_adapter2 = __commonJS({
             method: "GET",
             headers: {
               Authorization: `Bearer ${token}`,
-              "x-goog-user-project": PROJECT_ID
+              "x-goog-user-project": getProjectId()
             },
             timeout: 1e4
           },
@@ -1697,9 +1768,9 @@ var require_firestore_database_service = __commonJS({
     }
     var CentralFirestoreDatabaseService = class {
       constructor(options = {}) {
-        this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || "ai-news-maker-app";
-        this.databaseId = options.databaseId || options.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
-        this.useFirestore = options.useFirestore !== void 0 ? options.useFirestore : process.env.USE_FIRESTORE === "true" || adapter.USE_FIRESTORE || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+        this._explicitProjectId = options.projectId || null;
+        this._explicitDatabaseId = options.databaseId || options.firestoreDatabaseId || null;
+        this._explicitUseFirestore = options.useFirestore !== void 0 ? Boolean(options.useFirestore) : null;
         this.cache = {
           users: /* @__PURE__ */ new Map(),
           news: /* @__PURE__ */ new Map(),
@@ -1726,7 +1797,7 @@ var require_firestore_database_service = __commonJS({
         this.initializationPromise = null;
         this.cacheTtl = {
           news: 60 * 1e3,
-          videos: 60 * 1e3,
+          videos: 15 * 1e3,
           rssSources: 120 * 1e3,
           channels: 120 * 1e3,
           plans: 300 * 1e3,
@@ -1741,11 +1812,30 @@ var require_firestore_database_service = __commonJS({
         };
         this.cacheTimestamps = /* @__PURE__ */ new Map();
       }
+      get projectId() {
+        return this._explicitProjectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || "ai-news-maker-app";
+      }
+      set projectId(val) {
+        this._explicitProjectId = val || null;
+      }
+      get databaseId() {
+        return this._explicitDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
+      }
+      set databaseId(val) {
+        this._explicitDatabaseId = val || null;
+      }
+      get useFirestore() {
+        if (this._explicitUseFirestore !== null) return this._explicitUseFirestore;
+        return process.env.USE_FIRESTORE === "true" || Boolean(adapter.USE_FIRESTORE) || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+      }
+      set useFirestore(val) {
+        this._explicitUseFirestore = val === null || val === void 0 ? null : Boolean(val);
+      }
       setDatabaseId(dbId) {
-        this.databaseId = dbId;
+        this._explicitDatabaseId = dbId;
       }
       setUseFirestore(flag) {
-        this.useFirestore = Boolean(flag);
+        this._explicitUseFirestore = Boolean(flag);
       }
       // Explicit cache invalidation (Task 1)
       invalidateCache(collection, docId = null) {
@@ -2466,6 +2556,42 @@ var require_firestore_database_service = __commonJS({
           const filtered = videos.filter((v) => v.id !== cleanId);
           this._saveLocalJson("videos_database.json", filtered);
           return { success: true };
+        }
+      }
+      async getDeletedVideoIds() {
+        if (!this.useFirestore) {
+          return new Set(this._loadLocalJson("deleted_videos_ids.json", []));
+        }
+        try {
+          const read = await this.readDoc("system_config", "deleted_videos_ledger");
+          if (read && read.success && read.data && Array.isArray(read.data.ids)) {
+            return new Set(read.data.ids.map((id) => String(id).trim()).filter(Boolean));
+          }
+        } catch {
+        }
+        return /* @__PURE__ */ new Set();
+      }
+      async markVideoDeleted(videoId) {
+        const cleanId = String(videoId || "").trim();
+        if (!cleanId) return { success: false };
+        if (!this.useFirestore) {
+          const existing = new Set(this._loadLocalJson("deleted_videos_ids.json", []));
+          existing.add(cleanId);
+          this._saveLocalJson("deleted_videos_ids.json", Array.from(existing));
+          return { success: true };
+        }
+        try {
+          const current = await this.getDeletedVideoIds();
+          current.add(cleanId);
+          const idsArray = Array.from(current).slice(-500);
+          await this.writeDoc("system_config", "deleted_videos_ledger", {
+            id: "deleted_videos_ledger",
+            ids: idsArray,
+            updatedAt: Date.now()
+          });
+          return { success: true };
+        } catch (e) {
+          return { success: false, error: e?.message || "delete ledger error" };
         }
       }
       // --- WALLET & REWARDS OPERATIONS ---
@@ -4106,9 +4232,9 @@ var require_firestore_database_service2 = __commonJS({
     }
     var CentralFirestoreDatabaseService = class {
       constructor(options = {}) {
-        this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || "ai-news-maker-app";
-        this.databaseId = options.databaseId || options.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
-        this.useFirestore = options.useFirestore !== void 0 ? options.useFirestore : process.env.USE_FIRESTORE === "true" || adapter.USE_FIRESTORE || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+        this._explicitProjectId = options.projectId || null;
+        this._explicitDatabaseId = options.databaseId || options.firestoreDatabaseId || null;
+        this._explicitUseFirestore = options.useFirestore !== void 0 ? Boolean(options.useFirestore) : null;
         this.cache = {
           users: /* @__PURE__ */ new Map(),
           news: /* @__PURE__ */ new Map(),
@@ -4150,11 +4276,30 @@ var require_firestore_database_service2 = __commonJS({
         };
         this.cacheTimestamps = /* @__PURE__ */ new Map();
       }
+      get projectId() {
+        return this._explicitProjectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || "ai-news-maker-app";
+      }
+      set projectId(val) {
+        this._explicitProjectId = val || null;
+      }
+      get databaseId() {
+        return this._explicitDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || "ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd";
+      }
+      set databaseId(val) {
+        this._explicitDatabaseId = val || null;
+      }
+      get useFirestore() {
+        if (this._explicitUseFirestore !== null) return this._explicitUseFirestore;
+        return process.env.USE_FIRESTORE === "true" || Boolean(adapter.USE_FIRESTORE) || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+      }
+      set useFirestore(val) {
+        this._explicitUseFirestore = val === null || val === void 0 ? null : Boolean(val);
+      }
       setDatabaseId(dbId) {
-        this.databaseId = dbId;
+        this._explicitDatabaseId = dbId;
       }
       setUseFirestore(flag) {
-        this.useFirestore = Boolean(flag);
+        this._explicitUseFirestore = Boolean(flag);
       }
       // Explicit cache invalidation (Task 1)
       invalidateCache(collection, docId = null) {
@@ -9265,9 +9410,9 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
     return { context, count: docs.length };
   };
   const generateSupportReply = async (userMessage) => {
-    const apiKey = (process.env.GEMINI_API_KEY || process.env["GEMINI_API-KEY"] || "").trim();
-    const configuredModel = (process.env.WHATSAPP_GEMINI_MODEL || "gemini-3.5-flash").trim();
-    const model = configuredModel === "gemini-2.5-flash" || configuredModel === "gemini-2.0-flash" ? "gemini-3.5-flash" : configuredModel;
+    const apiKey = (process.env.GEMINI_PAID_API_KEY || process.env.GEMINI_API_KEY || process.env["GEMINI_API-KEY"] || "").trim();
+    const configuredModel = (process.env.WHATSAPP_GEMINI_MODEL || "gemini-2.5-flash").trim();
+    const model = configuredModel || "gemini-2.5-flash";
     if (!apiKey) {
       console.warn("[WhatsApp:Gemini] CONFIG_MISSING: Neither GEMINI_API_KEY nor GEMINI_API-KEY is set");
       return { reply: null, reason: "gemini_key_missing", errorCategory: "CONFIG_MISSING" };
@@ -9282,7 +9427,7 @@ function registerWhatsAppIntegration(app2, centralDb2, options) {
       "\u0938\u0941\u0935\u093F\u0927\u093E\u090F\u0901: 7-\u091A\u0930\u0923\u094B\u0902 \u092E\u0947\u0902 HD \u0928\u094D\u092F\u0942\u091C\u093C \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0915\u093E\u0930\u094D\u0921 \u0928\u093F\u0930\u094D\u092E\u093E\u0923, \u0935\u0940\u0921\u093F\u092F\u094B \u090F\u0935\u0902 \u0930\u0940\u0932\u094D\u0938 \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B, \u0911\u091F\u094B \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u091F\u093F\u0915\u0930, \u0914\u0930 \u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u0915\u0948\u092A\u094D\u0936\u0928\u0964",
       "\u0938\u092A\u094B\u0930\u094D\u091F: \u0915\u093F\u0938\u0940 \u092D\u0940 \u0924\u0915\u0928\u0940\u0915\u0940, \u092C\u093F\u0932\u093F\u0902\u0917 \u092F\u093E \u0916\u093E\u0924\u093E \u0938\u092E\u0938\u094D\u092F\u093E \u0915\u0947 \u0932\u093F\u090F support.ainewsmaker@gmail.com \u092A\u0930 \u0908\u092E\u0947\u0932 \u0915\u0930\u0947\u0902 \u092F\u093E \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u092A\u0947\u091C \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930\u0947\u0902\u0964"
     ].join("\n");
-    const candidateModels = Array.from(new Set([model, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean)));
+    const candidateModels = Array.from(new Set([model, "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-2.0-flash"].filter(Boolean)));
     try {
       const ai = new import_genai.GoogleGenAI({ apiKey });
       let answer = "";

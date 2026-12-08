@@ -76,11 +76,9 @@ function sanitizePlanCatalogEntry(plan) {
 
 class CentralFirestoreDatabaseService {
   constructor(options = {}) {
-    this.projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || 'ai-news-maker-app';
-    this.databaseId = options.databaseId || options.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || 'ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd';
-    this.useFirestore = options.useFirestore !== undefined 
-      ? options.useFirestore 
-      : (process.env.USE_FIRESTORE === 'true' || adapter.USE_FIRESTORE || Boolean(process.env.FIRESTORE_EMULATOR_HOST));
+    this._explicitProjectId = options.projectId || null;
+    this._explicitDatabaseId = options.databaseId || options.firestoreDatabaseId || null;
+    this._explicitUseFirestore = options.useFirestore !== undefined ? Boolean(options.useFirestore) : null;
     
     // In-memory live cache for ultra-fast reads & synchronous backward compatibility
     this.cache = {
@@ -128,12 +126,34 @@ class CentralFirestoreDatabaseService {
     this.cacheTimestamps = new Map();
   }
 
+  get projectId() {
+    return this._explicitProjectId || process.env.FIREBASE_PROJECT_ID || adapter.PROJECT_ID || 'ai-news-maker-app';
+  }
+  set projectId(val) {
+    this._explicitProjectId = val || null;
+  }
+
+  get databaseId() {
+    return this._explicitDatabaseId || process.env.FIRESTORE_DATABASE_ID || adapter.DATABASE_ID || 'ai-studio-ainewsmakerapp-dc75889d-179d-4f39-b479-76519c8874bd';
+  }
+  set databaseId(val) {
+    this._explicitDatabaseId = val || null;
+  }
+
+  get useFirestore() {
+    if (this._explicitUseFirestore !== null) return this._explicitUseFirestore;
+    return process.env.USE_FIRESTORE === 'true' || Boolean(adapter.USE_FIRESTORE) || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+  }
+  set useFirestore(val) {
+    this._explicitUseFirestore = val === null || val === undefined ? null : Boolean(val);
+  }
+
   setDatabaseId(dbId) {
-    this.databaseId = dbId;
+    this._explicitDatabaseId = dbId;
   }
 
   setUseFirestore(flag) {
-    this.useFirestore = Boolean(flag);
+    this._explicitUseFirestore = Boolean(flag);
   }
 
   // Explicit cache invalidation (Task 1)

@@ -1,5 +1,5 @@
 // Service Worker for Progressive Web App (PWA) & Web Push Notifications
-const CACHE_NAME = 'news-graphic-studio-v2026-12-08-v2';
+const CACHE_NAME = 'news-graphic-studio-v2026-12-08-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
