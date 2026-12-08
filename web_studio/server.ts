@@ -33751,6 +33751,15 @@ app.post("/api/cashfree/create-order", async (req, res) => {
       return res.status(400).json({ error: "प्लान आईडी आवश्यक है।" });
     }
 
+    const isMasterGatewayTest = planId === 'MASTER_ADMIN_GATEWAY_TEST_1' || planKey === 'MASTER_ADMIN_GATEWAY_TEST_1';
+    if (isMasterGatewayTest) {
+      const hdrEmail = String(req.headers['x-admin-email'] || customerEmail || '').toLowerCase().trim();
+      const isMasterCaller = hdrEmail === 'breakingnewswala.com@gmail.com' || isProtectedAdminAccount(hdrEmail);
+      if (!isMasterCaller) {
+        return res.status(403).json({ success: false, error: "₹1 पेमेंट गेटवे टेस्ट केवल मास्टर एडमिन के लिए उपलब्ध है।" });
+      }
+    }
+
     const isGraphicPack = planId === 'GRAPHIC_PACK_20_7D' || planKey === 'GRAPHIC_PACK_20_7D';
     const rawTargetKey = String(planKey || planId || '').toLowerCase().trim();
     const isCoinPack = ['starter', 'supersaver', 'megapro', 'coin_starter', 'coin_supersaver', 'coin_megapro', 'coin_pack_starter', 'coin_pack_supersaver', 'coin_pack_megapro'].includes(rawTargetKey);
@@ -33760,6 +33769,10 @@ app.post("/api/cashfree/create-order", async (req, res) => {
     // SEC-10: Price MUST strictly derive from authoritative server catalog, never trusted from client-supplied amount
     let orderAmount = isGraphicPack ? 99 : (targetPlan?.priceNum || 999);
     let planName = isGraphicPack ? '₹99 में 20 अतिरिक्त ग्राफिक (7 दिन)' : (targetPlan?.nameHi || planKey || planId);
+    if (isMasterGatewayTest) {
+      orderAmount = 1;
+      planName = 'मास्टर एडमिन ₹1 गेटवे टेस्ट';
+    }
 
     if (isCoinPack) {
       if (rawTargetKey.includes('starter')) {

@@ -3479,7 +3479,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   <BarChart3 className="w-4 h-4 shrink-0 text-blue-400" />
                   <span>एनालिटिक्स</span>
                 </div>
-                <span className="text-[10px] font-bold text-slate-300 mt-0.5">लंबित: {pendingRssCount}</span>
+                <span className="text-[10px] font-bold text-slate-300 mt-0.5">व्यूज़ व डाउनलोड्स</span>
               </button>
 
               {/* Card 3: Refresh Button */}

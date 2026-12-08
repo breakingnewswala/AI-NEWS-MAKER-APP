@@ -2913,6 +2913,104 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
               );
             })()}
           </div>
+
+          {/* Master Admin Only: ₹1 Payment Gateway Live Check + WhatsApp Demo & Fallback Alert */}
+          <div className="pt-3 border-t border-slate-800 space-y-2">
+            <div className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+              <span>💳 मास्टर एडमिन ₹1 पेमेंट गेटवे टेस्ट व WhatsApp डेमो</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await fetch(getApiUrl('/api/cashfree/create-order'), {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...getAuthHeaders(),
+                        'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
+                      },
+                      body: JSON.stringify({
+                        planId: 'MASTER_ADMIN_GATEWAY_TEST_1',
+                        planKey: 'MASTER_ADMIN_GATEWAY_TEST_1',
+                        customerEmail: currentUser?.email || 'breakingnewswala.com@gmail.com',
+                        customerPhone: profile.mobileNumber || '9669802408',
+                        customerName: profile.fullName || 'Master Admin',
+                      }),
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.paymentSessionId) {
+                      alert(`✅ Cashfree ₹1 गेटवे टेस्ट सफल!\nऑर्डर ID: ${data.orderId}\nलाइव गेटवे: ${data.isLiveGateway ? 'सक्रिय (PRODUCTION)' : 'मॉक'}\nSession ID: ${data.paymentSessionId.slice(0, 24)}...`);
+                    } else {
+                      alert(`⚠️ गेटवे टेस्ट त्रुटि: ${data.error || 'अज्ञात त्रुटि'}`);
+                    }
+                  } catch (e: any) {
+                    alert(`नेटवर्क त्रुटि: ${e?.message}`);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer transition active:scale-95"
+              >
+                ₹1 Cashfree गेटवे टेस्ट करें
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await fetch(getApiUrl('/api/admin/whatsapp/payment-demo'), {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...getAuthHeaders(),
+                        'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
+                      },
+                      body: JSON.stringify({ phone: profile.mobileNumber || '9669802408' }),
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                      alert(`✅ WhatsApp पर ₹1 पेमेंट गेटवे डेमो भेज दिया गया! (${data.deliveryMethod})`);
+                    } else {
+                      alert(`⚠️ डेमो भेजने में त्रुटि: ${data.error || 'अज्ञात त्रुटि'}`);
+                    }
+                  } catch (e: any) {
+                    alert(`नेटवर्क त्रुटि: ${e?.message}`);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-black cursor-pointer transition active:scale-95"
+              >
+                📲 WhatsApp पेमेंट डेमो भेजें
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await fetch(getApiUrl('/api/admin/whatsapp/fallback-test'), {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...getAuthHeaders(),
+                        'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
+                      },
+                      body: JSON.stringify({ phone: profile.mobileNumber || '9669802408' }),
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                      alert(`✅ API-डाउन फ़ॉलबैक टेस्ट अलर्ट WhatsApp पर भेज दिया गया! (${data.channelUsed})`);
+                    } else {
+                      alert(`⚠️ फ़ॉलबैक टेस्ट त्रुटि: ${data.error || 'अज्ञात त्रुटि'}`);
+                    }
+                  } catch (e: any) {
+                    alert(`नेटवर्क त्रुटि: ${e?.message}`);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 text-[11px] font-black cursor-pointer transition active:scale-95"
+              >
+                🚨 API-डाउन फ़ॉलबैक टेस्ट
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {/* SECTION: CHANNEL & LOGO BRANDING */}

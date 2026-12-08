@@ -13643,6 +13643,125 @@ ${parameters.join(" \u2022 ")}`;
       return res.status(500).send("Error rendering graphic");
     }
   });
+  app2.post("/api/admin/whatsapp/payment-demo", requireAdmin, async (req, res) => {
+    try {
+      const targetPhone = normalizeToWaId(String(req.body?.phone || "9669802408"));
+      const appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
+      const secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
+      const env = (process.env.CASHFREE_ENVIRONMENT || "PRODUCTION").toUpperCase();
+      const linkUrlBase = env === "PRODUCTION" ? "https://api.cashfree.com/pg/links" : "https://sandbox.cashfree.com/pg/links";
+      let paymentLink = `https://www.ainewsmaker.online/?gatewayTest=1`;
+      let cfLinkId = `ainm_demo_${Date.now()}`;
+      let isLiveLink = false;
+      if (appId && secretKey) {
+        try {
+          const cfResp = await fetch(linkUrlBase, {
+            method: "POST",
+            headers: {
+              "x-client-id": appId,
+              "x-client-secret": secretKey,
+              "x-api-version": "2023-08-01",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              link_id: cfLinkId,
+              link_amount: 1,
+              link_currency: "INR",
+              link_purpose: "AI News Maker Master Admin \u20B91 Gateway Demo",
+              customer_details: {
+                customer_phone: targetPhone.slice(-10),
+                customer_email: "breakingnewswala.com@gmail.com",
+                customer_name: "Master Admin"
+              },
+              link_meta: {
+                return_url: `https://www.ainewsmaker.online/?cf_demo_link=${cfLinkId}`
+              }
+            })
+          });
+          const cfData = await cfResp.json().catch(() => ({}));
+          if (cfResp.ok && cfData?.link_url) {
+            paymentLink = cfData.link_url;
+            isLiveLink = true;
+          }
+        } catch {
+        }
+      }
+      const demoText = `\u{1F4B3} *AI News Maker \u2014 Cashfree \u092A\u0947\u092E\u0947\u0902\u091F \u0917\u0947\u091F\u0935\u0947 \u0921\u0947\u092E\u094B (\u20B91 \u091F\u0947\u0938\u094D\u091F)*
+
+\u2705 \u092A\u0947\u092E\u0947\u0902\u091F \u0917\u0947\u091F\u0935\u0947 \u0938\u094D\u0925\u093F\u0924\u093F: *${appId && secretKey ? `\u0938\u0915\u094D\u0930\u093F\u092F (${env})` : "\u0915\u0949\u0928\u094D\u092B\u093C\u093F\u0917\u0930 \u0928\u0939\u0940\u0902"}*
+\u{1F517} \u20B91 \u091F\u094B\u0915\u0928 \u091F\u0947\u0938\u094D\u091F \u0932\u093F\u0902\u0915:
+\u{1F449} ${paymentLink}
+
+_\u092F\u0939 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0915\u0947 \u0932\u093F\u090F \u0932\u093E\u0907\u0935 \u092A\u0947\u092E\u0947\u0902\u091F \u0917\u0947\u091F\u0935\u0947 \u0938\u0924\u094D\u092F\u093E\u092A\u0928 \u0938\u0902\u0926\u0947\u0936 \u0939\u0948\u0964_`;
+      let sentRes = null;
+      let deliveryMethod = "whatsapp_text";
+      try {
+        sentRes = await sendWhatsAppText(targetPhone, demoText);
+      } catch (err) {
+        try {
+          const supportPhoneId = await resolveSupportPhoneNumberId();
+          sentRes = await sendWhatsAppText(targetPhone, demoText, { phoneNumberId: supportPhoneId, channelType: "vip_support" });
+          deliveryMethod = "vip_support_channel";
+        } catch {
+          sentRes = await sendWhatsAppTemplate(targetPhone, "payment_reminder", "en_US", [
+            {
+              type: "body",
+              parameters: [
+                { type: "text", text: "Master Admin" },
+                { type: "text", text: "Gateway Demo" },
+                { type: "text", text: "\u20B91 Test" },
+                { type: "text", text: "\u20B91" }
+              ]
+            }
+          ]);
+          deliveryMethod = "template_payment_reminder";
+        }
+      }
+      return res.json({
+        success: true,
+        paymentLink,
+        cfLinkId,
+        isLiveLink,
+        gatewayConfigured: Boolean(appId && secretKey),
+        environment: env,
+        deliveryMethod,
+        result: sentRes
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err?.message || "Payment demo failed" });
+    }
+  });
+  app2.post("/api/admin/whatsapp/fallback-test", requireAdmin, async (req, res) => {
+    try {
+      const targetPhone = normalizeToWaId(String(req.body?.phone || "9669802408"));
+      const fallbackMsg = `\u{1F6A8} *AI News Maker \u2014 API-\u0921\u093E\u0909\u0928 \u092B\u093C\u0949\u0932\u092C\u0948\u0915 \u0905\u0932\u0930\u094D\u091F \u091F\u0947\u0938\u094D\u091F*
+
+\u26A0\uFE0F *\u0938\u093F\u092E\u094D\u092F\u0941\u0932\u0947\u091F\u0947\u0921 \u0905\u0932\u0930\u094D\u091F:* \u092E\u0941\u0916\u094D\u092F AI / API \u0938\u0947\u0935\u093E \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0927\u0940\u092E\u0940 \u092F\u093E \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927 \u0939\u094B\u0928\u0947 \u092A\u0930 \u092D\u0940 \u0906\u092A\u0915\u093E WhatsApp \u092B\u093C\u0949\u0932\u092C\u0948\u0915 \u0938\u093F\u0938\u094D\u091F\u092E \u092A\u0942\u0930\u0940 \u0924\u0930\u0939 \u0938\u0915\u094D\u0930\u093F\u092F \u0939\u0948\u0964
+\u{1F552} \u0938\u092E\u092F (IST): *${(/* @__PURE__ */ new Date()).toLocaleString("hi-IN", { timeZone: "Asia/Kolkata" })}*
+\u2705 \u0938\u0930\u094D\u0935\u0930: *Hostinger VPS (200.97.181.60)*`;
+      let sentRes = null;
+      let channelUsed = "main";
+      try {
+        sentRes = await sendWhatsAppText(targetPhone, fallbackMsg);
+      } catch {
+        const supportPhoneId = await resolveSupportPhoneNumberId();
+        try {
+          sentRes = await sendWhatsAppText(targetPhone, fallbackMsg, { phoneNumberId: supportPhoneId, channelType: "vip_support" });
+          channelUsed = "vip_support_fallback";
+        } catch {
+          sentRes = await sendWhatsAppNewsBroadcast(targetPhone, {
+            headline: "\u{1F6A8} API-\u0921\u093E\u0909\u0928 \u092B\u093C\u0949\u0932\u092C\u0948\u0915 \u091F\u0947\u0938\u094D\u091F \u0905\u0932\u0930\u094D\u091F: \u0938\u093F\u0938\u094D\u091F\u092E \u092C\u0948\u0915\u0905\u092A \u091A\u0948\u0928\u0932 \u0938\u0915\u094D\u0930\u093F\u092F \u0939\u0948",
+            summary: fallbackMsg,
+            newsId: "fallback_test"
+          });
+          channelUsed = "template_fallback";
+        }
+      }
+      return res.json({ success: true, channelUsed, result: sentRes });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err?.message || "Fallback test failed" });
+    }
+  });
   return {
     sendWhatsAppText,
     sendWhatsAppImage,
@@ -42647,6 +42766,14 @@ app.post("/api/cashfree/create-order", async (req, res) => {
     if (!planId) {
       return res.status(400).json({ error: "\u092A\u094D\u0932\u093E\u0928 \u0906\u0908\u0921\u0940 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964" });
     }
+    const isMasterGatewayTest = planId === "MASTER_ADMIN_GATEWAY_TEST_1" || planKey === "MASTER_ADMIN_GATEWAY_TEST_1";
+    if (isMasterGatewayTest) {
+      const hdrEmail = String(req.headers["x-admin-email"] || customerEmail || "").toLowerCase().trim();
+      const isMasterCaller = hdrEmail === "breakingnewswala.com@gmail.com" || isProtectedAdminAccount(hdrEmail);
+      if (!isMasterCaller) {
+        return res.status(403).json({ success: false, error: "\u20B91 \u092A\u0947\u092E\u0947\u0902\u091F \u0917\u0947\u091F\u0935\u0947 \u091F\u0947\u0938\u094D\u091F \u0915\u0947\u0935\u0932 \u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0915\u0947 \u0932\u093F\u090F \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0964" });
+      }
+    }
     const isGraphicPack = planId === "GRAPHIC_PACK_20_7D" || planKey === "GRAPHIC_PACK_20_7D";
     const rawTargetKey = String(planKey || planId || "").toLowerCase().trim();
     const isCoinPack = ["starter", "supersaver", "megapro", "coin_starter", "coin_supersaver", "coin_megapro", "coin_pack_starter", "coin_pack_supersaver", "coin_pack_megapro"].includes(rawTargetKey);
@@ -42654,6 +42781,10 @@ app.post("/api/cashfree/create-order", async (req, res) => {
     const targetPlan = catalog.find((p) => p.id === planId || p.planKey === planKey);
     let orderAmount = isGraphicPack ? 99 : targetPlan?.priceNum || 999;
     let planName = isGraphicPack ? "\u20B999 \u092E\u0947\u0902 20 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 (7 \u0926\u093F\u0928)" : targetPlan?.nameHi || planKey || planId;
+    if (isMasterGatewayTest) {
+      orderAmount = 1;
+      planName = "\u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u20B91 \u0917\u0947\u091F\u0935\u0947 \u091F\u0947\u0938\u094D\u091F";
+    }
     if (isCoinPack) {
       if (rawTargetKey.includes("starter")) {
         orderAmount = 99;

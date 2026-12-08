@@ -7870,6 +7870,131 @@ AI News Maker परिवार में आपका हार्दिक �
     }
   });
 
+  /**
+   * POST /api/admin/whatsapp/payment-demo
+   * Creates a ₹1 Cashfree demo payment link and dispatches it on WhatsApp to Master Admin.
+   */
+  app.post("/api/admin/whatsapp/payment-demo", requireAdmin, async (req: any, res: any) => {
+    try {
+      const targetPhone = normalizeToWaId(String(req.body?.phone || "9669802408"));
+      const appId = (process.env.CASHFREE_APP_ID || process.env.CF_APP_ID || "").trim();
+      const secretKey = (process.env.CASHFREE_SECRET_KEY || process.env.CF_SECRET_KEY || "").trim();
+      const env = (process.env.CASHFREE_ENVIRONMENT || "PRODUCTION").toUpperCase();
+      const linkUrlBase = env === "PRODUCTION" ? "https://api.cashfree.com/pg/links" : "https://sandbox.cashfree.com/pg/links";
+
+      let paymentLink = `https://www.ainewsmaker.online/?gatewayTest=1`;
+      let cfLinkId = `ainm_demo_${Date.now()}`;
+      let isLiveLink = false;
+
+      if (appId && secretKey) {
+        try {
+          const cfResp = await fetch(linkUrlBase, {
+            method: "POST",
+            headers: {
+              "x-client-id": appId,
+              "x-client-secret": secretKey,
+              "x-api-version": "2023-08-01",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              link_id: cfLinkId,
+              link_amount: 1,
+              link_currency: "INR",
+              link_purpose: "AI News Maker Master Admin ₹1 Gateway Demo",
+              customer_details: {
+                customer_phone: targetPhone.slice(-10),
+                customer_email: "breakingnewswala.com@gmail.com",
+                customer_name: "Master Admin",
+              },
+              link_meta: {
+                return_url: `https://www.ainewsmaker.online/?cf_demo_link=${cfLinkId}`,
+              },
+            }),
+          });
+          const cfData = await cfResp.json().catch(() => ({}));
+          if (cfResp.ok && cfData?.link_url) {
+            paymentLink = cfData.link_url;
+            isLiveLink = true;
+          }
+        } catch {}
+      }
+
+      const demoText = `💳 *AI News Maker — Cashfree पेमेंट गेटवे डेमो (₹1 टेस्ट)*\n\n✅ पेमेंट गेटवे स्थिति: *${appId && secretKey ? `सक्रिय (${env})` : "कॉन्फ़िगर नहीं"}*\n🔗 ₹1 टोकन टेस्ट लिंक:\n👉 ${paymentLink}\n\n_यह मास्टर एडमिन के लिए लाइव पेमेंट गेटवे सत्यापन संदेश है।_`;
+      let sentRes: any = null;
+      let deliveryMethod = "whatsapp_text";
+      try {
+        sentRes = await sendWhatsAppText(targetPhone, demoText);
+      } catch (err: any) {
+        // Fallback to support channel or approved payment_reminder template when 24h/Coexistence thread lock applies
+        try {
+          const supportPhoneId = await resolveSupportPhoneNumberId();
+          sentRes = await sendWhatsAppText(targetPhone, demoText, { phoneNumberId: supportPhoneId, channelType: "vip_support" });
+          deliveryMethod = "vip_support_channel";
+        } catch {
+          sentRes = await sendWhatsAppTemplate(targetPhone, "payment_reminder", "en_US", [
+            {
+              type: "body",
+              parameters: [
+                { type: "text", text: "Master Admin" },
+                { type: "text", text: "Gateway Demo" },
+                { type: "text", text: "₹1 Test" },
+                { type: "text", text: "₹1" },
+              ],
+            },
+          ]);
+          deliveryMethod = "template_payment_reminder";
+        }
+      }
+
+      return res.json({
+        success: true,
+        paymentLink,
+        cfLinkId,
+        isLiveLink,
+        gatewayConfigured: Boolean(appId && secretKey),
+        environment: env,
+        deliveryMethod,
+        result: sentRes,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Payment demo failed" });
+    }
+  });
+
+  /**
+   * POST /api/admin/whatsapp/fallback-test
+   * Sends a simulated API-down fallback alert test message to Master Admin WhatsApp.
+   */
+  app.post("/api/admin/whatsapp/fallback-test", requireAdmin, async (req: any, res: any) => {
+    try {
+      const targetPhone = normalizeToWaId(String(req.body?.phone || "9669802408"));
+      const fallbackMsg = `🚨 *AI News Maker — API-डाउन फ़ॉलबैक अलर्ट टेस्ट*\n\n⚠️ *सिम्युलेटेड अलर्ट:* मुख्य AI / API सेवा अस्थायी रूप से धीमी या अनुपलब्ध होने पर भी आपका WhatsApp फ़ॉलबैक सिस्टम पूरी तरह सक्रिय है।\n🕒 समय (IST): *${new Date().toLocaleString("hi-IN", { timeZone: "Asia/Kolkata" })}*\n✅ सर्वर: *Hostinger VPS (200.97.181.60)*`;
+
+      let sentRes: any = null;
+      let channelUsed = "main";
+      try {
+        sentRes = await sendWhatsAppText(targetPhone, fallbackMsg);
+      } catch {
+        const supportPhoneId = await resolveSupportPhoneNumberId();
+        try {
+          sentRes = await sendWhatsAppText(targetPhone, fallbackMsg, { phoneNumberId: supportPhoneId, channelType: "vip_support" });
+          channelUsed = "vip_support_fallback";
+        } catch {
+          sentRes = await sendWhatsAppNewsBroadcast(targetPhone, {
+            headline: "🚨 API-डाउन फ़ॉलबैक टेस्ट अलर्ट: सिस्टम बैकअप चैनल सक्रिय है",
+            summary: fallbackMsg,
+            newsId: "fallback_test",
+          });
+          channelUsed = "template_fallback";
+        }
+      }
+
+      return res.json({ success: true, channelUsed, result: sentRes });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Fallback test failed" });
+    }
+  });
+
   return {
     sendWhatsAppText,
     sendWhatsAppImage,

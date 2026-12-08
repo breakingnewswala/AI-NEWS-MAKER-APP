@@ -3023,6 +3023,17 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
 
   // Quick Video Active Workflow Step (1 to 5 + Final)
   const [quickStep, setQuickStep] = useState<number>(1);
+
+  React.useEffect(() => {
+    try {
+      const els = document.querySelectorAll(`[data-quick-step="${quickStep}"]`);
+      els.forEach((el) => {
+        if (el instanceof HTMLElement && el.offsetParent !== null) {
+          el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+      });
+    } catch {}
+  }, [quickStep]);
   const [studioStep, setStudioStep] = useState<number>(1);
   const [studioViewMode, setStudioViewMode] = useState<'stepwise' | 'grid'>('stepwise');
 
@@ -7372,21 +7383,21 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       )}
 
       <div className="w-full flex flex-col lg:flex-row items-start gap-4 sm:gap-6 pb-28 lg:pb-0">
-        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Preview on Top + 1-7 Strip Below on Mobile Steps 3-6, Hidden on Step 7) */}
+        {/* LEFT COLUMN (36% Desktop / 34% XL): Live Video Canvas with Sticky Jacket Overlay (Preview on Top + 1-7 Strip Below ONLY on Mobile Steps 3 & 4) */}
         <aside
           className={`w-full lg:w-[36%] xl:w-[34%] lg:sticky lg:top-[72px] self-start lg:max-h-[calc(100vh-85px)] flex flex-col gap-2 lg:overflow-y-auto ${
-            isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6
+            isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4)
               ? 'sticky top-0 z-40 bg-[#070D1E] pb-1.5 border-b border-slate-800/80'
               : 'z-20'
           }`}
         >
           <div
             className={`w-full bg-black rounded-2xl border border-neutral-800 shadow-2xl flex flex-col items-center ${
-              isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6 ? 'p-1.5' : 'p-3 sm:p-4'
+              isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) ? 'p-1.5' : 'p-3 sm:p-4'
             }`}
           >
-            {/* Top Status: Hidden on Mobile Steps 3-6 so Focus Preview sits cleanly at top; Step 7 shows Preview + Reset */}
-            {!(isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6) && (
+            {/* Top Status: Hidden on Mobile Steps 3 & 4 so Focus Preview sits cleanly at top; Step 7 shows Preview + Reset */}
+            {!(isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4)) && (
             <div className="w-full flex items-center justify-between mb-2 px-1 gap-1">
               <div className="flex items-center gap-1.5 text-xs text-neutral-300 font-bold shrink-0">
                 <span className={`w-2.5 h-2.5 rounded-full shadow-sm ${isExporting ? 'bg-amber-400 animate-pulse' : 'bg-red-600'}`} />
@@ -8894,6 +8905,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     </button>
                   </div>
                 )}
+
+                {isMobile && quickStep === 7 && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickStep(6)}
+                    className="w-full mt-2 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+                  >
+                    <span>← पिछला चरण (संपादित करें)</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -8924,8 +8945,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             )}
           </div>
 
-          {/* Compact 1-7 Step Pills Frozen JUST BELOW Preview on Mobile Steps 3, 4, 5 & 6 (Hidden on Step 7) */}
-          {isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6 && (
+          {/* Compact 1-7 Step Pills Frozen JUST BELOW Preview ONLY on Mobile Steps 3 & 4 */}
+          {isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) && (
             <div className="bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl px-2 py-1.5 shadow-lg">
               <div className="flex items-center gap-1.5 w-full text-[11px] font-bold overflow-x-auto no-scrollbar scroll-smooth">
                 {[
@@ -8942,6 +8963,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   return (
                     <button
                       key={s.step}
+                      data-quick-step={s.step}
                       type="button"
                       onClick={() => setQuickStep(s.step)}
                       className={`shrink-0 px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer select-none whitespace-nowrap ${
@@ -9017,8 +9039,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             /* UNIFIED QUICK VIDEO WORKFLOW (Web & Mobile - 7 Steps)        */
             /* ============================================================ */
             <div className="w-full flex flex-col gap-3 sm:gap-4">
-              {/* Stepper Header Card (Hidden on Mobile Steps 3-6 since compact 1-7 pills are frozen below Preview) */}
-              <div className={`${isMobile && isReadyToUseMode && quickStep >= 3 && quickStep <= 6 ? 'hidden' : 'sticky top-0 lg:top-14 z-30'} bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl`}>
+              {/* Stepper Header Card: Frozen permanently at Top on Steps 1, 2, 5, 6 (Hidden on Mobile Steps 3 & 4 where compact strip sits below Preview) */}
+              <div className={`${isMobile && isReadyToUseMode && (quickStep === 3 || quickStep === 4) ? 'hidden' : 'sticky top-0 lg:top-14 z-40'} bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xl`}>
                 <div className="flex flex-col gap-1 pb-2 mb-2 border-b border-slate-800 px-1">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
@@ -9059,6 +9081,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     return (
                       <button
                         key={s.step}
+                        data-quick-step={s.step}
                         type="button"
                         onClick={() => setQuickStep(s.step)}
                         title={`चरण ${s.step}: ${s.label}`}
