@@ -34,7 +34,7 @@ import {
 import { cleanHeadlineText, cleanLocationField, cleanCategoryField, detectDistrictAndState, generate5JournalisticHeadlines, generate5BalancedHeadlineOptions, generate4BalancedHeadlineOptions, calculateHeadlineSimilarity, cleanCaptionParagraphs, validateHeadlineOption, enrichHeadlineWithContext, fitHeadlinesTo5TierRanges, formatCaptionVariants, countHeadlineVisibleCharacters, preserveHeadlineStateOnRegeneration } from '../lib/speakerUtils';
 import { resolveNewsArticleLocation } from '../lib/locationUtils';
 import { getRegenCoinCostForPlan, FIVE_HEADLINE_TIERS } from '../lib/aiCoreRules';
-import { isUserAdmin, isUserSuperAdmin } from '../lib/userPlanManager';
+import { isUserAdmin, isUserSuperAdmin, isUserActionAllowed } from '../lib/userPlanManager';
 import { ReporterUser } from './LoginModal';
 import { scrapeNewsUrlClient } from '../lib/clientScraper';
 
@@ -852,8 +852,23 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
     }
   };
 
+  const ensureAiAccessAllowed = (): boolean => {
+    const check = isUserActionAllowed(currentUser);
+    if (!check.allowed) {
+      const msg = check.reason || 'आपका ट्रायल या प्लान समाप्त हो चुका है। कृपया पैकेज सक्रिय करें।';
+      setError(`🔒 ${msg}`);
+      (window as any).showAppToast?.(`🔒 ${msg}`);
+      return false;
+    }
+    return true;
+  };
+
   // Automated execution for Step 2A (when user clicks 'खबर से ग्राफिक बनाएं' in feed)
   const triggerProcessDirectly = async (url: string, rawText: string, extraData?: AutoFillNewsData) => {
+    if (!ensureAiAccessAllowed()) {
+      setLoading(false);
+      return;
+    }
     if (card.newsType === 'bayanbazi') {
       setLoading(false);
       setError('बयानबाजी (Statement) मोड में AI टूल्स बंद हैं। कृपया सीधे फ्रेम्स व बयानबाजी नियंत्रण का उपयोग करें।');
@@ -1179,6 +1194,7 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
   // Main AI Process with optional provider override
   const handleProcess = async (providerOverride?: 'gemini' | 'openai') => {
     if (isExecutingRef.current) return;
+    if (!ensureAiAccessAllowed()) return;
     const effectiveProvider = providerOverride || aiProvider;
     if (effectiveProvider === 'openai' && !canUseOpenAi) {
       setError('यह सुविधा केवल पात्र Pro या VIP-Dash उपयोगकर्ताओं के लिए उपलब्ध है।');
@@ -1477,6 +1493,7 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
   const MAX_HEADLINES_PER_ARTICLE = _isProOrVipTier ? 12 : 10;
   const handleRegenerateHeadlines = async () => {
     if (isRegenerating || loading) return;
+    if (!ensureAiAccessAllowed()) return;
 
     const userRole = isAdminOrSuperAdmin ? 'admin' : (currentUser?.role || '').toLowerCase();
     const rawTier = isAdminOrSuperAdmin ? 'admin' : (userPlan || currentUser?.tier || 'basic').toLowerCase().trim();
@@ -1740,6 +1757,7 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
   // Generate AI Photo based on headline
   const handleGenerateAiPhoto = async () => {
     if (!result?.headline) return;
+    if (!ensureAiAccessAllowed()) return;
     setGeneratingAiPhoto(true);
     try {
       const res = await fetch(getApiUrl('/api/generate-ai-image'), {

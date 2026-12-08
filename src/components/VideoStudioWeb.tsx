@@ -216,6 +216,50 @@ interface DrawCompositionOptions {
   footerBgColorOverride?: string;
   footerTextColorOverride?: string;
   footerCompactWidth?: boolean;
+  animatedLogoFrames?: { canvas: HTMLCanvasElement; durationMs: number }[];
+  elapsedMs?: number;
+}
+
+async function decodeAnimatedGifFrames(url: string): Promise<{ canvas: HTMLCanvasElement; durationMs: number }[]> {
+  try {
+    if (!url || typeof (window as any).ImageDecoder !== 'function') return [];
+    const resolvedUrl = url.startsWith('/') ? getApiUrl(url) : url;
+    let res = await fetch(resolvedUrl).catch(() => null);
+    if (!res || !res.ok) {
+      res = await fetch(toCorsSafeImageUrl(resolvedUrl)).catch(() => null);
+    }
+    if (!res || !res.ok) return [];
+    const buf = await res.arrayBuffer();
+    const DecoderCtor = (window as any).ImageDecoder;
+    const decoder = new DecoderCtor({ data: buf, type: 'image/gif' });
+    await decoder.tracks.ready;
+    const track = decoder.tracks.selectedTrack;
+    const frameCount = Math.min(180, Math.max(1, Number(track?.frameCount || 1)));
+    if (frameCount <= 1) {
+      try { decoder.close(); } catch {}
+      return [];
+    }
+    const frames: { canvas: HTMLCanvasElement; durationMs: number }[] = [];
+    for (let i = 0; i < frameCount; i++) {
+      const decoded = await decoder.decode({ frameIndex: i });
+      const vf = decoded.image;
+      const c = document.createElement('canvas');
+      c.width = vf.displayWidth || vf.codedWidth || 128;
+      c.height = vf.displayHeight || vf.codedHeight || 128;
+      const cctx = c.getContext('2d');
+      if (cctx) {
+        cctx.drawImage(vf, 0, 0, c.width, c.height);
+      }
+      const durUs = Number((vf as any).duration || 100000);
+      const durationMs = Math.max(20, Math.round(durUs / 1000));
+      try { vf.close(); } catch {}
+      frames.push({ canvas: c, durationMs });
+    }
+    try { decoder.close(); } catch {}
+    return frames;
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -600,6 +644,21 @@ function drawAuthoritativeDynamicVideoFrame(
   // 4. Render Channel Logo (PNG or GIF) & 5. Render Location Badge (with optional Left/Right Swap)
   const templateLogoImg = vConf.logoUrl ? getCachedImage(vConf.logoUrl) : null;
   const effectiveLogo = templateLogoImg || logoImg;
+  let activeAnimatedLogoCanvas: HTMLCanvasElement | null = null;
+  if (opts.animatedLogoFrames && opts.animatedLogoFrames.length > 0) {
+    const frames = opts.animatedLogoFrames;
+    const totalGifMs = frames.reduce((acc, f) => acc + (f.durationMs || 80), 0) || 1000;
+    const tMod = Math.max(0, opts.elapsedMs || 0) % totalGifMs;
+    let accum = 0;
+    for (const f of frames) {
+      accum += f.durationMs || 80;
+      if (tMod <= accum) {
+        activeAnimatedLogoCanvas = f.canvas;
+        break;
+      }
+    }
+    if (!activeAnimatedLogoCanvas) activeAnimatedLogoCanvas = frames[0].canvas;
+  }
 
   const { logoRect: lRect, locationRect: locNorm } = resolveVideoLogoAndLocationRects(
     vConf.logoRect || { x: 3, y: 3, width: 16, height: 6 },
@@ -618,7 +677,21 @@ function drawAuthoritativeDynamicVideoFrame(
     ctx.translate(-(lx + lw / 2), -(ly + lh / 2));
   }
   ctx.globalAlpha = vConf.logoOpacity ?? 1;
-  if (effectiveLogo && effectiveLogo.complete && effectiveLogo.naturalWidth > 0) {
+  if (activeAnimatedLogoCanvas && activeAnimatedLogoCanvas.width > 0) {
+    try {
+      const imgAspect = activeAnimatedLogoCanvas.width / Math.max(1, activeAnimatedLogoCanvas.height);
+      const userLogoFactor = Math.max(0.6, Math.min(1.4, (opts.logoScale ?? vConf.logoScalePct ?? 100) / 100));
+      let dw = lw * userLogoFactor;
+      let dh = dw / imgAspect;
+      if (dh > lh * userLogoFactor) {
+        dh = lh * userLogoFactor;
+        dw = dh * imgAspect;
+      }
+      const dx = lRect.x > 50 ? lx + Math.round(lw - dw) : lRect.x > 25 ? lx + Math.round((lw - dw) / 2) : lx;
+      const dy = ly + Math.round((lh - dh) / 2);
+      ctx.drawImage(activeAnimatedLogoCanvas, dx, dy, dw, dh);
+    } catch {}
+  } else if (effectiveLogo && effectiveLogo.complete && effectiveLogo.naturalWidth > 0) {
     try {
       const imgAspect = effectiveLogo.naturalWidth / Math.max(1, effectiveLogo.naturalHeight);
       const userLogoFactor = Math.max(0.6, Math.min(1.4, (opts.logoScale ?? vConf.logoScalePct ?? 100) / 100));
@@ -847,7 +920,7 @@ function drawAuthoritativeDynamicVideoFrame(
     const activeFont = opts.headlineFontFamily || vConf.headlineFontFamily || 'Noto Sans Devanagari';
     const isRegularDevanagariFont = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFont.trim());
     const fontVisualScale = isRegularDevanagariFont ? 1.11 : 1.0;
-    const userPxBase = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
+    const userPxBase = Math.max(20, Math.min(110, opts.headlineFontSize || 90));
     const dynLineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * scale));
     const dynWordGapPx = Math.max(0, Math.round((opts.headlineWordSpacing ?? 4) * scale));
     let fSize = Math.round((userPxBase * (maxLines === 3 ? 0.96 : 1.04) * fontVisualScale) * scale);
@@ -1630,7 +1703,7 @@ function drawVideoCompositionToCanvas(
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       const isF1RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFont.trim());
-      const clampedF1Size = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
+      const clampedF1Size = Math.max(20, Math.min(110, opts.headlineFontSize || 90));
       const f1LineGapPx = Math.max(0, Math.round((opts.headlineLineGap ?? 4) * (width / 720)));
       const baseF1Size = Math.max(12, Math.round(clampedF1Size * 0.39 * (isF1RegDevanagari ? 1.10 : 1.0) * s));
       let fontSize = baseF1Size;
@@ -2044,7 +2117,7 @@ function drawVideoCompositionToCanvas(
       ctx.shadowOffsetY = 0;
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
-      const clampedF2Size = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
+      const clampedF2Size = Math.max(20, Math.min(110, opts.headlineFontSize || 90));
       let bFontSize = Math.max(18, Math.round(clampedF2Size * 0.62 * s720));
       ctx.font = `bold ${bFontSize}px "${activeFont}", "Noto Sans Devanagari", "Baloo 2", Arial, sans-serif`;
       const rawH = (headline || '').split('\n').filter((l) => l.trim().length > 0);
@@ -2165,7 +2238,7 @@ function drawVideoCompositionToCanvas(
 
       const activeFont = opts.headlineFontFamily || 'Noto Sans Devanagari';
       ctx.fillStyle = '#ffffff';
-      const clampedF3Size = Math.max(20, Math.min(96, opts.headlineFontSize || 84));
+      const clampedF3Size = Math.max(20, Math.min(110, opts.headlineFontSize || 90));
       const hFontSize = Math.max(20, Math.round(clampedF3Size * 0.72 * s720));
       ctx.font = `bold ${hFontSize}px "${activeFont}", "Noto Sans Devanagari", Arial, sans-serif`;
 
@@ -2908,7 +2981,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [headlineFontFamily, setHeadlineFontFamily] = useState<string>(() =>
     effectiveUserTier === 'basic' && !isAdminViewer ? 'Hind' : 'Baloo 2'
   );
-  const [headlineFontSize, setHeadlineFontSize] = useState<number>(84);
+  const [headlineFontSize, setHeadlineFontSize] = useState<number>(90);
   const [headlineWordSpacing, setHeadlineWordSpacing] = useState<number>(4);
   const [headlineLineGap, setHeadlineLineGap] = useState<number>(4);
   const [headlineTextColor, setHeadlineTextColor] = useState<string>('');
@@ -2985,7 +3058,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const canUseGifLogo = Boolean(isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra');
   const [taskGifLogo, setTaskGifLogo] = useState<string>('');
   const [logoFormatPreference, setLogoFormatPreference] = useState<'gif' | 'png'>('gif');
-  const userGifLogo = canUseGifLogo ? (taskGifLogo || profile?.channelLogoGifUrl || (currentUser as any)?.channelLogoGifUrl || '') : '';
+  const rawProfileGif =
+    profile?.channelLogoGifUrl ||
+    (currentUser as any)?.channelLogoGifUrl ||
+    (profile?.channelLogoUrl && /\.gif(\?|$)/i.test(profile.channelLogoUrl) ? profile.channelLogoUrl : '') ||
+    (currentUser?.channelLogoUrl && /\.gif(\?|$)/i.test(currentUser.channelLogoUrl) ? currentUser.channelLogoUrl : '');
+  const userGifLogo = canUseGifLogo ? (taskGifLogo || rawProfileGif || '') : '';
   const userPngLogo = profile?.channelLogoPngUrl || profile?.channelLogoUrl || currentUser?.channelLogoUrl || '';
   const hasBothLogos = Boolean(userGifLogo && userPngLogo);
   const activeLogoUrl = (hasBothLogos && logoFormatPreference === 'png') ? userPngLogo : (userGifLogo || userPngLogo || '');
@@ -4111,7 +4189,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-rows-2 grid-flow-col auto-cols-max gap-2 overflow-x-auto pb-1.5 no-scrollbar">
           {videoStripPaletteChoices.map((preset) => {
             const isSel = currentEffectiveStrip === preset.color.toUpperCase();
             const isLightSwatch = getFooterBgLuminance(preset.color) >= 0.55;
@@ -4329,7 +4407,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => setHeadlineFontSize((prev) => Math.min(100, prev + 2))}
+                onClick={() => setHeadlineFontSize((prev) => Math.min(110, prev + 2))}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-black text-xs flex items-center justify-center cursor-pointer"
                 title="साइज़ बढ़ाएं"
               >
@@ -4337,9 +4415,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setHeadlineFontSize(84)}
+                onClick={() => setHeadlineFontSize(90)}
                 className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-[9px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
-                title="डिफ़ॉल्ट 72px"
+                title="डिफ़ॉल्ट 90px"
               >
                 रीसेट
               </button>
@@ -4348,7 +4426,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           <input
             type="range"
             min={22}
-            max={100}
+            max={110}
             step={1}
             value={headlineFontSize}
             onChange={(e) => setHeadlineFontSize(Number(e.target.value))}
@@ -4356,8 +4434,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
           />
           <div className="flex justify-between text-[8px] sm:text-[9px] text-slate-500 font-mono">
             <span>22px</span>
-            <span className="text-amber-400 font-bold">72px</span>
-            <span>100px</span>
+            <span className="text-amber-400 font-bold">90px</span>
+            <span>110px</span>
           </div>
         </div>
 
@@ -6443,6 +6521,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       let cachedOverlayHeadline: string | null = null;
       let hasDrawnFirstVideoFrame = false;
 
+      const gifLogoSource =
+        (dynamicVConf?.logoUrl && /\.gif(\?|$)/i.test(dynamicVConf.logoUrl) ? dynamicVConf.logoUrl : '') ||
+        (isGifActive ? activeLogoUrl : '');
+      const animatedLogoFrames = gifLogoSource ? await decodeAnimatedGifFrames(gifLogoSource) : [];
+      const exportGifAnimEpochMs = Date.now();
+
       const buildCompositionOpts = (
         expHeadlineText: string,
         drawMode: 'full' | 'video-only' | 'overlay-only'
@@ -6503,9 +6587,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
         footerBgColorOverride: footerStripBgColor || undefined,
         footerTextColorOverride: effectiveStripTextColor || undefined,
         footerCompactWidth,
+        animatedLogoFrames,
+        elapsedMs: Date.now() - exportGifAnimEpochMs,
       });
 
       const hasAnimatedGifOverlay =
+        Boolean(isGifActive) ||
+        animatedLogoFrames.length > 0 ||
         (effectiveWmTypeForExport === 'image' && /\.gif(\?|$)/i.test(effectiveWmSrcForExport || '')) ||
         Boolean(dynamicVConf?.logoUrl && /\.gif(\?|$)/i.test(dynamicVConf.logoUrl)) ||
         Boolean(dynamicVConf?.overlayAssets?.some((o) => o.visible !== false && /\.gif(\?|$)/i.test(o.url || '')));
@@ -7613,8 +7701,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         );
                         const isF1RegDevanagari = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test((headlineFontFamily || '').trim());
                         const f1DomFontPx = isF1Default
-                          ? Math.max(22, Math.min(36, Math.round(headlineFontSize * 0.44)))
-                          : Math.max(14, Math.min(34, Math.round(headlineFontSize * 0.36 * (isF1RegDevanagari ? 1.10 : 1.0))));
+                          ? Math.max(24, Math.min(48, Math.round(headlineFontSize * 0.44)))
+                          : Math.max(14, Math.min(46, Math.round(headlineFontSize * 0.38 * (isF1RegDevanagari ? 1.10 : 1.0))));
                         return f1DomLines.map((line, idx) => (
                           <h3
                             key={idx}
@@ -7898,8 +7986,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           return f2DomLines.map((line, idx) => (
                             <h3
                               key={idx}
-                              className="font-black leading-[1.20] break-words"
-                              style={{ color: f2HeadCol, fontSize: `${Math.max(12, Math.min(30, Math.round(headlineFontSize * 0.37 * (isF2RegDevanagari ? 1.10 : 1.0))))}px` }}
+                              className="font-black leading-[1.18] break-words max-w-full"
+                              style={{ color: f2HeadCol, fontSize: `${Math.max(12, Math.min(42, Math.round(headlineFontSize * 0.38 * (isF2RegDevanagari ? 1.10 : 1.0))))}px` }}
                             >
                               {renderHighlightedDomLine(line, f2HeadCol)}
                             </h3>
@@ -8331,13 +8419,13 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                             const isRegularDevanagariFont = /^(?:Baloo 2|Hind|Sahitya|Mukta|Tiro Devanagari Hindi|Noto Sans Devanagari|Gotu|Kalam|Yatra One|Anek Devanagari)$/i.test(activeFontName);
                             const fontVisualScale = isRegularDevanagariFont ? 1.11 : 1.0;
 
-                            const rawScale = (maxHeadLines === 3 ? (isCompactMobile ? 0.29 : 0.355) : (isCompactMobile ? 0.33 : 0.40)) * fontVisualScale;
+                            const rawScale = (maxHeadLines === 3 ? (isCompactMobile ? 0.31 : 0.38) : (isCompactMobile ? 0.35 : 0.42)) * fontVisualScale;
                             let domFontPx = Math.max(
                               10,
-                              Math.min(isCompactMobile ? 25 : 34, Math.round(headlineFontSize * rawScale))
+                              Math.min(isCompactMobile ? 40 : 52, Math.round(headlineFontSize * rawScale))
                             );
                             if (isDefaultPlaceholder) {
-                              domFontPx = Math.min(Math.max(domFontPx, isCompactMobile ? 18 : 23), isCompactMobile ? 22 : 28);
+                              domFontPx = Math.max(domFontPx, isCompactMobile ? 22 : 28);
                             }
                             const domMaxChars = isDefaultPlaceholder
                               ? (maxHeadLines === 3 ? 21 : 23)
@@ -8566,8 +8654,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         return f3DomLines.map((line, idx) => (
                           <h3
                             key={idx}
-                            className="font-black leading-[1.20] break-words"
-                            style={{ color: f3HeadCol, fontSize: `${Math.max(12, Math.min(29, Math.round(headlineFontSize * 0.36 * (isF3RegDevanagari ? 1.10 : 1.0))))}px` }}
+                            className="font-black leading-[1.18] break-words max-w-full"
+                            style={{ color: f3HeadCol, fontSize: `${Math.max(12, Math.min(42, Math.round(headlineFontSize * 0.38 * (isF3RegDevanagari ? 1.10 : 1.0))))}px` }}
                           >
                             {renderHighlightedDomLine(line, f3HeadCol)}
                           </h3>
@@ -9223,7 +9311,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                               <span>🔁 लूप करें (विंडो 1 की अवधि तक)</span>
                             </label>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="grid grid-rows-2 grid-flow-col auto-cols-max gap-2 overflow-x-auto pb-1.5 no-scrollbar">
                             <button
                               type="button"
                               onClick={() => secondaryFileInputRef.current?.click()}
@@ -9669,6 +9757,105 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     </span>
                   </div>
 
+                  {/* Top of Step 3: AI Headline Generator & Raw Script Helper (Visible to all, gated to PRO / VIP DESK & Master Admin) */}
+                  {(() => {
+                    const canUseVideoAiHeadline = Boolean(
+                      isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra'
+                    );
+                    const notifyAiUpgrade = () => {
+                      showToast('🔒 AI हेडलाइन जनरेटर केवल प्रो (PRO) और वीआईपी डेस्क (VIP DESK) प्लान यूज़र्स के लिए उपलब्ध है।');
+                      window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                    };
+                    return (
+                      <div className="p-3 bg-slate-950/90 border border-amber-500/35 rounded-xl space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                            <span>AI हेडलाइन सहायक</span>
+                          </span>
+                          {!canUseVideoAiHeadline && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-600/50 flex items-center gap-1">
+                              <Lock className="w-3 h-3" />
+                              <span>केवल प्रो / वीआईपी डेस्क</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            disabled={canUseVideoAiHeadline && (isAiGenerating || (!headline.trim() && !rawScriptText.trim()))}
+                            onClick={async () => {
+                              if (!canUseVideoAiHeadline) {
+                                notifyAiUpgrade();
+                                return;
+                              }
+                              setIsAiGenerating(true);
+                              try {
+                                await handleGenerateAiHeadline(2);
+                              } finally {
+                                setIsAiGenerating(false);
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40 transition cursor-pointer shadow-sm"
+                          >
+                            {!canUseVideoAiHeadline ? <Lock className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                            <span>{isAiGenerating ? 'AI हेडलाइन बना रहा है...' : 'AI से हेडलाइन जनरेट करें'}</span>
+                          </button>
+                        </div>
+
+                        <div className="space-y-1.5 pt-1.5 border-t border-slate-800/80">
+                          <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                            <FileText className="w-3.5 h-3.5 text-amber-400" />
+                            <span>रॉ स्क्रिप्ट या घटना के तथ्यों से हेडलाइन बनाएँ:</span>
+                          </span>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={rawScriptText}
+                              onChange={(e) => setRawScriptText(e.target.value)}
+                              placeholder="घटना के मुख्य बिंदु यहाँ पेस्ट करें..."
+                              className="flex-1 p-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={canUseVideoAiHeadline && (isGeneratingRawHeadlines || !rawScriptText.trim())}
+                              onClick={() => {
+                                if (!canUseVideoAiHeadline) {
+                                  notifyAiUpgrade();
+                                  return;
+                                }
+                                handleGenerateFromRawScript();
+                              }}
+                              className="px-3 py-2 bg-amber-400 text-slate-950 font-black text-xs rounded-xl disabled:opacity-40 flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                              {!canUseVideoAiHeadline ? <Lock className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                              <span>हेडलाइन बनाएँ</span>
+                            </button>
+                          </div>
+
+                          {rawScriptSuggestions.length > 0 && (
+                            <div className="space-y-1.5 pt-1">
+                              <span className="text-[10px] text-amber-300 font-bold">सुझाव (क्लिक करके चुनें):</span>
+                              <div className="flex flex-col gap-1.5">
+                                {rawScriptSuggestions.map((sug, i) => (
+                                  <button
+                                    key={i}
+                                    type="button"
+                                    onClick={() => setHeadline(sug)}
+                                    className="text-left text-xs p-2 bg-slate-900 rounded-lg border border-slate-800 text-slate-200 hover:border-amber-400 hover:text-white transition"
+                                  >
+                                    💡 {sug}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Priority 1: Clean Vertical Single-Column Layout for Headline Selection */}
                   <div className="space-y-2.5 p-3 sm:p-4 bg-slate-950/90 border border-amber-500/30 rounded-xl">
                     <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
@@ -9786,75 +9973,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       />
                     </div>
                   )}
-
-                  {/* Manual Quick Video AI Generation (Hidden in Ready-to-Use Quick Video Mode since default 4 headlines are preloaded) */}
-                  {!isReadyToUseQuickMode && (
-                    <>
-                      <div className="flex items-center gap-2 flex-wrap pt-1">
-                        <span className="text-[11px] font-bold text-slate-400">AI सहायता:</span>
-                        <button
-                          type="button"
-                          disabled={isAiGenerating || (!headline.trim() && !rawScriptText.trim())}
-                          onClick={async () => {
-                            setIsAiGenerating(true);
-                            try {
-                              await handleGenerateAiHeadline(2);
-                            } finally {
-                              setIsAiGenerating(false);
-                            }
-                          }}
-                          className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40 transition cursor-pointer shadow-sm"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>{isAiGenerating ? 'AI हेडलाइन बना रहा है...' : 'AI से हेडलाइन जनरेट करें'}</span>
-                        </button>
-                      </div>
-
-                      {/* Raw Script / Facts Helper Box */}
-                      <div className="space-y-2 pt-2 border-t border-slate-800">
-                        <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-amber-400" />
-                          <span>रॉ स्क्रिप्ट या घटना के तथ्यों से हेडलाइन बनाएँ:</span>
-                        </span>
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={rawScriptText}
-                            onChange={(e) => setRawScriptText(e.target.value)}
-                            placeholder="घटना के मुख्य बिंदु यहाँ पेस्ट करें..."
-                            className="flex-1 p-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            disabled={isGeneratingRawHeadlines || !rawScriptText.trim()}
-                            onClick={handleGenerateFromRawScript}
-                            className="px-3 py-2 bg-amber-400 text-slate-950 font-black text-xs rounded-xl disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                          >
-                            <Sparkles className="w-3.5 h-3.5" />
-                            <span>हेडलाइन बनाएँ</span>
-                          </button>
-                        </div>
-
-                        {rawScriptSuggestions.length > 0 && (
-                          <div className="space-y-1.5 pt-1">
-                            <span className="text-[10px] text-amber-300 font-bold">सुझाव (क्लिक करके चुनें):</span>
-                            <div className="flex flex-col gap-1.5">
-                              {rawScriptSuggestions.map((sug, i) => (
-                                <button
-                                  key={i}
-                                  type="button"
-                                  onClick={() => setHeadline(sug)}
-                                  className="text-left text-xs p-2 bg-slate-950 rounded-lg border border-slate-800 text-slate-200 hover:border-amber-400 hover:text-white transition"
-                                >
-                                  💡 {sug}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
                 </div>
               )}
 
@@ -9877,21 +9995,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     </span>
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                      <span>स्थान / शहर / ज़िला दर्ज करें:</span>
-                      <span className="text-[10px] text-slate-400">यह स्क्रीन पर लोकेशन बैज में दिखेगा</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      placeholder="जैसे: नई दिल्ली, लखनऊ, भोपाल, पटना, मुंबई..."
-                      className="w-full p-3 bg-slate-950/80 border border-slate-700 rounded-xl text-white font-extrabold text-sm focus:border-amber-400 focus:outline-none transition"
-                    />
-                  </div>
-
-                  {/* Location ON/OFF toggle respecting frame location rules */}
+                  {/* Location ON/OFF toggle ABOVE location input — when OFF, hide all location sub-controls */}
                   <div className="flex items-center justify-between p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
                     <div>
                       <span className="text-xs font-bold text-white block">लोकेशन प्रदर्शित करें</span>
@@ -9908,37 +10012,55 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                     </label>
                   </div>
 
-                  {renderLocationBadgeStyleAndSizeControls()}
+                  {showLocation && (
+                    <>
+                      <div className="space-y-2">
+                        <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
+                          <span>स्थान / शहर / ज़िला दर्ज करें:</span>
+                          <span className="text-[10px] text-slate-400">यह स्क्रीन पर लोकेशन बैज में दिखेगा</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          placeholder="जैसे: नई दिल्ली, लखनऊ, भोपाल, पटना, मुंबई..."
+                          className="w-full p-3 bg-slate-950/80 border border-slate-700 rounded-xl text-white font-extrabold text-sm focus:border-amber-400 focus:outline-none transition"
+                        />
+                      </div>
 
-                  <div className={`flex items-center justify-between p-3 rounded-xl gap-3 border ${
-                    canSwapLogoLocation
-                      ? 'bg-cyan-950/30 border-cyan-500/40'
-                      : 'bg-slate-950/60 border-slate-800 opacity-65'
-                  }`}>
-                    <div>
-                      <span className={`text-xs font-black block ${canSwapLogoLocation ? 'text-cyan-300' : 'text-slate-400'}`}>
-                        🔄 लोगो ⇄ लोकेशन स्विच करें (Left ↔ Right)
-                      </span>
-                      <span className="text-[10px] text-slate-300 block">
-                        {logoSwapLockHint}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!canSwapLogoLocation}
-                      onClick={() => canSwapLogoLocation && setIsLogoLocationSwapped((prev) => !prev)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 transition ${
-                        !canSwapLogoLocation
-                          ? 'bg-slate-900 text-slate-500 border border-slate-700 cursor-not-allowed'
-                          : isLogoLocationSwapped
-                            ? 'bg-cyan-400 text-slate-950 shadow cursor-pointer'
-                            : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800 cursor-pointer'
-                      }`}
-                    >
-                      <ArrowLeftRight className="w-3.5 h-3.5" />
-                      <span>{!canSwapLogoLocation ? '🔒 लॉक्ड' : isLogoLocationSwapped ? 'स्विच ON' : 'स्विच करें'}</span>
-                    </button>
-                  </div>
+                      {renderLocationBadgeStyleAndSizeControls()}
+
+                      <div className={`flex items-center justify-between p-3 rounded-xl gap-3 border ${
+                        canSwapLogoLocation
+                          ? 'bg-cyan-950/30 border-cyan-500/40'
+                          : 'bg-slate-950/60 border-slate-800 opacity-65'
+                      }`}>
+                        <div>
+                          <span className={`text-xs font-black block ${canSwapLogoLocation ? 'text-cyan-300' : 'text-slate-400'}`}>
+                            🔄 लोगो ⇄ लोकेशन स्विच करें (बाएँ ↔ दाएँ)
+                          </span>
+                          <span className="text-[10px] text-slate-300 block">
+                            {logoSwapLockHint}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canSwapLogoLocation}
+                          onClick={() => canSwapLogoLocation && setIsLogoLocationSwapped((prev) => !prev)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 transition ${
+                            !canSwapLogoLocation
+                              ? 'bg-slate-900 text-slate-500 border border-slate-700 cursor-not-allowed'
+                              : isLogoLocationSwapped
+                                ? 'bg-cyan-400 text-slate-950 shadow cursor-pointer'
+                                : 'bg-slate-900 text-cyan-300 border border-cyan-500/50 hover:bg-slate-800 cursor-pointer'
+                          }`}
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                          <span>{!canSwapLogoLocation ? '🔒 लॉक्ड' : isLogoLocationSwapped ? 'स्विच चालू' : 'स्विच करें'}</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -10119,7 +10241,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-2">
                             <img src={getSocialIconSrc('website')} alt="Web" className="w-4 h-4 object-contain" />
-                            <span className="text-xs font-bold text-sky-300">Footer में वेबसाइट (Website) दिखाएँ</span>
+                            <span className="text-xs font-bold text-sky-300">फुटर में वेबसाइट दिखाएँ</span>
                           </div>
                           <span className="text-[10px] text-slate-400 block">
                             वेबसाइट लिंक सीधे आपकी प्रोफ़ाइल से प्राप्त होती है।
@@ -10128,7 +10250,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         {!canToggleWebsiteInFooter ? (
                           <span className="px-2.5 py-1 text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-600/50 rounded-lg flex items-center gap-1">
                             <Lock className="w-3 h-3" />
-                            <span>केवल ADVANCE/PRO/VIP</span>
+                            <span>केवल एडवांस / प्रो / वीआईपी</span>
                           </span>
                         ) : (
                           <button
@@ -10140,7 +10262,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 : 'bg-rose-950/80 text-rose-300 border border-rose-600/60 hover:bg-rose-900'
                             }`}
                           >
-                            {showWebsite ? '✓ ON (दिखेगा)' : '✕ OFF (छिपा)'}
+                            {showWebsite ? '✓ चालू (दिखेगा)' : '✕ बंद (छिपा)'}
                           </button>
                         )}
                       </div>
@@ -10150,16 +10272,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-2">
                             <img src={getSocialIconSrc('whatsapp')} alt="WhatsApp" className="w-4 h-4 object-contain" />
-                            <span className="text-xs font-bold text-emerald-300">Footer में WhatsApp नंबर दिखाएँ</span>
+                            <span className="text-xs font-bold text-emerald-300">फुटर में व्हाट्सएप नंबर दिखाएँ</span>
                           </div>
                           <span className="text-[10px] text-slate-400 block">
-                            नंबर सीधे आपकी प्रोफ़ाइल के वाट्सएप सेक्शन से प्राप्त होता है।
+                            नंबर सीधे आपकी प्रोफ़ाइल के व्हाट्सएप सेक्शन से प्राप्त होता है।
                           </span>
                         </div>
                         {!canToggleWhatsappInFooter ? (
                           <span className="px-2.5 py-1 text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-600/50 rounded-lg flex items-center gap-1">
                             <Lock className="w-3 h-3" />
-                            <span>केवल PRO / VIP</span>
+                            <span>केवल प्रो / वीआईपी</span>
                           </span>
                         ) : (
                           <button
@@ -10175,7 +10297,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                                 : 'bg-rose-950/80 text-rose-300 border border-rose-600/60 hover:bg-rose-900'
                             }`}
                           >
-                            {showWhatsapp && showMobileNumber ? '✓ ON (दिखेगा)' : '✕ OFF (छिपा)'}
+                            {showWhatsapp && showMobileNumber ? '✓ चालू (दिखेगा)' : '✕ बंद (छिपा)'}
                           </button>
                         )}
                       </div>
@@ -10740,6 +10862,51 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                       </span>
                     </div>
 
+                    {/* Top of Studio Step 3: Raw Script & AI Headline Generator (Visible to all, gated to PRO / VIP DESK & Master Admin) */}
+                    {(() => {
+                      const canUseStudioAiHeadline = Boolean(
+                        isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra'
+                      );
+                      return (
+                        <div className="p-3 bg-slate-950 border border-amber-500/30 rounded-xl space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <label className="block text-xs font-bold text-slate-200">
+                              रॉ स्क्रिप्ट से हेडलाइन्स जनरेट करें:
+                            </label>
+                            {!canUseStudioAiHeadline && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-600/50 flex items-center gap-1">
+                                <Lock className="w-3 h-3" />
+                                <span>केवल प्रो / वीआईपी डेस्क</span>
+                              </span>
+                            )}
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={rawScriptText}
+                            onChange={(e) => setRawScriptText(e.target.value)}
+                            placeholder="खबर के तथ्य या प्रेस नोट यहाँ लिखें..."
+                            className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white font-medium text-xs focus:border-amber-400 focus:outline-none leading-relaxed"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!canUseStudioAiHeadline) {
+                                showToast('🔒 AI हेडलाइन जनरेटर केवल प्रो (PRO) और वीआईपी डेस्क (VIP DESK) प्लान यूज़र्स के लिए उपलब्ध है।');
+                                window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                                return;
+                              }
+                              handleGenerateFromRawScript();
+                            }}
+                            disabled={canUseStudioAiHeadline && isGeneratingRawHeadlines}
+                            className="w-full py-2 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-xs rounded-xl shadow flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                          >
+                            {!canUseStudioAiHeadline ? <Lock className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+                            <span>{isGeneratingRawHeadlines ? 'AI हेडलाइंस तैयार हो रही हैं...' : '✨ AI से 4 हेडलाइंस बनाएं'}</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                     {/* Mode Selector: Single Header vs Time Interval */}
                     <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
                       <div className="flex items-center justify-between flex-wrap gap-2">
@@ -10868,29 +11035,6 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                           </div>
                         </div>
                       )}
-                    </div>
-
-                    {/* Raw Script & AI Suggestions in Studio Mode */}
-                    <div className="p-3 bg-slate-950 border border-amber-500/30 rounded-xl space-y-2.5">
-                      <label className="block text-xs font-bold text-slate-200">
-                        रॉ स्क्रिप्ट से हेडलाइन्स जनरेट करें:
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={rawScriptText}
-                        onChange={(e) => setRawScriptText(e.target.value)}
-                        placeholder="खबर के तथ्य या प्रेस नोट यहाँ लिखें..."
-                        className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white font-medium text-xs focus:border-amber-400 focus:outline-none leading-relaxed"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleGenerateFromRawScript}
-                        disabled={isGeneratingRawHeadlines}
-                        className="w-full py-2 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-xs rounded-xl shadow flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                      >
-                        <Sparkles className="w-4 h-4" />
-                        <span>{isGeneratingRawHeadlines ? 'AI हेडलाइंस तैयार हो रही हैं...' : '✨ AI से 4 हेडलाइंस बनाएं'}</span>
-                      </button>
                     </div>
 
                     {/* Main Headline Textarea */}

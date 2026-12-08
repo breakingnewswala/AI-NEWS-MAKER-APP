@@ -1963,10 +1963,13 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       const reader = new FileReader();
       reader.onload = () => {
         const result = reader.result as string;
-        // Accept full size image directly
+        // Accept full size image directly and open Zoom & Cropper for non-GIF logos
         setDetailChannelLogoUrl(result);
         setCropperRawImage(result);
         setDetailChannelLogoType(isGif ? 'gif' : 'png');
+        if (!isGif) {
+          setIsCropperOpen(true);
+        }
       };
       reader.readAsDataURL(file);
     }
@@ -3694,7 +3697,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                             className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
                           >
                             <Crop className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                            <span>क्रॉप करें</span>
+                            <span>ज़ूम / क्रॉप करें</span>
                           </button>
                         )}
 

@@ -2833,9 +2833,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
     }
   };
 
-  const renderProfileOnlyContent = () => (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* MASTER ADMIN ONLY: DEVELOPMENT MODE CONTROL (15 / 30 / 60 / 90 MIN) */}
+  const renderDevelopmentModeContent = () => (
+    <div className="space-y-4 animate-in fade-in duration-200">
       {isUserSuperAdmin((currentUser?.email || effectiveUser?.email || '').toLowerCase().trim()) && (
         <div className={`rounded-2xl p-5 border-2 shadow-xl space-y-4 ${
           devModeState.enabled
@@ -2935,8 +2934,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         planId: 'MASTER_ADMIN_GATEWAY_TEST_1',
                         planKey: 'MASTER_ADMIN_GATEWAY_TEST_1',
                         customerEmail: currentUser?.email || 'breakingnewswala.com@gmail.com',
-                        customerPhone: profile.mobileNumber || '9669802408',
-                        customerName: profile.fullName || 'Master Admin',
+                        customerPhone: channelProfile.mobileNumber || '9669802408',
+                        customerName: channelProfile.fullName || 'Master Admin',
                       }),
                     });
                     const data = await res.json();
@@ -2965,7 +2964,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         ...getAuthHeaders(),
                         'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
                       },
-                      body: JSON.stringify({ phone: profile.mobileNumber || '9669802408' }),
+                      body: JSON.stringify({ phone: channelProfile.mobileNumber || '9669802408' }),
                     });
                     const data = await res.json();
                     if (res.ok && data.success) {
@@ -2993,7 +2992,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         ...getAuthHeaders(),
                         'x-admin-email': currentUser?.email || 'breakingnewswala.com@gmail.com',
                       },
-                      body: JSON.stringify({ phone: profile.mobileNumber || '9669802408' }),
+                      body: JSON.stringify({ phone: channelProfile.mobileNumber || '9669802408' }),
                     });
                     const data = await res.json();
                     if (res.ok && data.success) {
@@ -3013,6 +3012,11 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
           </div>
         </div>
       )}
+    </div>
+  );
+
+  const renderProfileOnlyContent = () => (
+    <div className="space-y-6 animate-in fade-in duration-200">
       {/* SECTION: CHANNEL & LOGO BRANDING */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm space-y-4 transition-colors">
               <div className="border-b border-slate-800 pb-3 flex items-center justify-between">
@@ -3729,11 +3733,17 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                     onChange={(e) => {
                       if (isLockedForUser) return;
                       const raw = e.target.value;
-                      const filtered = raw.replace(/[a-zA-Z]/g, '');
-                      if (/[a-zA-Z]/.test(raw)) {
-                        (window as any).showAppToast?.('⚠️ हिन्दी चैनल नाम बॉक्स में केवल हिन्दी (देवनागरी) अक्षर ही लिखें।');
+                      // Do not fire toast or strip characters mid-IME composition (e.g. Android Desh Keyboard);
+                      // only update value smoothly and validate gently on blur/save.
+                      setChannelProfile((p) => ({ ...p, channelNameHi: raw }));
+                    }}
+                    onBlur={() => {
+                      if (isLockedForUser) return;
+                      const cleaned = (channelProfile.channelNameHi || '').replace(/[a-zA-Z]/g, '').trim();
+                      if (cleaned !== (channelProfile.channelNameHi || '').trim()) {
+                        setChannelProfile((p) => ({ ...p, channelNameHi: cleaned }));
+                        (window as any).showAppToast?.('⚠️ हिन्दी चैनल नाम में केवल देवनागरी (हिन्दी) अक्षर मान्य हैं।');
                       }
-                      setChannelProfile((p) => ({ ...p, channelNameHi: filtered }));
                     }}
                     placeholder="उदा. ब्रेकिंग न्यूज़ वाला"
                     className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold ${
@@ -4455,6 +4465,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
               onPlanChanged={() => setTimeout(() => setSubscription(getUserSubscription()), 0)}
               onOpenStudio={onOpenStudio}
               renderProfileContent={renderProfileOnlyContent}
+              renderDevelopmentModeContent={renderDevelopmentModeContent}
+              devModeEnabled={devModeState.enabled}
               categories={categories}
               onAddCategory={onAddCategory}
               onDeleteCategory={onDeleteCategory}

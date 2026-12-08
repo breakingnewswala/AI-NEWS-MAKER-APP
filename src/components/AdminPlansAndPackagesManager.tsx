@@ -162,6 +162,8 @@ interface AdminPlansAndPackagesManagerProps {
   onPlanChanged?: () => void;
   onOpenStudio?: () => void;
   renderProfileContent?: () => React.ReactNode;
+  renderDevelopmentModeContent?: () => React.ReactNode;
+  devModeEnabled?: boolean;
   categories?: any[];
   onAddCategory?: (category: any) => void;
   onDeleteCategory?: (id: string) => void;
@@ -172,12 +174,14 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   onPlanChanged,
   onOpenStudio,
   renderProfileContent,
+  renderDevelopmentModeContent,
+  devModeEnabled,
   categories,
   onAddCategory,
   onDeleteCategory,
 }) => {
   // Sub-tabs: main accordions in exact order - initially closed per requirement
-  const [subTab, setSubTab] = useState<'profile' | 'upgrade' | 'plans' | 'templates' | 'music_library' | 'promocodes' | 'package_coupons' | 'users' | 'rewards' | 'rss' | 'web' | 'restricted' | 'api_keys' | 'notifications' | 'policies' | 'analytics' | ''>(() => {
+  const [subTab, setSubTab] = useState<'profile' | 'upgrade' | 'plans' | 'templates' | 'music_library' | 'promocodes' | 'package_coupons' | 'users' | 'rewards' | 'rss' | 'web' | 'restricted' | 'api_keys' | 'notifications' | 'policies' | 'analytics' | 'dev_mode' | ''>(() => {
     return '';
   });
   const [selectedUserEmail, setSelectedUserEmailState] = useState<string>(() => getAdminSelectedUserEmail());
@@ -1833,15 +1837,15 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   const getTierBadge = (tier: UserPlanTier) => {
     switch (tier) {
       case 'basic':
-        return <span className="px-2 py-0.5 bg-slate-700 text-slate-200 text-xs font-black rounded">BASIC</span>;
+        return <span className="px-2 py-0.5 bg-slate-700 text-slate-200 text-xs font-black rounded">बेसिक</span>;
       case 'advanced':
-        return <span className="px-2 py-0.5 bg-blue-600 text-white text-xs font-black rounded">ADVANCE</span>;
+        return <span className="px-2 py-0.5 bg-blue-600 text-white text-xs font-black rounded">एडवांस</span>;
       case 'professional':
-        return <span className="px-2 py-0.5 bg-amber-500 text-slate-950 text-xs font-black rounded">PRO</span>;
+        return <span className="px-2 py-0.5 bg-amber-500 text-slate-950 text-xs font-black rounded">प्रो</span>;
       case 'ultra':
-        return <span className="px-2 py-0.5 bg-purple-600 text-white text-xs font-black rounded shadow-xs shadow-purple-500/50">VIP DESK</span>;
+        return <span className="px-2 py-0.5 bg-purple-600 text-white text-xs font-black rounded shadow-xs shadow-purple-500/50">वीआईपी डेस्क</span>;
       default:
-        return <span className="px-2 py-0.5 bg-slate-700 text-slate-200 text-xs font-black rounded">BASIC</span>;
+        return <span className="px-2 py-0.5 bg-slate-700 text-slate-200 text-xs font-black rounded">बेसिक</span>;
     }
   };
 
@@ -2963,10 +2967,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     }}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-hidden focus:border-amber-500 font-bold cursor-pointer"
                   >
-                    <option value="basic">BASIC (बेसिक)</option>
-                    <option value="advanced">ADVANCE (एडवांस)</option>
-                    <option value="professional">PRO (प्रो)</option>
-                    <option value="ultra">VIP DESK (वीआईपी डेस्क)</option>
+                    <option value="basic">बेसिक प्लान</option>
+                    <option value="advanced">एडवांस प्लान</option>
+                    <option value="professional">प्रो प्लान</option>
+                    <option value="ultra">वीआईपी डेस्क</option>
                   </select>
                 </div>
 
@@ -2974,7 +2978,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-xs font-bold text-slate-300">
-                      2. प्रोमो कोड (Code String) *
+                      2. प्रोमो कोड लिखें *
                     </label>
                     <button
                       type="button"
@@ -2998,15 +3002,15 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 {/* 3. Usage Type: Single-Use (One-time) vs Unlimited */}
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                    3. उपयोग प्रकार (Usage Type) *
+                    3. उपयोग का प्रकार *
                   </label>
                   <select
                     value={newPromoUsageType}
                     onChange={(e) => setNewPromoUsageType(e.target.value as any)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-hidden focus:border-amber-500 cursor-pointer font-medium"
                   >
-                    <option value="one_time">One Time Use (एक बार उपयोग — Default)</option>
-                    <option value="unlimited">Multiple / Unlimited (कई यूज़र्स हेतु)</option>
+                    <option value="one_time">एक बार उपयोग (डिफ़ॉल्ट)</option>
+                    <option value="unlimited">कई यूज़र्स / असीमित उपयोग</option>
                   </select>
                 </div>
 
@@ -3097,9 +3101,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-hidden focus:border-amber-500 cursor-pointer"
                 >
                   <option value="all">सभी स्टेटस</option>
-                  <option value="unused">Unused (सक्रिय)</option>
-                  <option value="used">Used (इस्तेमाल हुआ)</option>
-                  <option value="disabled">Disabled (निष्क्रिय)</option>
+                  <option value="unused">उपलब्ध (सक्रिय)</option>
+                  <option value="used">इस्तेमाल हो चुका</option>
+                  <option value="disabled">निष्क्रिय (बंद)</option>
                 </select>
               </div>
             </div>
@@ -3156,9 +3160,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         {/* Usage Type */}
                         <td className="p-3 text-slate-300">
                           {item.usageType === 'one_time' ? (
-                            <span className="text-[11px] text-sky-400 font-bold">One-Time (एक बार)</span>
+                            <span className="text-[11px] text-sky-400 font-bold">एक बार उपयोग</span>
                           ) : (
-                            <span className="text-[11px] text-purple-400 font-bold">Unlimited (असीमित)</span>
+                            <span className="text-[11px] text-purple-400 font-bold">असीमित उपयोग</span>
                           )}
                         </td>
 
@@ -3167,17 +3171,17 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                           {item.status === 'used' ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-950 border border-purple-600 text-purple-300 text-[10px] font-black rounded-md">
                               <CheckCircle2 className="w-3 h-3 text-purple-400" />
-                              <span>USED / REDEEMED</span>
+                              <span>इस्तेमाल हो चुका</span>
                             </span>
                           ) : item.isActive && item.status === 'unused' ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-950 border border-emerald-600 text-emerald-300 text-[10px] font-black rounded-md">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                              <span>UNUSED (सक्रिय)</span>
+                              <span>सक्रिय (उपलब्ध)</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-950 border border-red-600 text-red-300 text-[10px] font-black rounded-md">
                               <XCircle className="w-3 h-3 text-red-400" />
-                              <span>DISABLED</span>
+                              <span>निष्क्रिय (बंद)</span>
                             </span>
                           )}
                         </td>
@@ -3202,7 +3206,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
                         {/* Validity */}
                         <td className="p-3 text-slate-300 font-bold">
-                          {item.durationDays >= 9999 ? 'आजीवन' : `${item.durationDays} दिन`}
+                          {typeof item.durationDays === 'number' && !Number.isNaN(item.durationDays)
+                            ? (item.durationDays >= 9999 ? 'आजीवन' : `${item.durationDays} दिन`)
+                            : '30 दिन'}
                         </td>
 
                         {/* Actions */}
@@ -7847,6 +7853,42 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
             </div>
           )}
         </div>
+
+        {/* LAST TAB (MASTER ADMIN ONLY): डेवलपमेंट मोड (DEVELOPMENT MODE) */}
+        {isSuperAdminUser && renderDevelopmentModeContent && (
+          <div id="section-dev-mode" className={`rounded-2xl border transition-all overflow-hidden shadow-lg ${subTab === 'dev_mode' ? 'border-rose-400 bg-slate-900 ring-2 ring-rose-400/20' : 'border-slate-800 bg-slate-900/80 hover:border-rose-500/40'}`}>
+            <button
+              type="button"
+              onClick={() => setSubTab(subTab === 'dev_mode' ? '' : 'dev_mode')}
+              className={`w-full p-4 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${subTab === 'dev_mode' ? 'bg-slate-900/95' : 'hover:bg-slate-800/40'}`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`p-2 rounded-xl border shrink-0 ${devModeEnabled ? 'bg-rose-500/20 border-rose-500/40 text-rose-400 animate-pulse' : 'bg-amber-500/15 border-amber-500/30 text-amber-400'}`}>
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2 flex-wrap">
+                    <span>डेवलपमेंट मोड (मास्टर एडमिन)</span>
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">
+                    रिवर्स टाइमर, लाइव होल्ड, ₹1 Cashfree गेटवे टेस्ट व WhatsApp पेमेंट/फ़ॉलबैक डेमो
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <span className={`px-2.5 py-1 text-xs font-bold rounded-lg border ${devModeEnabled ? 'bg-rose-950 text-rose-300 border-rose-600/50' : 'bg-emerald-950/80 text-emerald-300 border-emerald-600/40'}`}>
+                  {devModeEnabled ? '🚧 सक्रिय' : '✅ लाइव मोड'}
+                </span>
+                <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${subTab === 'dev_mode' ? 'rotate-180 text-rose-400' : ''}`} />
+              </div>
+            </button>
+            {subTab === 'dev_mode' && (
+              <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200">
+                {renderDevelopmentModeContent()}
+              </div>
+            )}
+          </div>
+        )}
 
       {/* Cashfree Payment Gateway Checkout Modal */}
       <CashfreePaymentModal

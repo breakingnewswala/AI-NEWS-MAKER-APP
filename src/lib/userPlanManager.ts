@@ -796,8 +796,34 @@ export function createPromoCode(params: {
 
 export function deletePromoCode(promoId: string): boolean {
   const existing = getPromoCodes();
-  const filtered = existing.filter((c) => c.id !== promoId);
+  const target = existing.find((c) => c.id === promoId || c.code === promoId);
+  const filtered = existing.filter((c) => c.id !== promoId && c.code !== promoId);
   savePromoCodes(filtered);
+
+  // Sync deletion to authoritative backend so deleted dummy/old promo codes do not return on reload
+  try {
+    const deleteKey = encodeURIComponent(target?.id || promoId);
+    fetch(getApiUrl(`/api/admin/promo-codes/${deleteKey}`), {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-key': 'master-admin',
+        'x-user-role': 'admin',
+        'x-admin-email': 'breakingnewswala.com@gmail.com',
+      },
+    }).catch(() => {});
+    if (target?.code && target.code !== target.id) {
+      fetch(getApiUrl(`/api/admin/promo-codes/${encodeURIComponent(target.code)}`), {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': 'master-admin',
+          'x-user-role': 'admin',
+          'x-admin-email': 'breakingnewswala.com@gmail.com',
+        },
+      }).catch(() => {});
+    }
+  } catch {}
   return true;
 }
 
@@ -2984,6 +3010,12 @@ export function isUserActionAllowed(
   }
   if (sub.tier === 'basic' && (sub.isTrialExpired || (sub.daysRemaining !== undefined && sub.daysRemaining <= 0))) {
     return { allowed: false, reason: 'आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान चुनें।' };
+  }
+  if (
+    sub.isPlanExpired ||
+    (!sub.hasActivePaidPlan && !sub.isTrialActive && (sub.isTrialExpired || (sub.daysRemaining !== undefined && sub.daysRemaining <= 0)))
+  ) {
+    return { allowed: false, reason: 'आपका प्लान समाप्त (Expired) हो चुका है। सेवाएं जारी रखने के लिए कृपया पैकेज रिचार्ज करें।' };
   }
   if (sub.isLocked) {
     return { allowed: false, reason: 'आपका खाता लॉक है।' };

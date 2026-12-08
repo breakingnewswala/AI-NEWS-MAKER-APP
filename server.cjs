@@ -21920,11 +21920,22 @@ function checkUserAccess(userEmailOrUid) {
     const startTs = match.trialStartedAt || match.createdAt || Date.now();
     const maxEnds = startTs + TRIAL_DURATION_MS;
     const trialEnds = Math.min(match.trialEndsAt || maxEnds, maxEnds);
-    if (Date.now() >= trialEnds) {
+    if (Date.now() >= trialEnds || match.isTrialExpired) {
       return {
         allowed: false,
         status: 403,
         error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0906\u0917\u0947 \u0909\u092A\u092F\u094B\u0917 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0932\u093E\u0928 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964",
+        trialExpired: true
+      };
+    }
+  } else {
+    const expTs = Number(match.expiresAt || 0);
+    const isPaidExpired = Boolean(match.isPlanExpired) || expTs > 0 && Date.now() >= expTs;
+    if (isPaidExpired) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "\u0906\u092A\u0915\u093E \u092A\u0948\u0915\u0947\u091C \u092A\u094D\u0932\u093E\u0928 \u0938\u092E\u093E\u092A\u094D\u0924 (Expired) \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0906\u0917\u0947 \u0909\u092A\u092F\u094B\u0917 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0932\u093E\u0928 \u0930\u093F\u091A\u093E\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964",
         trialExpired: true
       };
     }

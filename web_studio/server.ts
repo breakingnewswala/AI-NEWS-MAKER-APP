@@ -8325,11 +8325,22 @@ function checkUserAccess(userEmailOrUid?: string): { allowed: boolean; status?: 
     const startTs = match.trialStartedAt || match.createdAt || Date.now();
     const maxEnds = startTs + TRIAL_DURATION_MS;
     const trialEnds = Math.min(match.trialEndsAt || maxEnds, maxEnds);
-    if (Date.now() >= trialEnds) {
+    if (Date.now() >= trialEnds || match.isTrialExpired) {
       return {
         allowed: false,
         status: 403,
         error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान अपग्रेड करें।",
+        trialExpired: true
+      };
+    }
+  } else {
+    const expTs = Number((match as any).expiresAt || 0);
+    const isPaidExpired = Boolean((match as any).isPlanExpired) || (expTs > 0 && Date.now() >= expTs);
+    if (isPaidExpired) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "आपका पैकेज प्लान समाप्त (Expired) हो चुका है। कृपया आगे उपयोग के लिए प्लान रिचार्ज करें।",
         trialExpired: true
       };
     }

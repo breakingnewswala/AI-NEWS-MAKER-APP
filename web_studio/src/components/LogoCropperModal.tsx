@@ -202,21 +202,38 @@ export const LogoCropperModal: React.FC<LogoCropperModalProps> = ({
           {/* Controls */}
           <div className="w-full space-y-2.5 px-1">
             {/* Zoom Slider */}
-            <div className="flex items-center gap-2">
-              <ZoomOut className="w-4 h-4 text-neutral-400" />
-              <input
-                type="range"
-                min="0.5"
-                max="2.5"
-                step="0.05"
-                value={zoom}
-                onChange={(e) => setZoom(parseFloat(e.target.value))}
-                className="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-neutral-700 rounded-lg"
-              />
-              <ZoomIn className="w-4 h-4 text-neutral-400" />
-              <span className="text-xs text-neutral-300 font-mono w-10 text-right">
-                {Math.round(zoom * 100)}%
-              </span>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-bold text-neutral-300">
+                <span>लोगो ज़ूम इन / ज़ूम आउट</span>
+                <span className="text-amber-400 font-mono">{Math.round(zoom * 100)}%</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
+                  className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 cursor-pointer"
+                  title="ज़ूम आउट (-)"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="3.0"
+                  step="0.05"
+                  value={zoom}
+                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  className="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-neutral-700 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(3.0, Number((z + 0.1).toFixed(2))))}
+                  className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-amber-300 border border-neutral-700 cursor-pointer"
+                  title="ज़ूम इन (+)"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Shape Selectors */}

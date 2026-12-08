@@ -404,6 +404,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [isNewsAnalyticsOpen, setIsNewsAnalyticsOpen] = useState<boolean>(false);
   const [newsAnalyticsData, setNewsAnalyticsData] = useState<any>(null);
+  const [videoQuotaStatus, setVideoQuotaStatus] = useState<{
+    unlimited?: boolean;
+    limit?: number;
+    usedToday?: number;
+    remainingToday?: number;
+    displayLimit?: string;
+  } | null>(null);
   const [dailyQuotaStatus, setDailyQuotaStatus] = useState<UserDailyDownloadStatus | null>(() => {
     const cached = getCachedUserDailyDownloadStatus();
     if (cached) return cached;
@@ -1418,7 +1425,10 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         ...(sub.trialStartedAt || (currentUser as any)?.createdAt ? { createdAt: String(sub.trialStartedAt || (currentUser as any)?.createdAt) } : {}),
         ...(sub.trialEndsAt ? { trialEndsAt: String(sub.trialEndsAt) } : {}),
       });
-      const res = await fetch(getApiUrl(`/api/user-download-status?${qs.toString()}`));
+      const [res, vRes] = await Promise.all([
+        fetch(getApiUrl(`/api/user-download-status?${qs.toString()}`)),
+        fetch(getApiUrl(`/api/user/video-creation-quota?${qs.toString()}`)).then((r) => r.ok ? r.json() : null).catch(() => null),
+      ]);
       if (res.ok) {
         const rawData = await res.json();
         const data = sanitizeDailyDownloadStatus(rawData, currentUser.email) || rawData;
@@ -1426,6 +1436,9 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
         if (data && typeof data.remainingToday === 'number') {
           setDailyQuotaStatus(data);
         }
+      }
+      if (vRes && vRes.success) {
+        setVideoQuotaStatus(vRes);
       }
     } catch {}
   };
@@ -3442,6 +3455,51 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
       )}
       {/* Centered Container: All boxes share the exact same width and alignment */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28 md:pb-32 space-y-6">
+
+        {/* Daily Download Quota Summary (Graphic + Video Limits for User & Master Admin) */}
+        <div className="grid grid-cols-2 gap-2.5 w-full">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 shadow-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+                <Palette className="w-3.5 h-3.5 text-red-400" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-slate-400 block truncate">दैनिक ग्राफ़िक सीमा</span>
+                <span className="text-xs font-black text-slate-900 dark:text-white">
+                  {canModerate || dailyQuotaStatus?.unlimited
+                    ? 'असीमित'
+                    : `शेष: ${effectiveRemainingQuota} / ${dailyQuotaStatus?.maxAllowed || dailyQuotaStatus?.dailyQuota || 10}`}
+                </span>
+              </div>
+            </div>
+            {!canModerate && !dailyQuotaStatus?.unlimited && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 shrink-0">
+                बनाए: {dailyQuotaStatus?.usedToday ?? dailyQuotaStatus?.downloadsToday ?? 0}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 shadow-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-purple-500/15 border border-purple-500/30 flex items-center justify-center shrink-0">
+                <Video className="w-3.5 h-3.5 text-purple-400" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-slate-400 block truncate">दैनिक वीडियो सीमा</span>
+                <span className="text-xs font-black text-slate-900 dark:text-white">
+                  {canModerate || videoQuotaStatus?.unlimited
+                    ? 'असीमित'
+                    : `शेष: ${videoQuotaStatus?.remainingToday ?? 0} / ${videoQuotaStatus?.limit ?? 0}`}
+                </span>
+              </div>
+            </div>
+            {!canModerate && !videoQuotaStatus?.unlimited && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 shrink-0">
+                बनाए: {videoQuotaStatus?.usedToday ?? 0}
+              </span>
+            )}
+          </div>
+        </div>
 
         {/* 3-Card Summary Row (Phase 4: Admin shows Raw News, Pending News & Refresh; Users show Coins, Remaining Graphics & Refresh) */}
         <div className="grid grid-cols-3 gap-2 md:hidden w-full">

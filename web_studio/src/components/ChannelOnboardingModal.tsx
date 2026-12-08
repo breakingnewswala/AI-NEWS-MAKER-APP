@@ -147,9 +147,8 @@ export const ChannelOnboardingModal: React.FC<ChannelOnboardingModalProps> = ({
       setChannelLogoPngUrl(result);
       setChannelLogoUrl(result);
       setChannelLogoType('png');
-      if (file.type.includes('jpeg') || file.type.includes('jpg')) {
-        setCropperRawImage(result);
-      }
+      setCropperRawImage(result);
+      setIsCropperOpen(true);
     };
     reader.readAsDataURL(file);
   };

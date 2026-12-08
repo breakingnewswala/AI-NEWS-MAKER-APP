@@ -458,7 +458,7 @@ export const PackagePurchaseModal: React.FC<PackagePurchaseModalProps> = ({
         onClose={() => setShowCoinQuotaModal(false)}
         userEmail={currentUser?.email}
         userId={currentUser?.userId}
-        trialEndsAt={subscription?.trialEndsAt}
+        trialEndsAt={propSubscription?.trialEndsAt}
         defaultFocus="combo"
       />
     </div>
