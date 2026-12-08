@@ -138,6 +138,136 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
           </div>
         </div>
 
+        {/* Interactive Support Form (Top-First Priority) */}
+        <div className="bg-slate-900/90 border border-purple-500/40 rounded-2xl p-4 sm:p-6 shadow-xl space-y-4 text-xs sm:text-sm">
+          <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
+            <Send className="w-4 h-4 text-purple-400" />
+            <span>सीधा सहायता अनुरोध भेजें</span>
+          </h3>
+
+          {submissionStatus && (
+            <div
+              className={`p-4 rounded-xl border text-xs sm:text-sm flex items-start gap-3 ${
+                submissionStatus.success
+                  ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-200'
+                  : 'bg-rose-950/40 border-rose-500/50 text-rose-200'
+              }`}
+            >
+              {submissionStatus.success ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              )}
+              <div>
+                <p className="font-bold">{submissionStatus.message}</p>
+                {submissionStatus.ticketId && (
+                  <p className="font-mono text-xs text-emerald-300 mt-1">
+                    टिकट संदर्भ संख्या: <strong>{submissionStatus.ticketId}</strong>
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-3.5 bg-slate-950/60 p-4 sm:p-5 rounded-xl border border-slate-800">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">
+                  आपका नाम या चैनल का नाम *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="उदा. रिपोर्टर राहुल / न्यूज़ 24"
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">
+                  समस्या की श्रेणी
+                </label>
+                <select
+                  value={reportType}
+                  onChange={(e) => setReportType(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white focus:outline-hidden focus:border-purple-500"
+                >
+                  <option value="general">सामान्य सहायता</option>
+                  <option value="login_issue">लॉगिन या खाता पहुंच</option>
+                  <option value="billing_plans">बिलिंग व प्लान रिचार्ज</option>
+                  <option value="account_deletion">खाता हटाने का अनुरोध</option>
+                  <option value="technical_bug">तकनीकी त्रुटि / रेंडरिंग</option>
+                  <option value="privacy_inquiry">गोपनीयता व डेटा सुरक्षा</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">
+                  ईमेल पता *
+                </label>
+                <input
+                  type="email"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="उदा. reporter@example.com"
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">
+                  मोबाइल नंबर (वैकल्पिक)
+                </label>
+                <input
+                  type="tel"
+                  value={userMobile}
+                  onChange={(e) => setUserMobile(e.target.value)}
+                  placeholder="उदा. 98XXXXXXXX"
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">
+                विस्तृत संदेश या समस्या का विवरण *
+              </label>
+              <textarea
+                rows={4}
+                required
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="कृपया अपनी समस्या, एरर मैसेज या पूछताछ का विवरण यहाँ लिखें..."
+                className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
+              />
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full sm:w-auto px-6 py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs sm:text-sm shadow-lg shadow-purple-900/50 transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                {isSubmitting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>अनुरोध भेजा जा रहा है...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>सहायता अनुरोध भेजें</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+
         {/* Verified Contact Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="p-4 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-md space-y-2">
@@ -287,136 +417,6 @@ export const SupportContactPage: React.FC<SupportContactPageProps> = ({
                 HD ग्राफिक एक्सपोर्ट, वीडियो टाइमलाइन या फॉन्ट रेंडरिंग संबंधी दिक्कतों के लिए स्क्रीनशॉट संलग्न करें।
               </p>
             </div>
-          </div>
-
-          {/* Interactive Support Form */}
-          <div className="border-t border-slate-800 pt-5 space-y-4">
-            <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-              <Send className="w-4 h-4 text-purple-400" />
-              <span>सीधा सहायता अनुरोध भेजें</span>
-            </h3>
-
-            {submissionStatus && (
-              <div
-                className={`p-4 rounded-xl border text-xs sm:text-sm flex items-start gap-3 ${
-                  submissionStatus.success
-                    ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-200'
-                    : 'bg-rose-950/40 border-rose-500/50 text-rose-200'
-                }`}
-              >
-                {submissionStatus.success ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <p className="font-bold">{submissionStatus.message}</p>
-                  {submissionStatus.ticketId && (
-                    <p className="font-mono text-xs text-emerald-300 mt-1">
-                      टिकट संदर्भ संख्या: <strong>{submissionStatus.ticketId}</strong>
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-3.5 bg-slate-950/60 p-4 sm:p-5 rounded-xl border border-slate-800">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    आपका नाम या चैनल का नाम *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={userName}
-                    onChange={(e) => setUserName(e.target.value)}
-                    placeholder="उदा. रिपोर्टर राहुल / न्यूज़ 24"
-                    className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    समस्या की श्रेणी
-                  </label>
-                  <select
-                    value={reportType}
-                    onChange={(e) => setReportType(e.target.value)}
-                    className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white focus:outline-hidden focus:border-purple-500"
-                  >
-                    <option value="general">सामान्य सहायता</option>
-                    <option value="login_issue">लॉगिन या खाता पहुंच</option>
-                    <option value="billing_plans">बिलिंग व प्लान रिचार्ज</option>
-                    <option value="account_deletion">खाता हटाने का अनुरोध</option>
-                    <option value="technical_bug">तकनीकी त्रुटि / रेंडरिंग</option>
-                    <option value="privacy_inquiry">गोपनीयता व डेटा सुरक्षा</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    ईमेल पता *
-                  </label>
-                  <input
-                    type="email"
-                    value={userEmail}
-                    onChange={(e) => setUserEmail(e.target.value)}
-                    placeholder="उदा. reporter@example.com"
-                    className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    मोबाइल नंबर (वैकल्पिक)
-                  </label>
-                  <input
-                    type="tel"
-                    value={userMobile}
-                    onChange={(e) => setUserMobile(e.target.value)}
-                    placeholder="उदा. 98XXXXXXXX"
-                    className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
-                  विस्तृत संदेश या समस्या का विवरण *
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="कृपया अपनी समस्या, एरर मैसेज या पूछताछ का विवरण यहाँ लिखें..."
-                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-hidden focus:border-purple-500"
-                />
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto px-6 py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs sm:text-sm shadow-lg shadow-purple-900/50 transition-all cursor-pointer flex items-center justify-center gap-2"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>अनुरोध भेजा जा रहा है...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      <span>सहायता अनुरोध भेजें (Send Request)</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
 

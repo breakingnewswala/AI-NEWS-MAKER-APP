@@ -20685,6 +20685,7 @@ app.post("/api/admin/news-posts/:id/location-target", (req, res) => {
       ...posts[idx],
       targetState: cleanState || void 0,
       targetDistrict: cleanDistrict || void 0,
+      subCategory: cleanDistrict || posts[idx].subCategory,
       district: cleanDistrict || posts[idx].district,
       location: cleanDistrict || cleanState || posts[idx].location
     };

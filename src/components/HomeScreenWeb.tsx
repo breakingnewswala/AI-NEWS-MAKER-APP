@@ -5517,18 +5517,26 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                             type="button"
                             onClick={() => {
                               setLocationTargetPost(post);
-                              setLocationTargetState((post as any).targetState || '');
-                              setLocationTargetDistrict((post as any).targetDistrict || (post as any).district || '');
+                              const rawState = String((post as any).targetState || post.categoryName || post.category || '')
+                                .replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '')
+                                .trim()
+                                .replace(/मध्यप्रदेश/g, 'मध्य प्रदेश')
+                                .replace(/उत्तरप्रदेश/g, 'उत्तर प्रदेश')
+                                .replace(/झारखण्ड/g, 'झारखंड');
+                              const prefillState = resolveStateDistricts(rawState).length > 0 ? rawState : '';
+                              const prefillDistrict = String((post as any).targetDistrict || (post as any).subCategory || (post as any).district || '').trim();
+                              setLocationTargetState(prefillState);
+                              setLocationTargetDistrict(prefillDistrict);
                             }}
                             className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 transition cursor-pointer truncate ${
-                              (post as any).targetDistrict || (post as any).targetState
+                              (post as any).targetDistrict || (post as any).subCategory || (post as any).district || (post as any).targetState
                                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
                                 : 'bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700'
                             }`}
                             title="राज्य व ज़िला असाइन करें (वैकल्पिक)"
                           >
                             <MapPin className="w-3 h-3 shrink-0" />
-                            <span className="truncate">{(post as any).targetDistrict || (post as any).targetState || 'ज़िला'}</span>
+                            <span className="truncate">{(post as any).targetDistrict || (post as any).subCategory || (post as any).district || (post as any).targetState || 'ज़िला'}</span>
                           </button>
 
                           {/* 5. Edit Button (Hidden for Suvichar) */}
@@ -8747,12 +8755,12 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
       {/* State & Optional District Assignment Modal for Home Screen News Cards */}
       {locationTargetPost && (
-        <div className="fixed inset-0 z-[140] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-950 border border-emerald-500/50 rounded-2xl p-5 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-[140] bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-[92vw] sm:max-w-md bg-slate-950 border border-emerald-500/50 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <h3 className="text-sm font-black text-emerald-300 flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-emerald-400" />
-                <span>राज्य व ज़िला असाइन करें (वैकल्पिक)</span>
+                <span>राज्य व ज़िला असाइन करें</span>
               </h3>
               <button
                 type="button"
@@ -8767,7 +8775,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             </p>
             <div className="space-y-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">राज्य (State — वैकल्पिक)</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">राज्य चुनें</label>
                 <select
                   value={locationTargetState}
                   onChange={(e) => {
@@ -8776,21 +8784,37 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   }}
                   className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white"
                 >
-                  <option value="">सभी राज्य (Default)</option>
-                  {getAllIndianStates().map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
+                  <option value="">सभी राज्य</option>
+                  {Array.from(
+                    new Set([
+                      ...getAllIndianStates(),
+                      ...feedCategories
+                        .filter((c) => resolveStateDistricts(c.name).length > 0)
+                        .map((c) =>
+                          c.name
+                            .replace(/^[^a-zA-Z0-9\u0900-\u097F]+/, '')
+                            .trim()
+                            .replace(/मध्यप्रदेश/g, 'मध्य प्रदेश')
+                            .replace(/उत्तरप्रदेश/g, 'उत्तर प्रदेश')
+                            .replace(/झारखण्ड/g, 'झारखंड')
+                        ),
+                    ])
+                  )
+                    .filter((st) => st && st !== 'मप्र-छत्तीसगढ़')
+                    .map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">ज़िला (District — अनिवार्य नहीं)</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">ज़िला चुनें (वैकल्पिक)</label>
                 <select
                   value={locationTargetDistrict}
                   onChange={(e) => setLocationTargetDistrict(e.target.value)}
                   className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white"
                 >
-                  <option value="">सभी ज़िले (Optional)</option>
-                  {(locationTargetState ? getDistrictsForState(locationTargetState) : []).map((d) => (
+                  <option value="">सभी ज़िले</option>
+                  {(locationTargetState ? resolveStateDistricts(locationTargetState) : []).map((d) => (
                     <option key={d} value={d}>{d}</option>
                   ))}
                 </select>

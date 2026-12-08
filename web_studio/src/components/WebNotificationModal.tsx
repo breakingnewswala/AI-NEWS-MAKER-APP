@@ -224,35 +224,32 @@ export const WebNotificationModal: React.FC<WebNotificationModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in overflow-y-auto">
-      <div className="bg-slate-900 border border-indigo-500/50 rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden my-auto">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-fade-in">
+      <div className="bg-slate-900 border-2 border-indigo-500/50 rounded-2xl w-full max-w-[92vw] sm:max-w-lg max-h-[78vh] flex flex-col shadow-2xl overflow-hidden my-auto">
         {/* Header */}
-        <div className="p-4 sm:p-5 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 border-b border-indigo-500/30 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-lg shrink-0">
-              <Bell className="w-5 h-5 text-white animate-pulse" />
+        <div className="p-3.5 sm:p-4 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 border-b border-indigo-500/30 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-lg shrink-0">
+              <Bell className="w-4 h-4 text-white animate-pulse" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-black text-white">वेब ब्रेकिंग न्यूज़ नोटिफिकेशन</h3>
-                <span className="px-2 py-0.5 bg-indigo-600 text-white text-[10px] font-black rounded uppercase">
-                  Web Push
-                </span>
+                <h3 className="text-sm sm:text-base font-black text-white truncate">वेब ब्रेकिंग न्यूज़ नोटिफिकेशन</h3>
               </div>
-              <p className="text-xs text-indigo-200/80">वेबसाइट व PWA उपयोगकर्ताओं को तुरंत इन-ऐप व ब्रेकिंग अलर्ट भेजें</p>
+              <p className="text-[11px] text-indigo-200/80 truncate">वेबसाइट व मोबाइल उपयोगकर्ताओं को तुरंत अलर्ट भेजें</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 text-slate-200">
+        <div className="p-3.5 sm:p-4 overflow-y-auto space-y-3.5 text-slate-200 flex-1">
           {errorMsg && (
             <div className="p-3 bg-red-950/70 border border-red-500/50 rounded-xl flex items-center gap-2.5 text-xs text-red-200">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
@@ -329,63 +326,63 @@ export const WebNotificationModal: React.FC<WebNotificationModalProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label className="flex items-center gap-2 text-xs font-bold text-indigo-300 cursor-pointer">
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <label className="flex items-center gap-1.5 p-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] font-bold text-indigo-300 cursor-pointer truncate">
                 <input
                   type="checkbox"
                   checked={isBreakingAlert}
                   onChange={(e) => setIsBreakingAlert(e.target.checked)}
-                  className="w-4 h-4 accent-indigo-500 rounded"
+                  className="w-3.5 h-3.5 accent-indigo-500 rounded shrink-0"
                 />
-                <span>🚨 हाई-प्रायोरिटी ब्रेकिंग अलर्ट बनाएं</span>
+                <span className="truncate">🚨 हाई ब्रेकिंग अलर्ट</span>
               </label>
 
-              <label className="flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer">
-                <Volume2 className="w-3.5 h-3.5 text-amber-400" />
+              <label className="flex items-center gap-1.5 p-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] font-bold text-slate-200 cursor-pointer truncate">
                 <input
                   type="checkbox"
                   checked={playChime}
                   onChange={(e) => setPlayChime(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500 rounded"
+                  className="w-3.5 h-3.5 accent-amber-500 rounded shrink-0"
                 />
-                <span>ऑडियो नोटिफिकेशन चाइम बजाएं</span>
+                <Volume2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate">ऑडियो नोटिफिकेशन</span>
               </label>
             </div>
           </div>
 
-          {/* Target Audience Selector */}
-          <div className="space-y-3 pt-2 border-t border-slate-800">
-            <div className="flex items-center justify-between">
+          {/* Target Audience Selector (Left-to-Right Horizontal Scroll) */}
+          <div className="space-y-2.5 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-bold text-white flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-indigo-400" />
-                <span>लक्षित ऑडियंस (Target Audience)</span>
+                <Users className="w-4 h-4 text-indigo-400 shrink-0" />
+                <span>लक्षित ऑडियंस</span>
               </label>
-              <span className="text-xs font-black text-indigo-400 bg-indigo-950/80 px-2.5 py-1 rounded-lg border border-indigo-500/30">
-                अनुमानित प्राप्तकर्ता: {estimatedRecipientsCount}
+              <span className="text-[11px] font-black text-indigo-400 bg-indigo-950/80 px-2.5 py-0.5 rounded-lg border border-indigo-500/30 shrink-0">
+                प्राप्तकर्ता: {estimatedRecipientsCount}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar pb-1 text-xs">
               {[
-                { id: 'all', label: 'सभी यूज़र्स (All)' },
-                { id: 'basic', label: 'बेसिक प्लान (Basic)' },
-                { id: 'advance', label: 'एडवांस प्लान (Advance)' },
-                { id: 'pro', label: 'प्रो प्लान (Pro)' },
-                { id: 'vip', label: 'वीआईपी / अल्ट्रा (VIP)' },
+                { id: 'all', label: 'सभी यूज़र्स' },
+                { id: 'basic', label: 'बेसिक प्लान' },
+                { id: 'advance', label: 'एडवांस प्लान' },
+                { id: 'pro', label: 'प्रो प्लान' },
+                { id: 'vip', label: 'वीआईपी / अल्ट्रा' },
                 { id: 'selected', label: 'विशिष्ट यूज़र्स चुनें' },
               ].map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setTargetAudience(opt.id as any)}
-                  className={`p-2.5 rounded-xl border font-bold flex items-center gap-2 transition cursor-pointer text-left ${
+                  className={`shrink-0 px-3 py-2 rounded-xl border font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                     targetAudience === opt.id
-                      ? 'bg-indigo-600 text-white border-indigo-400 shadow-md ring-2 ring-indigo-400/20'
+                      ? 'bg-indigo-600 text-white border-indigo-400 shadow-md ring-1 ring-indigo-400/30'
                       : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
                   <Radio className={`w-3.5 h-3.5 shrink-0 ${targetAudience === opt.id ? 'text-white' : 'text-slate-500'}`} />
-                  <span className="text-[11px] truncate">{opt.label}</span>
+                  <span className="text-[11px]">{opt.label}</span>
                 </button>
               ))}
             </div>
