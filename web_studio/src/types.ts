@@ -317,7 +317,10 @@ export interface NewsCardData {
   epaperHeaderStyle?: string;
   epaperFooterStyle?: string;
   epaperElementMarks?: Record<string, { enabled: boolean; x: number; y: number; width: number; height: number }>;
-  epaperFontFamily?: 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'serif-martel' | 'baloo'; // Authentic Unicode newspaper font pairings
+  epaperFontFamily?: 'kohinoor-tiro' | 'kohinoor-noto' | 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'kokila-khand' | 'serif-martel' | 'baloo'; // Authentic Unicode newspaper font pairings
+  epaperHeadlineFont?: string;
+  epaperSubHeadlineFont?: string;
+  epaperBodyFont?: string;
   epaperDropCap?: boolean; // Authentic newspaper drop-cap on first letter
   
   // E-Paper story column options (दो कॉलम प्रवाहित खबर / प्रमुख बिंदु / बयान कॉल-आउट)

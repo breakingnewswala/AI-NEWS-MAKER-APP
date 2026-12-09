@@ -204,6 +204,64 @@ interface EPaperFrameDesignerPanelProps {
   onPublished?: (template: any) => void;
 }
 
+const EPAPER_UNICODE_FONT_OPTIONS = [
+  { value: "'Kohinoor Devanagari', 'Noto Sans Devanagari', sans-serif", label: 'Kohinoor Devanagari' },
+  { value: "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', serif", label: 'Tiro Devanagari Hindi' },
+  { value: "'Noto Serif Devanagari', 'Tiro Devanagari Hindi', serif", label: 'Noto Serif Devanagari' },
+  { value: "'Noto Sans Devanagari', 'Mangal', sans-serif", label: 'Noto Sans Devanagari' },
+  { value: "'Khand', 'Kohinoor Devanagari', sans-serif", label: 'Khand (Headline)' },
+  { value: "'Teko', 'Khand', sans-serif", label: 'Teko (Condensed)' },
+  { value: "'Mukta', 'Mangal', sans-serif", label: 'Mukta' },
+  { value: "'Mangal', 'Noto Sans Devanagari', sans-serif", label: 'Mangal (Unicode)' },
+  { value: "'Kokila', 'Tiro Devanagari Hindi', serif", label: 'Kokila (Print)' },
+  { value: "'Aparajita', 'Noto Serif Devanagari', serif", label: 'Aparajita (Print)' },
+  { value: "'Nirmala UI', 'Noto Sans Devanagari', sans-serif", label: 'Nirmala UI' },
+];
+
+const CATEGORY_FONT_DEFAULTS: Record<string, {
+  family: 'kohinoor-tiro' | 'kohinoor-noto' | 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'kokila-khand';
+  headlineFont: string;
+  subheadlineFont: string;
+  bodyFont: string;
+}> = {
+  classic_epaper: {
+    family: 'kohinoor-tiro',
+    headlineFont: "'Kohinoor Devanagari', 'Noto Sans Devanagari', sans-serif",
+    subheadlineFont: "'Kohinoor Devanagari', 'Noto Sans Devanagari', sans-serif",
+    bodyFont: "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', serif",
+  },
+  highlights_inset: {
+    family: 'kohinoor-noto',
+    headlineFont: "'Khand', 'Kohinoor Devanagari', sans-serif",
+    subheadlineFont: "'Kohinoor Devanagari', 'Noto Sans Devanagari', sans-serif",
+    bodyFont: "'Noto Sans Devanagari', 'Mangal', sans-serif",
+  },
+  story_edition: {
+    family: 'sans-modern',
+    headlineFont: "'Teko', 'Khand', sans-serif",
+    subheadlineFont: "'Kohinoor Devanagari', 'Noto Sans Devanagari', sans-serif",
+    bodyFont: "'Mangal', 'Noto Sans Devanagari', sans-serif",
+  },
+  digest_frame: {
+    family: 'mukta-print',
+    headlineFont: "'Khand', 'Kohinoor Devanagari', sans-serif",
+    subheadlineFont: "'Mukta', 'Mangal', sans-serif",
+    bodyFont: "'Mukta', 'Mangal', sans-serif",
+  },
+  breaking_bulletin: {
+    family: 'kokila-khand',
+    headlineFont: "'Khand', 'Kohinoor Devanagari', sans-serif",
+    subheadlineFont: "'Noto Serif Devanagari', 'Tiro Devanagari Hindi', serif",
+    bodyFont: "'Kokila', 'Tiro Devanagari Hindi', serif",
+  },
+  custom_edition: {
+    family: 'serif-traditional',
+    headlineFont: "'Noto Serif Devanagari', 'Tiro Devanagari Hindi', serif",
+    subheadlineFont: "'Noto Serif Devanagari', 'Tiro Devanagari Hindi', serif",
+    bodyFont: "'Aparajita', 'Noto Serif Devanagari', serif",
+  },
+};
+
 export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> = ({
   initialTemplate = null,
   onPublished,
@@ -219,8 +277,23 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
     initialTemplate?.epaperTheme === 'pure-white' ? 'pure-white' : 'subtle-cream'
   );
   const [epaperFont, setEpaperFont] = useState<
-    'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'serif-martel' | 'baloo'
-  >(initialTemplate?.epaperFontFamily || 'tiro-khand');
+    'kohinoor-tiro' | 'kohinoor-noto' | 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'kokila-khand' | 'serif-martel' | 'baloo'
+  >(initialTemplate?.epaperFontFamily || CATEGORY_FONT_DEFAULTS[initialTemplate?.category || 'classic_epaper']?.family || 'kohinoor-tiro');
+  const [headlineFont, setHeadlineFont] = useState<string>(
+    initialTemplate?.textElementConfig?.headlineFont ||
+    initialTemplate?.epaperHeadlineFont ||
+    CATEGORY_FONT_DEFAULTS[initialTemplate?.category || 'classic_epaper']?.headlineFont
+  );
+  const [subheadlineFont, setSubheadlineFont] = useState<string>(
+    initialTemplate?.textElementConfig?.subheadlineFont ||
+    initialTemplate?.epaperSubHeadlineFont ||
+    CATEGORY_FONT_DEFAULTS[initialTemplate?.category || 'classic_epaper']?.subheadlineFont
+  );
+  const [bodyFont, setBodyFont] = useState<string>(
+    initialTemplate?.textElementConfig?.bodyFont ||
+    initialTemplate?.epaperBodyFont ||
+    CATEGORY_FONT_DEFAULTS[initialTemplate?.category || 'classic_epaper']?.bodyFont
+  );
   const [storyLayout, setStoryLayout] = useState<
     '2_equal_cols' | 'story_with_highlights' | '2_cols_with_quote' | '2_cols_with_highlights'
   >(initialTemplate?.epaperStoryLayout || '2_equal_cols');
@@ -410,6 +483,9 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
           aspectRatio: activeRatio,
           epaperTheme,
           epaperFontFamily: epaperFont,
+          epaperHeadlineFont: headlineFont,
+          epaperSubHeadlineFont: subheadlineFont,
+          epaperBodyFont: bodyFont,
           epaperStoryLayout: storyLayout,
           epaperPhotoLayout: photoLayout,
           epaperDropCap: dropCap,
@@ -430,6 +506,9 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
             bodyFontSize: ratioCfg.bodyFontSize,
             headlineColor: ratioCfg.headlineColor,
             accentColor: ratioCfg.accentColor,
+            headlineFont,
+            subheadlineFont,
+            bodyFont,
           },
           perRatioConfigs,
           assignedToEmail: '',
@@ -606,6 +685,12 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
                       backgroundColor: `${m.color}38`,
                       border: `1.5px solid ${m.color}`,
                       color: '#0f172a',
+                      fontFamily:
+                        key === 'headline'
+                          ? headlineFont
+                          : key === 'subheadline' || key === 'subtitle'
+                          ? subheadlineFont
+                          : bodyFont,
                     }}
                   >
                     {m.label}
@@ -650,7 +735,16 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setCategory(cat.id)}
+                      onClick={() => {
+                        setCategory(cat.id);
+                        const def = CATEGORY_FONT_DEFAULTS[cat.id];
+                        if (def) {
+                          setEpaperFont(def.family);
+                          setHeadlineFont(def.headlineFont);
+                          setSubheadlineFont(def.subheadlineFont);
+                          setBodyFont(def.bodyFont);
+                        }
+                      }}
                       className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-left cursor-pointer transition ${
                         category === cat.id
                           ? 'bg-purple-600 border-purple-400 text-white shadow'
@@ -690,16 +784,19 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">फ़ॉन्ट</label>
+                  <label className="block font-bold text-slate-300 mb-1">फ़ॉन्ट पेयरिंग</label>
                   <select
                     value={epaperFont}
                     onChange={(e) => setEpaperFont(e.target.value as any)}
                     className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
                   >
-                    <option value="serif-traditional">Noto Serif</option>
-                    <option value="serif-martel">Martel Serif</option>
-                    <option value="sans-modern">Noto Sans</option>
-                    <option value="baloo">Baloo 2</option>
+                    <option value="kohinoor-tiro">Kohinoor + Tiro</option>
+                    <option value="kohinoor-noto">Kohinoor + Noto Sans</option>
+                    <option value="tiro-khand">Khand + Tiro Hindi</option>
+                    <option value="serif-traditional">Noto Serif + Aparajita</option>
+                    <option value="sans-modern">Teko + Mangal</option>
+                    <option value="mukta-print">Khand + Mukta</option>
+                    <option value="kokila-khand">Khand + Kokila</option>
                   </select>
                 </div>
                 <div>
@@ -838,6 +935,46 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
 
           {step === 3 && (
             <div className="space-y-3 text-xs">
+              {/* Real-Time Per-Element Font Selectors (Saved as Design Defaults in DB) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-900 border border-amber-500/30">
+                <div>
+                  <label className="text-[10px] font-bold text-amber-300 block mb-1">हेडिंग फ़ॉन्ट (Headline):</label>
+                  <select
+                    value={headlineFont}
+                    onChange={(e) => setHeadlineFont(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-[11px] font-bold"
+                  >
+                    {EPAPER_UNICODE_FONT_OPTIONS.map((f) => (
+                      <option key={`hl-${f.label}`} value={f.value}>{f.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-sky-300 block mb-1">सब-हेडिंग फ़ॉन्ट (Subhead):</label>
+                  <select
+                    value={subheadlineFont}
+                    onChange={(e) => setSubheadlineFont(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-[11px] font-bold"
+                  >
+                    {EPAPER_UNICODE_FONT_OPTIONS.map((f) => (
+                      <option key={`sh-${f.label}`} value={f.value}>{f.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-emerald-300 block mb-1">बॉडी फ़ॉन्ट (Body Text):</label>
+                  <select
+                    value={bodyFont}
+                    onChange={(e) => setBodyFont(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-[11px] font-bold"
+                  >
+                    {EPAPER_UNICODE_FONT_OPTIONS.map((f) => (
+                      <option key={`bd-${f.label}`} value={f.value}>{f.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                 <div>
                   <label className="text-[10px] font-bold text-slate-400 block">हेडिंग साइज़ ({ratioCfg.headlineFontSize}px)</label>

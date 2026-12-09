@@ -56,6 +56,54 @@
   font-weight: 400 900;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Kohinoor Devanagari';
+  src: url('/fonts/KohinoorDevanagari.ttf') format('truetype');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Serif Devanagari';
+  src: url('/fonts/NotoSerifDevanagari-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Serif Devanagari';
+  src: url('/fonts/NotoSerifDevanagari-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Serif Devanagari';
+  src: url('/fonts/NotoSerifDevanagari-Bold.ttf') format('truetype');
+  font-weight: 700 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mangal';
+  src: url('/fonts/Mangal.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Kokila';
+  src: url('/fonts/Kokila-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Aparajita';
+  src: url('/fonts/Aparajita-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nirmala UI';
+  src: url('/fonts/NirmalaUI.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
 
 @custom-variant dark (&:where(.dark, .dark *));
 

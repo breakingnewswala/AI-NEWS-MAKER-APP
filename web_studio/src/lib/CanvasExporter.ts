@@ -6005,26 +6005,38 @@ function wrapStoryIntoLines(
   return result;
 }
 
-// Helper: Resolve authentic Unicode newspaper font families (Body = 400 Regular, Headline = Bold Khand/Teko/Serif)
+// Helper: Resolve authentic Unicode newspaper font families (Body = 400 Regular, Headline = Bold Kohinoor/Khand/Teko/Serif)
 function getCanvasEpaperFont(card: NewsCardData): string {
+  if (card.epaperBodyFont) return card.epaperBodyFont;
   switch (card.epaperFontFamily) {
+    case 'kohinoor-tiro':
+      return '"Tiro Devanagari Hindi", "Noto Serif Devanagari", Georgia, serif';
+    case 'kohinoor-noto':
+      return '"Noto Sans Devanagari", "Mangal", "Nirmala UI", sans-serif';
     case 'tiro-khand':
       return '"Tiro Devanagari Hindi", "Noto Serif Devanagari", Georgia, serif';
     case 'serif-traditional':
-      return '"Tiro Devanagari Hindi", "Noto Serif Devanagari", Georgia, serif';
+      return '"Aparajita", "Noto Serif Devanagari", "Tiro Devanagari Hindi", serif';
     case 'serif-martel':
       return '"Martel", "Tiro Devanagari Hindi", Georgia, serif';
     case 'sans-modern':
-      return '"Noto Sans Devanagari", "Mangal", "Nirmala UI", sans-serif';
+      return '"Mangal", "Noto Sans Devanagari", "Nirmala UI", sans-serif';
     case 'mukta-print':
-      return '"Mukta", "Martel", "Mangal", sans-serif';
+      return '"Mukta", "Mangal", sans-serif';
+    case 'kokila-khand':
+      return '"Kokila", "Tiro Devanagari Hindi", serif';
     default:
       return '"Tiro Devanagari Hindi", "Noto Serif Devanagari", Georgia, serif';
   }
 }
 
 function getCanvasEpaperHeadlineFont(card: NewsCardData): string {
+  if (card.epaperHeadlineFont) return card.epaperHeadlineFont;
   switch (card.epaperFontFamily) {
+    case 'kohinoor-tiro':
+      return '"Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif';
+    case 'kohinoor-noto':
+      return '"Khand", "Kohinoor Devanagari", sans-serif';
     case 'tiro-khand':
       return '"Khand", "Tiro Devanagari Hindi", sans-serif';
     case 'serif-traditional':
@@ -6035,8 +6047,10 @@ function getCanvasEpaperHeadlineFont(card: NewsCardData): string {
       return '"Teko", "Khand", "Noto Sans Devanagari", "Mangal", sans-serif';
     case 'mukta-print':
       return '"Khand", "Mukta", sans-serif';
+    case 'kokila-khand':
+      return '"Khand", "Kohinoor Devanagari", sans-serif';
     default:
-      return '"Khand", "Tiro Devanagari Hindi", sans-serif';
+      return '"Kohinoor Devanagari", "Khand", sans-serif';
   }
 }
 
@@ -6665,7 +6679,8 @@ async function drawEPaperJacketContent(
   // 3. Sub-headline (SemiBold 600 per Newspaper Core Rule)
   if (card.epaperSubHeadline) {
     const subSize = Math.max(16, Math.min(34, Math.round((card.epaperSubHeadlineFontSize || 20) * 1.1)));
-    ctx.font = `600 ${subSize}px ${epaperFont}`;
+    const epaperSubFont = card.epaperSubHeadlineFont || epaperHeadlineFont;
+    ctx.font = `600 ${subSize}px ${epaperSubFont}`;
     ctx.fillStyle = '#374151';
     const subLines = wrapTextIntoLines(ctx, card.epaperSubHeadline, contentW).slice(0, 2);
     subLines.forEach((sLine) => {

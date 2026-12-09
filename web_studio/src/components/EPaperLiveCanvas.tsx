@@ -11,21 +11,27 @@ interface EPaperLiveCanvasProps {
 }
 
 const FONT_FAMILY_MAP: Record<string, string> = {
+  'kohinoor-tiro': "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', Georgia, serif",
+  'kohinoor-noto': "'Noto Sans Devanagari', 'Mangal', 'Nirmala UI', sans-serif",
   'tiro-khand': "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', Georgia, serif",
-  'serif-traditional': "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', Georgia, serif",
+  'serif-traditional': "'Aparajita', 'Noto Serif Devanagari', 'Tiro Devanagari Hindi', serif",
   'serif-martel': "'Martel', 'Tiro Devanagari Hindi', Georgia, serif",
-  'sans-modern': "'Noto Sans Devanagari', 'Mangal', 'Nirmala UI', sans-serif",
-  'mukta-print': "'Mukta', 'Martel', 'Mangal', sans-serif",
+  'sans-modern': "'Mangal', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif",
+  'mukta-print': "'Mukta', 'Mangal', sans-serif",
+  'kokila-khand': "'Kokila', 'Tiro Devanagari Hindi', serif",
   baloo: "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', Georgia, serif",
 };
 
 const HEADLINE_FONT_MAP: Record<string, string> = {
+  'kohinoor-tiro': "'Kohinoor Devanagari', 'Noto Sans Devanagari', sans-serif",
+  'kohinoor-noto': "'Khand', 'Kohinoor Devanagari', sans-serif",
   'tiro-khand': "'Khand', 'Tiro Devanagari Hindi', sans-serif",
   'serif-traditional': "'Noto Serif Devanagari', 'Tiro Devanagari Hindi', Georgia, serif",
   'serif-martel': "'Khand', 'Martel', Georgia, serif",
   'sans-modern': "'Teko', 'Khand', 'Noto Sans Devanagari', 'Mangal', sans-serif",
   'mukta-print': "'Khand', 'Mukta', sans-serif",
-  baloo: "'Khand', 'Tiro Devanagari Hindi', sans-serif",
+  'kokila-khand': "'Khand', 'Kohinoor Devanagari', sans-serif",
+  baloo: "'Kohinoor Devanagari', 'Khand', sans-serif",
 };
 
 const ASPECT_RATIO_CLASS: Record<string, string> = {
@@ -173,9 +179,10 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
 }) => {
   const aspectClass = ASPECT_RATIO_CLASS[card.aspectRatio || '4:5'] || 'aspect-[4/5]';
   const paperBg = card.epaperTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0';
-  const fontKey = card.epaperFontFamily || 'tiro-khand';
-  const fontFamily = FONT_FAMILY_MAP[fontKey] || FONT_FAMILY_MAP['tiro-khand'];
-  const headlineFontFamily = HEADLINE_FONT_MAP[fontKey] || HEADLINE_FONT_MAP['tiro-khand'];
+  const fontKey = card.epaperFontFamily || 'kohinoor-tiro';
+  const fontFamily = card.epaperBodyFont || FONT_FAMILY_MAP[fontKey] || FONT_FAMILY_MAP['kohinoor-tiro'];
+  const headlineFontFamily = card.epaperHeadlineFont || HEADLINE_FONT_MAP[fontKey] || HEADLINE_FONT_MAP['kohinoor-tiro'];
+  const subHeadlineFontFamily = card.epaperSubHeadlineFont || headlineFontFamily;
 
   const ratioKey = card.aspectRatio || '4:5';
   const hasPerRatioHeaders = Boolean((card as any).epaperHeadersByRatio);
@@ -374,7 +381,7 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
           {(card.epaperSubHeadline || card.subHeadline) && (
             <p
               className={`font-semibold text-neutral-700 leading-[1.4] mt-0.5 ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}
-              style={{ fontSize: `${subHeadlineSizePx}px` }}
+              style={{ fontSize: `${subHeadlineSizePx}px`, fontFamily: subHeadlineFontFamily }}
             >
               {card.epaperSubHeadline || card.subHeadline}
             </p>

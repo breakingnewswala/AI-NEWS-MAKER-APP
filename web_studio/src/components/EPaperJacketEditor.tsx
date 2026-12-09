@@ -955,31 +955,31 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[
                   {
-                    id: 'tiro-khand',
-                    title: 'तिरो + खंड (प्रिंट)',
-                    desc: 'असली हिंदी अखबार क्लासिक',
-                    badge: 'सर्वश्रेष्ठ',
+                    id: 'kohinoor-tiro',
+                    title: 'कोहिनूर + तिरो (प्रिंट)',
+                    desc: 'कोहिनूर हेडिंग + तिरो बॉडी',
+                    badge: 'प्रीमियम',
                   },
                   {
-                    id: 'serif-traditional',
-                    title: 'नोटो सेरिफ़ + तिरो',
-                    desc: 'संपादकीय न्यूज़पेपर लुक',
-                    badge: 'क्लासिक',
+                    id: 'kohinoor-noto',
+                    title: 'खंड + कोहिनूर + नोटो',
+                    desc: 'अखबार इनसेट क्लासिक',
+                    badge: 'अखबार',
                   },
                   {
                     id: 'sans-modern',
-                    title: 'नोटो सैंस + मंगल',
-                    desc: 'टेको हेडिंग + डिजिटल बॉडी',
-                    badge: 'यूनिकोड',
+                    title: 'टेको + मंगल (यूनिकोड)',
+                    desc: 'मोबाइल व डिजिटल न्यूज़',
+                    badge: 'मंगल',
                   },
                   {
-                    id: 'mukta-print',
-                    title: 'मुक्ता + खंड',
-                    desc: 'साफ़-सुथरा प्रिंट व वेब',
-                    badge: 'प्रोफेशनल',
+                    id: 'kokila-khand',
+                    title: 'खंड + कोकिला / मुक्ता',
+                    desc: 'पारंपरिक प्रिंट व वेब',
+                    badge: 'प्रिंट',
                   },
                 ].map((f) => {
-                  const currentFont = card.epaperFontFamily || 'tiro-khand';
+                  const currentFont = card.epaperFontFamily || 'kohinoor-tiro';
                   const isSel = currentFont === f.id;
                   return (
                     <button

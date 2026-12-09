@@ -65,7 +65,7 @@ export interface EPaperTemplateItem {
   isFixed?: boolean;
   aspectRatio: '4:5' | '16:9' | '9:16' | '1:1';
   epaperTheme: 'subtle-cream' | 'pure-white';
-  epaperFontFamily: 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'serif-martel' | 'baloo';
+  epaperFontFamily: 'kohinoor-tiro' | 'kohinoor-noto' | 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'kokila-khand' | 'serif-martel' | 'baloo';
   epaperStoryLayout: '2_equal_cols' | 'story_with_highlights' | '2_cols_with_quote' | '2_cols_with_highlights';
   epaperPhotoLayout:
     | '1_top'
@@ -578,6 +578,9 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
         aspectRatio: tpl.aspectRatio as AspectRatio,
         epaperTheme: tpl.epaperTheme,
         epaperFontFamily: tpl.epaperFontFamily,
+        epaperHeadlineFont: (tpl as any).textElementConfig?.headlineFont || (tpl as any).epaperHeadlineFont,
+        epaperSubHeadlineFont: (tpl as any).textElementConfig?.subheadlineFont || (tpl as any).epaperSubHeadlineFont,
+        epaperBodyFont: (tpl as any).textElementConfig?.bodyFont || (tpl as any).epaperBodyFont,
         epaperStoryLayout: tpl.epaperStoryLayout,
         epaperPhotoLayout: tpl.epaperPhotoLayout,
         epaperDropCap: tpl.epaperDropCap !== false,
