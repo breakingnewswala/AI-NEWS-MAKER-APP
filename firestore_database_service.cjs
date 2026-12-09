@@ -610,12 +610,19 @@ class CentralFirestoreDatabaseService {
         sysRes.documents.forEach((cfg) => this.cache.systemConfig.set(cfg.id, cfg));
       }
 
-      // 7.5 Admin Notifications Read
+      // 7.5 Admin Notifications Read & Dismissed
       const anrRes = await this.readDoc('admin_notifications_read', 'global');
       if (anrRes.success && anrRes.data && Array.isArray(anrRes.data.readIds)) {
         this.cache.systemConfig.set('admin_notifs_read', anrRes.data.readIds);
         this.cacheTimestamps.set('systemConfig:admin_notifs_read', Date.now());
         console.log(`  ✓ Loaded ${anrRes.data.readIds.length} admin read notification IDs into live cache`);
+      }
+
+      const andRes = await this.readDoc('admin_notifications_dismissed', 'global');
+      if (andRes.success && andRes.data && Array.isArray(andRes.data.dismissedIds)) {
+        this.cache.systemConfig.set('admin_notifs_dismissed', andRes.data.dismissedIds);
+        this.cacheTimestamps.set('systemConfig:admin_notifs_dismissed', Date.now());
+        console.log(`  ✓ Loaded ${andRes.data.dismissedIds.length} admin dismissed notification IDs into live cache`);
       }
 
       this.isInitialized = true;
@@ -2689,6 +2696,20 @@ class CentralFirestoreDatabaseService {
       return res;
     } else {
       this._saveLocalJson('admin_notifications_read_db.json', readArray);
+      return { success: true };
+    }
+  }
+
+  async saveAdminNotificationsDismissed(ids) {
+    const dismissedArray = Array.from(ids || []);
+    const payload = { id: 'global', docId: 'global', dismissedIds: dismissedArray, updatedAt: Date.now() };
+    if (this.useFirestore) {
+      const res = await this.writeDoc('admin_notifications_dismissed', 'global', payload);
+      this.cache.systemConfig.set('admin_notifs_dismissed', dismissedArray);
+      this.cacheTimestamps.set('systemConfig:admin_notifs_dismissed', Date.now());
+      return res;
+    } else {
+      this._saveLocalJson('admin_notifications_dismissed_db.json', dismissedArray);
       return { success: true };
     }
   }

@@ -4498,6 +4498,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             : selectedCatObj ? selectedCatObj.name : 'सभी खबरें (समस्त श्रेणियाँ)';
           return (
             <div className="space-y-3">
+              {!isUserMasterAdmin(currentUser) && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm">
                 <div className="flex items-center justify-between gap-2 min-w-0 w-full sm:w-auto">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -4630,6 +4631,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   </button>
                 </div>
               </div>
+              )}
 
               {/* State Sub-Category / District Filter Bar (when viewing a State category) */}
               {(() => {

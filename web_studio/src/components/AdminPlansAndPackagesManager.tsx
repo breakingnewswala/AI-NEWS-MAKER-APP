@@ -825,6 +825,14 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
       const refreshed = await syncCloudUsers();
       setPlanUsers(refreshed);
+      window.dispatchEvent(new CustomEvent('channel_profile_updated', {
+        detail: {
+          email: editingUser.email,
+          channelNameHi: editChannelName.trim(),
+          mobileNumber: editMobile.trim(),
+          name: editFullName.trim(),
+        },
+      }));
       setEditUserMsg({ type: 'success', text: 'यूज़र ' + cleanUsername + ' का डेटा सफलतापूर्वक अपडेट हो गया!' });
       setTimeout(() => {
         setEditingUser(null);
@@ -4308,72 +4316,52 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
                         return (
                           <tr key={u.userId || u.email} className={`hover:bg-slate-800/40 transition-colors ${isBlocked ? 'bg-rose-950/15' : ''}`}>
-                            {/* 1. User & Account Info + Role (Combined in Column 1) */}
-                            <td className="p-3 align-top">
-                              <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
-                                <span className="text-sm">{displayName}</span>
-                                {isSuper ? (
-                                  <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-black rounded uppercase flex items-center gap-0.5">
-                                    👑 Super Admin
-                                  </span>
-                                ) : u.role === 'admin' ? (
-                                  <span className="px-1.5 py-0.5 bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[9px] font-black rounded uppercase">
-                                    🛡️ Admin
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 bg-slate-800 text-slate-400 text-[9px] font-bold rounded uppercase">
-                                    👤 Reporter
-                                  </span>
-                                )}
-                                {(u as any).profileIncomplete && (
-                                  <span className="px-1.5 py-0.5 bg-amber-500/10 text-amber-300 border border-amber-500/30 text-[9px] font-semibold rounded">
-                                    ⚠️ सेटअप अधूरा
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-slate-400 font-mono mt-0.5 truncate">{u.email}</div>
-                              {u.mobile && (
-                                <div className="text-[10px] text-emerald-400 font-mono mt-0.5 flex items-center gap-1.5">
-                                  <span>📞 {u.mobile}</span>
-                                  {(u.whatsappVerified || (u as any).isPhoneVerified || u.email?.includes('breakingnewswala') || u.email?.includes('admin.ainewsmaker') || u.mobile === '9669802408') && (
-                                    <span className="text-[9px] text-emerald-400 bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-800 font-bold flex items-center gap-0.5">
-                                      ✓ Verified
+                            {/* 1. User & Account Info (Clean Structured Card) */}
+                            <td className="p-3.5 align-top">
+                              <div className="space-y-1.5">
+                                <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-sm">{displayName}</span>
+                                  {isSuper ? (
+                                    <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-black rounded uppercase flex items-center gap-0.5">
+                                      👑 Master Admin
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 text-[9px] font-bold rounded uppercase">
+                                      👤 रिपोर्टर
+                                    </span>
+                                  )}
+                                  {(u as any).profileIncomplete && (
+                                    <span className="px-1.5 py-0.5 bg-amber-500/10 text-amber-300 border border-amber-500/30 text-[9px] font-semibold rounded">
+                                      ⚠️ सेटअप अधूरा
                                     </span>
                                   )}
                                 </div>
-                              )}
-                              <div className="text-[10.5px] text-slate-300 mt-1 flex items-center gap-1">
-                                <span className="text-slate-500">📺</span>
-                                <span className="font-bold text-slate-200 truncate">{displayChannel}</span>
-                                {u.websiteUrl && (
-                                  <span className="text-slate-500 text-[9.5px] font-mono">({u.websiteUrl})</span>
-                                )}
-                              </div>
 
-                              {/* Inline Role Selector inside Column 1 */}
-                              <div className="flex items-center gap-2 mt-1.5">
-                                <span className="text-[10px] text-slate-400 font-semibold">रोल:</span>
-                                {isSuper ? (
-                                  <span className="text-[10px] font-bold text-amber-300">सुपर एडमिन (फिक्स्ड)</span>
-                                ) : (
-                                  <select
-                                    value={u.role === 'admin' ? 'admin' : 'user'}
-                                    disabled={isSuper}
-                                    onChange={(e) => {
-                                      const newRole = e.target.value as any;
-                                      adminUpdateUserRecord(u.email, { role: newRole });
-                                      adminUpdateCloudUser(u.userId, { role: newRole });
-                                      setPlanUsers(getPlanUsers());
-                                    }}
-                                    className="bg-slate-950 border border-slate-700 text-amber-300 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer hover:border-amber-400 focus:outline-hidden"
-                                  >
-                                    <option value="admin">🛡️ एडमिन</option>
-                                    <option value="user">👤 रिपोर्टर / यूज़र</option>
-                                  </select>
-                                )}
-                                <span className="text-[9px] text-slate-500 ml-auto">
-                                  पंजीकृत: {u.createdAt ? new Date(u.createdAt).toLocaleDateString('hi-IN') : 'सक्रिय'}
-                                </span>
+                                <div className="text-[11px] text-slate-400 font-mono truncate">{u.email}</div>
+
+                                <div className="flex items-center gap-2 flex-wrap text-[10.5px]">
+                                  {u.mobile && (
+                                    <span className="text-emerald-400 font-mono inline-flex items-center gap-1">
+                                      📞 {u.mobile}
+                                      {(u.whatsappVerified || (u as any).isPhoneVerified || u.email?.includes('breakingnewswala') || u.email?.includes('admin.ainewsmaker') || u.mobile === '9669802408') && (
+                                        <span className="text-[8.5px] text-emerald-300 bg-emerald-950/90 px-1.5 py-0.5 rounded border border-emerald-700/70 font-bold">
+                                          ✓ Verified
+                                        </span>
+                                      )}
+                                    </span>
+                                  )}
+                                  <span className="text-[9.5px] text-slate-400 bg-slate-950/80 border border-slate-800 px-2 py-0.5 rounded-md font-mono">
+                                    📅 {u.createdAt ? new Date(u.createdAt).toLocaleDateString('hi-IN') : 'सक्रिय'}
+                                  </span>
+                                </div>
+
+                                <div className="text-[10.5px] text-slate-300 flex items-center gap-1.5 pt-0.5">
+                                  <span className="text-slate-500">📺</span>
+                                  <span className="font-bold text-slate-200 truncate">{displayChannel}</span>
+                                  {u.websiteUrl && (
+                                    <span className="text-slate-500 text-[9.5px] font-mono truncate">({u.websiteUrl})</span>
+                                  )}
+                                </div>
                               </div>
 
                               {/* Linked Sub-Users Display (Section 11) */}

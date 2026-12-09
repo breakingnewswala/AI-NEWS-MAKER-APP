@@ -28,9 +28,12 @@ export type EpaperMarkKey =
   | 'date'
   | 'rni'
   | 'suvichar'
+  | 'title'
   | 'headline'
   | 'subheadline'
+  | 'subtitle'
   | 'body'
+  | 'callout'
   | 'photo1'
   | 'photo2'
   | 'photo3'
@@ -88,13 +91,25 @@ export function buildDefaultMarksForRatio(ratio: EpaperRatio): Record<EpaperMark
     rni: { enabled: true, label: 'RNI नंबर', x: isWide ? 19 : 23, y: 2, width: 26, height: 4, color: '#f43f5e' },
     date: { enabled: true, label: 'दिनांक (Date)', x: 72, y: 2, width: 24, height: 5, color: '#38bdf8' },
     suvichar: { enabled: true, label: 'सुविचार', x: 8, y: isStory ? 9 : 12, width: 84, height: 4, color: '#a855f7' },
+    title: {
+      enabled: true,
+      label: 'टाइटल / किकर (Title)',
+      x: 5,
+      y: isStory ? 11 : 13,
+      width: 44,
+      height: 4,
+      color: '#0ea5e9',
+      fontSize: 14,
+      textColor: '#b91c1c',
+      align: 'left',
+    },
     headline: {
       enabled: true,
-      label: 'मुख्य हेडिंग (Headline)',
+      label: 'हेडिंग (Headline)',
       x: 5,
-      y: isStory ? 14 : 17,
+      y: isStory ? 15 : 18,
       width: 90,
-      height: isWide ? 13 : 10,
+      height: isWide ? 12 : 9,
       color: '#ef4444',
       fontSize: isWide ? 34 : isStory ? 38 : 36,
       textColor: '#111827',
@@ -102,7 +117,7 @@ export function buildDefaultMarksForRatio(ratio: EpaperRatio): Record<EpaperMark
     },
     subheadline: {
       enabled: true,
-      label: 'उप-शीर्षक (Subhead)',
+      label: 'सब-हेडिंग (Subhead)',
       x: 5,
       y: isWide ? 31 : isStory ? 25 : 28,
       width: 90,
@@ -110,6 +125,18 @@ export function buildDefaultMarksForRatio(ratio: EpaperRatio): Record<EpaperMark
       color: '#6366f1',
       fontSize: 18,
       textColor: '#374151',
+      align: 'left',
+    },
+    subtitle: {
+      enabled: true,
+      label: 'सब-टाइटल / बायलाइन',
+      x: 5,
+      y: isWide ? 34 : isStory ? 29 : 32,
+      width: 90,
+      height: 4,
+      color: '#84cc16',
+      fontSize: 13,
+      textColor: '#4b5563',
       align: 'left',
     },
     photo1: {
@@ -125,14 +152,26 @@ export function buildDefaultMarksForRatio(ratio: EpaperRatio): Record<EpaperMark
     photo3: { enabled: false, label: 'फोटो 3', x: 5, y: 61, width: 42, height: 20, color: '#f97316' },
     body: {
       enabled: true,
-      label: 'खबर कॉलम (Body Text)',
+      label: 'डिस्क्रिप्शन / खबर कॉलम',
       x: isWide ? 45 : 51,
       y: isWide ? 38 : 35,
       width: isWide ? 50 : 44,
-      height: isWide ? 48 : 52,
+      height: isWide ? 36 : 40,
       color: '#14b8a6',
       fontSize: 15,
       textColor: '#1f2937',
+      align: 'left',
+    },
+    callout: {
+      enabled: true,
+      label: 'कॉल-आउट / मुख्य बिंदु',
+      x: isWide ? 45 : 51,
+      y: isWide ? 75 : 76,
+      width: isWide ? 50 : 44,
+      height: 13,
+      color: '#f97316',
+      fontSize: 13,
+      textColor: '#7c2d12',
       align: 'left',
     },
     website: { enabled: true, label: 'वेबसाइट', x: 5, y: 94, width: 38, height: 4, color: '#10b981' },

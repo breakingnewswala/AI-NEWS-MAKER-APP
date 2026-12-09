@@ -6870,6 +6870,29 @@ AI News Maker परिवार में आपका हार्दिक �
         return res.status(400).json({ success: false, error: "वैध ग्राहक फ़ोन नंबर उपलब्ध नहीं है।" });
       }
 
+      const sanitizeMetaTextParam = (val: any, fallback = "ताज़ा अपडेट", maxLen = 1024): string => {
+        const cleaned = String(val ?? "")
+          .replace(/[\r\n\t]+/g, " ")
+          .replace(/ {5,}/g, "    ")
+          .trim()
+          .slice(0, maxLen);
+        return cleaned || fallback;
+      };
+
+      const normalizeMetaMediaUrl = (rawUrl?: string): string => {
+        const u = String(rawUrl || "").trim();
+        if (!u || u.includes("localhost") || u.includes("127.0.0.1")) {
+          return "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
+        }
+        if (u.startsWith("/")) {
+          return `https://www.ainewsmaker.online${u}`;
+        }
+        if (!/^https?:\/\//i.test(u)) {
+          return "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
+        }
+        return u;
+      };
+
       const hasCarouselComp =
         Array.isArray(carouselCards) ||
         (Array.isArray(templateComponents) && templateComponents.some((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")) ||
@@ -6877,10 +6900,30 @@ AI News Maker परिवार में आपका हार्दिक �
 
       // Build components payload for Meta Graph API
       const components: any[] = [];
-      if (headerImage && !hasCarouselComp) {
+      const topHeaderComp = Array.isArray(templateComponents)
+        ? templateComponents.find((c: any) => String(c?.type || "").toUpperCase() === "HEADER")
+        : null;
+      const topHeaderFormat = String(topHeaderComp?.format || "").toUpperCase();
+
+      if (!hasCarouselComp) {
+        if (topHeaderFormat === "TEXT" && /\{\{\d+\}\}/.test(String(topHeaderComp?.text || ""))) {
+          const hdrSample = topHeaderComp?.example?.header_text?.[0] || parameters?.[0] || "ताज़ा समाचार";
+          components.push({
+            type: "header",
+            parameters: [{ type: "text", text: sanitizeMetaTextParam(hdrSample, "ताज़ा समाचार", 60) }],
+          });
+        } else if (topHeaderFormat === "IMAGE" || headerImage) {
+          const resolvedHdrImg = normalizeMetaMediaUrl(headerImage || topHeaderComp?.example?.header_handle?.[0]);
+          components.push({
+            type: "header",
+            parameters: [{ type: "image", image: { link: resolvedHdrImg } }],
+          });
+        }
+      } else if (topHeaderFormat === "TEXT" && /\{\{\d+\}\}/.test(String(topHeaderComp?.text || ""))) {
+        const hdrSample = topHeaderComp?.example?.header_text?.[0] || parameters?.[0] || "ताज़ा समाचार";
         components.push({
           type: "header",
-          parameters: [{ type: "image", image: { link: headerImage } }],
+          parameters: [{ type: "text", text: sanitizeMetaTextParam(hdrSample, "ताज़ा समाचार", 60) }],
         });
       }
 
@@ -6894,11 +6937,29 @@ AI News Maker परिवार में आपका हार्दिक �
       if (cleanTopParams.length > 0) {
         components.push({
           type: "body",
-          parameters: cleanTopParams.map((p: any) => ({
+          parameters: cleanTopParams.map((p: any, pIdx: number) => ({
             type: "text",
-            text: String(p ?? "").slice(0, 1024),
+            text: sanitizeMetaTextParam(p, `अपडेट ${pIdx + 1}`),
           })),
         });
+      }
+
+      if (!hasCarouselComp && Array.isArray(templateComponents)) {
+        const topBtnsComp = templateComponents.find((c: any) => String(c?.type || "").toUpperCase() === "BUTTONS");
+        if (Array.isArray(topBtnsComp?.buttons)) {
+          topBtnsComp.buttons.forEach((btn: any, bIdx: number) => {
+            if (String(btn?.type || "").toUpperCase() === "URL" && String(btn?.url || "").includes("{{")) {
+              const firstPostId = Array.isArray(selectedNewsPosts) && selectedNewsPosts[0]?.id ? String(selectedNewsPosts[0].id) : "";
+              const suffix = firstPostId ? `news/${encodeURIComponent(firstPostId)}` : "news/latest";
+              components.push({
+                type: "button",
+                sub_type: "url",
+                index: String(bIdx),
+                parameters: [{ type: "text", text: sanitizeMetaTextParam(suffix, "news/latest", 256) }],
+              });
+            }
+          });
+        }
       }
 
       if (hasCarouselComp) {
@@ -6932,10 +6993,10 @@ AI News Maker परिवार में आपका हार्दिक �
 
           cardsToSend = Array.from({ length: cardCount }).map((_, idx) => {
             const post = recentNews[idx];
-            const imgUrl = post?.imageUrl || post?.image || post?.thumbnailUrl || "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
-            const cardTitle = String(post?.title || parameters[idx] || `ताज़ा समाचार बुलेटिन ${idx + 1}`).slice(0, 160);
-            const cardSummary = String(post?.summary || post?.description || parameters[1] || "पूरी खबर पढ़ने के लिए नीचे दिए बटन पर क्लिक करें।").slice(0, 160);
-            const urlSuffix = post?.id ? `news/${encodeURIComponent(String(post.id))}` : "";
+            const imgUrl = normalizeMetaMediaUrl(post?.imageUrl || post?.image || post?.thumbnailUrl);
+            const cardTitle = sanitizeMetaTextParam(post?.title || parameters[idx], `ताज़ा समाचार बुलेटिन ${idx + 1}`, 160);
+            const cardSummary = sanitizeMetaTextParam(post?.summary || post?.description || parameters[1], "पूरी खबर पढ़ने के लिए नीचे दिए बटन पर क्लिक करें।", 160);
+            const urlSuffix = post?.id ? `news/${encodeURIComponent(String(post.id))}` : "news/latest";
 
             const tplCardComps = tplCarousel?.cards?.[idx]?.components || [];
             const cardComps: any[] = [
@@ -6946,7 +7007,8 @@ AI News Maker परिवार में आपका हार्दिक �
             ];
             const bodyComp = tplCardComps.find((c: any) => String(c?.type || "").toUpperCase() === "BODY");
             const bodyVarMatches = String(bodyComp?.text || "").match(/\{\{\d+\}\}/g) || [];
-            if (bodyVarMatches.length >= 2) {
+            const bodyVarCount = new Set(bodyVarMatches).size;
+            if (bodyVarCount >= 2) {
               cardComps.push({
                 type: "body",
                 parameters: [
@@ -6954,7 +7016,7 @@ AI News Maker परिवार में आपका हार्दिक �
                   { type: "text", text: cardSummary },
                 ],
               });
-            } else if (bodyVarMatches.length === 1 || !bodyComp) {
+            } else if (bodyVarCount === 1 || !bodyComp) {
               cardComps.push({
                 type: "body",
                 parameters: [{ type: "text", text: cardTitle }],
@@ -6969,7 +7031,7 @@ AI News Maker परिवार में आपका हार्दिक �
                 type: "button",
                 sub_type: "url",
                 index: "0",
-                parameters: [{ type: "text", text: urlSuffix }],
+                parameters: [{ type: "text", text: sanitizeMetaTextParam(urlSuffix, "news/latest", 256) }],
               });
             }
             return { card_index: idx, components: cardComps };

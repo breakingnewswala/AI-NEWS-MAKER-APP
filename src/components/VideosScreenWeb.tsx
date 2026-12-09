@@ -1428,7 +1428,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       duration: adminDuration ? formatExactDuration(adminDuration) : '--:--',
       durationSeconds: numericDurSec > 0 ? Math.round(numericDurSec) : undefined,
       channel: adminChannel || currentUser?.channelName || 'एडमिन वायरल डेस्क',
-      views: '1K देखा गया',
+      views: '0 देखा गया',
       videoUrl: adminVideoUrl.trim(),
       sourceUrl: !adminIsDoubleVideo && adminSocialSourceUrl ? adminSocialSourceUrl : undefined,
       sourcePlatform: !adminIsDoubleVideo && adminSourcePlatform ? adminSourcePlatform : undefined,
@@ -1897,7 +1897,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
               <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="flex items-center gap-1.5 font-medium text-amber-400">
                   <Eye className="w-3.5 h-3.5" />
-                  {vid.views}
+                  {vid.views === '1K देखा गया' ? '0 देखा गया' : (vid.views || '0 देखा गया')}
                 </span>
                 {isAdmin && formatVideoUploadTime(vid.createdAt || (vid as any).timestamp) && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 bg-slate-800/70 px-2 py-0.5 rounded-full">
@@ -2504,7 +2504,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                         <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="text-amber-400 font-bold flex items-center gap-1">
                             <Eye className="w-3 h-3" />
-                            {vid.views}
+                            {vid.views === '1K देखा गया' ? '0 देखा गया' : (vid.views || '0 देखा गया')}
                           </span>
                           {isAdmin && (
                             <button
@@ -3695,7 +3695,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 <div className="flex items-center gap-3 text-xs text-slate-400 mt-2">
                   <span className="flex items-center gap-1 text-amber-400 font-semibold">
                     <Eye className="w-3.5 h-3.5" />
-                    {activeVideo.views}
+                    {activeVideo.views === '1K देखा गया' ? '0 देखा गया' : (activeVideo.views || '0 देखा गया')}
                   </span>
                   <span>•</span>
                   <span>अवधि: {activeVideo.duration}</span>

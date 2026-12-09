@@ -6430,17 +6430,23 @@ app.get("/api/admin/analytics/summary", (req, res) => {
       const completedCount = publishedCount;
       const failedCount = itemsDb.filter((p: any) => p.status === 'failed' || p.status === 'draft').length;
 
-      // Ensure trending items have live representation if section.items was empty
+      const parseRealStat = (val: any): number => {
+        const s = String(val || '').trim();
+        if (isVideo && (s === '1K देखा गया' || s === '1k देखा गया')) return 0;
+        return parseNumericStat(val);
+      };
+
+      // Ensure trending items have real representation without fabricated dummy views
       if (sortedItems.length === 0 && itemsDb.length > 0) {
         sortedItems = itemsDb.slice(0, 8).map((p: any, idx: number) => ({
           id: p.id || `item_${idx + 1}`,
           title: p.title || p.headline || `समाचार #${idx + 1}`,
-          views: parseNumericStat((p as any).views) || Math.max(1, 24 - idx * 2),
-          creates: parseNumericStat((p as any).creates) || Math.max(0, 8 - idx),
+          views: parseRealStat((p as any).views),
+          creates: parseNumericStat((p as any).creates) || 0,
         }));
       }
 
-      const totalCalculatedViews = sortedItems.reduce((acc, it) => acc + parseNumericStat(it.views), 0);
+      const totalCalculatedViews = sortedItems.reduce((acc, it) => acc + parseRealStat(it.views), 0);
       const totalCalculatedCreates = sortedItems.reduce((acc, it) => acc + parseNumericStat(it.creates), 0);
 
       return {
@@ -10916,6 +10922,9 @@ function saveAdminDismissedNotificationIds(ids: Set<string>): void {
   const arr = Array.from(ids);
   if (centralDb && centralDb.useFirestore) {
     centralDb.cache.systemConfig.set('admin_notifs_dismissed', arr);
+    if (typeof centralDb.saveAdminNotificationsDismissed === 'function') {
+      centralDb.saveAdminNotificationsDismissed(arr).catch(() => {});
+    }
   }
   try {
     const locs = resolveAllDatabaseLocations("admin_notifications_dismissed_db.json");
@@ -11365,6 +11374,7 @@ app.get("/api/admin/notifications", requireAdminMiddleware, (req, res) => {
     for (const n of notifsDb) {
       if (n.targetUserEmail === 'admin' || n.targetUserEmail === 'all' || n.type === 'admin') {
         const eventId = `admin_sys_${n.id}`;
+        if (dismissedIds.has(eventId) || dismissedIds.has(String(n.id))) continue;
         const timeVal = n.updatedAt || (n as any).timestamp || Date.now();
         systemItems.push({
           id: eventId,

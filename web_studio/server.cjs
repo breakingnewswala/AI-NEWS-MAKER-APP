@@ -2252,6 +2252,12 @@ var require_firestore_database_service = __commonJS({
             this.cacheTimestamps.set("systemConfig:admin_notifs_read", Date.now());
             console.log(`  \u2713 Loaded ${anrRes.data.readIds.length} admin read notification IDs into live cache`);
           }
+          const andRes = await this.readDoc("admin_notifications_dismissed", "global");
+          if (andRes.success && andRes.data && Array.isArray(andRes.data.dismissedIds)) {
+            this.cache.systemConfig.set("admin_notifs_dismissed", andRes.data.dismissedIds);
+            this.cacheTimestamps.set("systemConfig:admin_notifs_dismissed", Date.now());
+            console.log(`  \u2713 Loaded ${andRes.data.dismissedIds.length} admin dismissed notification IDs into live cache`);
+          }
           this.isInitialized = true;
           console.log("\u2705 [CentralDB] Live Firestore Cache Ready.\n");
           return true;
@@ -4090,6 +4096,19 @@ var require_firestore_database_service = __commonJS({
           return res;
         } else {
           this._saveLocalJson("admin_notifications_read_db.json", readArray);
+          return { success: true };
+        }
+      }
+      async saveAdminNotificationsDismissed(ids) {
+        const dismissedArray = Array.from(ids || []);
+        const payload = { id: "global", docId: "global", dismissedIds: dismissedArray, updatedAt: Date.now() };
+        if (this.useFirestore) {
+          const res = await this.writeDoc("admin_notifications_dismissed", "global", payload);
+          this.cache.systemConfig.set("admin_notifs_dismissed", dismissedArray);
+          this.cacheTimestamps.set("systemConfig:admin_notifs_dismissed", Date.now());
+          return res;
+        } else {
+          this._saveLocalJson("admin_notifications_dismissed_db.json", dismissedArray);
           return { success: true };
         }
       }
@@ -4716,6 +4735,12 @@ var require_firestore_database_service2 = __commonJS({
             this.cacheTimestamps.set("systemConfig:admin_notifs_read", Date.now());
             console.log(`  \u2713 Loaded ${anrRes.data.readIds.length} admin read notification IDs into live cache`);
           }
+          const andRes = await this.readDoc("admin_notifications_dismissed", "global");
+          if (andRes.success && andRes.data && Array.isArray(andRes.data.dismissedIds)) {
+            this.cache.systemConfig.set("admin_notifs_dismissed", andRes.data.dismissedIds);
+            this.cacheTimestamps.set("systemConfig:admin_notifs_dismissed", Date.now());
+            console.log(`  \u2713 Loaded ${andRes.data.dismissedIds.length} admin dismissed notification IDs into live cache`);
+          }
           this.isInitialized = true;
           console.log("\u2705 [CentralDB] Live Firestore Cache Ready.\n");
           return true;
@@ -6554,6 +6579,19 @@ var require_firestore_database_service2 = __commonJS({
           return res;
         } else {
           this._saveLocalJson("admin_notifications_read_db.json", readArray);
+          return { success: true };
+        }
+      }
+      async saveAdminNotificationsDismissed(ids) {
+        const dismissedArray = Array.from(ids || []);
+        const payload = { id: "global", docId: "global", dismissedIds: dismissedArray, updatedAt: Date.now() };
+        if (this.useFirestore) {
+          const res = await this.writeDoc("admin_notifications_dismissed", "global", payload);
+          this.cache.systemConfig.set("admin_notifs_dismissed", dismissedArray);
+          this.cacheTimestamps.set("systemConfig:admin_notifs_dismissed", Date.now());
+          return res;
+        } else {
+          this._saveLocalJson("admin_notifications_dismissed_db.json", dismissedArray);
           return { success: true };
         }
       }
@@ -12797,12 +12835,46 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
       if (!recipientWaId) {
         return res.status(400).json({ success: false, error: "\u0935\u0948\u0927 \u0917\u094D\u0930\u093E\u0939\u0915 \u092B\u093C\u094B\u0928 \u0928\u0902\u092C\u0930 \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964" });
       }
+      const sanitizeMetaTextParam = (val, fallback = "\u0924\u093E\u091C\u093C\u093E \u0905\u092A\u0921\u0947\u091F", maxLen = 1024) => {
+        const cleaned = String(val ?? "").replace(/[\r\n\t]+/g, " ").replace(/ {5,}/g, "    ").trim().slice(0, maxLen);
+        return cleaned || fallback;
+      };
+      const normalizeMetaMediaUrl = (rawUrl) => {
+        const u = String(rawUrl || "").trim();
+        if (!u || u.includes("localhost") || u.includes("127.0.0.1")) {
+          return "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
+        }
+        if (u.startsWith("/")) {
+          return `https://www.ainewsmaker.online${u}`;
+        }
+        if (!/^https?:\/\//i.test(u)) {
+          return "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
+        }
+        return u;
+      };
       const hasCarouselComp = Array.isArray(carouselCards) || Array.isArray(templateComponents) && templateComponents.some((c) => String(c?.type || "").toUpperCase() === "CAROUSEL") || String(templateName).toLowerCase().includes("carousel");
       const components = [];
-      if (headerImage && !hasCarouselComp) {
+      const topHeaderComp = Array.isArray(templateComponents) ? templateComponents.find((c) => String(c?.type || "").toUpperCase() === "HEADER") : null;
+      const topHeaderFormat = String(topHeaderComp?.format || "").toUpperCase();
+      if (!hasCarouselComp) {
+        if (topHeaderFormat === "TEXT" && /\{\{\d+\}\}/.test(String(topHeaderComp?.text || ""))) {
+          const hdrSample = topHeaderComp?.example?.header_text?.[0] || parameters?.[0] || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930";
+          components.push({
+            type: "header",
+            parameters: [{ type: "text", text: sanitizeMetaTextParam(hdrSample, "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930", 60) }]
+          });
+        } else if (topHeaderFormat === "IMAGE" || headerImage) {
+          const resolvedHdrImg = normalizeMetaMediaUrl(headerImage || topHeaderComp?.example?.header_handle?.[0]);
+          components.push({
+            type: "header",
+            parameters: [{ type: "image", image: { link: resolvedHdrImg } }]
+          });
+        }
+      } else if (topHeaderFormat === "TEXT" && /\{\{\d+\}\}/.test(String(topHeaderComp?.text || ""))) {
+        const hdrSample = topHeaderComp?.example?.header_text?.[0] || parameters?.[0] || "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930";
         components.push({
           type: "header",
-          parameters: [{ type: "image", image: { link: headerImage } }]
+          parameters: [{ type: "text", text: sanitizeMetaTextParam(hdrSample, "\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930", 60) }]
         });
       }
       const topBodyComp = Array.isArray(templateComponents) ? templateComponents.find((c) => String(c?.type || "").toUpperCase() === "BODY") : null;
@@ -12812,11 +12884,28 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
       if (cleanTopParams.length > 0) {
         components.push({
           type: "body",
-          parameters: cleanTopParams.map((p) => ({
+          parameters: cleanTopParams.map((p, pIdx) => ({
             type: "text",
-            text: String(p ?? "").slice(0, 1024)
+            text: sanitizeMetaTextParam(p, `\u0905\u092A\u0921\u0947\u091F ${pIdx + 1}`)
           }))
         });
+      }
+      if (!hasCarouselComp && Array.isArray(templateComponents)) {
+        const topBtnsComp = templateComponents.find((c) => String(c?.type || "").toUpperCase() === "BUTTONS");
+        if (Array.isArray(topBtnsComp?.buttons)) {
+          topBtnsComp.buttons.forEach((btn, bIdx) => {
+            if (String(btn?.type || "").toUpperCase() === "URL" && String(btn?.url || "").includes("{{")) {
+              const firstPostId = Array.isArray(selectedNewsPosts) && selectedNewsPosts[0]?.id ? String(selectedNewsPosts[0].id) : "";
+              const suffix = firstPostId ? `news/${encodeURIComponent(firstPostId)}` : "news/latest";
+              components.push({
+                type: "button",
+                sub_type: "url",
+                index: String(bIdx),
+                parameters: [{ type: "text", text: sanitizeMetaTextParam(suffix, "news/latest", 256) }]
+              });
+            }
+          });
+        }
       }
       if (hasCarouselComp) {
         let cardsToSend = Array.isArray(carouselCards) ? carouselCards : [];
@@ -12840,10 +12929,10 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
           }
           cardsToSend = Array.from({ length: cardCount }).map((_, idx) => {
             const post = recentNews[idx];
-            const imgUrl = post?.imageUrl || post?.image || post?.thumbnailUrl || "https://www.ainewsmaker.online/assets/ai_news_maker_logo.png";
-            const cardTitle = String(post?.title || parameters[idx] || `\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u092C\u0941\u0932\u0947\u091F\u093F\u0928 ${idx + 1}`).slice(0, 160);
-            const cardSummary = String(post?.summary || post?.description || parameters[1] || "\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u092A\u0922\u093C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u092C\u091F\u0928 \u092A\u0930 \u0915\u094D\u0932\u093F\u0915 \u0915\u0930\u0947\u0902\u0964").slice(0, 160);
-            const urlSuffix = post?.id ? `news/${encodeURIComponent(String(post.id))}` : "";
+            const imgUrl = normalizeMetaMediaUrl(post?.imageUrl || post?.image || post?.thumbnailUrl);
+            const cardTitle = sanitizeMetaTextParam(post?.title || parameters[idx], `\u0924\u093E\u091C\u093C\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u092C\u0941\u0932\u0947\u091F\u093F\u0928 ${idx + 1}`, 160);
+            const cardSummary = sanitizeMetaTextParam(post?.summary || post?.description || parameters[1], "\u092A\u0942\u0930\u0940 \u0916\u092C\u0930 \u092A\u0922\u093C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0928\u0940\u091A\u0947 \u0926\u093F\u090F \u092C\u091F\u0928 \u092A\u0930 \u0915\u094D\u0932\u093F\u0915 \u0915\u0930\u0947\u0902\u0964", 160);
+            const urlSuffix = post?.id ? `news/${encodeURIComponent(String(post.id))}` : "news/latest";
             const tplCardComps = tplCarousel?.cards?.[idx]?.components || [];
             const cardComps = [
               {
@@ -12853,7 +12942,8 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
             ];
             const bodyComp = tplCardComps.find((c) => String(c?.type || "").toUpperCase() === "BODY");
             const bodyVarMatches = String(bodyComp?.text || "").match(/\{\{\d+\}\}/g) || [];
-            if (bodyVarMatches.length >= 2) {
+            const bodyVarCount = new Set(bodyVarMatches).size;
+            if (bodyVarCount >= 2) {
               cardComps.push({
                 type: "body",
                 parameters: [
@@ -12861,7 +12951,7 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
                   { type: "text", text: cardSummary }
                 ]
               });
-            } else if (bodyVarMatches.length === 1 || !bodyComp) {
+            } else if (bodyVarCount === 1 || !bodyComp) {
               cardComps.push({
                 type: "body",
                 parameters: [{ type: "text", text: cardTitle }]
@@ -12874,7 +12964,7 @@ AI News Maker \u092A\u0930\u093F\u0935\u093E\u0930 \u092E\u0947\u0902 \u0906\u09
                 type: "button",
                 sub_type: "url",
                 index: "0",
-                parameters: [{ type: "text", text: urlSuffix }]
+                parameters: [{ type: "text", text: sanitizeMetaTextParam(urlSuffix, "news/latest", 256) }]
               });
             }
             return { card_index: idx, components: cardComps };
@@ -21033,15 +21123,20 @@ app.get("/api/admin/analytics/summary", (req, res) => {
       const processingCount = itemsDb.filter((p) => p.status === "processing" || p.status === "rendering").length;
       const completedCount = publishedCount;
       const failedCount = itemsDb.filter((p) => p.status === "failed" || p.status === "draft").length;
+      const parseRealStat = (val) => {
+        const s = String(val || "").trim();
+        if (isVideo && (s === "1K \u0926\u0947\u0916\u093E \u0917\u092F\u093E" || s === "1k \u0926\u0947\u0916\u093E \u0917\u092F\u093E")) return 0;
+        return parseNumericStat(val);
+      };
       if (sortedItems.length === 0 && itemsDb.length > 0) {
         sortedItems = itemsDb.slice(0, 8).map((p, idx) => ({
           id: p.id || `item_${idx + 1}`,
           title: p.title || p.headline || `\u0938\u092E\u093E\u091A\u093E\u0930 #${idx + 1}`,
-          views: parseNumericStat(p.views) || Math.max(1, 24 - idx * 2),
-          creates: parseNumericStat(p.creates) || Math.max(0, 8 - idx)
+          views: parseRealStat(p.views),
+          creates: parseNumericStat(p.creates) || 0
         }));
       }
-      const totalCalculatedViews = sortedItems.reduce((acc, it) => acc + parseNumericStat(it.views), 0);
+      const totalCalculatedViews = sortedItems.reduce((acc, it) => acc + parseRealStat(it.views), 0);
       const totalCalculatedCreates = sortedItems.reduce((acc, it) => acc + parseNumericStat(it.creates), 0);
       return {
         uniqueUsers: sec.uniqueUsers?.length || 0,
@@ -24871,6 +24966,10 @@ function saveAdminDismissedNotificationIds(ids) {
   const arr = Array.from(ids);
   if (centralDb && centralDb.useFirestore) {
     centralDb.cache.systemConfig.set("admin_notifs_dismissed", arr);
+    if (typeof centralDb.saveAdminNotificationsDismissed === "function") {
+      centralDb.saveAdminNotificationsDismissed(arr).catch(() => {
+      });
+    }
   }
   try {
     const locs = resolveAllDatabaseLocations("admin_notifications_dismissed_db.json");
@@ -25256,6 +25355,7 @@ app.get("/api/admin/notifications", requireAdminMiddleware, (req, res) => {
     for (const n of notifsDb) {
       if (n.targetUserEmail === "admin" || n.targetUserEmail === "all" || n.type === "admin") {
         const eventId = `admin_sys_${n.id}`;
+        if (dismissedIds.has(eventId) || dismissedIds.has(String(n.id))) continue;
         const timeVal = n.updatedAt || n.timestamp || Date.now();
         systemItems.push({
           id: eventId,
