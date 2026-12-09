@@ -5855,15 +5855,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 {/* Top-Level Target Frame Category Switcher with Smart Conversion */}
                 <div className="p-3 bg-slate-950/90 border border-indigo-500/40 rounded-xl space-y-2">
                   <label className="block text-xs font-black text-indigo-300">
-                    🎯 विशेष फ्रेम श्रेणी (Target Frame Category):
+                    🎯 विशेष फ्रेम श्रेणी:
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {[
-                      { id: 'image_breaking', label: 'रेगुलर फ्रेम' },
-                      { id: 'package_frame', label: 'पैकेज फ्रेम' },
-                      { id: 'bayanbazi', label: 'बयानबाजी' },
-                      { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
-                      { id: 'bollywood', label: 'एंटरटेनमेंट' },
+                      { id: 'image_breaking', tagId: 'regular', label: 'रेगुलर फ्रेम' },
+                      { id: 'package_frame', tagId: 'package_frame', label: 'पैकेज फ्रेम' },
+                      { id: 'special_frame', tagId: 'special_frame', label: 'स्पेशल फ्रेम' },
+                      { id: 'super_breaking', tagId: 'super_breaking', label: 'सुपर ब्रेकिंग' },
+                      { id: 'text_breaking', tagId: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
+                      { id: 'bayanbazi', tagId: 'bayanbazi', label: 'बयानबाज़ी' },
+                      { id: 'suvichar', tagId: 'suvichar', label: 'सुविचार' },
+                      { id: 'health', tagId: 'health', label: 'हेल्थ' },
+                      { id: 'bollywood', tagId: 'bollywood', label: 'एंटरटेनमेंट' },
                     ].map((m) => (
                       <button
                         key={m.id}
@@ -5872,11 +5876,14 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                           const nextType = m.id as NewsFeedPost['newsType'];
                           setEditingPost((prev) => {
                             if (!prev) return prev;
+                            const existingTags = Array.isArray((prev as any).frameTags) ? (prev as any).frameTags : [];
+                            const syncedTags = Array.from(new Set([...existingTags.filter(Boolean), m.tagId]));
                             if (nextType === 'package_frame') {
                               const autoSub = prev.subheadline || (prev as any).subHeadline || (prev.summary ? prev.summary.split(/[।.\n]/)[0].slice(0, 120) : '');
                               return {
                                 ...prev,
                                 newsType: 'package_frame',
+                                ...({ frameTags: syncedTags } as any),
                                 subheadline: autoSub,
                                 ...({ subHeadline: autoSub } as any),
                                 packageBgPhoto: (prev as any).packageBgPhoto || prev.imageUrl || prev.additionalPhotos?.[0] || '',
@@ -5887,6 +5894,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                               return {
                                 ...prev,
                                 newsType: 'text_breaking',
+                                ...({ frameTags: syncedTags } as any),
                                 textBreakingMode: autoSub ? 'headline_with_desc' : ((prev as any).textBreakingMode || 'headline_only'),
                                 subheadline: autoSub,
                                 ...({ subHeadline: autoSub } as any),
@@ -5900,10 +5908,11 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                               return {
                                 ...prev,
                                 newsType: 'bayanbazi',
+                                ...({ frameTags: syncedTags } as any),
                                 statementQuotes: existingQuotes,
                               };
                             }
-                            return { ...prev, newsType: nextType };
+                            return { ...prev, newsType: nextType, ...({ frameTags: syncedTags } as any) };
                           });
                         }}
                         className={`py-2 px-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
@@ -6614,17 +6623,20 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               {/* Frame Category Tagging (Single-Row Scrollable / Compact) */}
               <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-amber-300">🎨 फ्रेम श्रेणी टैग (Frame Category Tagging):</label>
+                  <label className="text-xs font-bold text-amber-300">🎨 फ्रेम श्रेणी टैग:</label>
                   <span className="text-[10px] text-slate-400">स्टूडियो में योग्य फ्रेम फिल्टर</span>
                 </div>
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {[
                     { id: 'regular', label: 'रेगुलर न्यूज़' },
                     { id: 'package_frame', label: 'पैकेज फ्रेम' },
                     { id: 'special_frame', label: 'स्पेशल फ्रेम' },
-                    { id: 'text_breaking', label: 'ब्रेकिंग / टेक्स्ट ब्रेकिंग' },
-                    { id: 'bayanbazi', label: 'बयानबाजी' },
+                    { id: 'super_breaking', label: 'सुपर ब्रेकिंग' },
+                    { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
+                    { id: 'bayanbazi', label: 'बयानबाज़ी' },
                     { id: 'suvichar', label: 'सुविचार' },
+                    { id: 'health', label: 'हेल्थ' },
+                    { id: 'bollywood', label: 'एंटरटेनमेंट' },
                   ].map((ft) => {
                     const currentTags: string[] = Array.isArray((editingPost as any).frameTags) && (editingPost as any).frameTags.length > 0
                       ? (editingPost as any).frameTags
@@ -7358,17 +7370,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               {/* 3-Mode News Type Selector: Text Breaking | Image Breaking | Bayanbazi */}
               <div className="p-3 bg-slate-950 border border-amber-500/30 rounded-xl space-y-2">
                 <label className="block text-xs font-black text-amber-400">
-                  खबर का प्रकार चुनें (News Mode):
+                  खबर का प्रकार चुनें:
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   {[
-                    { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
-                    { id: 'bayanbazi', label: 'बयानबाजी (Statement)' },
+                    { id: 'image_breaking', label: 'रेगुलर न्यूज़' },
                     { id: 'package_frame', label: 'पैकेज फ्रेम' },
+                    { id: 'special_frame', label: 'स्पेशल फ्रेम' },
+                    { id: 'super_breaking', label: 'सुपर ब्रेकिंग' },
+                    { id: 'text_breaking', label: 'टेक्स्ट ब्रेकिंग' },
+                    { id: 'bayanbazi', label: 'बयानबाज़ी' },
                     { id: 'suvichar', label: 'सुविचार' },
                     { id: 'health', label: 'हेल्थ' },
                     { id: 'bollywood', label: 'एंटरटेनमेंट' },
-                    { id: 'image_breaking', label: 'रेगुलर न्यूज़ (Regular)' },
                   ].map((opt) => (
                     <button
                       key={opt.id}

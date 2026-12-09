@@ -442,20 +442,17 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
 
   useEffect(() => {
     fetchKeysData();
-    fetchHealthStatus();
 
     const handleAuthSuccess = () => {
       setAuthError(null);
       fetchKeysData(false, true);
-      fetchHealthStatus();
     };
     window.addEventListener('ai_news_admin_auth_success', handleAuthSuccess);
 
-    // Auto refresh every 30s when visible so cooldown recovery & health status update automatically
+    // Auto refresh every 30s when visible so cooldown recovery updates automatically
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchKeysData(true);
-      fetchHealthStatus();
     }, 30000);
     return () => {
       clearInterval(timer);
@@ -818,363 +815,6 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
         </div>
       )}
 
-      {/* Overview Stats Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
-            <span>फ्री कीज़ पूल</span>
-            <Layers className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-white">
-            {data?.stats?.totalFree ?? 0}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">कुल रजिस्टर्ड फ्री कीज़</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-emerald-400 font-bold mb-1">
-            <span>सक्रिय कीज़</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400">
-            {data?.stats?.activeFree ?? 0}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">कॉल प्रोसेस करने को तैयार</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-yellow-400 font-bold mb-1">
-            <span>कूलडाउन कीज़</span>
-            <Clock className="w-4 h-4 text-yellow-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-yellow-400">
-            {data?.stats?.inCooldown ?? 0}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">429 के बाद रेस्ट मोड</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-purple-400 font-bold mb-1">
-            <span>VIP पेड की</span>
-            <Crown className="w-4 h-4 text-purple-400" />
-          </div>
-          <div className="text-lg sm:text-xl font-black text-purple-300 truncate mt-1">
-            {data?.paidKey?.configured ? '🟢 सक्रिय (Active)' : '⚪ सेट नहीं'}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">डेडिकेटेड VIP चैनल</p>
-        </div>
-      </div>
-
-      {/* Explanatory Info Banner (100% Pure Hindi) */}
-      <div className="p-4 bg-gradient-to-r from-indigo-950/60 via-slate-900 to-slate-900 border border-indigo-700/40 rounded-2xl text-xs space-y-2 text-slate-300">
-        <div className="flex items-center gap-2 text-indigo-300 font-black text-sm">
-          <Sparkles className="w-4 h-4 text-amber-400" />
-          <span>स्मार्ट मल्टी-की रोटेशन एवं ऑटो-फेलओवर इंजन (शून्य अतिरिक्त लागत)</span>
-        </div>
-        <p className="leading-relaxed">
-          • <strong className="text-white">निःशुल्क कीज़ पूल:</strong> सामान्य और निःशुल्क उपयोगकर्ता जब खबर तैयार करेंगे, तो सिस्टम आपकी जोड़ी गई सभी निःशुल्क कीज़ में स्वतः रोटेशन करेगा। यदि किसी की का कोटा समाप्त (429) होता है, तो बिना रुके अगली की सक्रिय हो जाएगी।
-        </p>
-        <p className="leading-relaxed">
-          • <strong className="text-purple-300">वीआईपी पेड की:</strong> वीआईपी डेस्क व प्रो प्लान उपयोगकर्ताओं के अनुरोध सीधे आपकी सुरक्षित गूगल क्लाउड पेड की से बिना किसी कतार के तेज़ी से प्रोसेस होंगे।
-        </p>
-      </div>
-
-      {/* ======================================================== */}
-      {/* SECTION 0: एपीआई स्वास्थ्य निगरानी व स्वचालित अलर्ट तंत्र */}
-      {/* ======================================================== */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
-        <div className="space-y-3 border-b border-slate-800 pb-4">
-          <div>
-            <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-              <span className="p-1.5 bg-sky-500/20 text-sky-400 rounded-lg">
-                <Activity className="w-4 h-4" />
-              </span>
-              <span>एपीआई स्वास्थ्य निगरानी एवं स्वचालित अलर्ट तंत्र</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-1">
-              सभी सक्रिय एपीआई सेवाओं व कूलडाउन कीज़ की कनेक्टिविटी, प्रतिक्रिया समय, HTTP कोड व त्रुटियों की रीयल-टाइम जाँच।
-            </p>
-          </div>
-
-          {/* Symmetric 4-Column Responsive Toolbar (Zero Orphan Boxes) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <button
-              type="button"
-              onClick={handleRunAllHealthTests}
-              disabled={runningHealthTest}
-              className="w-full px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${runningHealthTest ? 'animate-spin' : ''}`} />
-              <span>{runningHealthTest ? 'जाँच जारी है...' : 'सभी एपीआई की जाँच करें'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleScheduler}
-              disabled={togglingScheduler}
-              className={`w-full px-3 py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition-all cursor-pointer disabled:opacity-50 ${
-                schedulerEnabled
-                  ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/60'
-                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                स्वतः जाँच ({schedulerIntervalMinutes} मि.):{' '}
-                <strong className={schedulerEnabled ? 'text-emerald-400' : 'text-slate-400'}>
-                  {schedulerEnabled ? 'सक्रिय' : 'बंद'}
-                </strong>
-              </span>
-            </button>
-
-            <div className="w-full flex items-center justify-between gap-2 bg-slate-950 px-3 py-2 rounded-xl border border-slate-800 text-xs">
-              <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap">जाँच अंतराल:</span>
-              <select
-                value={schedulerIntervalMinutes}
-                onChange={(e) => handleChangeSchedulerInterval(Number(e.target.value) as 10 | 15 | 30)}
-                className="flex-1 bg-slate-900 border border-slate-700 text-amber-300 rounded-lg px-2 py-0.5 text-xs font-bold focus:outline-none cursor-pointer"
-              >
-                <option value={10}>10 मिनट (डिफ़ॉल्ट)</option>
-                <option value={15}>15 मिनट</option>
-                <option value={30}>30 मिनट</option>
-              </select>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSendTestAlert}
-              disabled={sendingTestAlert}
-              className="w-full px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>{sendingTestAlert ? 'भेजा जा रहा है...' : 'अलर्ट टेस्ट करें'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Monitoring History Overview Strip (100% Hindi) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 text-xs">
-          <div>
-            <span className="text-slate-400 block text-[11px]">अंतिम जाँच समय:</span>
-            <span className="text-white font-mono font-bold">
-              {monitoringHistory?.lastHealthTest
-                ? new Date(monitoringHistory.lastHealthTest).toLocaleTimeString('hi-IN')
-                : 'अभी तक कोई जाँच नहीं'}
-            </span>
-          </div>
-          <div>
-            <span className="text-slate-400 block text-[11px]">अगली स्वचालित जाँच:</span>
-            <span className="text-sky-300 font-mono font-bold">
-              {schedulerEnabled && monitoringHistory?.nextScheduledTest
-                ? new Date(monitoringHistory.nextScheduledTest).toLocaleTimeString('hi-IN')
-                : schedulerEnabled
-                ? `${schedulerIntervalMinutes} मिनट के भीतर`
-                : 'शेड्यूलर निष्क्रिय'}
-            </span>
-          </div>
-          <div>
-            <span className="text-slate-400 block text-[11px]">सिस्टम स्थिति:</span>
-            <span className="text-emerald-400 font-bold">
-              {monitoringHistory?.recoveryStatus || 'सभी आवश्यक सेवाएँ सामान्य व सक्रिय हैं'}
-            </span>
-          </div>
-        </div>
-
-        {/* Detailed API Health Table (100% Hindi) */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-slate-800 text-[11px] font-bold text-slate-400">
-                <th className="py-2.5 px-3">एपीआई सेवा एवं प्रदाता</th>
-                <th className="py-2.5 px-3">स्वास्थ्य स्थिति</th>
-                <th className="py-2.5 px-3">प्रतिक्रिया समय</th>
-                <th className="py-2.5 px-3">HTTP कोड</th>
-                <th className="py-2.5 px-3">अंतिम सफलता</th>
-                <th className="py-2.5 px-3">लगातार विफलता</th>
-                <th className="py-2.5 px-3">त्रुटि संदेश / टिप्पणी</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {healthItems.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-6 text-center text-slate-500">
-                    स्वास्थ्य डेटा लोड करने के लिए ऊपर <strong>"सभी एपीआई की जाँच करें"</strong> बटन पर क्लिक करें।
-                  </td>
-                </tr>
-              ) : (
-                healthItems.map((item) => {
-                  const statusColors: Record<string, string> = {
-                    'Healthy': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-                    'Degraded': 'bg-yellow-500/15 text-yellow-300 border-yellow-500/40',
-                    'Unhealthy': 'bg-rose-500/15 text-rose-300 border-rose-500/40',
-                    'Not Configured': 'bg-slate-800 text-slate-400 border-slate-700',
-                    'Authentication Error': 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-                    'Timeout': 'bg-orange-500/15 text-orange-300 border-orange-500/40',
-                    'Rate Limited': 'bg-purple-500/15 text-purple-300 border-purple-500/40',
-                  };
-                  const statusHindiMap: Record<string, string> = {
-                    'Healthy': 'स्वस्थ',
-                    'Degraded': 'धीमी गति',
-                    'Unhealthy': 'अस्वस्थ',
-                    'Not Configured': 'सेट नहीं',
-                    'Authentication Error': 'प्रमाणीकरण त्रुटि',
-                    'Timeout': 'समय समाप्त',
-                    'Rate Limited': 'कोटा सीमा',
-                  };
-                  const badgeClass = statusColors[item.status] || 'bg-slate-800 text-slate-300 border-slate-700';
-
-                  return (
-                    <tr key={item.id} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="py-3 px-3">
-                        <div className="font-bold text-white text-xs">{item.name}</div>
-                        <div className="text-[10px] text-slate-400">{item.provider}</div>
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeClass}`}>
-                          {statusHindiMap[item.status] || item.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 font-mono text-slate-300">
-                        {item.latencyMs > 0 ? `${item.latencyMs}ms` : '—'}
-                      </td>
-                      <td className="py-3 px-3 font-mono">
-                        <span className={item.httpCode === 200 ? 'text-emerald-400' : item.httpCode ? 'text-amber-400' : 'text-slate-500'}>
-                          {item.httpCode || '—'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-[11px] text-slate-400">
-                        {item.lastSuccessfulCheck
-                          ? new Date(item.lastSuccessfulCheck).toLocaleTimeString('hi-IN')
-                          : '—'}
-                      </td>
-                      <td className="py-3 px-3 font-mono">
-                        <span className={item.consecutiveFailures > 0 ? 'text-rose-400 font-bold' : 'text-slate-400'}>
-                          {item.consecutiveFailures}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-[11px] text-slate-400 max-w-[220px] truncate" title={item.errorMessage || ''}>
-                        {item.errorMessage || '—'}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* ======================================================== */}
-      {/* SECTION 0.5: Google Gemini डिफ़ॉल्ट प्रोवाइडर (Default System API Provider) */}
-      {/* ======================================================== */}
-      <div className="bg-slate-900 border border-indigo-900/60 rounded-2xl p-5 space-y-4 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
-            <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-              <span className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg">
-                <Sparkles className="w-4 h-4" />
-              </span>
-              <span>गूगल जेमिनी डिफ़ॉल्ट प्रदाता</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              सिस्टम-स्तरीय ऑपरेशन्स, बैकग्राउंड टास्क और सामान्य व फ्री यूज़र्स के लिए फॉलबैक Google Gemini API प्रोवाइडर।
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* 1. Configuration Badge */}
-            <span className={`px-2.5 py-1 text-xs font-bold rounded-lg flex items-center gap-1.5 ${
-              data?.defaultProvider?.configured
-                ? 'bg-blue-500/15 border border-blue-500/30 text-blue-400'
-                : 'bg-slate-800 border border-slate-700 text-slate-400'
-            }`}>
-              <Shield className="w-3.5 h-3.5" />
-              <span>{data?.defaultProvider?.configured ? 'कॉन्फ़िगरेशन: एक्टिव' : 'कॉन्फ़िगरेशन: सेट नहीं'}</span>
-            </span>
-
-            {/* 2. Live Health Status Badge */}
-            <span className={`px-2.5 py-1 text-xs font-bold rounded-lg flex items-center gap-1.5 ${
-              data?.defaultProvider?.healthStatus === 'healthy' || data?.defaultProvider?.lastHealthStatus === 'healthy'
-                ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-400'
-                : data?.defaultProvider?.healthStatus === 'quota_exceeded'
-                ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400'
-                : data?.defaultProvider?.healthStatus === 'invalid'
-                ? 'bg-rose-500/15 border border-rose-500/30 text-rose-400'
-                : 'bg-slate-800 border border-slate-700 text-slate-400'
-            }`}>
-              <Activity className="w-3.5 h-3.5" />
-              <span>
-                {data?.defaultProvider?.healthStatus === 'healthy' || data?.defaultProvider?.lastHealthStatus === 'healthy'
-                  ? `🟢 लाइव स्वस्थ (${data?.defaultProvider?.latencyMs || 120}ms)`
-                  : data?.defaultProvider?.healthStatus === 'quota_exceeded'
-                  ? '🟡 कोटा सीमा - 429'
-                  : data?.defaultProvider?.healthStatus === 'invalid'
-                  ? '🔴 अमान्य कुंजी'
-                  : '⚪ अप्रयुक्त / मिसिंग'}
-              </span>
-            </span>
-
-            {/* 3. Live Health Test Button */}
-            <button
-              type="button"
-              onClick={() => handleTestSavedKey('default', 'default')}
-              disabled={testingKeyId === 'default'}
-              className="px-3 py-1 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-300 font-bold text-xs rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="डिफ़ॉल्ट Gemini API का लाइव स्वास्थ्य परीक्षण करें"
-            >
-              {testingKeyId === 'default' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Activity className="w-3.5 h-3.5" />
-              )}
-              <span>जाँचें</span>
-            </button>
-          </div>
-        </div>
-
-        {data?.defaultProvider?.errorMessage && (
-          <div className="p-2.5 bg-rose-950/60 border border-rose-500/40 rounded-xl text-xs text-rose-300 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-            <span>{data.defaultProvider.errorMessage}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
-            <span className="text-[11px] text-slate-500 font-bold block">प्रोवाइडर नाम</span>
-            <span className="text-white font-bold text-xs flex items-center gap-1.5">
-              <span>{data?.defaultProvider?.provider || 'Google Gemini (गूगल जेमिनी)'}</span>
-            </span>
-          </div>
-          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
-            <span className="text-[11px] text-slate-500 font-bold block">प्राथमिक AI मॉडल</span>
-            <span className="text-amber-400 font-mono font-bold text-xs">
-              {data?.defaultProvider?.model || 'gemini-3-flash-preview'}
-            </span>
-          </div>
-          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
-            <span className="text-[11px] text-slate-500 font-bold block">मास्क्ड API Key</span>
-            <span className="text-slate-300 font-mono text-xs">
-              {data?.defaultProvider?.maskedKey || (data?.stats?.fallbackEnvKeyConfigured ? 'AIzaSy********************' : 'पर्यावरण में सेट नहीं')}
-            </span>
-          </div>
-          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
-            <span className="text-[11px] text-slate-500 font-bold block">कॉन्फ़िगरेशन स्रोत</span>
-            <span className="text-indigo-400 font-bold text-xs">
-              {data?.defaultProvider?.source || 'Firebase Secret Manager (GEMINI_API_KEY)'}
-            </span>
-          </div>
-        </div>
-
-        <div className="text-[11px] text-slate-400 bg-slate-950/40 p-2.5 rounded-xl border border-slate-850 flex items-center justify-between">
-          <span>
-            💡 <strong>सक्रिय व फॉलबैक मॉडल्स:</strong> gemini-3.1-flash-lite, gemini-flash-lite-latest, gemini-3.5-flash-lite (ऑटो-रोटेशन सपोर्टेड)
-          </span>
-          <span className="text-indigo-400 font-bold text-[10px]">
-            डिफ़ॉल्ट इंजन स्थिति: {data?.defaultProvider?.configured ? 'कॉन्फ़िगर्ड व सक्रिय' : 'अक्रिय'}
-          </span>
-        </div>
-      </div>
-
       {/* ======================================================== */}
       {/* SECTION 1: फ्री एपीआई कीज़ पूल (Free API Keys Pool) */}
       {/* ======================================================== */}
@@ -1286,7 +926,6 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
                         <code className="text-[11px] bg-slate-900 px-2 py-0.5 rounded text-amber-300 font-mono border border-slate-800">
                           {item.maskedKey}
                         </code>
-                        {/* Status Badge with 6 distinct states */}
                         {renderKeyStatusBadge(item)}
                       </div>
                       <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-3 flex-wrap">
@@ -1426,7 +1065,6 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
             </div>
           </div>
 
-          {/* Current Status Box */}
           {data?.paidKey?.configured && (
             <div className="p-3.5 bg-slate-900/90 border border-slate-800 rounded-xl space-y-2 text-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1485,6 +1123,178 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Overview Stats Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
+            <span>फ्री कीज़ पूल</span>
+            <Layers className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-white">
+            {data?.stats?.totalFree ?? 0}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">कुल रजिस्टर्ड फ्री कीज़</p>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-emerald-400 font-bold mb-1">
+            <span>सक्रिय कीज़</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400">
+            {data?.stats?.activeFree ?? 0}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">कॉल प्रोसेस करने को तैयार</p>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-yellow-400 font-bold mb-1">
+            <span>कूलडाउन कीज़</span>
+            <Clock className="w-4 h-4 text-yellow-400" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-yellow-400">
+            {data?.stats?.inCooldown ?? 0}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">429 के बाद रेस्ट मोड</p>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-purple-400 font-bold mb-1">
+            <span>VIP पेड की</span>
+            <Crown className="w-4 h-4 text-purple-400" />
+          </div>
+          <div className="text-lg sm:text-xl font-black text-purple-300 truncate mt-1">
+            {data?.paidKey?.configured ? '🟢 सक्रिय (Active)' : '⚪ सेट नहीं'}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">डेडिकेटेड VIP चैनल</p>
+        </div>
+      </div>
+
+      {/* Explanatory Info Banner (100% Pure Hindi) */}
+      <div className="p-4 bg-gradient-to-r from-indigo-950/60 via-slate-900 to-slate-900 border border-indigo-700/40 rounded-2xl text-xs space-y-2 text-slate-300">
+        <div className="flex items-center gap-2 text-indigo-300 font-black text-sm">
+          <Sparkles className="w-4 h-4 text-amber-400" />
+          <span>स्मार्ट मल्टी-की रोटेशन एवं ऑटो-फेलओवर इंजन (शून्य अतिरिक्त लागत)</span>
+        </div>
+        <p className="leading-relaxed">
+          • <strong className="text-white">निःशुल्क कीज़ पूल:</strong> सामान्य और निःशुल्क उपयोगकर्ता जब खबर तैयार करेंगे, तो सिस्टम आपकी जोड़ी गई सभी निःशुल्क कीज़ में स्वतः रोटेशन करेगा। यदि किसी की का कोटा समाप्त (429) होता है, तो बिना रुके अगली की सक्रिय हो जाएगी।
+        </p>
+        <p className="leading-relaxed">
+          • <strong className="text-purple-300">वीआईपी पेड की:</strong> वीआईपी डेस्क व प्रो प्लान उपयोगकर्ताओं के अनुरोध सीधे आपकी सुरक्षित गूगल क्लाउड पेड की से बिना किसी कतार के तेज़ी से प्रोसेस होंगे।
+        </p>
+      </div>
+
+      {/* ======================================================== */}
+      {/* SECTION 0.5: Google Gemini डिफ़ॉल्ट प्रोवाइडर (Default System API Provider) */}
+      {/* ======================================================== */}
+      <div className="bg-slate-900 border border-indigo-900/60 rounded-2xl p-5 space-y-4 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+              <span className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg">
+                <Sparkles className="w-4 h-4" />
+              </span>
+              <span>गूगल जेमिनी डिफ़ॉल्ट प्रदाता</span>
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              सिस्टम-स्तरीय ऑपरेशन्स, बैकग्राउंड टास्क और सामान्य व फ्री यूज़र्स के लिए फॉलबैक Google Gemini API प्रोवाइडर।
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 1. Configuration Badge */}
+            <span className={`px-2.5 py-1 text-xs font-bold rounded-lg flex items-center gap-1.5 ${
+              data?.defaultProvider?.configured
+                ? 'bg-blue-500/15 border border-blue-500/30 text-blue-400'
+                : 'bg-slate-800 border border-slate-700 text-slate-400'
+            }`}>
+              <Shield className="w-3.5 h-3.5" />
+              <span>{data?.defaultProvider?.configured ? 'कॉन्फ़िगरेशन: एक्टिव' : 'कॉन्फ़िगरेशन: सेट नहीं'}</span>
+            </span>
+
+            {/* 2. Live Health Status Badge */}
+            <span className={`px-2.5 py-1 text-xs font-bold rounded-lg flex items-center gap-1.5 ${
+              data?.defaultProvider?.healthStatus === 'healthy' || data?.defaultProvider?.lastHealthStatus === 'healthy'
+                ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-400'
+                : data?.defaultProvider?.healthStatus === 'quota_exceeded'
+                ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400'
+                : data?.defaultProvider?.healthStatus === 'invalid'
+                ? 'bg-rose-500/15 border border-rose-500/30 text-rose-400'
+                : 'bg-slate-800 border border-slate-700 text-slate-400'
+            }`}>
+              <Activity className="w-3.5 h-3.5" />
+              <span>
+                {data?.defaultProvider?.healthStatus === 'healthy' || data?.defaultProvider?.lastHealthStatus === 'healthy'
+                  ? `🟢 लाइव स्वस्थ (${data?.defaultProvider?.latencyMs || 120}ms)`
+                  : data?.defaultProvider?.healthStatus === 'quota_exceeded'
+                  ? '🟡 कोटा सीमा - 429'
+                  : data?.defaultProvider?.healthStatus === 'invalid'
+                  ? '🔴 अमान्य कुंजी'
+                  : '⚪ अप्रयुक्त / मिसिंग'}
+              </span>
+            </span>
+
+            {/* 3. Live Health Test Button */}
+            <button
+              type="button"
+              onClick={() => handleTestSavedKey('default', 'default')}
+              disabled={testingKeyId === 'default'}
+              className="px-3 py-1 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-300 font-bold text-xs rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="डिफ़ॉल्ट Gemini API का लाइव स्वास्थ्य परीक्षण करें"
+            >
+              {testingKeyId === 'default' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Activity className="w-3.5 h-3.5" />
+              )}
+              <span>जाँचें</span>
+            </button>
+          </div>
+        </div>
+
+        {data?.defaultProvider?.errorMessage && (
+          <div className="p-2.5 bg-rose-950/60 border border-rose-500/40 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <span>{data.defaultProvider.errorMessage}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
+            <span className="text-[11px] text-slate-500 font-bold block">प्रोवाइडर नाम</span>
+            <span className="text-white font-bold text-xs flex items-center gap-1.5">
+              <span>{data?.defaultProvider?.provider || 'Google Gemini (गूगल जेमिनी)'}</span>
+            </span>
+          </div>
+          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
+            <span className="text-[11px] text-slate-500 font-bold block">प्राथमिक AI मॉडल</span>
+            <span className="text-amber-400 font-mono font-bold text-xs">
+              {data?.defaultProvider?.model || 'gemini-3-flash-preview'}
+            </span>
+          </div>
+          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
+            <span className="text-[11px] text-slate-500 font-bold block">मास्क्ड API Key</span>
+            <span className="text-slate-300 font-mono text-xs">
+              {data?.defaultProvider?.maskedKey || (data?.stats?.fallbackEnvKeyConfigured ? 'AIzaSy********************' : 'पर्यावरण में सेट नहीं')}
+            </span>
+          </div>
+          <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-xl space-y-1">
+            <span className="text-[11px] text-slate-500 font-bold block">कॉन्फ़िगरेशन स्रोत</span>
+            <span className="text-indigo-400 font-bold text-xs">
+              {data?.defaultProvider?.source || 'Firebase Secret Manager (GEMINI_API_KEY)'}
+            </span>
+          </div>
+        </div>
+
+        <div className="text-[11px] text-slate-400 bg-slate-950/40 p-2.5 rounded-xl border border-slate-850 flex items-center justify-between">
+          <span>
+            💡 <strong>सक्रिय व फॉलबैक मॉडल्स:</strong> gemini-3.1-flash-lite, gemini-flash-lite-latest, gemini-3.5-flash-lite (ऑटो-रोटेशन सपोर्टेड)
+          </span>
+          <span className="text-indigo-400 font-bold text-[10px]">
+            डिफ़ॉल्ट इंजन स्थिति: {data?.defaultProvider?.configured ? 'कॉन्फ़िगर्ड व सक्रिय' : 'अक्रिय'}
+          </span>
+        </div>
       </div>
 
       {/* ======================================================== */}

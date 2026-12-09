@@ -3011,7 +3011,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
               </button>
             </div>
           </div>
-          {isSuperAdmin && <AdminDevTestingCenter />}
+          {isUserSuperAdmin((currentUser?.email || effectiveUser?.email || '').toLowerCase().trim()) && <AdminDevTestingCenter />}
         </div>
       )}
     </div>

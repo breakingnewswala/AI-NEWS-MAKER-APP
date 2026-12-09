@@ -124,6 +124,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   const [step6SubView, setStep6SubView] = useState<'ads' | 'caption'>('ads');
   const [genStep, setGenStep] = useState<1 | 2 | 3 | 4>(1);
   const [genShowRni, setGenShowRni] = useState<boolean>(true);
+  const [applyHfToAllRatios, setApplyHfToAllRatios] = useState<boolean>(false);
 
   const [templates, setTemplates] = useState<EPaperTemplateItem[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
@@ -376,22 +377,54 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       if (target === 'header') {
         setGenHeaderPng(dataUrl);
         if (applyToStudioToo) {
-          setCard((prev) => ({
-            ...prev,
-            ...setActiveHeaderPng(prev, dataUrl, 'jacket-epaper'),
-            updatedAt: Date.now(),
-          }));
-          setStatusMsg('✅ कस्टम हेडर PNG लाइव प्रीव्यू पर लागू हो गया');
+          setCard((prev) => {
+            const curRatio = prev.aspectRatio || '4:5';
+            const prevByRatio = { ...((prev as any).epaperHeadersByRatio || {}) };
+            if (applyHfToAllRatios) {
+              (['4:5', '16:9', '9:16', '1:1'] as const).forEach((r) => {
+                prevByRatio[r] = dataUrl;
+              });
+            } else {
+              prevByRatio[curRatio] = dataUrl;
+            }
+            return {
+              ...prev,
+              ...setActiveHeaderPng(prev, dataUrl, 'jacket-epaper'),
+              ...({ epaperHeadersByRatio: prevByRatio } as any),
+              updatedAt: Date.now(),
+            };
+          });
+          setStatusMsg(
+            applyHfToAllRatios
+              ? '✅ कस्टम हेडर PNG सभी साइज़ (4:5, 16:9, 9:16, 1:1) पर लागू हो गया'
+              : `✅ कस्टम हेडर PNG केवल ${card.aspectRatio || '4:5'} साइज़ पर लागू हो गया`
+          );
         }
       } else {
         setGenFooterPng(dataUrl);
         if (applyToStudioToo) {
-          setCard((prev) => ({
-            ...prev,
-            ...setActiveFooterPng(prev, dataUrl),
-            updatedAt: Date.now(),
-          }));
-          setStatusMsg('✅ कस्टम फुटर PNG लाइव प्रीव्यू पर लागू हो गया');
+          setCard((prev) => {
+            const curRatio = prev.aspectRatio || '4:5';
+            const prevByRatio = { ...((prev as any).epaperFootersByRatio || {}) };
+            if (applyHfToAllRatios) {
+              (['4:5', '16:9', '9:16', '1:1'] as const).forEach((r) => {
+                prevByRatio[r] = dataUrl;
+              });
+            } else {
+              prevByRatio[curRatio] = dataUrl;
+            }
+            return {
+              ...prev,
+              ...setActiveFooterPng(prev, dataUrl),
+              ...({ epaperFootersByRatio: prevByRatio } as any),
+              updatedAt: Date.now(),
+            };
+          });
+          setStatusMsg(
+            applyHfToAllRatios
+              ? '✅ कस्टम फुटर PNG सभी साइज़ (4:5, 16:9, 9:16, 1:1) पर लागू हो गया'
+              : `✅ कस्टम फुटर PNG केवल ${card.aspectRatio || '4:5'} साइज़ पर लागू हो गया`
+          );
         }
       }
     };
@@ -399,13 +432,27 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   };
 
   const handleResetHeaderOrFooter = (target: 'header' | 'footer') => {
-    setCard((prev) => ({
-      ...prev,
-      ...(target === 'header'
-        ? setActiveHeaderPng(prev, undefined, 'jacket-epaper')
-        : setActiveFooterPng(prev, undefined)),
-      updatedAt: Date.now(),
-    }));
+    setCard((prev) => {
+      const curRatio = prev.aspectRatio || '4:5';
+      if (target === 'header') {
+        const nextByRatio = { ...((prev as any).epaperHeadersByRatio || {}) };
+        delete nextByRatio[curRatio];
+        return {
+          ...prev,
+          ...setActiveHeaderPng(prev, undefined, 'jacket-epaper'),
+          ...({ epaperHeadersByRatio: nextByRatio } as any),
+          updatedAt: Date.now(),
+        };
+      }
+      const nextByRatio = { ...((prev as any).epaperFootersByRatio || {}) };
+      delete nextByRatio[curRatio];
+      return {
+        ...prev,
+        ...setActiveFooterPng(prev, undefined),
+        ...({ epaperFootersByRatio: nextByRatio } as any),
+        updatedAt: Date.now(),
+      };
+    });
     setStatusMsg(target === 'header' ? 'डिफ़ॉल्ट हेडर बहाल' : 'डिफ़ॉल्ट फुटर बहाल');
   };
 
@@ -542,8 +589,17 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       ? '1080×1080 px (1:1)'
       : '1080×1350 px (4:5)';
 
-  const activeHeaderSet = Boolean(card.headersByDesign?.['jacket-epaper'] || card.customHeaderPng);
-  const activeFooterSet = Boolean(card.footersByDesign?.['jacket-epaper'] || card.customFooterPng);
+  const activeRatioKey = card.aspectRatio || '4:5';
+  const activeHeaderSet = Boolean(
+    (card as any).epaperHeadersByRatio?.[activeRatioKey] ||
+      card.headersByDesign?.['jacket-epaper'] ||
+      card.customHeaderPng
+  );
+  const activeFooterSet = Boolean(
+    (card as any).epaperFootersByRatio?.[activeRatioKey] ||
+      card.footersByDesign?.['jacket-epaper'] ||
+      card.customFooterPng
+  );
 
   return (
     <div className="p-3 sm:p-5 border-t border-slate-800 bg-slate-950/80 space-y-4 text-left">
@@ -579,7 +635,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             <button
               type="button"
               onClick={() => setSubMode('generator')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+              className={`hidden lg:inline-flex px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition items-center gap-1.5 ${
                 subMode === 'generator'
                   ? 'bg-purple-500 text-white shadow-md'
                   : 'bg-slate-900 text-purple-300 border border-purple-500/40 hover:bg-purple-500/20'
@@ -881,10 +937,50 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       </div>
                     </div>
 
-                    <div className="space-y-2 pt-2 border-t border-slate-800">
-                      <span className="text-xs font-bold text-slate-300 block">
-                        3. कस्टम हेडर व फुटर PNG (सीधे लाइव प्रीव्यू पर दिखेंगे):
-                      </span>
+                    <div className="space-y-2.5 pt-2 border-t border-slate-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-300">
+                          3. कस्टम हेडर व फुटर PNG ({activeRatioKey}):
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={applyHfToAllRatios}
+                            onChange={(e) => setApplyHfToAllRatios(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-amber-400 cursor-pointer"
+                          />
+                          <span>सभी साइज़ (4:5, 16:9, 9:16, 1:1) पर लागू करें</span>
+                        </label>
+                      </div>
+
+                      {/* Default Newspaper Header & Footer Library Suggestions */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
+                          <label className="font-bold text-amber-300 block">डिफ़ॉल्ट अखबारी हेडर सुझाव (लाइब्रेरी):</label>
+                          <select
+                            value={(card as any).epaperHeaderPreset || 'classic_masthead'}
+                            onChange={(e) => updateCard({ ...({ epaperHeaderPreset: e.target.value } as any) })}
+                            className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold"
+                          >
+                            {NEWSPAPER_HEADER_PRESETS.map((p) => (
+                              <option key={p.id} value={p.id}>{p.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
+                          <label className="font-bold text-emerald-300 block">डिफ़ॉल्ट अखबारी फुटर सुझाव (लाइब्रेरी):</label>
+                          <select
+                            value={(card as any).epaperFooterPreset || 'newspaper_rni_social'}
+                            onChange={(e) => updateCard({ ...({ epaperFooterPreset: e.target.value } as any) })}
+                            className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold"
+                          >
+                            {NEWSPAPER_FOOTER_PRESETS.map((p) => (
+                              <option key={p.id} value={p.id}>{p.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
                           <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-300 flex-1 min-w-0">
@@ -1086,45 +1182,10 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           </div>
         </div>
       ) : (
-        /* Admin & Master Admin E-Paper Template Generator (Frozen Preview + Step-Wise Mobile-Friendly Editing) */
-        <div className="space-y-3">
-          {/* Mobile Frozen Step & Preview Strip */}
-          <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 shadow-2xl space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-black text-amber-300">ई-पेपर जेनरेटर • स्टेप {genStep}/4 ({genRatio})</span>
-              <button
-                type="button"
-                disabled={isSavingTpl}
-                onClick={handleSaveTemplate}
-                className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-indigo-600 text-white font-black text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
-              >
-                {isSavingTpl ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
-                <span>सेव करें</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-4 gap-1">
-              {[
-                { id: 1 as const, label: '1. यूज़र' },
-                { id: 2 as const, label: '2. हेडर/RNI' },
-                { id: 3 as const, label: '3. बॉक्स' },
-                { id: 4 as const, label: '4. AI/सेव' },
-              ].map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setGenStep(st.id)}
-                  className={`py-1.5 px-1 rounded-lg text-[10px] font-black text-center truncate cursor-pointer ${
-                    genStep === st.id ? 'bg-purple-600 text-white shadow' : 'bg-slate-900 text-slate-300 border border-slate-800'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
+        /* Admin & Master Admin E-Paper Template Generator (Web Only: Left Canvas Marking + Right Steps 1-4) */
+        <div className="hidden lg:block space-y-3">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-7 space-y-3 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1">
+            <div className="lg:col-span-7 lg:order-2 space-y-3 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1">
               {/* Desktop Step Switcher */}
               <div className="hidden lg:grid grid-cols-4 gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20">
                 {[
@@ -1581,10 +1642,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
           </div>
 
-          </div>
-
-          {/* Right: Interactive Canvas Safe Zone Marking Visualizer (Always Frozen) */}
-          <div className="lg:col-span-5 lg:sticky lg:top-16 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+          {/* Left: Interactive Canvas Safe Zone Marking Visualizer (Always Frozen on Left) */}
+          <div className="lg:col-span-5 lg:order-1 lg:sticky lg:top-16 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
             <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
               <span>इंटरैक्टिव कैनवास मार्किंग ({genRatio}) — एलिमेंट ड्रैग करें</span>
@@ -1697,6 +1756,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
           </div>
         </div>
+      </div>
       )}
     </div>
   );

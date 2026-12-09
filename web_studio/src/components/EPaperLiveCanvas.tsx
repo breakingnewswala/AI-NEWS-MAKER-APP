@@ -95,8 +95,17 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
   const paperBg = card.epaperTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0';
   const fontFamily = FONT_FAMILY_MAP[card.epaperFontFamily || 'serif-traditional'] || FONT_FAMILY_MAP['serif-traditional'];
 
-  const headerUrl = getActiveHeaderPng(card) || '';
-  const footerUrl = getActiveFooterPng(card) || '';
+  const ratioKey = card.aspectRatio || '4:5';
+  const headerUrl =
+    (card as any).epaperHeadersByRatio?.[ratioKey] ||
+    getActiveHeaderPng(card) ||
+    '';
+  const footerUrl =
+    (card as any).epaperFootersByRatio?.[ratioKey] ||
+    getActiveFooterPng(card) ||
+    '';
+  const headerPreset = (card as any).epaperHeaderPreset || 'classic_masthead';
+  const footerPreset = (card as any).epaperFooterPreset || 'newspaper_rni_social';
   const showDate = card.showDate !== false;
 
   const imgMain = card.images?.main || '';
@@ -158,35 +167,39 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
       className={`relative w-full ${aspectClass} overflow-hidden rounded-lg shadow-2xl border border-neutral-300 flex flex-col justify-between select-none`}
       style={{ backgroundColor: paperBg, fontFamily, color: '#111827' }}
     >
-      {/* 1. TOP HEADER ZONE (CUSTOM PNG OR NEWSPAPER MASTHEAD) */}
+      {/* 1. TOP HEADER ZONE (CUSTOM PNG FULL-FILL OR NEWSPAPER MASTHEAD PRESETS) */}
       {headerUrl ? (
         <div
           className="w-full shrink-0 overflow-hidden bg-white"
-          style={{ maxHeight: compact ? '18%' : '17%' }}
+          style={{ height: isWide ? (compact ? '13%' : '12%') : (compact ? '16%' : '15%') }}
         >
           <img
             src={headerUrl}
             alt="E-Paper Header"
-            className="w-full h-auto max-h-full object-contain object-top block"
+            className="w-full h-full object-fill block"
           />
         </div>
       ) : (
         <div
-          className={`w-full shrink-0 bg-gradient-to-r from-red-800 via-red-700 to-red-900 text-white border-b-2 border-amber-400 ${
-            compact ? 'px-1.5 py-1' : 'px-3 py-1.5'
-          }`}
+          className={`w-full shrink-0 text-white border-b-2 ${
+            headerPreset === 'bureau_edition'
+              ? 'bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 border-amber-400'
+              : headerPreset === 'breaking_bulletin'
+              ? 'bg-gradient-to-r from-neutral-950 via-red-900 to-neutral-950 border-red-500'
+              : 'bg-gradient-to-r from-red-800 via-red-700 to-red-900 border-amber-400'
+          } ${compact ? 'px-1.5 py-0.5' : isWide ? 'px-2.5 py-1' : 'px-3 py-1.5'}`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className={`${compact ? 'text-[8.5px]' : 'text-sm'} font-black tracking-tight truncate`}>
+              <div className={`${compact ? 'text-[8px]' : isWide ? 'text-xs' : 'text-sm'} font-black tracking-tight truncate`}>
                 {card.channelNameHi || card.channelNameEn || 'BREAKING NEWS WALA'}
               </div>
-              <div className={`${compact ? 'text-[5px]' : 'text-[8.5px]'} text-amber-200 font-semibold truncate`}>
-                {card.epaperCity || 'डिजिटल समाचार'} • WhatsApp ई-पेपर संस्करण
+              <div className={`${compact ? 'text-[5px]' : isWide ? 'text-[7.5px]' : 'text-[8.5px]'} text-amber-200 font-semibold truncate`}>
+                {card.epaperCity || 'डिजिटल समाचार'} • {headerPreset === 'bureau_edition' ? 'राष्ट्रीय ब्यूरो संस्करण' : headerPreset === 'breaking_bulletin' ? 'विशेष ब्रेकिंग बुलेटिन' : 'WhatsApp ई-पेपर संस्करण'}
               </div>
             </div>
             {showDate && (
-              <div className={`${compact ? 'text-[5px]' : 'text-[8.5px]'} text-right font-bold text-white/90 shrink-0`}>
+              <div className={`${compact ? 'text-[5px]' : isWide ? 'text-[7.5px]' : 'text-[8.5px]'} text-right font-bold text-white/90 shrink-0`}>
                 {todayDisplay}
               </div>
             )}
@@ -450,26 +463,36 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
         ))}
       </div>
 
-      {/* 4. BOTTOM FOOTER ZONE (CUSTOM PNG OR NEWSPAPER FOOTER, PINNED TO BOTTOM) */}
+      {/* 4. BOTTOM FOOTER ZONE (CUSTOM PNG FULL-FILL OR NEWSPAPER FOOTER PRESETS) */}
       {footerUrl ? (
         <div
           className="w-full shrink-0 mt-auto overflow-hidden bg-white"
-          style={{ maxHeight: compact ? '14%' : '13%' }}
+          style={{ height: isWide ? (compact ? '10%' : '9%') : (compact ? '12%' : '11%') }}
         >
           <img
             src={footerUrl}
             alt="E-Paper Footer"
-            className="w-full h-auto max-h-full object-contain object-bottom block"
+            className="w-full h-full object-fill block"
           />
         </div>
       ) : (
         <div
-          className={`w-full shrink-0 mt-auto bg-neutral-900 text-white border-t-2 border-red-600 flex items-center justify-between ${
-            compact ? 'px-1.5 py-0.5 text-[4.8px]' : 'px-3 py-1 text-[8.5px]'
-          }`}
+          className={`w-full shrink-0 mt-auto text-white border-t-2 flex items-center justify-between ${
+            footerPreset === 'whatsapp_reader_bar'
+              ? 'bg-emerald-950 border-emerald-400'
+              : footerPreset === 'daily_page_footer'
+              ? 'bg-slate-900 border-amber-400'
+              : 'bg-neutral-900 border-red-600'
+          } ${compact ? 'px-1.5 py-0.5 text-[4.8px]' : isWide ? 'px-2.5 py-0.5 text-[7.5px]' : 'px-3 py-1 text-[8.5px]'}`}
         >
           <span className="font-bold text-amber-300 truncate">{card.channelNameHi || card.channelNameEn || 'BREAKING NEWS WALA'}</span>
-          <span className="font-semibold text-neutral-300 truncate">{card.socialHandle || '@ainewsmaker'}</span>
+          <span className="font-semibold text-neutral-300 truncate">
+            {footerPreset === 'daily_page_footer'
+              ? `पृष्ठ 1 • ${card.socialHandle || '@ainewsmaker'}`
+              : footerPreset === 'whatsapp_reader_bar'
+              ? `📲 WhatsApp रीडर • ${card.socialHandle || '@ainewsmaker'}`
+              : card.socialHandle || '@ainewsmaker'}
+          </span>
         </div>
       )}
     </div>
