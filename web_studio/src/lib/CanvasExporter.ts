@@ -6604,7 +6604,25 @@ async function drawEPaperJacketContent(
   ctx.lineTo(startX + contentW, curY);
   ctx.stroke();
 
-  curY += 16; // Breathing room below hairline so top vowel signs are never clipped
+  curY += 12; // Breathing room below hairline so top vowel signs are never clipped
+
+  // 1b. Optional Newspaper Suvichar Strip (synced with EPaperLiveCanvas)
+  if ((card as any).epaperShowSuvichar && card.epaperSuvichar) {
+    ctx.fillStyle = '#FEF3C7';
+    drawRoundedRect(ctx, startX, curY, contentW, 28, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#FCD34D';
+    ctx.lineWidth = 1;
+    drawRoundedRect(ctx, startX, curY, contentW, 28, 4);
+    ctx.stroke();
+
+    ctx.fillStyle = '#78350F';
+    ctx.font = `800 15px ${epaperFont}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(card.epaperSuvichar, startX + contentW / 2, curY + 14);
+    curY += 36;
+  }
 
   // 2. Main Newspaper Headline (Auto-scales to 2 lines, generous line-height for Hindi ascenders)
   const rawHl = card.epaperHeadline || card.headline || '';

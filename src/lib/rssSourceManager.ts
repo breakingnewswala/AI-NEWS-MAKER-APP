@@ -17,6 +17,7 @@ export interface AdminRssSource {
   addedDateFormatted?: string;
   lastFetchedAt?: number;
   itemsFetchedCount?: number;
+  autoDeleteHours?: number; // 6, 12, 18, 24, 48, 72 or 0 (permanent)
 }
 
 export function formatHindiDate(timestamp?: number | string | null): string {
@@ -195,6 +196,7 @@ export async function addAdminRssSourceAsync(
     addedAt: Date.now(),
     addedDateFormatted: formatHindiDate(Date.now()),
     itemsFetchedCount: 0,
+    ...(typeof autoDeleteHours === 'number' ? { autoDeleteHours } : {}),
   };
   const list = [newSource, ...getAdminRssSources().filter((s) => s.id !== newSource.id && s.url !== newSource.url)];
   memoryRssSources = list;
@@ -230,7 +232,8 @@ export async function addAdminRssSource(
   url: string,
   type: 'rss' | 'web',
   category: string,
-  originalWebUrl?: string
+  originalWebUrl?: string,
+  autoDeleteHours?: number
 ): Promise<{ success: boolean; source?: AdminRssSource; error?: string }> {
   const cleanUrl = url.trim();
   const cleanName = name.trim() || (type === 'rss' ? 'RSS News Feed' : 'Web Article Link');
@@ -260,6 +263,7 @@ export async function addAdminRssSource(
     addedAt: Date.now(),
     addedDateFormatted: formatHindiDate(Date.now()),
     itemsFetchedCount: 0,
+    ...(typeof autoDeleteHours === 'number' ? { autoDeleteHours } : {}),
   };
 
   try {

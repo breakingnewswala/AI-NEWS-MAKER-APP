@@ -3922,13 +3922,30 @@ app.get("/api/news-posts", async (req, res) => {
   ]);
 
   const retentionCfg = loadHomeFeedRetentionConfig();
+  const sourceAutoDeleteMap = new Map<string, number>();
+  for (const s of activeSources) {
+    const hrs = Number((s as any).autoDeleteHours || 0);
+    if (hrs > 0) {
+      if (s.id) sourceAutoDeleteMap.set(String(s.id), hrs * 3600 * 1000);
+      if (s.url) sourceAutoDeleteMap.set(String(s.url).trim().toLowerCase(), hrs * 3600 * 1000);
+      if ((s as any).originalWebUrl) sourceAutoDeleteMap.set(String((s as any).originalWebUrl).trim().toLowerCase(), hrs * 3600 * 1000);
+    }
+  }
   const activePosts = posts.filter((p) => {
-    // 0. 3-day (72h) auto-delete retention rule (Module 10) — enforced for all posts including Raw News
+    // 0. 3-day (72h) auto-delete retention rule (Module 10) & Per-WebLink autoDeleteHours
     const postTime =
       Number(p.timestamp) ||
       ((p as any).publishedAt ? new Date((p as any).publishedAt).getTime() : 0) ||
       ((p as any).createdAt ? new Date((p as any).createdAt).getTime() : 0) ||
       0;
+    const postAutoMs =
+      (Number((p as any).autoDeleteHours || 0) > 0 ? Number((p as any).autoDeleteHours) * 3600 * 1000 : 0) ||
+      sourceAutoDeleteMap.get(String((p as any).sourceId || "")) ||
+      sourceAutoDeleteMap.get(String(p.sourceUrl || "").trim().toLowerCase()) ||
+      0;
+    if (postAutoMs > 0 && postTime > 0 && (now - postTime) > postAutoMs) {
+      return false;
+    }
     if (retentionCfg.enabled && postTime > 0 && (now - postTime) > EXACT_THREE_DAYS_MS) {
       return false;
     }
@@ -31747,9 +31764,10 @@ ${reporterName ? `यूज़र द्वारा निर्दिष्ट
 11. **नेता / अधिकारी का बयान कॉल-आउट (epaperQuoteText व epaperQuoteSpeaker)**: यदि प्रेस नोट में किसी का बयान हो, तो उसे यहाँ लिखें। epaperQuoteSpeaker में उनका नाम व पद लिखें।
 12. **सोशल मीडिया समरी (summary)**: सोशल मीडिया के लिए समाचार का विवरण।
 13. **श्रेणी (category)**: समाचार श्रेणी।
+14. **खबर से जुड़ा सुविचार (epaperSuvichar)**: समाचार के विषय के अनुरूप 1 छोटा, प्रेरणादायक व सकारात्मक हिंदी सुविचार (अधिकतम 10 शब्द)।
 
 Strictly return a valid JSON object matching these exact keys:
-epaperCity, epaperKicker, epaperHeadline, epaperSubHeadline, epaperByline, epaperPromoTagline, epaperArticleBody, epaperHighlightsTitle, epaperHighlights, epaperQuoteText, epaperQuoteSpeaker, epaperPhotoCaption, epaperPhotoCaption2, epaperPhotoCaption3, summary, category`;
+epaperCity, epaperKicker, epaperHeadline, epaperSubHeadline, epaperByline, epaperPromoTagline, epaperArticleBody, epaperHighlightsTitle, epaperHighlights, epaperQuoteText, epaperQuoteSpeaker, epaperPhotoCaption, epaperPhotoCaption2, epaperPhotoCaption3, epaperSuvichar, summary, category`;
 
     let parsedData: any = null;
     const provider = (aiProvider || "gemini").toLowerCase();

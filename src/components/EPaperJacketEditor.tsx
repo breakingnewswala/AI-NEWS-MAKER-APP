@@ -126,6 +126,8 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
         epaperPhotoCaption: data.epaperPhotoCaption || card.epaperPhotoCaption || 'घटनास्थल पर जांच करती प्रशासनिक टीम।',
         epaperPhotoCaption2: data.epaperPhotoCaption2 || card.epaperPhotoCaption2 || 'जब्त दस्तावेज व सामग्री।',
         epaperPhotoCaption3: data.epaperPhotoCaption3 || card.epaperPhotoCaption3 || 'मौके पर उपस्थित जांच अधिकारी।',
+        epaperSuvichar: data.epaperSuvichar || card.epaperSuvichar || 'सत्य और तथ्य पर आधारित निष्पक्ष पत्रकारिता ही लोकतंत्र की शक्ति है।',
+        epaperShowSuvichar: true,
         summary: data.summary || card.summary,
         category: data.category || card.category || 'प्रशासन',
         location: data.epaperCity || cityInput.trim() || 'निवाड़ी',
@@ -694,6 +696,96 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
                 onChange={(e) => onChange({ epaperPromoTagline: e.target.value })}
                 placeholder="अपनी खबर भेजें: 96698-02408"
                 className="w-full bg-neutral-900 border border-red-900/50 rounded-lg px-2.5 py-1.5 text-xs text-red-300 font-bold focus:outline-none focus:border-red-500 font-['Baloo_2']"
+              />
+            </div>
+          </div>
+
+          {/* RNI Number (User Input + Permanent Save) & AI Suvichar Box */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="p-2.5 bg-neutral-900/80 border border-neutral-800 rounded-xl space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold text-sky-300">🏷️ RNI नंबर (यूज़र हेतु):</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ epaperShowRni: card.epaperShowRni === false })}
+                  className={`px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer ${
+                    card.epaperShowRni !== false
+                      ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                      : 'bg-neutral-950 border-neutral-700 text-neutral-400'
+                  }`}
+                >
+                  {card.epaperShowRni !== false ? 'ON' : 'OFF'}
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  disabled={card.epaperShowRni === false}
+                  value={card.epaperRniNumber || ''}
+                  onChange={(e) => onChange({ epaperRniNumber: e.target.value })}
+                  placeholder="उदा. RNI: MPHIN/2026/001"
+                  className="flex-1 min-w-0 bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1 text-xs text-white disabled:opacity-45"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      localStorage.setItem('epaper_saved_rni_number', (card.epaperRniNumber || '').trim());
+                      setSuccessMsg('✅ RNI नंबर स्थायी रूप से सेव हो गया!');
+                      setTimeout(() => setSuccessMsg(null), 2500);
+                    } catch {}
+                  }}
+                  className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-black cursor-pointer shrink-0"
+                  title="RNI नंबर स्थायी सेव करें"
+                >
+                  💾 सेव
+                </button>
+              </div>
+            </div>
+
+            <div className="p-2.5 bg-amber-950/20 border border-amber-500/30 rounded-xl space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold text-amber-300">✨ सुविचार बॉक्स (AI Suvichar):</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hl = (card.epaperHeadline || card.headline || '').trim();
+                      const city = (card.epaperCity || '').trim();
+                      const pool = [
+                        'सत्य, तथ्य और संवेदना ही श्रेष्ठ पत्रकारिता की पहचान है।',
+                        'जागरूक समाज की नींव निष्पक्ष और सटीक समाचार से पड़ती है।',
+                        'परिवर्तन की हर बड़ी पहल सही जानकारी और संवाद से शुरू होती है।',
+                        'सकारात्मक सोच और जिम्मेदार संवाद समाज को नई दिशा देते हैं।',
+                      ];
+                      const picked = hl
+                        ? `${city ? `${city}: ` : ''}सकारात्मक संवाद और सत्य की रोशनी हमेशा मार्ग दिखाती है।`
+                        : pool[Math.floor(Math.random() * pool.length)];
+                      onChange({ epaperSuvichar: picked, epaperShowSuvichar: true } as any);
+                    }}
+                    className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black cursor-pointer"
+                  >
+                    ✨ AI सुविचार
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ epaperShowSuvichar: !((card as any).epaperShowSuvichar) } as any)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer ${
+                      (card as any).epaperShowSuvichar
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                        : 'bg-neutral-950 border-neutral-700 text-neutral-400'
+                    }`}
+                  >
+                    {(card as any).epaperShowSuvichar ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+              <input
+                type="text"
+                value={card.epaperSuvichar || ''}
+                onChange={(e) => onChange({ epaperSuvichar: e.target.value, epaperShowSuvichar: true } as any)}
+                placeholder="अखबार स्टाइल सुविचार लिखें या AI सुविचार चुनें..."
+                className="w-full bg-neutral-950 border border-amber-500/30 rounded-lg px-2 py-1 text-xs text-amber-100"
               />
             </div>
           </div>

@@ -226,7 +226,9 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
   >(initialTemplate?.epaperStoryLayout || '2_equal_cols');
   const [photoLayout, setPhotoLayout] = useState<string>(initialTemplate?.epaperPhotoLayout || '1_top');
   const [dropCap, setDropCap] = useState<boolean>(initialTemplate?.epaperDropCap !== false);
-  const [rniNumber, setRniNumber] = useState<string>(initialTemplate?.rniNumber || 'RNI: MPHIN/2026/001');
+  const [withoutHeaderFooter, setWithoutHeaderFooter] = useState<boolean>(
+    Boolean(initialTemplate?.withoutHeaderFooter)
+  );
   const [suvicharText, setSuvicharText] = useState<string>(
     initialTemplate?.suvicharText || 'सत्यमेव जयते • निष्पक्ष व विश्वसनीय पत्रकारिता'
   );
@@ -277,9 +279,19 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
   const canvasRef = useRef<HTMLDivElement | null>(null);
 
   const togglePlanTier = (tierId: string) => {
+    if (withoutHeaderFooter && (tierId === 'basic' || tierId === 'advance')) {
+      return;
+    }
     setAssignedPlanTiers((prev) =>
       prev.includes(tierId) ? prev.filter((t) => t !== tierId) : [...prev, tierId]
     );
+  };
+
+  const handleToggleWithoutHeaderFooter = (val: boolean) => {
+    setWithoutHeaderFooter(val);
+    if (val) {
+      setAssignedPlanTiers(['professional', 'ultra']);
+    }
   };
 
   const ratioCfg = perRatioConfigs[activeRatio];
@@ -401,12 +413,13 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
           epaperStoryLayout: storyLayout,
           epaperPhotoLayout: photoLayout,
           epaperDropCap: dropCap,
-          customHeaderUrl: ratioCfg.customHeaderUrl,
-          customFooterUrl: ratioCfg.customFooterUrl,
-          headerHeightPct: ratioCfg.headerHeightPct,
-          footerHeightPct: ratioCfg.footerHeightPct,
+          withoutHeaderFooter,
+          customHeaderUrl: withoutHeaderFooter ? '' : ratioCfg.customHeaderUrl,
+          customFooterUrl: withoutHeaderFooter ? '' : ratioCfg.customFooterUrl,
+          headerHeightPct: withoutHeaderFooter ? 0 : ratioCfg.headerHeightPct,
+          footerHeightPct: withoutHeaderFooter ? 0 : ratioCfg.footerHeightPct,
           safeMarginPx: ratioCfg.safeMarginPx,
-          rniNumber: ratioCfg.showRni ? rniNumber.trim() : '',
+          rniNumber: '',
           suvicharText: suvicharText.trim(),
           defaultHeaderStyle: ratioCfg.defaultHeaderStyle,
           defaultFooterStyle: ratioCfg.defaultFooterStyle,
@@ -515,44 +528,40 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
               }`}
               style={{ backgroundColor: epaperTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0' }}
             >
-              {/* Header Zone */}
-              <div
-                className="absolute inset-x-0 top-0 border-b-2 border-dashed border-amber-500 bg-amber-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
-                style={{ height: `${ratioCfg.headerHeightPct}%` }}
-              >
-                {ratioCfg.customHeaderUrl ? (
-                  <img src={ratioCfg.customHeaderUrl} alt="Header" className="w-full h-full object-contain" />
-                ) : (
+              {/* Header Zone (Hidden in Without Header/Footer Mode) */}
+              {!withoutHeaderFooter && (
+                <div
+                  className="absolute inset-x-0 top-0 border-b-2 border-dashed border-amber-500 bg-amber-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
+                  style={{ height: `${ratioCfg.headerHeightPct}%` }}
+                >
                   <span className="text-[9px] font-black text-amber-900">HEADER ({ratioCfg.headerHeightPct}%)</span>
-                )}
-              </div>
+                </div>
+              )}
 
               {/* Safe Zone */}
               <div
-                className="absolute border border-dashed border-emerald-600/60 bg-emerald-500/5 pointer-events-none flex items-end justify-center p-1"
+                className="absolute border-2 border-dashed border-emerald-600/70 bg-emerald-500/5 pointer-events-none flex items-end justify-center p-1"
                 style={{
-                  top: `${ratioCfg.headerHeightPct + 1}%`,
-                  bottom: `${ratioCfg.footerHeightPct + 1}%`,
+                  top: `${withoutHeaderFooter ? 2 : ratioCfg.headerHeightPct + 1}%`,
+                  bottom: `${withoutHeaderFooter ? 2 : ratioCfg.footerHeightPct + 1}%`,
                   left: `${Math.round((ratioCfg.safeMarginPx / 1080) * 100)}%`,
                   right: `${Math.round((ratioCfg.safeMarginPx / 1080) * 100)}%`,
                 }}
               >
-                <span className="text-[8px] font-bold text-emerald-800/70 truncate">
-                  {aiPreviewHeadline}
+                <span className="text-[8px] font-bold text-emerald-800/80 truncate">
+                  {withoutHeaderFooter ? '🛡️ TEXT & ELEMENT SAFE ZONE (कस्टम हेडर/फुटर हेतु तैयार)' : aiPreviewHeadline}
                 </span>
               </div>
 
-              {/* Footer Zone */}
-              <div
-                className="absolute inset-x-0 bottom-0 border-t-2 border-dashed border-sky-600 bg-sky-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
-                style={{ height: `${ratioCfg.footerHeightPct}%` }}
-              >
-                {ratioCfg.customFooterUrl ? (
-                  <img src={ratioCfg.customFooterUrl} alt="Footer" className="w-full h-full object-contain" />
-                ) : (
+              {/* Footer Zone (Hidden in Without Header/Footer Mode) */}
+              {!withoutHeaderFooter && (
+                <div
+                  className="absolute inset-x-0 bottom-0 border-t-2 border-dashed border-sky-600 bg-sky-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
+                  style={{ height: `${ratioCfg.footerHeightPct}%` }}
+                >
                   <span className="text-[9px] font-black text-sky-900">FOOTER ({ratioCfg.footerHeightPct}%)</span>
-                )}
-              </div>
+                </div>
+              )}
 
               {/* Draggable Elements */}
               {(Object.keys(ratioCfg.elementMarks) as EpaperMarkKey[]).map((key) => {
@@ -635,21 +644,21 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-black text-amber-300">ई-पेपर फ्रेम कैटेगरी चुनें:</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <label className="block text-xs font-black text-amber-300">ई-पेपर फ्रेम कैटेगरी चुनें (बाएं से दाएं):</label>
+                <div className="flex items-stretch gap-1.5 overflow-x-auto pb-1">
                   {EPAPER_FRAME_CATEGORIES.map((cat) => (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => setCategory(cat.id)}
-                      className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                      className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-left cursor-pointer transition ${
                         category === cat.id
-                          ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400'
+                          ? 'bg-purple-600 border-purple-400 text-white shadow'
                           : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <div className="text-xs font-black">{cat.label}</div>
-                      <div className="text-[10px] text-slate-400">{cat.desc}</div>
+                      <div className="text-[11px] font-black whitespace-nowrap">{cat.label}</div>
+                      <div className="text-[9px] text-slate-300/80 whitespace-nowrap">{cat.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -713,124 +722,116 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
           {step === 2 && (
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-black text-amber-300">साइज़ {activeRatio} के लिए हेडर व फुटर सेटिंग्स:</span>
+                <span className="font-black text-amber-300">साइज़ {activeRatio} के लिए हेडर व फुटर मोड:</span>
+                {!withoutHeaderFooter && (
+                  <button
+                    type="button"
+                    onClick={copyHeaderFooterToAllRatios}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[11px] cursor-pointer"
+                  >
+                    सभी साइज़ पर लागू करें
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={copyHeaderFooterToAllRatios}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[11px] cursor-pointer"
+                  onClick={() => handleToggleWithoutHeaderFooter(false)}
+                  className={`p-3 rounded-xl border text-left cursor-pointer transition ${
+                    !withoutHeaderFooter
+                      ? 'bg-amber-500/20 border-amber-400 text-white ring-1 ring-amber-400'
+                      : 'bg-slate-900 border-slate-800 text-slate-300'
+                  }`}
                 >
-                  सभी साइज़ पर लागू करें
+                  <div className="font-black text-xs">📰 डिफ़ॉल्ट हेडर / फुटर (ON)</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">अखबार मास्टहेड व फुटर के साथ सभी प्लान के लिए</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleWithoutHeaderFooter(true)}
+                  className={`p-3 rounded-xl border text-left cursor-pointer transition ${
+                    withoutHeaderFooter
+                      ? 'bg-purple-600/25 border-purple-400 text-white ring-1 ring-purple-400'
+                      : 'bg-slate-900 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  <div className="font-black text-xs">🛡️ विदाउट हेडर / फुटर (OFF — केवल सेफ ज़ोन)</div>
+                  <div className="text-[10px] text-purple-200 mt-0.5">
+                    केवल PRO व VIP DESK यूज़र्स/एडमिन के कस्टम हेडर-फुटर हेतु
+                  </div>
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी हेडर शैली</label>
-                  <select
-                    value={ratioCfg.defaultHeaderStyle}
-                    onChange={(e) => updateRatioCfg({ defaultHeaderStyle: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
-                  >
-                    {NEWSPAPER_HEADER_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>{p.label}</option>
-                    ))}
-                  </select>
+              {withoutHeaderFooter ? (
+                <div className="p-3 rounded-xl bg-purple-950/30 border border-purple-500/40 text-[11px] text-purple-200 space-y-1">
+                  <div className="font-black">✓ विदाउट हेडर/फुटर मोड सक्रिय है</div>
+                  <p className="text-slate-300">
+                    कैनवास मार्किंग पर केवल टेक्स्ट व एलिमेंट सेफ ज़ोन दिखेगा। यह फ्रेम स्टेप 4 में स्वतः केवल <strong>PRO</strong> और <strong>VIP DESK</strong> प्लान पर लागू होगी (BASIC व ADVANCED अनटिक रहेंगे)।
+                  </p>
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी फुटर शैली</label>
-                  <select
-                    value={ratioCfg.defaultFooterStyle}
-                    onChange={(e) => updateRatioCfg({ defaultFooterStyle: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
-                  >
-                    {NEWSPAPER_FOOTER_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>{p.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between font-bold text-amber-300">
-                    <span>हेडर PNG ({ratioCfg.headerHeightPct}%)</span>
-                    {ratioCfg.customHeaderUrl && (
-                      <button type="button" onClick={() => updateRatioCfg({ customHeaderUrl: '' })} className="text-rose-400 text-[10px]">
-                        हटाएँ
-                      </button>
-                    )}
-                  </div>
-                  <label className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-950 border border-dashed border-slate-700 hover:border-amber-400 cursor-pointer">
-                    <ImageIcon className="w-4 h-4 text-amber-400" />
-                    <span>{ratioCfg.customHeaderUrl ? 'हेडर PNG बदलें' : 'हेडर PNG अपलोड करें'}</span>
-                    <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'header')} />
-                  </label>
-                  <input
-                    type="range"
-                    min={6}
-                    max={20}
-                    value={ratioCfg.headerHeightPct}
-                    onChange={(e) => updateRatioCfg({ headerHeightPct: Number(e.target.value) })}
-                    className="w-full accent-amber-400"
-                  />
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between font-bold text-emerald-300">
-                    <span>फुटर PNG ({ratioCfg.footerHeightPct}%)</span>
-                    {ratioCfg.customFooterUrl && (
-                      <button type="button" onClick={() => updateRatioCfg({ customFooterUrl: '' })} className="text-rose-400 text-[10px]">
-                        हटाएँ
-                      </button>
-                    )}
-                  </div>
-                  <label className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-950 border border-dashed border-slate-700 hover:border-emerald-400 cursor-pointer">
-                    <ImageIcon className="w-4 h-4 text-emerald-400" />
-                    <span>{ratioCfg.customFooterUrl ? 'फुटर PNG बदलें' : 'फुटर PNG अपलोड करें'}</span>
-                    <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'footer')} />
-                  </label>
-                  <input
-                    type="range"
-                    min={4}
-                    max={12}
-                    value={ratioCfg.footerHeightPct}
-                    onChange={(e) => updateRatioCfg({ footerHeightPct: Number(e.target.value) })}
-                    className="w-full accent-emerald-400"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="font-bold text-slate-300">RNI नंबर</label>
-                    <button
-                      type="button"
-                      onClick={() => updateRatioCfg({ showRni: !ratioCfg.showRni })}
-                      className={`px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer ${
-                        ratioCfg.showRni ? 'bg-sky-500/20 border-sky-400 text-sky-300' : 'bg-slate-900 border-slate-700 text-slate-400'
-                      }`}
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी हेडर शैली</label>
+                    <select
+                      value={ratioCfg.defaultHeaderStyle}
+                      onChange={(e) => updateRatioCfg({ defaultHeaderStyle: e.target.value })}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
                     >
-                      RNI: {ratioCfg.showRni ? 'ON' : 'OFF'}
-                    </button>
+                      {NEWSPAPER_HEADER_PRESETS.map((p) => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                    </select>
+                    <div className="mt-2">
+                      <span className="text-[10px] text-amber-300 font-bold">हेडर ऊँचाई ({ratioCfg.headerHeightPct}%)</span>
+                      <input
+                        type="range"
+                        min={6}
+                        max={20}
+                        value={ratioCfg.headerHeightPct}
+                        onChange={(e) => updateRatioCfg({ headerHeightPct: Number(e.target.value) })}
+                        className="w-full accent-amber-400"
+                      />
+                    </div>
                   </div>
-                  <input
-                    type="text"
-                    value={rniNumber}
-                    disabled={!ratioCfg.showRni}
-                    onChange={(e) => setRniNumber(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white disabled:opacity-45"
-                  />
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी फुटर शैली</label>
+                    <select
+                      value={ratioCfg.defaultFooterStyle}
+                      onChange={(e) => updateRatioCfg({ defaultFooterStyle: e.target.value })}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                    >
+                      {NEWSPAPER_FOOTER_PRESETS.map((p) => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                    </select>
+                    <div className="mt-2">
+                      <span className="text-[10px] text-emerald-300 font-bold">फुटर ऊँचाई ({ratioCfg.footerHeightPct}%)</span>
+                      <input
+                        type="range"
+                        min={4}
+                        max={12}
+                        value={ratioCfg.footerHeightPct}
+                        onChange={(e) => updateRatioCfg({ footerHeightPct: Number(e.target.value) })}
+                        className="w-full accent-emerald-400"
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">सुविचार / मोटो लाइन</label>
-                  <input
-                    type="text"
-                    value={suvicharText}
-                    onChange={(e) => setSuvicharText(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
-                  />
-                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-300 mb-1">सुविचार / मोटो लाइन (डिफ़ॉल्ट)</label>
+                <input
+                  type="text"
+                  value={suvicharText}
+                  onChange={(e) => setSuvicharText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  नोट: RNI नंबर व दिनांक की पोज़िशनिंग अब <strong>स्टेप 3 (टेक्स्ट व कैनवास मार्किंग)</strong> में अंदर की ओर सेट है, और यूज़र स्टूडियो के स्टेप 3 से अपना RNI नंबर स्थायी रूप से सेव कर सकेंगे।
+                </p>
               </div>
             </div>
           )}
@@ -987,19 +988,19 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block font-black text-amber-300">डिज़ाइन कैटेगरी (Design Category):</label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <label className="block font-black text-amber-300">डिज़ाइन कैटेगरी (बाएं से दाएं चुनें):</label>
+                  <div className="flex items-stretch gap-1.5 overflow-x-auto pb-1">
                     <button
                       type="button"
                       onClick={() => setIsTestModeTarget(true)}
-                      className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                      className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-left cursor-pointer transition ${
                         isTestModeTarget
-                          ? 'bg-amber-500/25 border-amber-400 text-amber-200 ring-1 ring-amber-400'
+                          ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
                           : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <div className="text-[11px] font-black">🧪 टेस्ट फ्रेम्स</div>
-                      <div className="text-[9.5px] text-slate-400 truncate">TEST_FRAMES मोड</div>
+                      <div className="text-[11px] font-black whitespace-nowrap">🧪 टेस्ट फ्रेम्स</div>
+                      <div className="text-[9px] opacity-80 whitespace-nowrap">TEST_FRAMES</div>
                     </button>
                     {EPAPER_FRAME_CATEGORIES.map((cat) => (
                       <button
@@ -1009,14 +1010,14 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
                           setIsTestModeTarget(false);
                           setCategory(cat.id);
                         }}
-                        className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                        className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-left cursor-pointer transition ${
                           !isTestModeTarget && category === cat.id
-                            ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400'
+                            ? 'bg-purple-600 border-purple-400 text-white shadow'
                             : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                         }`}
                       >
-                        <div className="text-[11px] font-black">{cat.label}</div>
-                        <div className="text-[9.5px] text-slate-400 truncate">{cat.desc}</div>
+                        <div className="text-[11px] font-black whitespace-nowrap">{cat.label}</div>
+                        <div className="text-[9px] opacity-80 whitespace-nowrap">{cat.desc}</div>
                       </button>
                     ))}
                   </div>
@@ -1041,7 +1042,7 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
 
                 <div className="space-y-1.5">
                   <label className="block font-bold text-slate-300">
-                    मेंबरशिप प्लान असाइनमेंट (किन प्लान्स में यह ई-पेपर डिज़ाइन दिखेगी):
+                    मेंबरशिप प्लान असाइनमेंट {withoutHeaderFooter ? '(विदाउट हेडर/फुटर: केवल PRO व VIP DESK लॉक्ड)' : '(किन प्लान्स में यह ई-पेपर डिज़ाइन दिखेगी)'}:
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
@@ -1050,16 +1051,20 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
                       { id: 'professional', label: 'PRO' },
                       { id: 'ultra', label: 'VIP DESK' },
                     ].map((p) => {
-                      const active = assignedPlanTiers.includes(p.id);
+                      const isLockedOut = withoutHeaderFooter && (p.id === 'basic' || p.id === 'advance');
+                      const active = !isLockedOut && assignedPlanTiers.includes(p.id);
                       return (
                         <button
                           key={p.id}
                           type="button"
+                          disabled={isLockedOut}
                           onClick={() => togglePlanTier(p.id)}
-                          className={`py-2 px-3 rounded-xl border text-xs font-black cursor-pointer transition ${
-                            active
-                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                              : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300'
+                          className={`py-2 px-3 rounded-xl border text-xs font-black transition ${
+                            isLockedOut
+                              ? 'bg-slate-950/40 border-slate-800/50 text-slate-600 cursor-not-allowed opacity-50'
+                              : active
+                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 cursor-pointer'
+                              : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300 cursor-pointer'
                           }`}
                         >
                           {active ? '✓ ' : ''}{p.label}

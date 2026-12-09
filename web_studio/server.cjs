@@ -19096,8 +19096,21 @@ app.get("/api/news-posts", async (req, res) => {
     ...activeSources.map((s) => (s.originalWebUrl || "").trim().toLowerCase()).filter(Boolean)
   ]);
   const retentionCfg = loadHomeFeedRetentionConfig();
+  const sourceAutoDeleteMap = /* @__PURE__ */ new Map();
+  for (const s of activeSources) {
+    const hrs = Number(s.autoDeleteHours || 0);
+    if (hrs > 0) {
+      if (s.id) sourceAutoDeleteMap.set(String(s.id), hrs * 3600 * 1e3);
+      if (s.url) sourceAutoDeleteMap.set(String(s.url).trim().toLowerCase(), hrs * 3600 * 1e3);
+      if (s.originalWebUrl) sourceAutoDeleteMap.set(String(s.originalWebUrl).trim().toLowerCase(), hrs * 3600 * 1e3);
+    }
+  }
   const activePosts = posts.filter((p) => {
     const postTime = Number(p.timestamp) || (p.publishedAt ? new Date(p.publishedAt).getTime() : 0) || (p.createdAt ? new Date(p.createdAt).getTime() : 0) || 0;
+    const postAutoMs = (Number(p.autoDeleteHours || 0) > 0 ? Number(p.autoDeleteHours) * 3600 * 1e3 : 0) || sourceAutoDeleteMap.get(String(p.sourceId || "")) || sourceAutoDeleteMap.get(String(p.sourceUrl || "").trim().toLowerCase()) || 0;
+    if (postAutoMs > 0 && postTime > 0 && now - postTime > postAutoMs) {
+      return false;
+    }
     if (retentionCfg.enabled && postTime > 0 && now - postTime > EXACT_THREE_DAYS_MS) {
       return false;
     }
@@ -41879,9 +41892,10 @@ ${reporterName ? `\u092F\u0942\u091C\u093C\u0930 \u0926\u094D\u0935\u093E\u0930\
 11. **\u0928\u0947\u0924\u093E / \u0905\u0927\u093F\u0915\u093E\u0930\u0940 \u0915\u093E \u092C\u092F\u093E\u0928 \u0915\u0949\u0932-\u0906\u0909\u091F (epaperQuoteText \u0935 epaperQuoteSpeaker)**: \u092F\u0926\u093F \u092A\u094D\u0930\u0947\u0938 \u0928\u094B\u091F \u092E\u0947\u0902 \u0915\u093F\u0938\u0940 \u0915\u093E \u092C\u092F\u093E\u0928 \u0939\u094B, \u0924\u094B \u0909\u0938\u0947 \u092F\u0939\u093E\u0901 \u0932\u093F\u0916\u0947\u0902\u0964 epaperQuoteSpeaker \u092E\u0947\u0902 \u0909\u0928\u0915\u093E \u0928\u093E\u092E \u0935 \u092A\u0926 \u0932\u093F\u0916\u0947\u0902\u0964
 12. **\u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u0938\u092E\u0930\u0940 (summary)**: \u0938\u094B\u0936\u0932 \u092E\u0940\u0921\u093F\u092F\u093E \u0915\u0947 \u0932\u093F\u090F \u0938\u092E\u093E\u091A\u093E\u0930 \u0915\u093E \u0935\u093F\u0935\u0930\u0923\u0964
 13. **\u0936\u094D\u0930\u0947\u0923\u0940 (category)**: \u0938\u092E\u093E\u091A\u093E\u0930 \u0936\u094D\u0930\u0947\u0923\u0940\u0964
+14. **\u0916\u092C\u0930 \u0938\u0947 \u091C\u0941\u0921\u093C\u093E \u0938\u0941\u0935\u093F\u091A\u093E\u0930 (epaperSuvichar)**: \u0938\u092E\u093E\u091A\u093E\u0930 \u0915\u0947 \u0935\u093F\u0937\u092F \u0915\u0947 \u0905\u0928\u0941\u0930\u0942\u092A 1 \u091B\u094B\u091F\u093E, \u092A\u094D\u0930\u0947\u0930\u0923\u093E\u0926\u093E\u092F\u0915 \u0935 \u0938\u0915\u093E\u0930\u093E\u0924\u094D\u092E\u0915 \u0939\u093F\u0902\u0926\u0940 \u0938\u0941\u0935\u093F\u091A\u093E\u0930 (\u0905\u0927\u093F\u0915\u0924\u092E 10 \u0936\u092C\u094D\u0926)\u0964
 
 Strictly return a valid JSON object matching these exact keys:
-epaperCity, epaperKicker, epaperHeadline, epaperSubHeadline, epaperByline, epaperPromoTagline, epaperArticleBody, epaperHighlightsTitle, epaperHighlights, epaperQuoteText, epaperQuoteSpeaker, epaperPhotoCaption, epaperPhotoCaption2, epaperPhotoCaption3, summary, category`;
+epaperCity, epaperKicker, epaperHeadline, epaperSubHeadline, epaperByline, epaperPromoTagline, epaperArticleBody, epaperHighlightsTitle, epaperHighlights, epaperQuoteText, epaperQuoteSpeaker, epaperPhotoCaption, epaperPhotoCaption2, epaperPhotoCaption3, epaperSuvichar, summary, category`;
     let parsedData = null;
     const provider = (aiProvider || "gemini").toLowerCase();
     if (provider === "openai") {

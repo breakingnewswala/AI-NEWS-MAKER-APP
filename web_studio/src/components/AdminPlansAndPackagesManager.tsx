@@ -935,6 +935,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
   const [newSourceOriginalWebUrl, setNewSourceOriginalWebUrl] = useState<string>('');
   const [newSourceType, setNewSourceType] = useState<'rss' | 'web'>('rss');
   const [newSourceCategory, setNewSourceCategory] = useState<string>('देश');
+  const [newWebAutoDeleteHours, setNewWebAutoDeleteHours] = useState<number>(24);
   const [rssMsg, setRssMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSyncingRss, setIsSyncingRss] = useState<boolean>(false);
   const [deletingSourceId, setDeletingSourceId] = useState<string | null>(null);
@@ -4252,9 +4253,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 <table className="w-full min-w-[720px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-slate-800 text-slate-400 font-bold bg-slate-950/60">
-                      <th className="p-3 w-[36%]">यूज़र व अकाउंट विवरण</th>
-                      <th className="p-3 w-[28%]">वर्तमान प्लान व वैधता</th>
-                      <th className="p-3 w-[36%] text-right">खाता स्थिति, कॉइन्स व एक्शन</th>
+                      <th className="p-2.5 w-[34%]">यूज़र व अकाउंट विवरण</th>
+                      <th className="p-2.5 w-[26%]">वर्तमान प्लान व वैधता</th>
+                      <th className="p-2.5 w-[40%] text-right">खाता स्थिति, कॉइन्स व एक्शन</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -4316,18 +4317,14 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
                         return (
                           <tr key={u.userId || u.email} className={`hover:bg-slate-800/40 transition-colors ${isBlocked ? 'bg-rose-950/15' : ''}`}>
-                            {/* 1. User & Account Info (Clean Structured Card) */}
-                            <td className="p-3.5 align-top">
-                              <div className="space-y-1.5">
+                            {/* 1. User & Account Info (Compact Structured Card — Zero Duplicate Role Badge) */}
+                            <td className="p-2.5 align-top">
+                              <div className="space-y-1">
                                 <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
                                   <span className="text-sm">{displayName}</span>
-                                  {isSuper ? (
+                                  {isSuper && (
                                     <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-black rounded uppercase flex items-center gap-0.5">
                                       👑 Master Admin
-                                    </span>
-                                  ) : (
-                                    <span className="px-1.5 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 text-[9px] font-bold rounded uppercase">
-                                      👤 रिपोर्टर
                                     </span>
                                   )}
                                   {(u as any).profileIncomplete && (
@@ -4339,28 +4336,24 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
                                 <div className="text-[11px] text-slate-400 font-mono truncate">{u.email}</div>
 
-                                <div className="flex items-center gap-2 flex-wrap text-[10.5px]">
+                                <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
                                   {u.mobile && (
                                     <span className="text-emerald-400 font-mono inline-flex items-center gap-1">
                                       📞 {u.mobile}
                                       {(u.whatsappVerified || (u as any).isPhoneVerified || u.email?.includes('breakingnewswala') || u.email?.includes('admin.ainewsmaker') || u.mobile === '9669802408') && (
-                                        <span className="text-[8.5px] text-emerald-300 bg-emerald-950/90 px-1.5 py-0.5 rounded border border-emerald-700/70 font-bold">
-                                          ✓ Verified
+                                        <span className="text-[8.5px] text-emerald-300 bg-emerald-950/90 px-1 py-0.5 rounded border border-emerald-700/70 font-bold">
+                                          ✓
                                         </span>
                                       )}
                                     </span>
                                   )}
-                                  <span className="text-[9.5px] text-slate-400 bg-slate-950/80 border border-slate-800 px-2 py-0.5 rounded-md font-mono">
+                                  <span className="text-[9.5px] text-slate-400 bg-slate-950/80 border border-slate-800 px-1.5 py-0.5 rounded font-mono">
                                     📅 {u.createdAt ? new Date(u.createdAt).toLocaleDateString('hi-IN') : 'सक्रिय'}
                                   </span>
-                                </div>
-
-                                <div className="text-[10.5px] text-slate-300 flex items-center gap-1.5 pt-0.5">
-                                  <span className="text-slate-500">📺</span>
-                                  <span className="font-bold text-slate-200 truncate">{displayChannel}</span>
-                                  {u.websiteUrl && (
-                                    <span className="text-slate-500 text-[9.5px] font-mono truncate">({u.websiteUrl})</span>
-                                  )}
+                                  <span className="text-[10px] text-slate-300 inline-flex items-center gap-1 truncate">
+                                    <span className="text-slate-500">📺</span>
+                                    <span className="font-bold text-slate-200 truncate">{displayChannel}</span>
+                                  </span>
                                 </div>
                               </div>
 
@@ -4482,10 +4475,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                               </div>
                             </td>
 
-                            {/* 3. Status, Coins & Actions (Expanded & Consolidated in Column 3) */}
-                            <td className="p-3 align-top text-right">
+                            {/* 3. Status, Coins & Actions (Strictly 2 Compact Rows) */}
+                            <td className="p-2.5 align-top text-right">
                               {/* Row 1: Account Status & Profile Lock Badges */}
-                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                              <div className="flex items-center justify-end gap-1 flex-nowrap whitespace-nowrap">
                                 {isBlocked ? (
                                   <span className="px-2 py-0.5 bg-rose-950/80 text-rose-300 border border-rose-600 rounded-lg text-[9.5px] font-black flex items-center gap-1">
                                     <Ban className="w-3 h-3 text-rose-400" />
@@ -4533,17 +4526,17 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                                 </div>
                               </div>
 
-                              {/* Row 2: Action Buttons */}
-                              <div className="flex items-center justify-end gap-1.5 flex-wrap mt-2">
+                              {/* Row 2: Action Buttons (All 4 fit cleanly in 1 single row) */}
+                              <div className="flex items-center justify-end gap-1 flex-nowrap whitespace-nowrap mt-1.5">
                                 {/* Coin Credit Action Button */}
                                 <button
                                   type="button"
                                   onClick={() => handleOpenCoinCreditDialog(u)}
-                                  className="px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
+                                  className="px-1.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
                                   title="यूज़र को कॉइन क्रेडिट करें"
                                 >
-                                  <Coins className="w-3 h-3 text-amber-400" />
-                                  <span>कॉइन जोड़ें</span>
+                                  <Coins className="w-3 h-3 text-amber-400 shrink-0" />
+                                  <span>कॉइन</span>
                                 </button>
 
                                 {/* Block / Unblock Toggle */}
@@ -4551,10 +4544,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                                   <button
                                     type="button"
                                     onClick={() => handleToggleBlockUser(u)}
-                                    className="px-2 py-1 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/80 text-emerald-300 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
+                                    className="px-1.5 py-1 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/80 text-emerald-300 rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
                                     title="खाते को अनब्लॉक करें"
                                   >
-                                    <UserCheck className="w-3 h-3 text-emerald-400" />
+                                    <UserCheck className="w-3 h-3 text-emerald-400 shrink-0" />
                                     <span>अनब्लॉक</span>
                                   </button>
                                 ) : (
@@ -4562,10 +4555,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                                     type="button"
                                     onClick={() => handleToggleBlockUser(u)}
                                     disabled={isSuper}
-                                    className="px-2 py-1 bg-rose-950/60 hover:bg-rose-900 border border-rose-500/80 text-rose-300 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
+                                    className="px-1.5 py-1 bg-rose-950/60 hover:bg-rose-900 border border-rose-500/80 text-rose-300 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
                                     title={isSuper ? "सुपर एडमिन को ब्लॉक नहीं किया जा सकता" : "खाते को तुरंत ब्लॉक करें"}
                                   >
-                                    <Ban className="w-3 h-3 text-rose-400" />
+                                    <Ban className="w-3 h-3 text-rose-400 shrink-0" />
                                     <span>ब्लॉक</span>
                                   </button>
                                 )}
@@ -4574,11 +4567,11 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                                 <button
                                   type="button"
                                   onClick={() => handleOpenBrandingEditor(u)}
-                                  className="px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
+                                  className="px-1.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
                                   title="यूज़र प्रोफाइल व विवरण संपादित करें"
                                 >
-                                  <Edit2 className="w-3 h-3 text-amber-400" />
-                                  <span>✏️ एडिट प्रोफाइल</span>
+                                  <Edit2 className="w-3 h-3 text-amber-400 shrink-0" />
+                                  <span>प्रोफाइल</span>
                                 </button>
 
                                 {/* Delete User Button */}
@@ -4592,10 +4585,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                                       setPlanUsers(getPlanUsers());
                                     }
                                   }}
-                                  className="px-2 py-1 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-700/50 text-rose-300 disabled:opacity-20 disabled:cursor-not-allowed rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
+                                  className="px-1.5 py-1 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-700/50 text-rose-300 disabled:opacity-20 disabled:cursor-not-allowed rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition shadow-xs"
                                   title={isSuper ? "सुपर एडमिन को हटाया नहीं जा सकता" : "यूज़र प्रोफाइल व डेटाबेस हटाएं"}
                                 >
-                                  <Trash2 className="w-3 h-3 text-rose-400" />
+                                  <Trash2 className="w-3 h-3 text-rose-400 shrink-0" />
                                   <span>हटाएं</span>
                                 </button>
                               </div>
@@ -6357,7 +6350,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 saveNewsChannel(name);
                 setSavedChannels(getSavedNewsChannels());
                 setRssMsg({ type: 'success', text: `वेब स्रोत "${name}" को सर्वर पर पंजीकृत किया जा रहा है...` });
-                const addRes = await addAdminRssSource(name, newSourceUrl, 'web', newSourceCategory);
+                const addRes = await addAdminRssSource(name, newSourceUrl, 'web', newSourceCategory, undefined, newWebAutoDeleteHours);
                 if (!addRes.success) {
                   setRssMsg({ type: 'error', text: addRes.error || 'सर्वर पर वेब लिंक जोड़ने में विफलता।' });
                   return;
@@ -6411,7 +6404,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     />
                   </div>
                 </div>
-                <div className="md:col-span-4">
+                <div className="md:col-span-3">
                   <label className="block text-slate-300 font-bold mb-1">वेबसाइट / आर्टिकल URL *</label>
                   <input
                     type="url"
@@ -6435,12 +6428,29 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   </select>
                 </div>
                 <div className="md:col-span-2">
+                  <label className="block text-slate-300 font-bold mb-1">ऑटो-डिलीट समय</label>
+                  <select
+                    value={newWebAutoDeleteHours}
+                    onChange={(e) => setNewWebAutoDeleteHours(Number(e.target.value))}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-amber-300 font-bold text-xs focus:border-cyan-400 focus:outline-hidden cursor-pointer"
+                  >
+                    <option value={6}>⏱️ 6 घंटे</option>
+                    <option value={12}>⏱️ 12 घंटे</option>
+                    <option value={18}>⏱️ 18 घंटे</option>
+                    <option value={24}>⏱️ 24 घंटे (1 दिन)</option>
+                    <option value={48}>⏱️ 48 घंटे (2 दिन)</option>
+                    <option value={72}>⏱️ 72 घंटे (3 दिन)</option>
+                    <option value={0}>♾️ स्थायी (ऑफ)</option>
+                  </select>
+                </div>
+                <div className="md:col-span-1">
                   <button
                     type="submit"
-                    className="w-full py-2 px-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                    className="w-full py-2 px-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                    title="वेब लिंक जोड़ें"
                   >
                     <Plus className="w-4 h-4 shrink-0" />
-                    <span>वेब लिंक जोड़ें</span>
+                    <span>जोड़ें</span>
                   </button>
                 </div>
               </div>
@@ -6460,6 +6470,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     <th className="p-3">पोर्टल / आर्टिकल नाम</th>
                     <th className="p-3">श्रेणी</th>
                     <th className="p-3">जोड़ी गई तारीख</th>
+                    <th className="p-3">ऑटो-डिलीट</th>
                     <th className="p-3">वेब URL</th>
                     <th className="p-3 text-center">स्थिति</th>
                     <th className="p-3 text-right">एक्शन</th>
@@ -6481,6 +6492,11 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300">
                           <Calendar className="w-3 h-3 text-cyan-400" />
                           <span>{s.addedDateFormatted || formatHindiDate(s.addedAt || s.createdAt)}</span>
+                        </span>
+                      </td>
+                      <td className="p-3 text-[10.5px] font-bold whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                          {(s as any).autoDeleteHours ? `⏱️ ${(s as any).autoDeleteHours} घंटे` : '♾️ स्थायी'}
                         </span>
                       </td>
                       <td className="p-3 font-mono text-[11px] text-slate-400 max-w-xs truncate">

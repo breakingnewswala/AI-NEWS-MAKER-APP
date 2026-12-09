@@ -231,7 +231,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   const [genShowRni, setGenShowRni] = useState<boolean>(true);
   const [applyHfToAllRatios, setApplyHfToAllRatios] = useState<boolean>(false);
   const [designSourceMode, setDesignSourceMode] = useState<'template' | 'custom_hf'>('template');
-  const [selectedEpaperCategory, setSelectedEpaperCategory] = useState<string>('all');
+  const [selectedEpaperCategory, setSelectedEpaperCategory] = useState<string>('classic_epaper');
   const [hfValidationMsg, setHfValidationMsg] = useState<string | null>(null);
 
   const [templates, setTemplates] = useState<EPaperTemplateItem[]>([]);
@@ -1283,24 +1283,38 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
+                    {(isAdmin || isMasterAdmin) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminSafeZone((v) => !v)}
+                        title="एडमिन सेफ ज़ोन"
+                        className={`p-1 rounded-lg border flex items-center justify-center cursor-pointer text-[10px] font-black ${
+                          showAdminSafeZone
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                            : 'bg-slate-800 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        🛡️
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={isExporting}
                       onClick={handleDownloadEpaper}
-                      className="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                      className="w-full py-1 px-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
                     >
                       {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
                       <span>डाउनलोड</span>
                     </button>
                   </div>
 
-                  <div className="flex-1 flex flex-col justify-between gap-1">
+                  <div className="flex-1 flex flex-col justify-between gap-0.5">
                     {STUDIO_STEPS.map((st) => (
                       <button
                         key={st.id}
                         type="button"
                         onClick={() => setActiveStep(st.id)}
-                        className={`w-full flex-1 px-2 py-1.5 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer flex items-center ${
+                        className={`w-full flex-1 px-1.5 py-1 rounded-md text-[9.5px] font-black text-left truncate transition cursor-pointer flex items-center ${
                           activeStep === st.id
                             ? 'bg-red-600 text-white shadow'
                             : 'bg-slate-900 text-slate-300 border border-slate-800'
@@ -1530,20 +1544,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         {loadingTemplates && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
                       </div>
 
-                      {/* 6 E-Paper Category Boxes + All */}
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedEpaperCategory('all')}
-                          className={`p-2 rounded-xl border text-left cursor-pointer transition ${
-                            selectedEpaperCategory === 'all'
-                              ? 'bg-amber-400/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/50'
-                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                          }`}
-                        >
-                          <div className="text-[11px] font-black truncate">📋 सभी श्रेणियां</div>
-                          <div className="text-[9.5px] text-slate-400">{sizeMatchedTemplates.length} फ्रेम्स</div>
-                        </button>
+                      {/* Compact Left-to-Right 6 E-Paper Category Strip (No 'सभी श्रेणियां') */}
+                      <div className="flex items-stretch gap-1.5 overflow-x-auto pb-1">
                         {EPAPER_FRAME_CATEGORIES.map((cat) => {
                           const catCount = sizeMatchedTemplates.filter(
                             (t) => inferEpaperCategory(t) === cat.id
@@ -1554,22 +1556,22 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                               key={cat.id}
                               type="button"
                               onClick={() => setSelectedEpaperCategory(cat.id)}
-                              className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                              className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-left cursor-pointer transition ${
                                 isCatActive
-                                  ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400/50'
+                                  ? 'bg-purple-600 border-purple-400 text-white shadow'
                                   : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                               }`}
                             >
-                              <div className="text-[11px] font-black truncate">{cat.label}</div>
-                              <div className="text-[9.5px] text-slate-400">{catCount} फ्रेम्स</div>
+                              <div className="text-[11px] font-black whitespace-nowrap">{cat.label}</div>
+                              <div className="text-[9px] opacity-80 whitespace-nowrap">{catCount} फ्रेम्स</div>
                             </button>
                           );
                         })}
                       </div>
 
                       {categoryFilteredTemplates.length === 0 ? (
-                        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 text-center">
-                          {activeRatioKey} साइज़ में इस श्रेणी के लिए कोई टेम्पलेट नहीं मिला। "सभी श्रेणियां" या "कस्टम हेडर/फुटर अपलोड" चुनें।
+                        <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 text-center">
+                          {activeRatioKey} साइज़ में इस श्रेणी के लिए कोई टेम्पलेट नहीं मिला। अन्य श्रेणी या "कस्टम हेडर/फुटर अपलोड" चुनें।
                         </div>
                       ) : (
                       <div className="flex lg:grid lg:grid-cols-2 gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -1731,33 +1733,18 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     )}
 
                     <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => updateCard({ showDate: card.showDate === false })}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
-                            card.showDate !== false
-                              ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
-                              : 'bg-slate-950 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          <span>📅 दिनांक:</span>
-                          <span>{card.showDate !== false ? 'ON' : 'OFF'}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => updateCard({ epaperShowRni: card.epaperShowRni === false })}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
-                            card.epaperShowRni !== false
-                              ? 'bg-sky-950/50 border-sky-500/60 text-sky-300'
-                              : 'bg-slate-950 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          <span>🏷️ RNI नंबर:</span>
-                          <span>{card.epaperShowRni !== false ? 'ON' : 'OFF'}</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateCard({ showDate: card.showDate === false })}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+                          card.showDate !== false
+                            ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
+                            : 'bg-slate-950 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        <span>📅 दिनांक:</span>
+                        <span>{card.showDate !== false ? 'ON' : 'OFF'}</span>
+                      </button>
 
                       <button
                         type="button"
