@@ -2213,7 +2213,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
     }
 
     // WhatsApp verification check
-    const cleanDigits = primaryMobileNumber.replace(/\D/g, '').slice(-10);
+    const cleanDigits = (primaryMobileNumber || subscription.primaryMobile || verifiedWhatsappNumber || '').replace(/\D/g, '').slice(-10);
     if (!subscription.isMobileLocked) {
       if (!cleanDigits || cleanDigits.length !== 10) {
         setSetupWizardStep(1);
@@ -2539,8 +2539,54 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(220,38,38,0.25),rgba(255,255,255,0))] pointer-events-none" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_60%_at_50%_120%,rgba(245,158,11,0.18),rgba(255,255,255,0))] pointer-events-none" />
 
+      {/* Low-Opacity News Studio / Editorial Showcase Background */}
+      <div className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-[0.06] flex flex-col justify-between p-6 sm:p-10">
+        <div className="flex items-center justify-between gap-6">
+          <div className="flex items-center gap-3 border border-amber-400/50 rounded-2xl px-4 py-3 bg-slate-900/60">
+            <img src="/assets/ai_news_maker_logo.png" alt="" className="w-10 h-10 rounded-xl object-cover" />
+            <div className="text-left">
+              <div className="text-sm font-black tracking-wider text-white">AI NEWS MAKER STUDIO</div>
+              <div className="text-[11px] font-bold text-amber-300">2 मिनट में ब्रेकिंग न्यूज़ ग्राफ़िक व वीडियो</div>
+            </div>
+          </div>
+          <div className="hidden md:flex items-center gap-3 border border-red-400/50 rounded-2xl px-4 py-3 bg-slate-900/60">
+            <Tv className="w-8 h-8 text-red-400" />
+            <div className="text-left">
+              <div className="text-sm font-black text-white">LIVE NEWSROOM &amp; REELS</div>
+              <div className="text-[11px] font-bold text-slate-300">9:16 • 4:5 • 1:1 • 16:9 ऑटो एक्सपोर्ट</div>
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 my-auto">
+          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+            <div className="text-xs font-black text-amber-300">📸 ग्राफ़िक न्यूज़ कार्ड्स</div>
+            <div className="text-[10px] text-slate-300">ब्रेकिंग • बयानबाज़ी • सुविचार • स्पेशल फ्रेम</div>
+          </div>
+          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+            <div className="text-xs font-black text-red-300">🎬 वीडियो व रील्स स्टूडियो</div>
+            <div className="text-[10px] text-slate-300">रिपोर्टर वीडियो • टिकर • लोकेशन बैज</div>
+          </div>
+          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+            <div className="text-xs font-black text-purple-300">📰 WhatsApp ई-पेपर</div>
+            <div className="text-[10px] text-slate-300">2-कॉलम अखबार कटिंग • RNI व कस्टम मास्टहेड</div>
+          </div>
+          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+            <div className="text-xs font-black text-emerald-300">🎙️ रिपोर्टर व चैनल डेस्क</div>
+            <div className="text-[10px] text-slate-300">कस्टम लोगो • वॉटरमार्क • ऑटो कैप्शन</div>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-6">
+          <div className="border border-slate-500/40 rounded-2xl px-4 py-2.5 text-xs font-black text-slate-200">
+            ⚡ AI हेडलाइन + ऑटो हिंदी ट्रांसलेशन
+          </div>
+          <div className="hidden md:block border border-slate-500/40 rounded-2xl px-4 py-2.5 text-xs font-black text-slate-200">
+            🌐 भारत के 5,000+ डिजिटल न्यूज़ चैनलों व पत्रकारों की पसंद
+          </div>
+        </div>
+      </div>
+
       {/* Main Centered Container */}
-      <main className="relative z-10 w-full max-w-2xl sm:max-w-3xl flex flex-col items-center text-center my-auto">
+      <main className={`relative z-10 w-full flex flex-col items-center text-center my-auto ${currentStep === 2 ? 'max-w-7xl px-1 sm:px-2' : 'max-w-2xl sm:max-w-3xl'}`}>
         {/* ============================================================== */}
         {/* STEP 1: MULTI-TIER LOGIN / SIGN UP SCREEN (Google, Admin, Reporter) */}
         {/* ============================================================== */}
@@ -2921,30 +2967,30 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
         {/* STEP 2: CHANNEL & REPORTER DETAILS SETUP SCREEN                */}
         {/* ============================================================== */}
         {currentStep === 2 && (
-          <div className="w-full max-w-6xl text-left animate-in fade-in slide-in-from-bottom-3 duration-300">
-            {/* Desktop 2-Column Responsive Layout for No-Scroll Formula */}
+          <div className="w-full max-w-7xl text-left animate-in fade-in slide-in-from-bottom-3 duration-300">
+            {/* Desktop 2-Column Responsive Layout for Balanced No-Scroll Formula */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              {/* Left Column: AI News Maker Brand Panel & 7-Day PRO Trial Overview (Desktop Only - Static & Richly Populated) */}
+              {/* Left Column: AI News Maker Brand Panel & 3-Day VIP Trial Overview */}
               <div className="hidden lg:flex lg:col-span-4 flex-col justify-between bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border border-amber-500/40 rounded-3xl p-5 shadow-2xl relative overflow-hidden">
-                <div className="space-y-3.5 relative z-10">
-                  {/* Glowing Logo & Brand Title */}
+                <div className="space-y-3 relative z-10">
+                  {/* Glowing Full-Size Logo & Brand Title */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative w-12 h-12 rounded-2xl bg-white border-2 border-amber-400 p-0.5 overflow-hidden shrink-0 shadow-lg shadow-amber-500/20">
+                      <div className="relative w-14 h-14 rounded-2xl bg-white border-2 border-amber-400 p-0.5 overflow-hidden shrink-0 shadow-lg shadow-amber-500/20">
                         <img
                           src="/assets/ai_news_maker_logo.png"
                           alt="Logo"
-                          className="w-full h-full object-cover rounded-xl"
+                          className="w-full h-full object-contain rounded-xl"
                           onError={(e) => {
                             (e.currentTarget as HTMLElement).style.display = 'none';
                           }}
                         />
                       </div>
                       <div className="min-w-0">
-                        <h2 className="text-base font-black text-white tracking-wide truncate">
+                        <h2 className="text-base xl:text-lg font-black text-white tracking-wide whitespace-nowrap">
                           AI NEWS MAKER
                         </h2>
-                        <span className="text-[10px] text-amber-400 font-bold block truncate">
+                        <span className="text-[11px] text-amber-400 font-bold block whitespace-nowrap">
                           स्मार्ट डिजिटल न्यूज़ स्टूडियो
                         </span>
                       </div>
@@ -3241,10 +3287,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       <Tv className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="font-black text-xs sm:text-sm text-white leading-snug">
+                      <div className="font-black text-xs sm:text-sm text-white leading-tight whitespace-nowrap truncate">
                         समाचार चैनल के रूप में
                       </div>
-                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                      <p className="text-[11px] text-slate-300 mt-1 leading-snug line-clamp-2">
                         अपने न्यूज़ चैनल, डिजिटल पोर्टल या मीडिया संस्थान की पहचान के साथ खाता बनाएँ।
                       </p>
                     </div>
@@ -3263,10 +3309,10 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       <User className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="font-black text-xs sm:text-sm text-white leading-snug">
+                      <div className="font-black text-xs sm:text-sm text-white leading-tight whitespace-nowrap truncate">
                         पत्रकार / रिपोर्टर के रूप में
                       </div>
-                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                      <p className="text-[11px] text-slate-300 mt-1 leading-snug line-clamp-2">
                         अपनी व्यक्तिगत पत्रकार पहचान के साथ समाचार एवं रिपोर्टिंग संबंधी कार्यों के लिए खाता बनाएँ।
                       </p>
                     </div>
@@ -3618,8 +3664,8 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           setStep2ErrorMsg('⚠️ कृपया अपना पद / पत्रकारिता परिचय दर्ज करें।');
                           return;
                         }
-                        const cleanDigits = primaryMobileNumber.replace(/\D/g, '').slice(-10);
-                        if (!cleanDigits || cleanDigits.length !== 10) {
+                        const cleanDigits = (primaryMobileNumber || subscription.primaryMobile || verifiedWhatsappNumber || '').replace(/\D/g, '').slice(-10);
+                        if (!subscription.isMobileLocked && (!cleanDigits || cleanDigits.length !== 10)) {
                           setStep2ErrorMsg('⚠️ कृपया आगे बढ़ने के लिए अपना वैध 10-अंकों का WhatsApp नंबर दर्ज करें।');
                           return;
                         }

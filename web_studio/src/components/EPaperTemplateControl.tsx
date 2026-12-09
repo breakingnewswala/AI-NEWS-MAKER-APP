@@ -36,6 +36,7 @@ export const EPaperTemplateControl: React.FC<EPaperTemplateControlProps> = ({
   const [loading, setLoading] = useState(false);
   const [activeStatusTab, setActiveStatusTab] = useState<'published' | 'test_frames'>('published');
   const [selectedRatio, setSelectedRatio] = useState<'all' | '4:5' | '16:9' | '9:16' | '1:1'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -70,9 +71,36 @@ export const EPaperTemplateControl: React.FC<EPaperTemplateControlProps> = ({
 
   const displayedTemplates = useMemo(() => {
     const base = activeStatusTab === 'test_frames' && isMasterAdmin ? testTemplates : publishedTemplates;
-    if (selectedRatio === 'all') return base;
-    return base.filter((t) => t.aspectRatio === selectedRatio);
-  }, [activeStatusTab, isMasterAdmin, testTemplates, publishedTemplates, selectedRatio]);
+    return base.filter((t) => {
+      if (selectedRatio !== 'all' && t.aspectRatio !== selectedRatio) return false;
+      if (selectedCategory !== 'all' && (t.category || 'classic_epaper') !== selectedCategory) return false;
+      return true;
+    });
+  }, [activeStatusTab, isMasterAdmin, testTemplates, publishedTemplates, selectedRatio, selectedCategory]);
+
+  const handleSetPlanTier = async (tpl: any, nextTier: string) => {
+    setBusyId(tpl.id);
+    setStatusMsg(null);
+    try {
+      const resp = await fetch(getApiUrl('/api/epaper-templates'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          ...tpl,
+          assignedPlanTier: nextTier,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.success) throw new Error(data?.error || 'अपडेट विफल');
+      if (Array.isArray(data.templates)) setTemplates(data.templates);
+      window.dispatchEvent(new CustomEvent('epaper_templates_updated'));
+      setStatusMsg(`✅ "${tpl.name}" अब ${nextTier ? nextTier.toUpperCase() : 'सभी प्लान'} के लिए एलोकेट हो गया!`);
+    } catch (err: any) {
+      setStatusMsg(`❌ ${err?.message || 'त्रुटि'}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleSetApprovalStatus = async (tpl: any, nextStatus: 'APPROVED' | 'TESTING') => {
     setBusyId(tpl.id);
@@ -189,7 +217,7 @@ export const EPaperTemplateControl: React.FC<EPaperTemplateControlProps> = ({
         </div>
       </div>
 
-      {/* Size Filter Bar */}
+      {/* Size & Category Filter Bar */}
       <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/80 border border-slate-800 rounded-xl p-2">
         <span className="text-[11px] font-black text-slate-400 px-1.5">साइज़ फ़िल्टर:</span>
         {(
@@ -212,6 +240,35 @@ export const EPaperTemplateControl: React.FC<EPaperTemplateControlProps> = ({
             }`}
           >
             {r.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/80 border border-slate-800 rounded-xl p-2">
+        <span className="text-[11px] font-black text-slate-400 px-1.5">कैटेगरी फ़िल्टर:</span>
+        <button
+          type="button"
+          onClick={() => setSelectedCategory('all')}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition border ${
+            selectedCategory === 'all'
+              ? 'bg-purple-600 text-white border-purple-400'
+              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          सभी श्रेणियाँ
+        </button>
+        {EPAPER_FRAME_CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            onClick={() => setSelectedCategory(cat.id)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition border ${
+              selectedCategory === cat.id
+                ? 'bg-purple-600 text-white border-purple-400'
+                : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            {cat.label}
           </button>
         ))}
       </div>
@@ -263,6 +320,23 @@ export const EPaperTemplateControl: React.FC<EPaperTemplateControlProps> = ({
                   </div>
                   {tpl.description && (
                     <p className="text-[11px] text-slate-400 line-clamp-2">{tpl.description}</p>
+                  )}
+                  {isMasterAdmin && !tpl.isFixed && (
+                    <div className="pt-1 flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-slate-400 shrink-0">प्लान एलोकेशन:</span>
+                      <select
+                        value={tpl.assignedPlanTier || ''}
+                        disabled={busyId === tpl.id}
+                        onChange={(e) => handleSetPlanTier(tpl, e.target.value)}
+                        className="flex-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[10.5px] font-bold text-amber-300 cursor-pointer"
+                      >
+                        <option value="">सभी प्लान (All Plans)</option>
+                        <option value="basic">Basic</option>
+                        <option value="advance">Advance</option>
+                        <option value="professional">Pro</option>
+                        <option value="ultra">VIP Desk</option>
+                      </select>
+                    </div>
                   )}
                 </div>
 

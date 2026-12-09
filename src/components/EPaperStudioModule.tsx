@@ -229,6 +229,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   const [genShowRni, setGenShowRni] = useState<boolean>(true);
   const [applyHfToAllRatios, setApplyHfToAllRatios] = useState<boolean>(false);
   const [designSourceMode, setDesignSourceMode] = useState<'template' | 'custom_hf'>('template');
+  const [selectedEpaperCategory, setSelectedEpaperCategory] = useState<string>('all');
   const [hfValidationMsg, setHfValidationMsg] = useState<string | null>(null);
 
   const [templates, setTemplates] = useState<EPaperTemplateItem[]>([]);
@@ -436,10 +437,25 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     });
   }, [templates, isAdmin, currentUser, userPlanTier]);
 
+  const inferEpaperCategory = (tpl: EPaperTemplateItem): string => {
+    if (tpl.category) return tpl.category;
+    const idLower = String(tpl.id || '').toLowerCase();
+    if (idLower.includes('inset')) return 'inset_highlights';
+    if (idLower.includes('story') || tpl.aspectRatio === '9:16') return 'story_edition';
+    if (idLower.includes('digest') || tpl.aspectRatio === '1:1') return 'digest_square';
+    if (idLower.includes('wide') || tpl.aspectRatio === '16:9') return 'breaking_bulletin';
+    return 'classic_epaper';
+  };
+
   const sizeMatchedTemplates = useMemo(() => {
     const curRatio = card.aspectRatio || '4:5';
     return userVisibleTemplates.filter((tpl) => tpl.aspectRatio === curRatio);
   }, [userVisibleTemplates, card.aspectRatio]);
+
+  const categoryFilteredTemplates = useMemo(() => {
+    if (selectedEpaperCategory === 'all') return sizeMatchedTemplates;
+    return sizeMatchedTemplates.filter((tpl) => inferEpaperCategory(tpl) === selectedEpaperCategory);
+  }, [sizeMatchedTemplates, selectedEpaperCategory]);
 
   useEffect(() => {
     if (isAdmin) return;
@@ -568,29 +584,40 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
         updatedAt: Date.now(),
       };
     });
-    setStatusMsg(`✅ टेम्पलेट "${tpl.name}" (${tpl.aspectRatio}) लागू किया गया`);
-    setTimeout(() => setStatusMsg(null), 3000);
+  };
+
+  const stripHashtagsForEpaper = (text: string): string => {
+    if (!text) return '';
+    return text
+      .replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
   };
 
   const applyHomeFeedPost = (post: any) => {
     const title = String(post?.title || post?.headline || '').trim();
-    const desc = String(post?.description || post?.summary || post?.content || '').trim();
+    const rawDesc = String(post?.description || post?.summary || post?.content || '').trim();
+    const cleanDesc = stripHashtagsForEpaper(rawDesc);
     const imgUrl = String(post?.imageUrl || post?.image || '').trim();
     const loc = String(post?.location || post?.city || post?.district || 'भोपाल').trim();
+    const captionWithTags = String(
+      post?.approvedCaptionShort || post?.captionShort || post?.approvedCaptionDetailed || post?.captionDetailed || rawDesc || title
+    ).trim();
     updateCard({
       headline: title || card.headline,
       epaperHeadline: title || card.epaperHeadline,
       epaperSubHeadline: post?.subtitle || post?.category || '',
       epaperCity: loc.split(',')[0].trim() || 'भोपाल',
       location: loc,
-      epaperArticleBody: desc || card.epaperArticleBody,
+      epaperArticleBody: cleanDesc || card.epaperArticleBody,
+      caption: captionWithTags || card.caption,
       images: {
         ...card.images,
         main: imgUrl || card.images?.main || '/assets/sample_news_bus.svg',
       },
     });
     setShowFeedPicker(false);
-    setStatusMsg('✅ होम फ़ीड की खबर ई-पेपर में लोड हो गई');
+    setStatusMsg('✅ खबर ई-पेपर में लोड हो गई (स्क्रिप्ट से #हैशटैग हटा दिए गए)');
     setTimeout(() => setStatusMsg(null), 3000);
   };
 
@@ -872,8 +899,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
 
   return (
     <div className="p-2.5 sm:p-5 border-t border-slate-800 bg-slate-950/80 space-y-3 sm:space-y-4 text-left overflow-x-clip">
-      {/* Top Header Bar: Clean Hindi Header + Desktop Generator Switch */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+      {/* Top Header Bar: Hidden on Mobile so Mobile opens directly to Sticky Size Selector */}
+      <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
         <div>
           <h4 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
             <Newspaper className="w-5 h-5 text-amber-400 shrink-0" />
@@ -1185,10 +1212,10 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                 </div>
               </div>
             ) : (
-              /* 4:5 Portrait or 9:16 Story -> ~68% Left Preview + ~32% Right Editor Steps */
+              /* 4:5 Portrait or 9:16 Story -> Flush-Left Preview + Full-Height Right Editor Steps */
               <div className="flex items-stretch gap-2">
-                <div className="w-[66%] shrink-0 flex flex-col justify-center">
-                  <div className={card.aspectRatio === '9:16' ? 'max-w-[175px] mx-auto w-full' : 'w-full'}>
+                <div className={`${card.aspectRatio === '9:16' ? 'w-[55%]' : 'w-[64%]'} shrink-0 flex flex-col justify-start`}>
+                  <div className="w-full">
                     <EPaperLiveCanvas card={card} compact={false} />
                   </div>
                   <div className="text-[9px] text-center text-amber-300 font-bold mt-1 truncate">
@@ -1196,8 +1223,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   </div>
                 </div>
 
-                <div className="w-[34%] min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="space-y-1">
+                <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="space-y-1 shrink-0">
                     <div className="flex items-center justify-between gap-1">
                       <button
                         type="button"
@@ -1248,19 +1275,19 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     </button>
                   </div>
 
-                  <div className="space-y-1 flex-1 flex flex-col justify-center">
+                  <div className="flex-1 flex flex-col justify-between gap-1">
                     {STUDIO_STEPS.map((st) => (
                       <button
                         key={st.id}
                         type="button"
                         onClick={() => setActiveStep(st.id)}
-                        className={`w-full px-2 py-1.5 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer ${
+                        className={`w-full flex-1 px-2 py-1.5 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer flex items-center ${
                           activeStep === st.id
                             ? 'bg-red-600 text-white shadow'
                             : 'bg-slate-900 text-slate-300 border border-slate-800'
                         }`}
                       >
-                        {st.shortLabel}
+                        <span className="truncate">{st.shortLabel}</span>
                       </button>
                     ))}
                   </div>
@@ -1387,7 +1414,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
 
                 {activeStep === 1 ? (
                   <div className="space-y-4">
-                    <div className="space-y-1.5">
+                    <div className="hidden lg:block space-y-1.5">
                       <label className="text-xs font-bold text-slate-300 block">
                         1. कैनवास साइज़ चुनें (4:5 • 16:9 • 9:16 • 1:1):
                       </label>
@@ -1455,21 +1482,59 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     </div>
 
                     {designSourceMode === 'template' ? (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                           <LayoutTemplate className="w-4 h-4" />
-                          <span>2. {activeRatioKey} ई-पेपर टेम्पलेट चुनें ({sizeMatchedTemplates.length} उपलब्ध):</span>
+                          <span>2. {activeRatioKey} ई-पेपर श्रेणियां व टेम्पलेट चुनें ({categoryFilteredTemplates.length} उपलब्ध):</span>
                         </span>
                         {loadingTemplates && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
                       </div>
-                      {sizeMatchedTemplates.length === 0 ? (
+
+                      {/* 6 E-Paper Category Boxes + All */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEpaperCategory('all')}
+                          className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                            selectedEpaperCategory === 'all'
+                              ? 'bg-amber-400/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/50'
+                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="text-[11px] font-black truncate">📋 सभी श्रेणियां</div>
+                          <div className="text-[9.5px] text-slate-400">{sizeMatchedTemplates.length} फ्रेम्स</div>
+                        </button>
+                        {EPAPER_FRAME_CATEGORIES.map((cat) => {
+                          const catCount = sizeMatchedTemplates.filter(
+                            (t) => inferEpaperCategory(t) === cat.id
+                          ).length;
+                          const isCatActive = selectedEpaperCategory === cat.id;
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => setSelectedEpaperCategory(cat.id)}
+                              className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                                isCatActive
+                                  ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400/50'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="text-[11px] font-black truncate">{cat.label}</div>
+                              <div className="text-[9.5px] text-slate-400">{catCount} फ्रेम्स</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {categoryFilteredTemplates.length === 0 ? (
                         <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 text-center">
-                          {activeRatioKey} साइज़ के लिए कोई टेम्पलेट नहीं मिला। "कस्टम हेडर/फुटर अपलोड" चुनें या ई-पेपर जनरेटर से नया टेम्पलेट बनाएं।
+                          {activeRatioKey} साइज़ में इस श्रेणी के लिए कोई टेम्पलेट नहीं मिला। "सभी श्रेणियां" या "कस्टम हेडर/फुटर अपलोड" चुनें।
                         </div>
                       ) : (
                       <div className="flex lg:grid lg:grid-cols-2 gap-2 overflow-x-auto no-scrollbar pb-1">
-                        {sizeMatchedTemplates.map((tpl) => {
+                        {categoryFilteredTemplates.map((tpl) => {
                           const active = card.epaperTemplateId === tpl.id;
                           return (
                             <div
@@ -1669,69 +1734,6 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   </div>
                 ) : activeStep === 2 ? (
                   <div className="space-y-4">
-                    <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-sky-300 flex items-center gap-1.5">
-                          <Search className="w-4 h-4" />
-                          <span>प्री-पब्लिश्ड ई-पेपर खबरें (📰 ई-पेपर एडिशन टैग्ड):</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowFeedPicker(!showFeedPicker)}
-                          className="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-[11px] font-black cursor-pointer"
-                        >
-                          {showFeedPicker ? 'बंद करें' : 'खबरें देखें'}
-                        </button>
-                      </div>
-
-                      {showFeedPicker && (
-                        <div className="space-y-2 pt-1">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={feedSearch}
-                              onChange={(e) => setFeedSearch(e.target.value)}
-                              placeholder="खबर या शहर का नाम खोजें..."
-                              className="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:border-sky-400 focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={loadHomeFeed}
-                              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
-                            >
-                              <RefreshCw className={`w-3.5 h-3.5 ${loadingFeed ? 'animate-spin' : ''}`} />
-                            </button>
-                          </div>
-                          <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
-                            {filteredPosts.length === 0 ? (
-                              <p className="text-[11px] text-slate-400 text-center py-3">
-                                कोई प्री-पब्लिश्ड व "📰 ई-पेपर एडिशन" टैग वाली खबर नहीं मिली। न्यूज़ एडिट में जाकर खबर को प्री-पब्लिश करें और ई-पेपर टैग जोड़ें।
-                              </p>
-                            ) : (
-                              filteredPosts.map((p, idx) => (
-                                <button
-                                  key={p.id || idx}
-                                  type="button"
-                                  onClick={() => applyHomeFeedPost(p)}
-                                  className="w-full p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left flex items-center gap-2.5 cursor-pointer"
-                                >
-                                  {p.imageUrl && (
-                                    <img src={p.imageUrl} alt="" className="w-9 h-9 rounded object-cover shrink-0" />
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-xs font-bold text-white truncate">{p.title}</p>
-                                    <p className="text-[10px] text-slate-400 truncate">
-                                      {p.location || p.category || 'ताज़ा समाचार'}
-                                    </p>
-                                  </div>
-                                </button>
-                              ))
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
                     <EPaperJacketEditor card={card} onChange={updateCard} activeSection="ai-pressnote" hideInternalTabs={true} />
                   </div>
                 ) : activeStep === 3 ? (
@@ -1782,6 +1784,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           <DynamicFrameGeneratorModal
             isOpen={true}
             inline={true}
+            lockMode={true}
             initialMode="epaper"
             currentUser={currentUser}
             onClose={() => setSubMode('studio')}

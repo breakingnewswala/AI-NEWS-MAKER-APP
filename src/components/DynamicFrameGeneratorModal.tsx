@@ -218,6 +218,7 @@ interface DynamicFrameGeneratorModalProps {
   initialNewsFrameCategory?: NewsFrameCategory;
   currentUser?: any;
   inline?: boolean;
+  lockMode?: boolean;
 }
 
 // Revised 8-Step Wizard Order
@@ -401,6 +402,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   initialNewsFrameCategory,
   currentUser,
   inline = false,
+  lockMode = false,
 }) => {
   // Mobile Screen Detection
   const [isMobileScreen, setIsMobileScreen] = useState(false);
@@ -430,10 +432,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   // Wizard Stage: Open directly at canvas_marking if editing existing frame
   const [currentStage, setCurrentStage] = useState<WizardStage>(initialFrame ? 'canvas_marking' : 'upload_aspect');
 
-  // Generator Mode: Photo vs Video
+  // Generator Mode: Photo vs Video vs E-Paper
   const [generatorMode, setGeneratorMode] = useState<FrameMode>(
     initialFrame?.frameMode || initialMode || 'photo'
   );
+  useEffect(() => {
+    if ((lockMode || inline) && initialMode) {
+      setGeneratorMode(initialMode);
+    }
+  }, [lockMode, inline, initialMode]);
 
   // Stage 1: Dual Upload & Ratio Selection
   const [sampleImage, setSampleImage] = useState<string>(initialFrame?.sampleReferenceUrl || '');
@@ -3936,8 +3943,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             </div>
           </div>
 
-          {/* Mode Switcher in Header */}
+          {/* Mode Switcher in Header (Hidden when locked to a single Studio tab) */}
           <div className="flex items-center gap-2">
+            {!(lockMode || inline) && (
             <div className="bg-slate-950 p-1 rounded-xl border border-slate-700 flex items-center gap-1">
               <button
                 type="button"
@@ -3978,6 +3986,7 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
                 ई-पेपर फ्रेम
               </button>
             </div>
+            )}
 
             {!inline && (
               <button

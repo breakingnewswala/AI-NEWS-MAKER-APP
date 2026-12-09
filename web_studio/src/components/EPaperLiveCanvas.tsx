@@ -121,10 +121,13 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
 
   const heightMode = card.epaperPhotoHeightMode || 'normal';
   const isWide = card.aspectRatio === '16:9';
+  const isStory = card.aspectRatio === '9:16';
   const topPhotoHeightClass = compact
     ? 'h-8'
     : isWide
     ? heightMode === 'compact' ? 'h-12' : 'h-16'
+    : isStory
+    ? heightMode === 'compact' ? 'h-20' : heightMode === 'tall' ? 'h-36' : heightMode === 'extra-tall' ? 'h-40' : 'h-28'
     : heightMode === 'compact'
     ? 'h-16'
     : heightMode === 'tall'
@@ -167,16 +170,13 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
       className={`relative w-full ${aspectClass} overflow-hidden rounded-lg shadow-2xl border border-neutral-300 flex flex-col justify-between select-none`}
       style={{ backgroundColor: paperBg, fontFamily, color: '#111827' }}
     >
-      {/* 1. TOP HEADER ZONE (CUSTOM PNG FULL-FILL OR NEWSPAPER MASTHEAD PRESETS) */}
+      {/* 1. TOP HEADER ZONE (CUSTOM PNG NATURAL ASPECT OR NEWSPAPER MASTHEAD PRESETS) */}
       {headerUrl ? (
-        <div
-          className="w-full shrink-0 overflow-hidden bg-white"
-          style={{ height: isWide ? (compact ? '13%' : '12%') : (compact ? '16%' : '15%') }}
-        >
+        <div className="w-full shrink-0 overflow-hidden bg-white">
           <img
             src={headerUrl}
             alt="E-Paper Header"
-            className="w-full h-full object-fill block"
+            className="w-full h-auto max-h-24 object-contain block"
           />
         </div>
       ) : (
@@ -463,16 +463,13 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
         ))}
       </div>
 
-      {/* 4. BOTTOM FOOTER ZONE (CUSTOM PNG FULL-FILL OR NEWSPAPER FOOTER PRESETS) */}
+      {/* 4. BOTTOM FOOTER ZONE (CUSTOM PNG NATURAL ASPECT OR NEWSPAPER FOOTER PRESETS) */}
       {footerUrl ? (
-        <div
-          className="w-full shrink-0 mt-auto overflow-hidden bg-white"
-          style={{ height: isWide ? (compact ? '10%' : '9%') : (compact ? '12%' : '11%') }}
-        >
+        <div className="w-full shrink-0 mt-auto overflow-hidden bg-white">
           <img
             src={footerUrl}
             alt="E-Paper Footer"
-            className="w-full h-full object-fill block"
+            className="w-full h-auto max-h-16 object-contain block"
           />
         </div>
       ) : (

@@ -4062,6 +4062,8 @@ export default function App() {
     if (mode !== 'video') {
       setIsVideoStudioFocusedDownload(false);
     }
+    setPhotoStudioSubMode('studio');
+    setVideoStudioSubMode('studio');
     studioModeRef.current = mode;
     setStudioMode(mode);
     try {
@@ -6165,7 +6167,7 @@ export default function App() {
                 }`}
               >
                 <Newspaper className="w-3.5 h-3.5 shrink-0" />
-                <span>ई-पेपर</span>
+                <span>ई-पेपर स्टूडियो</span>
               </button>
             </div>
           </div>
@@ -6215,7 +6217,7 @@ export default function App() {
                 }`}
               >
                 <Newspaper className="w-3 h-3 shrink-0" />
-                <span>ई-पेपर</span>
+                <span>ई-पेपर स्टूडियो</span>
               </button>
             </div>
           </div>
@@ -6244,7 +6246,7 @@ export default function App() {
             <ErrorBoundary fallbackTitle="वीडियो स्टूडियो लोड करने में समस्या आई">
               <div className="w-full space-y-3">
                 {isUserMasterAdmin(currentUser) && (
-                  <div className="max-w-[1560px] mx-auto flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
+                  <div className="hidden lg:flex max-w-[1560px] mx-auto flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
                     <div className="flex items-center gap-2 text-xs font-black text-white">
                       <Film className="w-4 h-4 text-red-400" />
                       <span>वीडियो न्यूज़ स्टूडियो</span>
@@ -6286,6 +6288,7 @@ export default function App() {
                       <DynamicFrameGeneratorModal
                         isOpen={true}
                         inline={true}
+                        lockMode={true}
                         initialMode="video"
                         currentUser={currentUser}
                         onClose={() => setVideoStudioSubMode('studio')}
@@ -6324,7 +6327,7 @@ export default function App() {
             <ErrorBoundary fallbackTitle="ग्राफिक स्टूडियो लोड करने में समस्या आई">
               <>
               {isUserMasterAdmin(currentUser) && (
-                <div className="max-w-[1560px] mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
+                <div className="hidden lg:flex max-w-[1560px] mx-auto mb-3 flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
                   <div className="flex items-center gap-2 text-xs font-black text-white">
                     <Palette className="w-4 h-4 text-amber-400" />
                     <span>फोटो न्यूज़ स्टूडियो</span>
@@ -6366,6 +6369,7 @@ export default function App() {
                     <DynamicFrameGeneratorModal
                       isOpen={true}
                       inline={true}
+                      lockMode={true}
                       initialMode="photo"
                       currentUser={currentUser}
                       onClose={() => setPhotoStudioSubMode('studio')}

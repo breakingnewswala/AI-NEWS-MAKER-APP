@@ -939,63 +939,66 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
 
           {step === 4 && (
             <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <div className="font-black text-amber-300 flex items-center gap-1.5">
-                  <Users className="w-4 h-4" />
-                  <span>प्लान व यूज़र असाइनमेंट (वैकल्पिक — खाली छोड़ें यदि सभी के लिए हो):</span>
+              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
+                <div className="font-black text-amber-300 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4" />
+                    <span>ई-पेपर कैटेगरी चुनें व पब्लिश करें:</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-bold">
+                    प्लान आवंटन: प्रोफ़ाइल → ई-पेपर टेम्पलेट कंट्रोल
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { id: '', label: 'सभी प्लान' },
-                    { id: 'basic', label: 'Basic' },
-                    { id: 'advance', label: 'Advance' },
-                    { id: 'professional', label: 'Pro' },
-                    { id: 'ultra', label: 'VIP Desk' },
-                  ].map((p) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {EPAPER_FRAME_CATEGORIES.map((cat) => (
                     <button
-                      key={p.id}
+                      key={cat.id}
                       type="button"
-                      onClick={() => {
-                        setAssignedPlanTier(p.id);
-                        setUserPlanFilter((p.id || 'all') as any);
-                      }}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer border ${
-                        assignedPlanTier === p.id
-                          ? 'bg-purple-600 text-white border-purple-400'
-                          : 'bg-slate-950 text-slate-400 border-slate-800'
+                      onClick={() => setCategory(cat.id)}
+                      className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                        category === cat.id
+                          ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      {p.label}
+                      <div className="text-[11px] font-black">{cat.label}</div>
+                      <div className="text-[9.5px] text-slate-400 truncate">{cat.desc}</div>
                     </button>
                   ))}
                 </div>
-                <input
-                  type="text"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="नाम या ईमेल से यूज़र खोजें..."
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                />
-                {filteredUsers.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-28 overflow-y-auto">
-                    {filteredUsers.map((u) => {
-                      const email = String(u?.email || '').toLowerCase();
-                      const isSel = assignedEmail === email;
-                      return (
-                        <button
-                          key={email}
-                          type="button"
-                          onClick={() => setAssignedEmail(isSel ? '' : email)}
-                          className={`p-1.5 rounded-lg border text-left text-[11px] truncate cursor-pointer ${
-                            isSel ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-slate-950 border-slate-800 text-slate-300'
-                          }`}
-                        >
-                          {u?.fullName || u?.name || email} ({email})
-                        </button>
-                      );
-                    })}
+                <div className="pt-1 space-y-1.5">
+                  <div className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-sky-400" />
+                    <span>विशिष्ट यूज़र ईमेल असाइन करें (वैकल्पिक):</span>
                   </div>
-                )}
+                  <input
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="नाम या ईमेल से यूज़र खोजें..."
+                    className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                  />
+                  {filteredUsers.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-24 overflow-y-auto">
+                      {filteredUsers.map((u) => {
+                        const email = String(u?.email || '').toLowerCase();
+                        const isSel = assignedEmail === email;
+                        return (
+                          <button
+                            key={email}
+                            type="button"
+                            onClick={() => setAssignedEmail(isSel ? '' : email)}
+                            className={`p-1.5 rounded-lg border text-left text-[11px] truncate cursor-pointer ${
+                              isSel ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-slate-950 border-slate-800 text-slate-300'
+                            }`}
+                          >
+                            {u?.fullName || u?.name || email} ({email})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-900 border border-amber-500/30 space-y-2">

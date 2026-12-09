@@ -1321,7 +1321,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-base font-black text-white">कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)</h4>
+                      <h4 className="text-base font-black text-white">A. कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)</h4>
                       <span className="px-2 py-0.5 text-[10px] bg-purple-500/20 text-purple-300 font-bold rounded-full border border-purple-500/40">
                         {frames.length} फ्रेम्स
                       </span>
@@ -1354,7 +1354,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 <div>
                   <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                     <ImageIcon className="w-4 h-4 text-purple-400" />
-                    कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)
+                    A. कस्टम फ्रेम्स लाइब्रेरी (4:5, 1:1, 9:16)
                   </h4>
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     अपनी बनाई या अपलोड की हुई कस्टम फ्रेम्स देखें, यूज़र प्रोफाइल को असाइन करें या सीधे स्टूडियो में लागू करें
@@ -1889,7 +1889,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 }`}
               >
                 <Layout className="w-3.5 h-3.5" />
-                <span className="text-[9.5px] font-bold leading-tight">A. ग्राफिक</span>
+                <span className="text-[9.5px] font-bold leading-tight">B. ग्राफिक</span>
               </button>
 
               <button
@@ -1908,7 +1908,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 }`}
               >
                 <Film className="w-3.5 h-3.5" />
-                <span className="text-[9.5px] font-bold leading-tight">B. वीडियो</span>
+                <span className="text-[9.5px] font-bold leading-tight">C. वीडियो</span>
               </button>
 
               <button
@@ -1927,7 +1927,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 }`}
               >
                 <Smartphone className="w-3.5 h-3.5" />
-                <span className="text-[9.5px] font-bold leading-tight">C. स्टोरी</span>
+                <span className="text-[9.5px] font-bold leading-tight">D. स्टोरी</span>
               </button>
 
               <button
@@ -1946,7 +1946,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span className="text-[9.5px] font-bold leading-tight">D. अप्रूवल</span>
+                <span className="text-[9.5px] font-bold leading-tight">F. अप्रूवल</span>
               </button>
 
               <button
@@ -1966,7 +1966,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span className="text-[9.5px] font-bold leading-tight">E. सेंट्रल एसेट</span>
+                <span className="text-[9.5px] font-bold leading-tight">G. सेंट्रल एसेट</span>
               </button>
 
               <button
@@ -1987,7 +1987,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 }`}
               >
                 <Layout className="w-3.5 h-3.5 text-purple-300" />
-                <span className="text-[11px] font-black leading-tight">📰 ई-पेपर टेम्पलेट कंट्रोल (साइज़ व टेस्ट मोड)</span>
+                <span className="text-[11px] font-black leading-tight">E. ई-पेपर टेम्पलेट कंट्रोल (साइज़ व टेस्ट मोड)</span>
               </button>
 
               <button
@@ -2007,7 +2007,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span className="text-[11px] font-black leading-tight">F. ग्राफिक फ्रेम जनरेटर (सुविचार • हेल्थ • टेक्स्ट ब्रेकिंग • बॉलीवुड • पैकेज)</span>
+                <span className="text-[11px] font-black leading-tight">H. ग्राफिक फ्रेम जनरेटर (सुविचार • हेल्थ • टेक्स्ट ब्रेकिंग • बॉलीवुड • पैकेज)</span>
               </button>
             </div>
             )}
@@ -2155,7 +2155,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-base font-black text-white">A. ग्राफिक टेम्पलेट कंट्रोल</h4>
+                    <h4 className="text-base font-black text-white">B. ग्राफिक टेम्पलेट कंट्रोल</h4>
                     <span className="px-2 py-0.5 text-[10px] bg-purple-500/20 text-purple-300 font-bold rounded-full border border-purple-500/40">
                       8 श्रेणियाँ • टियर एक्सेस
                     </span>
@@ -2214,7 +2214,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-base font-black text-white">B. वीडियो टेम्पलेट कंट्रोल</h4>
+                    <h4 className="text-base font-black text-white">C. वीडियो टेम्पलेट कंट्रोल</h4>
                     <span className="px-2 py-0.5 text-[10px] bg-amber-500/20 text-amber-300 font-bold rounded-full border border-amber-500/40">
                       9:16, 1:1, 4:3, 4:5 • कॉइन व टियर
                     </span>
@@ -2272,7 +2272,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-base font-black text-white">C. स्टोरी टेम्पलेट कंट्रोल</h4>
+                    <h4 className="text-base font-black text-white">D. स्टोरी टेम्पलेट कंट्रोल</h4>
                     <span className="px-2 py-0.5 text-[10px] bg-pink-500/20 text-pink-300 font-bold rounded-full border border-pink-500/40">
                       9:16 वर्टिकल स्टोरीज़ • एडमिन
                     </span>
@@ -2341,7 +2341,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-base font-black text-white">C2. ई-पेपर टेम्पलेट कंट्रोल (EPaperTemplateControl)</h4>
+                    <h4 className="text-base font-black text-white">E. ई-पेपर टेम्पलेट कंट्रोल (EPaperTemplateControl)</h4>
                     <span className="px-2 py-0.5 text-[10px] bg-purple-500/20 text-purple-300 font-bold rounded-full border border-purple-500/40">
                       4:5 • 16:9 • 9:16 • 1:1 • टेस्ट मोड → फाइनल
                     </span>
@@ -2409,7 +2409,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-base font-black text-white">D. रिपोर्टर कस्टम विज्ञापन अप्रूवल</h4>
+                    <h4 className="text-base font-black text-white">F. रिपोर्टर कस्टम विज्ञापन अप्रूवल</h4>
                     <span className="px-2 py-0.5 text-[10px] bg-indigo-500/20 text-indigo-300 font-bold rounded-full border border-indigo-500/40">
                       PRO & VIP DESK अप्रूवल • 4:5, 1:1, 9:16
                     </span>
@@ -2445,7 +2445,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-base font-black text-white">E. सेंट्रल एसेट लाइब्रेरीज़</h4>
+                      <h4 className="text-base font-black text-white">G. सेंट्रल एसेट लाइब्रेरीज़</h4>
                       <span className="px-2 py-0.5 text-[10px] bg-emerald-500/20 text-emerald-300 font-bold rounded-full border border-emerald-500/40">
                         लोकेशन बैज • स्टोरी कॉलआउट • सुविचार • कस्टम फुटर
                       </span>
@@ -2482,7 +2482,7 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-base font-black text-white">F. ग्राफिक फ्रेम जनरेटर</h4>
+                      <h4 className="text-base font-black text-white">H. ग्राफिक फ्रेम जनरेटर</h4>
                       <span className="px-2 py-0.5 text-[10px] bg-rose-500/20 text-rose-300 font-bold rounded-full border border-rose-500/40">
                         सुविचार • हेल्थ • टेक्स्ट ब्रेकिंग • बॉलीवुड • पैकेज फ्रेम
                       </span>

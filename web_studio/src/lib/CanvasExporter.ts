@@ -1270,7 +1270,10 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
     ctx.textAlign = 'right';
     ctx.fillText('EXCLUSIVE', width - 36, 32);
   } else if (card.showMasterBranding === false) {
-    const activeHeaderPng = getActiveHeaderPng(card);
+    const activeHeaderPng =
+      card.frameDesign === 'jacket-epaper' && (card as any).epaperHeadersByRatio
+        ? ((card as any).epaperHeadersByRatio[card.aspectRatio || '4:5'] || undefined)
+        : getActiveHeaderPng(card);
     if (activeHeaderPng) {
       try {
         const headerImg = await loadImage(activeHeaderPng);
@@ -1282,7 +1285,10 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
       }
     }
   } else {
-    const activeHeaderPng = getActiveHeaderPng(card);
+    const activeHeaderPng =
+      card.frameDesign === 'jacket-epaper' && (card as any).epaperHeadersByRatio
+        ? ((card as any).epaperHeadersByRatio[card.aspectRatio || '4:5'] || undefined)
+        : getActiveHeaderPng(card);
     if (card.frameDesign === 'custom-png') {
       if (!card.hideDefaultHeaderInCustomFrame) {
         if (activeHeaderPng) {
@@ -1333,7 +1339,10 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
   }
 
   // 8. Permanent Theme Footer Bar (Exact reproduction of Footer.png)
-  const activeFooter = getActiveFooterPng(card);
+  const activeFooter =
+    card.frameDesign === 'jacket-epaper' && (card as any).epaperFootersByRatio
+      ? ((card as any).epaperFootersByRatio[card.aspectRatio || '4:5'] || undefined)
+      : getActiveFooterPng(card);
   const shouldDrawFooter =
     (card.showMasterBranding !== false || Boolean(activeFooter)) &&
     card.frameDesign !== 'jacket-default' &&
@@ -1420,9 +1429,18 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
     }
   }
 
-  // 10. Always render Watermark and Date Stamp on the TOPMOST visual layer of the canvas
+  // 10. Always render Watermark and Date Stamp on the TOPMOST visual layer of the canvas (skip Date Stamp for E-Paper & dedicated jackets)
   drawPhotoDisclaimerWatermark(ctx, width, height, card);
-  drawDateStamp(ctx, width, height, card);
+  if (
+    card.showDate !== false &&
+    !isDynamicFrameActive &&
+    card.frameDesign !== 'jacket-default' &&
+    card.frameDesign !== 'jacket-text-breaking' &&
+    card.frameDesign !== 'jacket-morning' &&
+    card.frameDesign !== 'jacket-epaper'
+  ) {
+    drawDateStamp(ctx, width, height, card);
+  }
 
   return canvas;
 }
@@ -6527,12 +6545,14 @@ async function drawEPaperJacketContent(
   ctx.font = `700 18px ${epaperFont}`;
   ctx.fillText('• ई-पेपर विशेष संस्करण', startX + kickerBadgeW + 12, curY + 14);
 
-  // Right date text
-  const dateText = card.dateStr || getFormattedHindiDate();
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#6B7280';
-  ctx.font = `700 18px ${epaperFont}`;
-  ctx.fillText(dateText, startX + contentW, curY + 14);
+  // Right date text (respects showDate toggle)
+  if (card.showDate !== false) {
+    const dateText = card.dateStr || getFormattedHindiDate();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#6B7280';
+    ctx.font = `700 18px ${epaperFont}`;
+    ctx.fillText(dateText, startX + contentW, curY + 14);
+  }
 
   curY += 34;
 
@@ -6641,14 +6661,17 @@ async function drawEPaperJacketContent(
   const tCropY = (thirdCrop.y ?? 50) / 100;
   const tZoom = Math.max(1, thirdCrop.zoom || 1);
 
-  // Base Photo Section Height based on user height mode
-  let basePhotoH = Math.min(300, Math.max(190, Math.round(availableRemainingH * 0.38)));
+  // Base Photo Section Height based on user height mode & canvas height (scales cleanly for 9:16)
+  const isStoryTall = height >= 1800;
+  let basePhotoH = isStoryTall
+    ? Math.min(480, Math.max(260, Math.round(availableRemainingH * 0.32)))
+    : Math.min(300, Math.max(190, Math.round(availableRemainingH * 0.38)));
   if (card.epaperPhotoHeightMode === 'compact') {
-    basePhotoH = 190;
+    basePhotoH = isStoryTall ? 260 : 190;
   } else if (card.epaperPhotoHeightMode === 'tall') {
-    basePhotoH = 320;
+    basePhotoH = isStoryTall ? 460 : 320;
   } else if (card.epaperPhotoHeightMode === 'extra-tall') {
-    basePhotoH = 370;
+    basePhotoH = isStoryTall ? 540 : 370;
   }
 
   // 6. Top Photos Rendering (for 1_top, 2_side, 3_split, 1_top_2_bottom)

@@ -3456,7 +3456,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
       {/* Centered Container: All boxes share the exact same width and alignment */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28 md:pb-32 space-y-6">
 
-        {/* Daily Download Quota Summary (Graphic + Video Limits for User & Master Admin) */}
+        {/* Daily Download Quota Summary (Graphic + Video Limits for Regular Users; Hidden for Master Admin) */}
+        {!isUserMasterAdmin(currentUser) && (
         <div className="grid grid-cols-2 gap-2.5 w-full">
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 shadow-xs">
             <div className="flex items-center gap-2 min-w-0">
@@ -3500,6 +3501,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             )}
           </div>
         </div>
+        )}
 
         {/* 3-Card Summary Row (Phase 4: Admin shows Raw News, Pending News & Refresh; Users show Coins, Remaining Graphics & Refresh) */}
         <div className="grid grid-cols-3 gap-2 md:hidden w-full">
