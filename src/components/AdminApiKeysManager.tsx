@@ -815,6 +815,67 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
         </div>
       )}
 
+      {/* Overview Stats Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
+            <span>फ्री कीज़ पूल</span>
+            <Layers className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-white">
+            {data?.stats?.totalFree ?? 0}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">कुल रजिस्टर्ड फ्री कीज़</p>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-emerald-400 font-bold mb-1">
+            <span>सक्रिय कीज़</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400">
+            {data?.stats?.activeFree ?? 0}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">कॉल प्रोसेस करने को तैयार</p>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-yellow-400 font-bold mb-1">
+            <span>कूलडाउन कीज़</span>
+            <Clock className="w-4 h-4 text-yellow-400" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-yellow-400">
+            {data?.stats?.inCooldown ?? 0}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">429 के बाद रेस्ट मोड</p>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between text-xs text-purple-400 font-bold mb-1">
+            <span>VIP पेड की</span>
+            <Crown className="w-4 h-4 text-purple-400" />
+          </div>
+          <div className="text-lg sm:text-xl font-black text-purple-300 truncate mt-1">
+            {data?.paidKey?.configured ? '🟢 सक्रिय (Active)' : '⚪ सेट नहीं'}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-0.5">डेडिकेटेड VIP चैनल</p>
+        </div>
+      </div>
+
+      {/* Explanatory Info Banner (100% Pure Hindi) */}
+      <div className="p-4 bg-gradient-to-r from-indigo-950/60 via-slate-900 to-slate-900 border border-indigo-700/40 rounded-2xl text-xs space-y-2 text-slate-300">
+        <div className="flex items-center gap-2 text-indigo-300 font-black text-sm">
+          <Sparkles className="w-4 h-4 text-amber-400" />
+          <span>स्मार्ट मल्टी-की रोटेशन एवं ऑटो-फेलओवर इंजन (शून्य अतिरिक्त लागत)</span>
+        </div>
+        <p className="leading-relaxed">
+          • <strong className="text-white">निःशुल्क कीज़ पूल:</strong> सामान्य और निःशुल्क उपयोगकर्ता जब खबर तैयार करेंगे, तो सिस्टम आपकी जोड़ी गई सभी निःशुल्क कीज़ में स्वतः रोटेशन करेगा। यदि किसी की का कोटा समाप्त (429) होता है, तो बिना रुके अगली की सक्रिय हो जाएगी।
+        </p>
+        <p className="leading-relaxed">
+          • <strong className="text-purple-300">वीआईपी पेड की:</strong> वीआईपी डेस्क व प्रो प्लान उपयोगकर्ताओं के अनुरोध सीधे आपकी सुरक्षित गूगल क्लाउड पेड की से बिना किसी कतार के तेज़ी से प्रोसेस होंगे।
+        </p>
+      </div>
+
       {/* ======================================================== */}
       {/* SECTION 1: फ्री एपीआई कीज़ पूल (Free API Keys Pool) */}
       {/* ======================================================== */}
@@ -1123,67 +1184,6 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
             </button>
           </div>
         </form>
-      </div>
-
-      {/* Overview Stats Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
-            <span>फ्री कीज़ पूल</span>
-            <Layers className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-white">
-            {data?.stats?.totalFree ?? 0}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">कुल रजिस्टर्ड फ्री कीज़</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-emerald-400 font-bold mb-1">
-            <span>सक्रिय कीज़</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400">
-            {data?.stats?.activeFree ?? 0}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">कॉल प्रोसेस करने को तैयार</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-yellow-400 font-bold mb-1">
-            <span>कूलडाउन कीज़</span>
-            <Clock className="w-4 h-4 text-yellow-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-black font-mono text-yellow-400">
-            {data?.stats?.inCooldown ?? 0}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">429 के बाद रेस्ट मोड</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-md">
-          <div className="flex items-center justify-between text-xs text-purple-400 font-bold mb-1">
-            <span>VIP पेड की</span>
-            <Crown className="w-4 h-4 text-purple-400" />
-          </div>
-          <div className="text-lg sm:text-xl font-black text-purple-300 truncate mt-1">
-            {data?.paidKey?.configured ? '🟢 सक्रिय (Active)' : '⚪ सेट नहीं'}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-0.5">डेडिकेटेड VIP चैनल</p>
-        </div>
-      </div>
-
-      {/* Explanatory Info Banner (100% Pure Hindi) */}
-      <div className="p-4 bg-gradient-to-r from-indigo-950/60 via-slate-900 to-slate-900 border border-indigo-700/40 rounded-2xl text-xs space-y-2 text-slate-300">
-        <div className="flex items-center gap-2 text-indigo-300 font-black text-sm">
-          <Sparkles className="w-4 h-4 text-amber-400" />
-          <span>स्मार्ट मल्टी-की रोटेशन एवं ऑटो-फेलओवर इंजन (शून्य अतिरिक्त लागत)</span>
-        </div>
-        <p className="leading-relaxed">
-          • <strong className="text-white">निःशुल्क कीज़ पूल:</strong> सामान्य और निःशुल्क उपयोगकर्ता जब खबर तैयार करेंगे, तो सिस्टम आपकी जोड़ी गई सभी निःशुल्क कीज़ में स्वतः रोटेशन करेगा। यदि किसी की का कोटा समाप्त (429) होता है, तो बिना रुके अगली की सक्रिय हो जाएगी।
-        </p>
-        <p className="leading-relaxed">
-          • <strong className="text-purple-300">वीआईपी पेड की:</strong> वीआईपी डेस्क व प्रो प्लान उपयोगकर्ताओं के अनुरोध सीधे आपकी सुरक्षित गूगल क्लाउड पेड की से बिना किसी कतार के तेज़ी से प्रोसेस होंगे।
-        </p>
       </div>
 
       {/* ======================================================== */}

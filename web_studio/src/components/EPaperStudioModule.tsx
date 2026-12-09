@@ -30,7 +30,16 @@ import { setActiveHeaderPng } from '../lib/headerUtils';
 import { setActiveFooterPng } from '../lib/footerUtils';
 import { ReporterUser } from './LoginModal';
 
-export type EpaperMarkKey = 'logo' | 'date' | 'suvichar' | 'rni' | 'website' | 'social';
+export type EpaperMarkKey =
+  | 'logo'
+  | 'date'
+  | 'suvichar'
+  | 'rni'
+  | 'website'
+  | 'social'
+  | 'photo1'
+  | 'photo2'
+  | 'photo3';
 
 export interface EpaperElementMark {
   enabled: boolean;
@@ -78,6 +87,7 @@ export interface EPaperTemplateItem {
 interface EPaperStudioModuleProps {
   currentUser?: ReporterUser | null;
   isAdmin?: boolean;
+  initialPost?: any | null;
 }
 
 const DEFAULT_ELEMENT_MARKS: Record<EpaperMarkKey, EpaperElementMark> = {
@@ -85,6 +95,9 @@ const DEFAULT_ELEMENT_MARKS: Record<EpaperMarkKey, EpaperElementMark> = {
   date: { enabled: true, label: 'दिनांक (Date)', x: 72, y: 3, width: 24, height: 5, color: '#38bdf8' },
   rni: { enabled: true, label: 'RNI नंबर', x: 24, y: 2, width: 26, height: 4, color: '#f43f5e' },
   suvichar: { enabled: true, label: 'सुविचार (Suvichar)', x: 10, y: 12, width: 80, height: 5, color: '#a855f7' },
+  photo1: { enabled: true, label: 'फोटो बॉक्स 1', x: 8, y: 26, width: 42, height: 24, color: '#06b6d4' },
+  photo2: { enabled: false, label: 'फोटो बॉक्स 2', x: 52, y: 26, width: 40, height: 24, color: '#8b5cf6' },
+  photo3: { enabled: false, label: 'फोटो बॉक्स 3', x: 8, y: 52, width: 40, height: 20, color: '#f97316' },
   website: { enabled: true, label: 'वेबसाइट', x: 6, y: 95, width: 38, height: 4, color: '#10b981' },
   social: { enabled: true, label: 'सोशल मीडिया (@)', x: 56, y: 95, width: 38, height: 4, color: '#ec4899' },
 };
@@ -118,7 +131,32 @@ const STUDIO_STEPS: Array<{
 export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   currentUser,
   isAdmin = false,
+  initialPost = null,
 }) => {
+  const onboardingStorageKey = `epaper_profile_setup_${
+    (currentUser?.email || currentUser?.id || 'guest').toLowerCase()
+  }`;
+  const [epaperOnboarded, setEpaperOnboarded] = useState<boolean>(() => {
+    if (isAdmin) return true;
+    try {
+      const raw = localStorage.getItem(onboardingStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return Boolean(parsed?.completed);
+      }
+    } catch {}
+    return false;
+  });
+  const [onboardCity, setOnboardCity] = useState<string>('भोपाल');
+  const [onboardHasRni, setOnboardHasRni] = useState<boolean>(false);
+  const [onboardRniNumber, setOnboardRniNumber] = useState<string>('');
+  const [onboardWebsite, setOnboardWebsite] = useState<string>(
+    () => (currentUser as any)?.website || (currentUser as any)?.channelWebsite || ''
+  );
+  const [onboardSocial, setOnboardSocial] = useState<string>(
+    () => (currentUser as any)?.socialHandle || (currentUser as any)?.instagramId || ''
+  );
+  const [onboardTemplateId, setOnboardTemplateId] = useState<string>('');
   const [subMode, setSubMode] = useState<'studio' | 'generator'>('studio');
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [step6SubView, setStep6SubView] = useState<'ads' | 'caption'>('ads');
@@ -295,6 +333,86 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       );
     });
   }, [allUsers, userPlanFilter, userSearch]);
+
+  const userPlanTier = useMemo(() => normalizePlanTier(currentUser), [currentUser]);
+
+  const userVisibleTemplates = useMemo(() => {
+    if (isAdmin) return templates;
+    const emailLower = (currentUser?.email || '').toLowerCase();
+    return templates.filter((tpl) => {
+      if (tpl.isFixed) return true;
+      if (tpl.assignedToEmail && tpl.assignedToEmail.toLowerCase() === emailLower) return true;
+      if (tpl.assignedPlanTier) {
+        return tpl.assignedPlanTier.toLowerCase() === userPlanTier;
+      }
+      return !tpl.assignedToEmail;
+    });
+  }, [templates, isAdmin, currentUser, userPlanTier]);
+
+  useEffect(() => {
+    if (isAdmin) return;
+    try {
+      const raw = localStorage.getItem(onboardingStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.completed) {
+          setEpaperOnboarded(true);
+          if (parsed.city) setOnboardCity(parsed.city);
+          setOnboardHasRni(Boolean(parsed.hasRni));
+          if (parsed.rniNumber) setOnboardRniNumber(parsed.rniNumber);
+          if (parsed.website) setOnboardWebsite(parsed.website);
+          if (parsed.socialHandle) setOnboardSocial(parsed.socialHandle);
+          if (parsed.selectedTemplateId) setOnboardTemplateId(parsed.selectedTemplateId);
+          setCard((prev) => ({
+            ...prev,
+            epaperCity: parsed.city || prev.epaperCity,
+            epaperShowRni: Boolean(parsed.hasRni),
+            epaperRniNumber: parsed.hasRni ? (parsed.rniNumber || prev.epaperRniNumber) : '',
+            epaperWebsite: parsed.website || prev.epaperWebsite,
+            epaperSocialHandle: parsed.socialHandle || prev.epaperSocialHandle,
+          }));
+        }
+      }
+    } catch {}
+  }, [onboardingStorageKey, isAdmin]);
+
+  useEffect(() => {
+    if (!initialPost) return;
+    applyHomeFeedPost(initialPost);
+    setSubMode('studio');
+    setActiveStep(3);
+  }, [initialPost]);
+
+  const handleCompleteOnboarding = (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      completed: true,
+      city: onboardCity.trim() || 'भोपाल',
+      hasRni: onboardHasRni,
+      rniNumber: onboardHasRni ? onboardRniNumber.trim() : '',
+      website: onboardWebsite.trim(),
+      socialHandle: onboardSocial.trim(),
+      selectedTemplateId: onboardTemplateId,
+      updatedAt: Date.now(),
+    };
+    try {
+      localStorage.setItem(onboardingStorageKey, JSON.stringify(payload));
+    } catch {}
+    const chosenTpl = userVisibleTemplates.find((t) => t.id === onboardTemplateId) || userVisibleTemplates[0];
+    if (chosenTpl) {
+      applyTemplateToCard(chosenTpl);
+    }
+    updateCard({
+      epaperCity: payload.city,
+      epaperShowRni: payload.hasRni,
+      epaperRniNumber: payload.hasRni ? payload.rniNumber : '',
+      epaperWebsite: payload.website,
+      epaperSocialHandle: payload.socialHandle,
+    } as any);
+    setEpaperOnboarded(true);
+    setStatusMsg('✅ आपका ई-पेपर स्टूडियो सेटअप पूरा हो गया है! अब आप दैनिक ई-पेपर बना सकते हैं।');
+    setTimeout(() => setStatusMsg(null), 4000);
+  };
 
   const updateCard = (updates: Partial<NewsCardData>) => {
     setCard((prev) => ({ ...prev, ...updates, updatedAt: Date.now() }));
@@ -619,6 +737,16 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {!isAdmin && epaperOnboarded && (
+            <button
+              type="button"
+              onClick={() => setEpaperOnboarded(false)}
+              className="px-2.5 py-1.5 rounded-xl text-[11px] font-black cursor-pointer transition bg-slate-900 text-slate-300 border border-slate-700 hover:text-white flex items-center gap-1"
+              title="ई-पेपर प्रोफ़ाइल व RNI सेटिंग्स बदलें"
+            >
+              <span>⚙️ सेटअप / RNI</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setSubMode('studio')}
@@ -654,7 +782,156 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
         </div>
       )}
 
-      {subMode === 'studio' ? (
+      {!isAdmin && !epaperOnboarded ? (
+        <form
+          onSubmit={handleCompleteOnboarding}
+          className="max-w-2xl mx-auto bg-slate-900/95 border border-amber-500/30 rounded-2xl p-4 sm:p-6 space-y-4 shadow-2xl"
+        >
+          <div className="border-b border-slate-800 pb-3">
+            <h5 className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
+              <Newspaper className="w-5 h-5" />
+              <span>ई-पेपर स्टूडियो — साइन-अप व चैनल सेटअप</span>
+            </h5>
+            <p className="text-xs text-slate-400 mt-1">
+              आपकी प्रोफ़ाइल से लोगो और जानकारी लिंक है। दैनिक ई-पेपर बनाने से पहले कृपया नीचे दी गई बुनियादी जानकारी व डिफ़ॉल्ट मॉडल चुनें:
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+            {currentUser?.channelLogo ? (
+              <img
+                src={currentUser.channelLogo}
+                alt="Channel Logo"
+                className="w-12 h-12 rounded-xl object-contain bg-white p-1 border border-slate-700 shrink-0"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 font-black text-xs shrink-0">
+                LOGO
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white truncate">
+                {(currentUser as any)?.channelNameHi || (currentUser as any)?.channelName || currentUser?.fullName || 'आपका न्यूज़ चैनल'}
+              </div>
+              <div className="text-[11px] text-emerald-400 font-bold">
+                प्लान श्रेणी: {userPlanTier.toUpperCase()} • {currentUser?.email}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-black text-slate-300 block mb-1">संस्करण / शहर (City/Edition) *</label>
+              <input
+                type="text"
+                required
+                value={onboardCity}
+                onChange={(e) => setOnboardCity(e.target.value)}
+                placeholder="उदा. भोपाल, इंदौर, जयपुर..."
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-black text-slate-300 block mb-1">वेबसाइट / पोर्टल URL (वैकल्पिक)</label>
+              <input
+                type="text"
+                value={onboardWebsite}
+                onChange={(e) => setOnboardWebsite(e.target.value)}
+                placeholder="https://www.yournews.com"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+            <div>
+              <label className="text-[11px] font-black text-slate-300 block mb-1">सोशल मीडिया हैंडल (@)</label>
+              <input
+                type="text"
+                value={onboardSocial}
+                onChange={(e) => setOnboardSocial(e.target.value)}
+                placeholder="@yourchannel"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-black text-slate-300 block">क्या आपका RNI नंबर पंजीकृत है?</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOnboardHasRni(true)}
+                  className={`flex-1 py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                    onboardHasRni
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-400'
+                  }`}
+                >
+                  ✓ हाँ (RNI है)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnboardHasRni(false)}
+                  className={`flex-1 py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                    !onboardHasRni
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-400'
+                  }`}
+                >
+                  ✕ नहीं (बंद रखें)
+                </button>
+              </div>
+              {onboardHasRni && (
+                <input
+                  type="text"
+                  required={onboardHasRni}
+                  value={onboardRniNumber}
+                  onChange={(e) => setOnboardRniNumber(e.target.value)}
+                  placeholder="RNI नंबर दर्ज करें (उदा. RNI: MPHIN/2026/001)"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-emerald-500/40 text-xs text-white mt-1.5"
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-[11px] font-black text-amber-300 block">
+              अपने पैकेज ({userPlanTier.toUpperCase()}) के लिए डिफ़ॉल्ट ई-पेपर मॉडल चुनें:
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
+              {userVisibleTemplates.map((tpl) => {
+                const selected = (onboardTemplateId || userVisibleTemplates[0]?.id) === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setOnboardTemplateId(tpl.id)}
+                    className={`p-2.5 rounded-xl border text-left cursor-pointer transition ${
+                      selected
+                        ? 'border-amber-400 bg-amber-500/15 text-white ring-1 ring-amber-400/50'
+                        : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black truncate">{tpl.name}</span>
+                      <span className="text-[10px] font-black text-amber-400 shrink-0">{tpl.aspectRatio}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 truncate">
+                      {tpl.description || (tpl.isFixed ? 'फ़िक्स्ड न्यूज़पेपर डिज़ाइन' : 'कस्टम मॉडल')}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg cursor-pointer"
+          >
+            ✅ सेटअप सेव करें व ई-पेपर स्टूडियो शुरू करें
+          </button>
+        </form>
+      ) : subMode === 'studio' || !isAdmin ? (
         <div className="space-y-4">
           {/* MOBILE FROZEN HEADER BAR (Photo News Studio UX: Left Preview + Right Steps) */}
           <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 shadow-2xl">
@@ -895,7 +1172,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         {loadingTemplates && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {templates.map((tpl) => {
+                        {userVisibleTemplates.map((tpl) => {
                           const active = card.epaperTemplateId === tpl.id;
                           return (
                             <div
@@ -1493,11 +1770,45 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                 <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-700/40 text-[10.5px] text-emerald-200">
                   ✅ <b>बॉक्स-वाइज़ डिफ़ॉल्ट ऑटो-फ़िल:</b> यहाँ सेट किए गए बॉक्स (लोगो, दिनांक, RNI, सुविचार, वेबसाइट, सोशल `@`) पर हर यूज़र का डिफ़ॉल्ट लोगो, सोशल यूज़रनेम और जानकारी स्वतः फ़िल होगी, और सेंटर सेफ़ ज़ोन में खबर सेट होगी।
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                     <Move className="w-3.5 h-3.5" />
                     <span>3. कैनवास मार्किंग एलिमेंट्स (प्रीव्यू पर ड्रैग करें या X/Y सेट करें):</span>
                   </span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] font-bold text-cyan-300 mr-1">फोटो बॉक्स:</span>
+                    {[0, 1, 2, 3].map((cnt) => {
+                      const activeCount =
+                        (elementMarks.photo1?.enabled ? 1 : 0) +
+                        (elementMarks.photo2?.enabled ? 1 : 0) +
+                        (elementMarks.photo3?.enabled ? 1 : 0);
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => {
+                            setElementMarks((prev) => ({
+                              ...prev,
+                              photo1: { ...prev.photo1, enabled: cnt >= 1 },
+                              photo2: { ...prev.photo2, enabled: cnt >= 2 },
+                              photo3: { ...prev.photo3, enabled: cnt >= 3 },
+                            }));
+                            setGenPhotoLayout(
+                              cnt === 0 ? '0_none' : cnt === 1 ? '1_top' : cnt === 2 ? '2_side' : '3_split'
+                            );
+                            if (cnt >= 1) setSelectedMarkKey('photo1');
+                          }}
+                          className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer border ${
+                            activeCount === cnt
+                              ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                              : 'bg-slate-900 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {cnt}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(elementMarks) as EpaperMarkKey[]).map((key) => {
@@ -1588,7 +1899,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         <input
                           type="range"
                           min={3}
-                          max={20}
+                          max={65}
                           value={sel.height}
                           onChange={(e) =>
                             setElementMarks((prev) => ({

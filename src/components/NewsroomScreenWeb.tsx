@@ -143,6 +143,31 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
     }));
   };
 
+  const [pendingEpaperPost, setPendingEpaperPost] = useState<any | null>(() => {
+    try {
+      const raw = localStorage.getItem('epaper_pending_post');
+      if (raw) {
+        localStorage.removeItem('epaper_pending_post');
+        return JSON.parse(raw);
+      }
+    } catch {}
+    return null;
+  });
+
+  useEffect(() => {
+    if (pendingEpaperPost) {
+      setExpandedSections((prev) => ({ ...prev, epaper: true }));
+    }
+    const handleOpenPost = (ev: any) => {
+      if (ev?.detail) {
+        setPendingEpaperPost(ev.detail);
+        setExpandedSections((prev) => ({ ...prev, epaper: true }));
+      }
+    };
+    window.addEventListener('epaper-open-post', handleOpenPost);
+    return () => window.removeEventListener('epaper-open-post', handleOpenPost);
+  }, []);
+
   const [socialFeedCards, setSocialFeedCards] = useState<any[]>([]);
   const [isSocialFeedLoading, setIsSocialFeedLoading] = useState(false);
   const [socialFeedSearch, setSocialFeedSearch] = useState('');
@@ -2792,8 +2817,8 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                       ADMIN & MASTER ADMIN LIVE
                     </span>
                   ) : (
-                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 font-black whitespace-nowrap">
-                      जल्द आ रहा है
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-black whitespace-nowrap">
+                      ई-पेपर स्टूडियो LIVE
                     </span>
                   )}
                 </div>
@@ -2803,7 +2828,6 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
             <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${expandedSections.epaper ? 'rotate-180 text-amber-400' : ''}`} />
           </button>
           {expandedSections.epaper && (
-            isAdmin ? (
               <React.Suspense
                 fallback={
                   <div className="p-8 text-center text-xs font-bold text-slate-400">
@@ -2811,19 +2835,8 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
                   </div>
                 }
               >
-                <EPaperStudioModule currentUser={currentUser} isAdmin={isAdmin} />
+                <EPaperStudioModule currentUser={currentUser} isAdmin={isAdmin} initialPost={pendingEpaperPost} />
               </React.Suspense>
-            ) : (
-              <div className="p-8 border-t border-slate-800 bg-slate-950/60 text-center space-y-3 animate-in fade-in slide-in-from-top-1 duration-200">
-                <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
-                  <Newspaper className="w-7 h-7" />
-                </div>
-                <h4 className="text-base font-black text-white">ई-पेपर पब्लिशिंग डेस्क — जल्द आ रहा है</h4>
-                <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  इस मॉड्यूल के माध्यम से आप अपने चैनल का WhatsApp एडिशन डिजिटल ई-पेपर (4:5, 16:9, 9:16, 1:1) सीधे लेआउट जनरेटर से बना सकेंगे। यह सुविधा अभी एडमिन प्रीव्यू में है और शीघ्र ही सभी यूज़र्स के लिए उपलब्ध होगी।
-                </p>
-              </div>
-            )
           )}
         </div>
       </div>

@@ -4352,49 +4352,110 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
                     {/* 4. Social Media Story Section (Hidden for Suvichar, Health, Text Breaking, Package Frame & Bayanbazi) */}
                     {!['suvichar', 'health', 'text_breaking', 'package_frame', 'bayanbazi'].includes(post.newsType || '') && (
-                    <div className="w-full mt-1.5 pt-1.5 border-t border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-900/60 p-1.5 rounded-xl border border-slate-800">
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
-                          <FacebookIcon />
-                        </span>
-                        <span className="p-1 rounded-md bg-pink-500/10 border border-pink-500/20" title="Instagram Story">
-                          <InstagramIcon />
-                        </span>
-                        <span className="p-1 rounded-md bg-emerald-500/10 border border-emerald-500/20" title="WhatsApp Status">
-                          <WhatsAppIcon />
-                        </span>
-                      </div>
-                      {(post.newsType === 'bayanbazi' || post.newsType === 'text_breaking' || post.newsType === 'package_frame') ? (
-                        <span className="flex-1 py-1 px-1.5 bg-slate-900/60 text-slate-500 font-bold text-[10px] rounded-lg border border-slate-800 flex items-center justify-center">
-                          सोशल स्टोरी बंद
-                        </span>
-                      ) : canModerate ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedStoryPost(post);
-                            setIsStoryModalOpen(true);
-                          }}
-                          className="flex-1 py-1 px-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-[10.5px] rounded-lg border border-purple-500/40 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95"
-                          title="9:16 सोशल मीडिया स्टोरी बनाएं (Admin Active)"
-                        >
-                          <Film className="w-3 h-3 text-purple-200 shrink-0" />
-                          <span className="truncate">सोशल मीडिया स्टोरी बनाएँ</span>
-                          <span className="text-[8.5px] px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-300 font-black border border-emerald-500/40">सक्रिय</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={true}
-                          className="flex-1 py-1 px-1.5 bg-slate-800/80 text-slate-400 font-bold text-[10.5px] rounded-lg border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 shadow-sm"
-                          title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
-                        >
-                          <Film className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span className="truncate">सोशल मीडिया स्टोरी बनाएँ</span>
-                          <span className="text-[8.5px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">जल्द आ रहा है</span>
-                        </button>
-                      )}
-                    </div>
+                    (() => {
+                      const isEpaperPost = Boolean(
+                        (post as any).epaperEnabled ||
+                        (Array.isArray((post as any).frameTags) && (post as any).frameTags.includes('epaper'))
+                      );
+                      if (isEpaperPost) {
+                        return (
+                          <div className="w-full mt-1.5 pt-1.5 border-t border-slate-800/70 flex items-center gap-1.5">
+                            {canModerate ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStoryPost(post);
+                                  setIsStoryModalOpen(true);
+                                }}
+                                className="w-[60%] py-1.5 px-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-[10px] rounded-xl border border-purple-500/40 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95 min-w-0"
+                                title="सोशल मीडिया स्टोरी बनाएं (Facebook, Instagram, WhatsApp)"
+                              >
+                                <span className="flex items-center gap-0.5 shrink-0 opacity-95">
+                                  <FacebookIcon />
+                                  <InstagramIcon />
+                                  <WhatsAppIcon />
+                                </span>
+                                <span className="truncate">सोशल मीडिया स्टोरी</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={true}
+                                className="w-[60%] py-1.5 px-2 bg-slate-800/80 text-slate-400 font-bold text-[10px] rounded-xl border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 min-w-0"
+                                title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
+                              >
+                                <span className="flex items-center gap-0.5 shrink-0 opacity-80">
+                                  <FacebookIcon />
+                                  <InstagramIcon />
+                                  <WhatsAppIcon />
+                                </span>
+                                <span className="truncate">सोशल मीडिया स्टोरी</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  localStorage.setItem('epaper_pending_post', JSON.stringify(post));
+                                } catch {}
+                                window.dispatchEvent(new CustomEvent('epaper-open-post', { detail: post }));
+                                onNavigateToTab?.('epaper');
+                              }}
+                              className="w-[40%] py-1.5 px-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-[10px] rounded-xl border border-amber-400/60 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95 min-w-0"
+                              title="इस खबर से WhatsApp ई-पेपर बनाएं"
+                            >
+                              <Newspaper className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">ई-पेपर बनाएं</span>
+                            </button>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="w-full mt-1.5 pt-1.5 border-t border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-900/60 p-1.5 rounded-xl border border-slate-800">
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
+                              <FacebookIcon />
+                            </span>
+                            <span className="p-1 rounded-md bg-pink-500/10 border border-pink-500/20" title="Instagram Story">
+                              <InstagramIcon />
+                            </span>
+                            <span className="p-1 rounded-md bg-emerald-500/10 border border-emerald-500/20" title="WhatsApp Status">
+                              <WhatsAppIcon />
+                            </span>
+                          </div>
+                          {(post.newsType === 'bayanbazi' || post.newsType === 'text_breaking' || post.newsType === 'package_frame') ? (
+                            <span className="flex-1 py-1 px-1.5 bg-slate-900/60 text-slate-500 font-bold text-[10px] rounded-lg border border-slate-800 flex items-center justify-center">
+                              सोशल स्टोरी बंद
+                            </span>
+                          ) : canModerate ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStoryPost(post);
+                                setIsStoryModalOpen(true);
+                              }}
+                              className="flex-1 py-1 px-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-[10.5px] rounded-lg border border-purple-500/40 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95"
+                              title="9:16 सोशल मीडिया स्टोरी बनाएं (Admin Active)"
+                            >
+                              <Film className="w-3 h-3 text-purple-200 shrink-0" />
+                              <span className="truncate">सोशल मीडिया स्टोरी बनाएँ</span>
+                              <span className="text-[8.5px] px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-300 font-black border border-emerald-500/40">सक्रिय</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={true}
+                              className="flex-1 py-1 px-1.5 bg-slate-800/80 text-slate-400 font-bold text-[10.5px] rounded-lg border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 shadow-sm"
+                              title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
+                            >
+                              <Film className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate">सोशल मीडिया स्टोरी बनाएँ</span>
+                              <span className="text-[8.5px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">जल्द आ रहा है</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()
                     )}
                   </div>
                 </div>
@@ -5432,49 +5493,110 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
                     {/* Social Media Story Section (Hidden for Suvichar, Health, Text Breaking, Package Frame & Bayanbazi) */}
                     {!['suvichar', 'health', 'text_breaking', 'package_frame', 'bayanbazi'].includes(post.newsType || '') && (
-                    <div className="w-full mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-slate-950/60 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
-                          <FacebookIcon />
-                        </span>
-                        <span className="p-1 rounded-md bg-pink-500/10 border border-pink-500/20" title="Instagram Story">
-                          <InstagramIcon />
-                        </span>
-                        <span className="p-1 rounded-md bg-emerald-500/10 border border-emerald-500/20" title="WhatsApp Status">
-                          <WhatsAppIcon />
-                        </span>
-                      </div>
-                      {(post.newsType === 'bayanbazi' || post.newsType === 'text_breaking' || post.newsType === 'package_frame') ? (
-                        <span className="flex-1 py-1 px-2 bg-slate-900/60 text-slate-500 font-bold text-[10px] rounded-lg border border-slate-800 flex items-center justify-center">
-                          सोशल स्टोरी बंद
-                        </span>
-                      ) : canModerate ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedStoryPost(post);
-                            setIsStoryModalOpen(true);
-                          }}
-                          className="flex-1 py-1 px-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-[10.5px] rounded-lg border border-purple-500/40 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95"
-                          title="9:16 सोशल मीडिया स्टोरी बनाएं (Admin Active)"
-                        >
-                          <Film className="w-3 h-3 text-purple-200 shrink-0" />
-                          <span>सोशल मीडिया स्टोरी बनाएँ</span>
-                          <span className="text-[8.5px] px-1 py-0.5 rounded bg-emerald-500/30 text-emerald-300 font-black border border-emerald-500/40">सक्रिय</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={true}
-                          className="flex-1 py-1 px-2 bg-slate-800/80 text-slate-400 font-bold text-[10.5px] rounded-lg border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 shadow-sm"
-                          title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
-                        >
-                          <Film className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span>सोशल मीडिया स्टोरी बनाएँ</span>
-                          <span className="text-[8.5px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">जल्द आ रहा है</span>
-                        </button>
-                      )}
-                    </div>
+                    (() => {
+                      const isEpaperPost = Boolean(
+                        (post as any).epaperEnabled ||
+                        (Array.isArray((post as any).frameTags) && (post as any).frameTags.includes('epaper'))
+                      );
+                      if (isEpaperPost) {
+                        return (
+                          <div className="w-full mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center gap-1.5">
+                            {canModerate ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStoryPost(post);
+                                  setIsStoryModalOpen(true);
+                                }}
+                                className="w-[60%] py-1.5 px-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-[10px] rounded-xl border border-purple-500/40 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95 min-w-0"
+                                title="सोशल मीडिया स्टोरी बनाएं (Facebook, Instagram, WhatsApp)"
+                              >
+                                <span className="flex items-center gap-0.5 shrink-0 opacity-95">
+                                  <FacebookIcon />
+                                  <InstagramIcon />
+                                  <WhatsAppIcon />
+                                </span>
+                                <span className="truncate">सोशल मीडिया स्टोरी</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={true}
+                                className="w-[60%] py-1.5 px-2 bg-slate-800/80 text-slate-400 font-bold text-[10px] rounded-xl border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 min-w-0"
+                                title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
+                              >
+                                <span className="flex items-center gap-0.5 shrink-0 opacity-80">
+                                  <FacebookIcon />
+                                  <InstagramIcon />
+                                  <WhatsAppIcon />
+                                </span>
+                                <span className="truncate">सोशल मीडिया स्टोरी</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  localStorage.setItem('epaper_pending_post', JSON.stringify(post));
+                                } catch {}
+                                window.dispatchEvent(new CustomEvent('epaper-open-post', { detail: post }));
+                                onNavigateToTab?.('epaper');
+                              }}
+                              className="w-[40%] py-1.5 px-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-[10px] rounded-xl border border-amber-400/60 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95 min-w-0"
+                              title="इस खबर से WhatsApp ई-पेपर बनाएं"
+                            >
+                              <Newspaper className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">ई-पेपर बनाएं</span>
+                            </button>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="w-full mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-slate-950/60 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20" title="Facebook Story">
+                              <FacebookIcon />
+                            </span>
+                            <span className="p-1 rounded-md bg-pink-500/10 border border-pink-500/20" title="Instagram Story">
+                              <InstagramIcon />
+                            </span>
+                            <span className="p-1 rounded-md bg-emerald-500/10 border border-emerald-500/20" title="WhatsApp Status">
+                              <WhatsAppIcon />
+                            </span>
+                          </div>
+                          {(post.newsType === 'bayanbazi' || post.newsType === 'text_breaking' || post.newsType === 'package_frame') ? (
+                            <span className="flex-1 py-1 px-2 bg-slate-900/60 text-slate-500 font-bold text-[10px] rounded-lg border border-slate-800 flex items-center justify-center">
+                              सोशल स्टोरी बंद
+                            </span>
+                          ) : canModerate ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStoryPost(post);
+                                setIsStoryModalOpen(true);
+                              }}
+                              className="flex-1 py-1 px-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-[10.5px] rounded-lg border border-purple-500/40 flex items-center justify-center gap-1 cursor-pointer shadow-md transition-transform active:scale-95"
+                              title="9:16 सोशल मीडिया स्टोरी बनाएं (Admin Active)"
+                            >
+                              <Film className="w-3 h-3 text-purple-200 shrink-0" />
+                              <span>सोशल मीडिया स्टोरी बनाएँ</span>
+                              <span className="text-[8.5px] px-1 py-0.5 rounded bg-emerald-500/30 text-emerald-300 font-black border border-emerald-500/40">सक्रिय</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={true}
+                              className="flex-1 py-1 px-2 bg-slate-800/80 text-slate-400 font-bold text-[10.5px] rounded-lg border border-slate-700/60 flex items-center justify-center gap-1 cursor-not-allowed opacity-75 shadow-sm"
+                              title="सोशल मीडिया स्टोरी बनाएँ — जल्द आ रहा है"
+                            >
+                              <Film className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>सोशल मीडिया स्टोरी बनाएँ</span>
+                              <span className="text-[8.5px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black border border-amber-500/40">जल्द आ रहा है</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()
                     )}
 
                     {/* Administrator-only controls */}
@@ -6637,6 +6759,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     { id: 'suvichar', label: 'सुविचार' },
                     { id: 'health', label: 'हेल्थ' },
                     { id: 'bollywood', label: 'एंटरटेनमेंट' },
+                    { id: 'epaper', label: '📰 ई-पेपर एडिशन' },
                   ].map((ft) => {
                     const currentTags: string[] = Array.isArray((editingPost as any).frameTags) && (editingPost as any).frameTags.length > 0
                       ? (editingPost as any).frameTags
@@ -9540,6 +9663,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       { id: 'text_breaking', label: 'ब्रेकिंग / टेक्स्ट ब्रेकिंग' },
                       { id: 'bayanbazi', label: 'बयानबाजी' },
                       { id: 'suvichar', label: 'सुविचार' },
+                      { id: 'epaper', label: '📰 ई-पेपर एडिशन' },
                     ].map((ft) => {
                       const isSelected = approvalFrameTags.includes(ft.id);
                       return (

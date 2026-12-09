@@ -6652,102 +6652,162 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 </button>
               </form>
 
-              <div className="flex flex-wrap gap-2 pt-2">
-                {feedCategories.map((cat, idx) => (
-                  <div
-                    key={cat.id}
-                    className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition ${
-                      cat.isActive
-                        ? 'bg-slate-900 border-slate-700 text-slate-100 shadow-sm'
-                        : 'bg-slate-950/60 border-slate-800/80 text-slate-500 opacity-60'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => handleMoveCategoryUnified(cat.id, 'up')}
-                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="ऊपर / पहले लाएँ"
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === feedCategories.length - 1}
-                      onClick={() => handleMoveCategoryUnified(cat.id, 'down')}
-                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="नीचे / बाद में ले जाएँ"
-                    >
-                      ▼
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleCatStatus(cat.id)}
-                      className={`text-[9px] px-2 py-0.5 rounded-md font-black cursor-pointer transition ${
+              <div className="space-y-5 pt-2">
+                {(() => {
+                  const STATE_KEYWORDS = [
+                    'मध्यप्रदेश', 'मध्य प्रदेश', 'उत्तरप्रदेश', 'उत्तर प्रदेश', 'मप्र-छत्तीसगढ़', 'बिहार', 'राजस्थान',
+                    'झारखण्ड', 'झारखंड', 'छत्तीसगढ़', 'महाराष्ट्र', 'गुजरात', 'कर्नाटक', 'दिल्ली', 'हरियाणा', 'पंजाब',
+                    'उत्तराखंड', 'हिमाचल', 'पश्चिम बंगाल', 'ओडिशा', 'तेलंगाना', 'आंध्र', 'तमिलनाडु', 'केरल', 'असम',
+                    'गोवा', 'जम्मू', 'लद्दाख', 'अरुणाचल', 'मणिपुर', 'मेघालय', 'मिजोरम', 'नागालैंड', 'सिक्किम',
+                    'त्रिपुरा', 'चंडीगढ़', 'पुदुचेरी', 'अंडमान', 'दादरा', 'दमन', 'लक्षद्वीप'
+                  ];
+                  const isStateCategory = (name: string) =>
+                    STATE_KEYWORDS.some((kw) => name.includes(kw));
+
+                  const topicCategories = feedCategories
+                    .map((cat, idx) => ({ cat, idx }))
+                    .filter(({ cat }) => !isStateCategory(cat.name));
+                  const stateCategories = feedCategories
+                    .map((cat, idx) => ({ cat, idx }))
+                    .filter(({ cat }) => isStateCategory(cat.name));
+
+                  const renderCategoryCard = (cat: typeof feedCategories[number], idx: number) => (
+                    <div
+                      key={cat.id}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition min-w-0 ${
                         cat.isActive
-                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                          : 'bg-slate-800 text-slate-500 border border-slate-700'
+                          ? 'bg-slate-900/90 border-slate-700/80 text-slate-100 shadow-sm hover:border-slate-600'
+                          : 'bg-slate-950/60 border-slate-800/80 text-slate-500 opacity-65'
                       }`}
-                      title={cat.isActive ? 'क्लिक करके निष्क्रिय करें' : 'क्लिक करके सक्रिय करें'}
                     >
-                      {cat.isActive ? 'सक्रिय' : 'निष्क्रिय'}
-                    </button>
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveCategoryUnified(cat.id, 'up')}
+                            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[9px] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="ऊपर / पहले लाएँ"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === feedCategories.length - 1}
+                            onClick={() => handleMoveCategoryUnified(cat.id, 'down')}
+                            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[9px] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="नीचे / बाद में ले जाएँ"
+                          >
+                            ▼
+                          </button>
+                        </div>
 
-                    {editingCatId === cat.id ? (
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="text"
-                          value={editingCatName}
-                          onChange={(e) => setEditingCatName(e.target.value)}
-                          className="px-2 py-0.5 bg-slate-950 border border-amber-400 rounded text-xs text-white focus:outline-hidden w-28 sm:w-36"
-                          autoFocus
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleSaveEditCat(cat.id);
-                            if (e.key === 'Escape') setEditingCatId(null);
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSaveEditCat(cat.id)}
-                          className="px-2 py-0.5 bg-amber-400 text-slate-950 text-[10px] font-black rounded cursor-pointer"
-                        >
-                          सेव
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingCatId(null)}
-                          className="p-0.5 text-slate-400 hover:text-white"
-                        >
-                          ✕
-                        </button>
+                        {editingCatId === cat.id ? (
+                          <div className="flex items-center gap-1 flex-1 min-w-0">
+                            <input
+                              type="text"
+                              value={editingCatName}
+                              onChange={(e) => setEditingCatName(e.target.value)}
+                              className="px-2 py-0.5 bg-slate-950 border border-amber-400 rounded text-xs text-white focus:outline-hidden w-full min-w-0"
+                              autoFocus
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveEditCat(cat.id);
+                                if (e.key === 'Escape') setEditingCatId(null);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditCat(cat.id)}
+                              className="px-2 py-0.5 bg-amber-400 text-slate-950 text-[10px] font-black rounded cursor-pointer shrink-0"
+                            >
+                              सेव
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingCatId(null)}
+                              className="p-0.5 text-slate-400 hover:text-white shrink-0"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="font-semibold truncate">{cat.name}</span>
+                        )}
                       </div>
-                    ) : (
-                      <span className="font-semibold">{cat.name}</span>
-                    )}
 
-                    {editingCatId !== cat.id && (
-                      <button
-                        type="button"
-                        onClick={() => handleStartEditCat(cat)}
-                        className="text-slate-400 hover:text-amber-400 transition cursor-pointer p-0.5"
-                        title="श्रेणी का नाम संपादित करें"
-                      >
-                        <Edit2 className="w-3 h-3" />
-                      </button>
-                    )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCatStatus(cat.id)}
+                          className={`text-[9px] px-2 py-0.5 rounded-md font-black cursor-pointer transition ${
+                            cat.isActive
+                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
+                              : 'bg-slate-800 text-slate-500 border border-slate-700'
+                          }`}
+                          title={cat.isActive ? 'क्लिक करके निष्क्रिय करें' : 'क्लिक करके सक्रिय करें'}
+                        >
+                          {cat.isActive ? 'सक्रिय' : 'निष्क्रिय'}
+                        </button>
+                        {editingCatId !== cat.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditCat(cat)}
+                            className="text-slate-400 hover:text-amber-400 transition cursor-pointer p-1"
+                            title="श्रेणी का नाम संपादित करें"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                          </button>
+                        )}
+                        {feedCategories.length > 1 && editingCatId !== cat.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategoryUnified(cat.id)}
+                            className="text-slate-500 hover:text-red-400 transition cursor-pointer p-1"
+                            title="श्रेणी हटाएं"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
 
-                    {feedCategories.length > 1 && editingCatId !== cat.id && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCategoryUnified(cat.id)}
-                        className="text-slate-500 hover:text-red-400 transition cursor-pointer p-0.5"
-                        title="श्रेणी हटाएं"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  return (
+                    <>
+                      {/* Group 1: News Topics */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
+                          <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                            <span>📰 समाचार व विषय श्रेणियाँ</span>
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {topicCategories.filter(({ cat }) => cat.isActive).length} / {topicCategories.length} सक्रिय
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {topicCategories.map(({ cat, idx }) => renderCategoryCard(cat, idx))}
+                        </div>
+                      </div>
+
+                      {/* Group 2: States & Regions */}
+                      {stateCategories.length > 0 && (
+                        <div className="space-y-2.5 pt-2">
+                          <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
+                            <span className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                              <span>📍 राज्य व क्षेत्रीय श्रेणियाँ</span>
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">
+                              {stateCategories.filter(({ cat }) => cat.isActive).length} / {stateCategories.length} सक्रिय
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {stateCategories.map(({ cat, idx }) => renderCategoryCard(cat, idx))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               {/* Sub-Category Manager Panel */}
