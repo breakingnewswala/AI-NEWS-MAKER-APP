@@ -107,6 +107,7 @@ const HomeScreenWeb = lazyWithRetry(() => import('./components/HomeScreenWeb').t
 const VideosScreenWeb = lazyWithRetry(() => import('./components/VideosScreenWeb').then((m) => ({ default: m.VideosScreenWeb })), 'VideosScreenWeb');
 const ProfileScreenWeb = lazyWithRetry(() => import('./components/ProfileScreenWeb').then((m) => ({ default: m.ProfileScreenWeb })), 'ProfileScreenWeb');
 const NewsroomScreenWeb = lazyWithRetry(() => import('./components/NewsroomScreenWeb').then((m) => ({ default: m.NewsroomScreenWeb })), 'NewsroomScreenWeb');
+const EPaperStudioModule = lazyWithRetry(() => import('./components/EPaperStudioModule').then((m) => ({ default: m.EPaperStudioModule })), 'EPaperStudioModule');
 import { addProjectToHistory } from './lib/projectHistoryManager';
 const TermsPage = lazyWithRetry(() => import('./components/TermsPage').then((m) => ({ default: m.TermsPage })), 'TermsPage');
 const PrivacyPolicyPage = lazyWithRetry(() => import('./components/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })), 'PrivacyPolicyPage');
@@ -612,7 +613,10 @@ export default function App() {
         }
         return 'studio';
       }
-      if (hash === 'newsroom' || hash === 'epaper' || hash === 'drafts' || path === '/newsroom' || path === '/newsroom/' || path.startsWith('/newsroom') || fullUrl.includes('tab=newsroom')) {
+      if (hash === 'epaper' || path.startsWith('/epaper')) {
+        return 'studio';
+      }
+      if (hash === 'newsroom' || hash === 'drafts' || path === '/newsroom' || path === '/newsroom/' || path.startsWith('/newsroom') || fullUrl.includes('tab=newsroom')) {
         return 'newsroom';
       }
 
@@ -715,7 +719,7 @@ export default function App() {
   const isStudio = currentTab === 'studio' || currentTab === 'generator';
 
   const isGraphicDownloadedRef = useRef<boolean>(true);
-  const studioModeRef = useRef<'graphic' | 'video'>('graphic');
+  const studioModeRef = useRef<'graphic' | 'video' | 'epaper'>('graphic');
   const hasUnsavedGraphicRef = useRef<boolean>(false);
   const [isUnsavedDraftExitModalOpen, setIsUnsavedDraftExitModalOpen] = useState(false);
 
@@ -835,7 +839,17 @@ export default function App() {
     if (isCurrentlyBlocked && tab !== 'support' && tab !== 'home' && tab !== 'profile') {
       return;
     }
-    const target = tab === ('epaper' as any) ? 'newsroom' : tab === ('plans' as any) ? 'profile' : tab;
+    const target = tab === ('epaper' as any) ? 'studio' : tab === ('plans' as any) ? 'profile' : tab;
+    if (tab === ('epaper' as any)) {
+      try {
+        const raw = localStorage.getItem('epaper_pending_post');
+        if (raw) {
+          localStorage.removeItem('epaper_pending_post');
+          setPendingEpaperPost(JSON.parse(raw));
+        }
+      } catch {}
+      updateStudioMode('epaper');
+    }
     setCurrentTab(target);
     if (tab === ('plans' as any) && typeof document !== 'undefined') {
       setTimeout(() => {
@@ -2062,8 +2076,38 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Studio mode: Graphic Design vs Video Design (Web parity with Android)
-  const [studioMode, setStudioMode] = useState<'graphic' | 'video'>('graphic');
+  // Studio mode: Graphic Design vs Video Design vs E-Paper Studio
+  const [studioMode, setStudioMode] = useState<'graphic' | 'video' | 'epaper'>(() => {
+    try {
+      const h = (window.location.hash || '').replace('#', '').toLowerCase();
+      const p = (window.location.pathname || '').toLowerCase();
+      if (h === 'epaper' || p.startsWith('/epaper')) return 'epaper';
+    } catch {}
+    return 'graphic';
+  });
+  const [pendingEpaperPost, setPendingEpaperPost] = useState<any | null>(() => {
+    try {
+      const raw = localStorage.getItem('epaper_pending_post');
+      if (raw) {
+        localStorage.removeItem('epaper_pending_post');
+        return JSON.parse(raw);
+      }
+    } catch {}
+    return null;
+  });
+
+  useEffect(() => {
+    const onOpenEpaperPost = (ev: any) => {
+      if (ev?.detail) {
+        setPendingEpaperPost(ev.detail);
+        try { localStorage.removeItem('epaper_pending_post'); } catch {}
+        setCurrentTab('studio');
+        updateStudioMode('epaper');
+      }
+    };
+    window.addEventListener('epaper-open-post', onOpenEpaperPost);
+    return () => window.removeEventListener('epaper-open-post', onOpenEpaperPost);
+  }, []);
   const [studioInitialItem, setStudioInitialItem] = useState<VideoFeedItem | null>(null);
   const [studioInitialVideo, setStudioInitialVideo] = useState<string | null>(null);
   const [studioInitialHeadline, setStudioInitialHeadline] = useState<string | null>(null);
@@ -4010,10 +4054,11 @@ export default function App() {
     }
   };
 
-  const updateStudioMode = (mode: 'graphic' | 'video') => {
+  const updateStudioMode = (mode: 'graphic' | 'video' | 'epaper') => {
     if (mode !== 'video') {
       setIsVideoStudioFocusedDownload(false);
     }
+    studioModeRef.current = mode;
     setStudioMode(mode);
     try {
       (window as any).AndroidBridge?.onStudioModeChanged?.(mode);
@@ -4025,7 +4070,8 @@ export default function App() {
     (window as any).resetNewsStudioCard = () => {
       handleResetCard();
     };
-    (window as any).setStudioMode = (mode: 'graphic' | 'video') => {
+    (window as any).setStudioMode = (mode: 'graphic' | 'video' | 'epaper') => {
+      studioModeRef.current = mode;
       setStudioMode(mode);
     };
     (window as any).loadVideoInStudio = (url: string, title?: string) => {
@@ -6075,55 +6121,66 @@ export default function App() {
       {(currentTab === 'generator' || currentTab === 'studio') && (
         <Suspense fallback={<div className="p-12 text-center text-slate-400 font-bold flex items-center justify-center min-h-[400px]"><Loader2 className="w-8 h-8 animate-spin text-amber-500 mr-3" /> स्टूडियो लोड हो रहा है...</div>}>
           <main className="flex-1 max-w-[1600px] w-full mx-auto p-1.5 sm:p-4 pb-24 text-slate-900 dark:text-slate-100 transition-colors">
-          {/* Studio Type Selector: On desktop shows both Graphic & Video; on mobile it is integrated into the sticky header */}
+          {/* Studio Type Selector: 40% Photo + 40% Video + 20% Compact E-Paper */}
           <div className={`hidden lg:block w-full transition-all duration-300 ease-in-out overflow-hidden ${
             isStudioSelectorVisible && (!studioInitialItem ? 'max-h-20 opacity-100 mb-3' : 'max-h-20 opacity-100 mb-3')
           }`}>
-            <div className="flex items-center justify-between bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-1 shadow-sm dark:shadow-lg max-w-lg mx-auto">
+            <div className="flex items-center gap-1 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-1 shadow-sm dark:shadow-lg max-w-2xl mx-auto">
               <button
                 type="button"
                 onClick={() => updateStudioMode('graphic')}
-                className={`flex-1 py-2 px-3 rounded-lg font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                className={`flex-[2] py-2 px-3 rounded-lg font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'graphic'
                     ? 'bg-gradient-to-r from-yellow-400 to-amber-500 text-neutral-950 shadow-md font-black'
                     : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
                 }`}
               >
-                <Palette className="w-4 h-4 text-neutral-950" />
+                <Palette className="w-4 h-4 shrink-0" />
                 <span>फोटो न्यूज़ स्टूडियो</span>
               </button>
-              {/* Video News Studio is fully accessible on both mobile and desktop per Master Prompt Part D & E */}
               <button
                 type="button"
                 onClick={() => updateStudioMode('video')}
-                className={`flex-1 py-2 px-3 rounded-lg font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                className={`flex-[2] py-2 px-3 rounded-lg font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'video'
                     ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md font-black'
                     : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
                 }`}
               >
-                <Film className="w-4 h-4 text-white" />
+                <Film className="w-4 h-4 shrink-0" />
                 <span>वीडियो न्यूज़ स्टूडियो</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateStudioMode('epaper')}
+                className={`flex-1 py-2 px-2.5 rounded-lg font-black text-xs flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+                  studioMode === 'epaper'
+                    ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-md font-black'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
+                }`}
+              >
+                <Newspaper className="w-3.5 h-3.5 shrink-0" />
+                <span>ई-पेपर</span>
               </button>
             </div>
           </div>
 
-          {/* Universal Mobile Studio Mode Switcher (hidden when focused step editing is active in Graphic Photo Studio or on Step 7 Download/Export in Video Studio) */}
-          <div className={`lg:hidden w-full bg-slate-950 px-2.5 pt-2 pb-1 transition-all ${
+          {/* Universal Mobile Studio Mode Switcher (Left-to-Right Scrollable + Weighted 40/40/20 Balance) */}
+          <div className={`lg:hidden w-full bg-slate-950 px-2 pt-2 pb-1 transition-all ${
             (studioMode === 'graphic' && isMobileFocusedEditing) || (studioMode === 'video' && isVideoStudioFocusedDownload) ? 'hidden' : 'block'
           }`}>
-            <div className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl p-1 max-w-md mx-auto">
+            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1 w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => updateStudioMode('graphic')}
-                className={`flex-1 py-1.5 px-2 rounded-lg font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                className={`flex-[2] min-w-[114px] py-1.5 px-2 rounded-lg font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'graphic'
                     ? 'bg-gradient-to-r from-yellow-400 to-amber-500 text-slate-950 shadow-md font-black'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                 }`}
               >
-                <Palette className="w-3.5 h-3.5 text-slate-950" />
-                <span>फोटो न्यूज़ स्टूडियो</span>
+                <Palette className="w-3.5 h-3.5 shrink-0" />
+                <span>फोटो स्टूडियो</span>
               </button>
               <button
                 type="button"
@@ -6131,19 +6188,53 @@ export default function App() {
                   setIsMobileFocusedEditing(false);
                   updateStudioMode('video');
                 }}
-                className={`flex-1 py-1.5 px-2 rounded-lg font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                className={`flex-[2] min-w-[114px] py-1.5 px-2 rounded-lg font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'video'
                     ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md font-black'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                 }`}
               >
-                <Film className="w-3.5 h-3.5 text-white" />
-                <span>वीडियो न्यूज़ स्टूडियो</span>
+                <Film className="w-3.5 h-3.5 shrink-0" />
+                <span>वीडियो स्टूडियो</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileFocusedEditing(false);
+                  updateStudioMode('epaper');
+                }}
+                className={`flex-1 min-w-[78px] py-1.5 px-2 rounded-lg font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+                  studioMode === 'epaper'
+                    ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-md font-black'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                }`}
+              >
+                <Newspaper className="w-3 h-3 shrink-0" />
+                <span>ई-पेपर</span>
               </button>
             </div>
           </div>
 
-          {studioMode === 'video' ? (
+          {studioMode === 'epaper' ? (
+            <ErrorBoundary fallbackTitle="ई-पेपर स्टूडियो लोड करने में समस्या आई">
+              <div className="w-full max-w-[1560px] mx-auto rounded-2xl overflow-visible border border-slate-800/80 bg-slate-950/90 shadow-2xl">
+                <Suspense
+                  fallback={
+                    <div className="w-full h-80 flex flex-col items-center justify-center gap-3 bg-slate-950/80 rounded-2xl text-amber-400">
+                      <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+                      <span className="text-xs font-bold">📰 ई-पेपर स्टूडियो लोड हो रहा है...</span>
+                    </div>
+                  }
+                >
+                  <EPaperStudioModule
+                    currentUser={currentUser}
+                    isAdmin={isUserAdmin(currentUser)}
+                    initialPost={pendingEpaperPost}
+                  />
+                </Suspense>
+              </div>
+            </ErrorBoundary>
+          ) : studioMode === 'video' ? (
             <ErrorBoundary fallbackTitle="वीडियो स्टूडियो लोड करने में समस्या आई">
               <div className="w-full">
                 <Suspense

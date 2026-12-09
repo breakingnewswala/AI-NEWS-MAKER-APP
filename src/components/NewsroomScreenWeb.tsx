@@ -40,7 +40,6 @@ import {
 } from 'lucide-react';
 import { InstallPwaModal } from './InstallPwaModal';
 const WhatsAppLiveInbox = React.lazy(() => import('./WhatsAppLiveInbox').then((m) => ({ default: m.WhatsAppLiveInbox })));
-const EPaperStudioModule = React.lazy(() => import('./EPaperStudioModule').then((m) => ({ default: m.EPaperStudioModule })));
 import { VoiceInputButton } from './VoiceInputButton';
 import { NewsDraft } from '../types';
 import { getSavedDrafts, deleteDraft, saveDraft } from '../lib/draftsManager';
@@ -118,7 +117,7 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
   onNavigateToVideos,
   currentUser,
 }) => {
-  // Expandable Accordion sections: whatsapp (Master Admin only), support, history, drafts, epaper
+  // Expandable Accordion sections: whatsapp (Master Admin only), support, history, drafts
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [expandedSections, setExpandedSections] = useState<{
     whatsapp: boolean;
@@ -126,47 +125,20 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
     support: boolean;
     history: boolean;
     drafts: boolean;
-    epaper: boolean;
   }>({
     whatsapp: false,
     socialFeed: false,
     support: false,
     history: false,
     drafts: false,
-    epaper: false,
   });
 
-  const toggleSection = (section: 'whatsapp' | 'socialFeed' | 'support' | 'history' | 'drafts' | 'epaper') => {
+  const toggleSection = (section: 'whatsapp' | 'socialFeed' | 'support' | 'history' | 'drafts') => {
     setExpandedSections((prev) => ({
       ...prev,
       [section]: !prev[section],
     }));
   };
-
-  const [pendingEpaperPost, setPendingEpaperPost] = useState<any | null>(() => {
-    try {
-      const raw = localStorage.getItem('epaper_pending_post');
-      if (raw) {
-        localStorage.removeItem('epaper_pending_post');
-        return JSON.parse(raw);
-      }
-    } catch {}
-    return null;
-  });
-
-  useEffect(() => {
-    if (pendingEpaperPost) {
-      setExpandedSections((prev) => ({ ...prev, epaper: true }));
-    }
-    const handleOpenPost = (ev: any) => {
-      if (ev?.detail) {
-        setPendingEpaperPost(ev.detail);
-        setExpandedSections((prev) => ({ ...prev, epaper: true }));
-      }
-    };
-    window.addEventListener('epaper-open-post', handleOpenPost);
-    return () => window.removeEventListener('epaper-open-post', handleOpenPost);
-  }, []);
 
   const [socialFeedCards, setSocialFeedCards] = useState<any[]>([]);
   const [isSocialFeedLoading, setIsSocialFeedLoading] = useState(false);
@@ -2797,51 +2769,9 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
             </div>
           )}
         </div>
-
-        {/* Section 4: ePaper (Theme-aware for Light & Dark mode) */}
-        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-visible shadow-sm dark:shadow-xl transition-all">
-          <button
-            type="button"
-            onClick={() => toggleSection('epaper')}
-            className="w-full p-4 sm:p-5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition select-none"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-500 dark:text-purple-400">
-                <Newspaper className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">ई-पेपर</h3>
-                  {isAdmin ? (
-                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-black whitespace-nowrap">
-                      ADMIN & MASTER ADMIN LIVE
-                    </span>
-                  ) : (
-                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-black whitespace-nowrap">
-                      ई-पेपर स्टूडियो LIVE
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">WhatsApp एडिशन अखबार कटिंग, कस्टम हेडर/फुटर PNG एवं ई-पेपर पब्लिशिंग सिस्टम</p>
-              </div>
-            </div>
-            <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${expandedSections.epaper ? 'rotate-180 text-amber-400' : ''}`} />
-          </button>
-          {expandedSections.epaper && (
-              <React.Suspense
-                fallback={
-                  <div className="p-8 text-center text-xs font-bold text-slate-400">
-                    📰 ई-पेपर स्टूडियो लोड हो रहा है...
-                  </div>
-                }
-              >
-                <EPaperStudioModule currentUser={currentUser} isAdmin={isAdmin} initialPost={pendingEpaperPost} />
-              </React.Suspense>
-          )}
-        </div>
       </div>
 
-      {/* Module 8: AI News Maker Mobile App Section (Repositioned to bottom after E-Paper) */}
+      {/* Module 8: AI News Maker Mobile App Section */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-950 to-slate-900 border border-amber-500/30 hover:border-amber-400/50 rounded-2xl p-4 sm:p-6 shadow-xl transition-all space-y-4 text-left">
         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">

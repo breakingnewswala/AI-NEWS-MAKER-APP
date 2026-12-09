@@ -720,19 +720,21 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
   );
 
   return (
-    <div className="p-3 sm:p-5 border-t border-slate-800 bg-slate-950/80 space-y-4 text-left">
+    <div className="p-2.5 sm:p-5 border-t border-slate-800 bg-slate-950/80 space-y-3 sm:space-y-4 text-left overflow-x-clip">
       {/* Top Header Bar: Studio vs Template Generator */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
         <div>
           <h4 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-            <Newspaper className="w-5 h-5 text-amber-400" />
+            <Newspaper className="w-5 h-5 text-amber-400 shrink-0" />
             <span>WhatsApp एडिशन ई-पेपर स्टूडियो</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-black">
-              ADMIN LIVE
-            </span>
+            {isAdmin && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-black">
+                ADMIN LIVE
+              </span>
+            )}
           </h4>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            4:5 • 16:9 • 9:16 • 1:1 | कस्टम हेडर/फुटर PNG | कैनवास मार्किंग | Google Gemini AI
+            4:5 • 16:9 • 9:16 • 1:1 | कस्टम हेडर/फुटर PNG | रियल-टाइम प्रीव्यू
           </p>
         </div>
 
@@ -933,10 +935,10 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
         </form>
       ) : subMode === 'studio' || !isAdmin ? (
         <div className="space-y-4">
-          {/* MOBILE FROZEN HEADER BAR (Photo News Studio UX: Left Preview + Right Steps) */}
-          <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2.5 shadow-2xl">
-            <div className="flex items-start gap-3">
-              <div className="w-[136px] shrink-0">
+          {/* MOBILE FROZEN HEADER BAR (Compact Preview + Controls + Left-to-Right Scrollable Step Tabs) */}
+          <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2 shadow-2xl">
+            <div className="flex items-start gap-2.5">
+              <div className="w-[114px] sm:w-[132px] shrink-0">
                 <EPaperLiveCanvas card={card} compact={true} />
                 <div className="text-[9px] text-center text-amber-300 font-bold mt-1 truncate">
                   {ratioDimensionsLabel}
@@ -945,8 +947,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
 
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-black text-amber-300">स्टेप {activeStep}/6</span>
-                  <div className="flex items-center gap-1">
+                  <span className="text-[11px] font-black text-amber-300 truncate">स्टेप {activeStep}/6</span>
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -996,23 +998,49 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1">
-                  {STUDIO_STEPS.map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setActiveStep(st.id)}
-                      className={`px-2 py-1.5 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer ${
-                        activeStep === st.id
-                          ? 'bg-red-600 text-white shadow'
-                          : 'bg-slate-900 text-slate-300 border border-slate-800'
-                      }`}
-                    >
-                      {st.shortLabel}
-                    </button>
-                  ))}
+                <div className="text-[11px] font-bold text-slate-200 truncate">
+                  {STUDIO_STEPS.find((s) => s.id === activeStep)?.label}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={activeStep <= 1}
+                    onClick={() => setActiveStep((prev) => Math.max(1, prev - 1) as any)}
+                    className="flex-1 py-1.5 px-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                    <span>पिछला</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeStep >= 6}
+                    onClick={() => setActiveStep((prev) => Math.min(6, prev + 1) as any)}
+                    className="flex-1 py-1.5 px-2 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                  >
+                    <span>अगला</span>
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
                 </div>
               </div>
+            </div>
+
+            {/* Left-to-Right Scrollable Step Tabs Bar */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 mt-2 border-t border-slate-800/80">
+              {STUDIO_STEPS.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setActiveStep(st.id)}
+                  className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[10.5px] font-black transition cursor-pointer ${
+                    activeStep === st.id
+                      ? 'bg-red-600 text-white shadow'
+                      : 'bg-slate-900 text-slate-300 border border-slate-800 hover:text-white'
+                  }`}
+                >
+                  {st.shortLabel}
+                </button>
+              ))}
             </div>
           </div>
 
