@@ -6415,9 +6415,19 @@ function wrapStoryIntoDropCapLines(
     };
   }
 
-  // Authentic Devanagari Newspaper Drop Cap
-  const firstCharMatch = trimmed.match(/^[\u0900-\u097F\uA8E0-\uA8FF\w]/);
-  const dropChar = firstCharMatch ? firstCharMatch[0] : trimmed.charAt(0);
+  // Authentic Devanagari Newspaper Drop Cap (Grapheme-safe so matras like सि, को never split)
+  let dropChar = '';
+  try {
+    const Seg = (Intl as any)?.Segmenter;
+    if (Seg) {
+      const segs = Array.from(new Seg('hi', { granularity: 'grapheme' }).segment(trimmed)) as Array<{ segment: string }>;
+      dropChar = segs[0]?.segment || '';
+    }
+  } catch {}
+  if (!dropChar) {
+    const firstClusterMatch = trimmed.match(/^[\u0900-\u097F][\u093A-\u094F\u0951-\u0957\u0962-\u0963\u0901-\u0903\u093C]*(?:\u094D[\u0900-\u097F][\u093A-\u094F\u0951-\u0957\u0962-\u0963\u0901-\u0903\u093C]*)?|^\S/);
+    dropChar = firstClusterMatch ? firstClusterMatch[0] : trimmed.charAt(0);
+  }
   const remainingText = trimmed.slice(dropChar.length).trimStart();
 
   const dropCapFontSize = Math.round(bodyLineH * 2.15);
@@ -6526,19 +6536,49 @@ async function drawEPaperJacketContent(
   // Header clearance: 30px breathing room below header graphic to prevent top curve collision
   let curY = headerHeight + 30;
 
-  // 1. Top Newspaper Kicker Bar
+  // 1. Top Newspaper Kicker Bar (with customizable ribbon style, color & font)
   const kickerText = card.epaperKicker || 'विशेष रिपोर्ट';
-  ctx.font = `900 18px ${epaperFont}`;
-  const kickerBadgeW = ctx.measureText(kickerText).width + 24;
+  const ribbonFont =
+    card.epaperRibbonFont === 'serif'
+      ? "'Noto Serif Devanagari', Georgia, serif"
+      : card.epaperRibbonFont === 'sans'
+      ? "'Noto Sans Devanagari', sans-serif"
+      : card.epaperRibbonFont === 'baloo'
+      ? "'Baloo 2', 'Noto Sans Devanagari', sans-serif"
+      : epaperFont;
+  const ribbonStyle = card.epaperRibbonStyle || 'solid';
+  const ribbonBg = card.epaperRibbonColor || '#DC2626';
+  const ribbonFg = card.epaperRibbonTextColor || '#FFFFFF';
+  ctx.font = `900 18px ${ribbonFont}`;
+  const kickerBadgeW = ctx.measureText(kickerText).width + 26;
+  const ribbonRadius = ribbonStyle === 'pill' ? 14 : ribbonStyle === 'sharp' ? 0 : 4;
 
-  ctx.fillStyle = '#DC2626';
-  drawRoundedRect(ctx, startX, curY, kickerBadgeW, 28, 4);
-  ctx.fill();
+  if (ribbonStyle === 'outline') {
+    ctx.fillStyle = '#FFFFFF';
+    drawRoundedRect(ctx, startX, curY, kickerBadgeW, 28, ribbonRadius);
+    ctx.fill();
+    ctx.strokeStyle = ribbonBg;
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, startX, curY, kickerBadgeW, 28, ribbonRadius);
+    ctx.stroke();
+    ctx.fillStyle = card.epaperRibbonTextColor || ribbonBg;
+  } else {
+    if (ribbonStyle === 'gradient') {
+      const grad = ctx.createLinearGradient(startX, curY, startX + kickerBadgeW, curY);
+      grad.addColorStop(0, ribbonBg);
+      grad.addColorStop(1, '#7F1D1D');
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = ribbonBg;
+    }
+    drawRoundedRect(ctx, startX, curY, kickerBadgeW, 28, ribbonRadius);
+    ctx.fill();
+    ctx.fillStyle = ribbonFg;
+  }
 
-  ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(kickerText, startX + 12, curY + 14);
+  ctx.fillText(kickerText, startX + 13, curY + 14);
 
   // Sub-kicker text
   ctx.fillStyle = '#4B5563';
@@ -6586,12 +6626,13 @@ async function drawEPaperJacketContent(
 
   // 3. Sub-headline (if present)
   if (card.epaperSubHeadline) {
-    ctx.font = `700 22px ${epaperFont}`;
+    const subSize = Math.max(16, Math.min(34, Math.round((card.epaperSubHeadlineFontSize || 20) * 1.1)));
+    ctx.font = `700 ${subSize}px ${epaperFont}`;
     ctx.fillStyle = '#374151';
     const subLines = wrapTextIntoLines(ctx, card.epaperSubHeadline, contentW).slice(0, 2);
     subLines.forEach((sLine) => {
       ctx.fillText(sLine, startX, curY);
-      curY += 30;
+      curY += Math.round(subSize * 1.35);
     });
     curY += 4;
   }
@@ -6700,7 +6741,7 @@ async function drawEPaperJacketContent(
         ctx.fillStyle = '#4B5563';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`📷 ${card.epaperPhotoCaption}`, startX + 12, curY + imgH + captionH / 2);
+        ctx.fillText(`फोटो: ${card.epaperPhotoCaption}`, startX + 12, curY + imgH + captionH / 2);
       }
 
       curY += basePhotoH + 14;
@@ -6763,7 +6804,7 @@ async function drawEPaperJacketContent(
         ctx.fillStyle = '#4B5563';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`📷 ${card.epaperPhotoCaption2}`, col2X + 8, curY + imgH + captionH / 2);
+        ctx.fillText(`फोटो: ${card.epaperPhotoCaption2}`, col2X + 8, curY + imgH + captionH / 2);
       }
 
       curY += basePhotoH + 14;
@@ -6802,7 +6843,7 @@ async function drawEPaperJacketContent(
         ctx.fillStyle = '#4B5563';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`📷 ${card.epaperPhotoCaption}`, startX + 8, curY + basePhotoH - leftCaptionH / 2);
+        ctx.fillText(`फोटो: ${card.epaperPhotoCaption}`, startX + 8, curY + basePhotoH - leftCaptionH / 2);
       }
 
       // Right 2 small stacked photos
@@ -6870,7 +6911,7 @@ async function drawEPaperJacketContent(
         ctx.fillStyle = '#4B5563';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`📷 ${card.epaperPhotoCaption}`, startX + 12, curY + imgH + captionH / 2);
+        ctx.fillText(`फोटो: ${card.epaperPhotoCaption}`, startX + 12, curY + imgH + captionH / 2);
       }
 
       curY += topH + 14;
@@ -6940,7 +6981,7 @@ async function drawEPaperJacketContent(
         ctx.fillStyle = '#4B5563';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`📷 ${card.epaperPhotoCaption}`, startX + 8, curY + actualImgH + capH / 2);
+        ctx.fillText(`फोटो: ${card.epaperPhotoCaption}`, startX + 8, curY + actualImgH + capH / 2);
       }
     } catch (err) {
       console.warn('Thumb left load error:', err);
@@ -7008,7 +7049,7 @@ async function drawEPaperJacketContent(
         ctx.fillStyle = '#4B5563';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`📷 ${card.epaperPhotoCaption}`, boxX + 8, rightPhotoY + actualImgH + capH / 2);
+        ctx.fillText(`फोटो: ${card.epaperPhotoCaption}`, boxX + 8, rightPhotoY + actualImgH + capH / 2);
       }
     } catch (err) {
       console.warn('Right photo load error:', err);
@@ -7142,36 +7183,59 @@ async function drawEPaperJacketContent(
         }
       }
     }
-    // Option C3: 2 Columns with Story + Bottom Highlights Box
+    // Option C3: 2 Columns with Story on top + Full-Width Bottom Highlights Strip (100% synced with Live Preview)
     else if (storyLayoutMode === '2_cols_with_highlights') {
+      const hasHl = (card.epaperHighlights?.length || 0) > 0;
+      const hlStripH = hasHl ? Math.min(115, Math.max(76, Math.round(remainingTextH * 0.24))) : 0;
+      const storyAreaH = hasHl ? Math.max(120, remainingTextH - hlStripH - 12) : remainingTextH;
+
       const colGap = 24;
       const colW = Math.floor((contentW - colGap) / 2);
       const col1X = startX;
       const col2X = startX + colW + colGap;
 
-      const maxLinesCol1 = Math.max(6, Math.floor(remainingTextH / bodyLineH));
+      const maxLinesPerCol = Math.max(4, Math.floor(storyAreaH / bodyLineH));
       const colData = wrapStoryIntoDropCapLines(ctx, fullArticleText, colW, epaperFont, bodyFontSize, bodyLineH, hasDropCap);
+      const col1Count = Math.min(maxLinesPerCol, Math.ceil(colData.lines.length / 2));
 
-      // Render Column 1 (Left side)
-      renderStoryDropCapColumn(ctx, colData, col1X, curY, colW, bodyFontSize, bodyLineH, epaperFont, 0, maxLinesCol1);
+      renderStoryDropCapColumn(ctx, colData, col1X, curY, colW, bodyFontSize, bodyLineH, epaperFont, 0, col1Count);
+      renderStoryDropCapColumn(ctx, colData, col2X, curY, colW, bodyFontSize, bodyLineH, epaperFont, col1Count, maxLinesPerCol);
 
-      // Column 2: Story top + Highlights Box bottom
-      const hlBoxH = Math.min(220, Math.max(160, Math.round(remainingTextH * 0.52)));
-      const col2StoryH = remainingTextH - hlBoxH - 12;
-      const maxLinesCol2 = Math.max(2, Math.floor(col2StoryH / bodyLineH));
-
-      renderStoryDropCapColumn(ctx, colData, col2X, curY, colW, bodyFontSize, bodyLineH, epaperFont, maxLinesCol1, maxLinesCol2);
-
-      const hlBoxY = textSectionBottomLimit - hlBoxH;
-      drawEpaperHighlightsBox(ctx, card, col2X, hlBoxY, colW, hlBoxH, epaperFont);
-
-      // Hairline separator
+      // Hairline separator between columns
       ctx.strokeStyle = '#E5E7EB';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(startX + colW + colGap / 2, curY + 2);
-      ctx.lineTo(startX + colW + colGap / 2, textSectionBottomLimit - 4);
+      ctx.lineTo(startX + colW + colGap / 2, curY + storyAreaH - 4);
       ctx.stroke();
+
+      if (hasHl) {
+        const hlStripY = textSectionBottomLimit - hlStripH;
+        ctx.fillStyle = '#FFFBEB';
+        drawRoundedRect(ctx, startX, hlStripY, contentW, hlStripH, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#FCD34D';
+        ctx.lineWidth = 1.5;
+        drawRoundedRect(ctx, startX, hlStripY, contentW, hlStripH, 6);
+        ctx.stroke();
+
+        ctx.fillStyle = '#991B1B';
+        ctx.font = `900 17px ${epaperFont}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        const hlTitleText = `${card.epaperHighlightsTitle || 'मुख्य बिंदु'}:`;
+        ctx.fillText(hlTitleText, startX + 12, hlStripY + 10);
+
+        const joinedHl = (card.epaperHighlights || []).slice(0, 4).join('  •  ');
+        ctx.fillStyle = '#1F2937';
+        ctx.font = `600 15px ${epaperFont}`;
+        const hlLines = wrapTextIntoLines(ctx, joinedHl, contentW - 24).slice(0, 3);
+        let hlY = hlStripY + 34;
+        hlLines.forEach((l) => {
+          ctx.fillText(l, startX + 12, hlY);
+          hlY += 21;
+        });
+      }
     }
     // Option C4: Classic (Left Main Story ~58% width, Right Inset Highlights Box + Optional Ad)
     else {
@@ -7268,7 +7332,7 @@ async function drawEPaperJacketContent(
           ctx.fillStyle = '#4B5563';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(`📷 ${card.epaperPhotoCaption2}`, startX + 8, bottomPhotoY + bImgH + bCapH / 2);
+          ctx.fillText(`फोटो: ${card.epaperPhotoCaption2}`, startX + 8, bottomPhotoY + bImgH + bCapH / 2);
         }
       } catch (err) {
         console.warn('Epaper bottom image 1 load error:', err);
@@ -7302,7 +7366,7 @@ async function drawEPaperJacketContent(
           ctx.fillStyle = '#4B5563';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(`📷 ${card.epaperPhotoCaption3}`, boxX + 8, bottomPhotoY + bImgH + bCapH / 2);
+          ctx.fillText(`फोटो: ${card.epaperPhotoCaption3}`, boxX + 8, bottomPhotoY + bImgH + bCapH / 2);
         }
       } catch (err) {
         console.warn('Epaper bottom image 2 load error:', err);

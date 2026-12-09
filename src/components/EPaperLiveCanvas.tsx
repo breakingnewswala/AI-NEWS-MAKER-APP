@@ -6,6 +6,8 @@ import { getActiveFooterPng } from '../lib/footerUtils';
 interface EPaperLiveCanvasProps {
   card: NewsCardData;
   compact?: boolean;
+  showAdminSafeZone?: boolean;
+  onUpdateImagePosition?: (slot: 'main' | 'second' | 'third', pos: { x: number; y: number; zoom: number }) => void;
 }
 
 const FONT_FAMILY_MAP: Record<string, string> = {
@@ -27,28 +29,93 @@ function renderPhotoBox(
   caption: string | undefined,
   crop: { x?: number; y?: number; zoom?: number } | undefined,
   heightClass: string,
-  compact: boolean
+  compact: boolean,
+  slot?: 'main' | 'second' | 'third',
+  onUpdateImagePosition?: (slot: 'main' | 'second' | 'third', pos: { x: number; y: number; zoom: number }) => void
 ) {
   const x = crop?.x ?? 50;
   const y = crop?.y ?? 50;
   const zoom = Math.max(1, crop?.zoom ?? 1);
+  const interactive = Boolean(!compact && slot && onUpdateImagePosition);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!interactive || !slot || !onUpdateImagePosition) return;
+    if ((e.target as HTMLElement)?.closest('button')) return;
+    e.preventDefault();
+    const box = e.currentTarget.getBoundingClientRect();
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const origX = x;
+    const origY = y;
+
+    const onMove = (ev: PointerEvent) => {
+      const dxPct = ((ev.clientX - startClientX) / Math.max(40, box.width)) * 100;
+      const dyPct = ((ev.clientY - startClientY) / Math.max(40, box.height)) * 100;
+      onUpdateImagePosition(slot, {
+        x: Math.max(0, Math.min(100, Math.round(origX - dxPct))),
+        y: Math.max(0, Math.min(100, Math.round(origY - dyPct))),
+        zoom,
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const nudge = (dx: number, dy: number, dz: number) => {
+    if (!slot || !onUpdateImagePosition) return;
+    onUpdateImagePosition(slot, {
+      x: Math.max(0, Math.min(100, x + dx)),
+      y: Math.max(0, Math.min(100, y + dy)),
+      zoom: Number(Math.max(1, Math.min(2.6, zoom + dz)).toFixed(2)),
+    });
+  };
+
   return (
     <div className="border border-neutral-300 bg-neutral-100 rounded-sm overflow-hidden flex flex-col">
-      <div className={`w-full ${heightClass} overflow-hidden relative bg-neutral-200`}>
+      <div
+        onPointerDown={handlePointerDown}
+        title={interactive ? 'फोटो को ड्रैग करके मूव करें या +/- से ज़ूम करें' : undefined}
+        className={`group w-full ${heightClass} overflow-hidden relative bg-neutral-200 ${
+          interactive ? 'cursor-move touch-none' : ''
+        }`}
+      >
         <img
           src={url}
           alt={caption || 'E-Paper Photo'}
-          className="w-full h-full object-cover block"
+          draggable={false}
+          className="w-full h-full object-cover block pointer-events-none"
           style={{
             objectPosition: `${x}% ${y}%`,
             transform: zoom > 1 ? `scale(${zoom})` : undefined,
             transformOrigin: `${x}% ${y}%`,
           }}
         />
+        {interactive && (
+          <div className="absolute top-1 right-1 z-20 flex items-center gap-0.5 bg-slate-950/80 text-white rounded px-1 py-0.5 text-[8px] font-black opacity-85 group-hover:opacity-100 shadow">
+            <button type="button" onClick={() => nudge(-8, 0, 0)} className="px-1 hover:text-amber-300 cursor-pointer" title="बाएं">◀</button>
+            <button type="button" onClick={() => nudge(8, 0, 0)} className="px-1 hover:text-amber-300 cursor-pointer" title="दाएं">▶</button>
+            <button type="button" onClick={() => nudge(0, 0, -0.15)} className="px-1 hover:text-amber-300 cursor-pointer" title="ज़ूम आउट">−</button>
+            <button type="button" onClick={() => nudge(0, 0, 0.15)} className="px-1 hover:text-amber-300 cursor-pointer" title="ज़ूम इन">+</button>
+            {(zoom > 1 || x !== 50 || y !== 50) && (
+              <button
+                type="button"
+                onClick={() => slot && onUpdateImagePosition?.(slot, { x: 50, y: 50, zoom: 1 })}
+                className="px-1 text-rose-300 hover:text-rose-200 cursor-pointer"
+                title="रीसेट"
+              >
+                ↺
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {caption && !compact && (
         <div className="px-1.5 py-0.5 bg-neutral-200/90 text-[7.5px] font-semibold text-neutral-800 truncate border-t border-neutral-300">
-          📷 {caption}
+          फोटो: {caption}
         </div>
       )}
     </div>
@@ -90,6 +157,8 @@ function renderAdCard(ad: any, compact: boolean, isMovable = false) {
 export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
   card,
   compact = false,
+  showAdminSafeZone = false,
+  onUpdateImagePosition,
 }) => {
   const aspectClass = ASPECT_RATIO_CLASS[card.aspectRatio || '4:5'] || 'aspect-[4/5]';
   const paperBg = card.epaperTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0';
@@ -140,8 +209,20 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
 
   const storyLayout = card.epaperStoryLayout || '2_equal_cols';
   const bodyText = (card.epaperArticleBody || '').trim();
-  const firstChar = bodyText ? Array.from(bodyText)[0] : '';
-  const restText = bodyText ? Array.from(bodyText).slice(1).join('') : '';
+  const extractFirstGrapheme = (txt: string): string => {
+    if (!txt) return '';
+    try {
+      const Seg = (Intl as any)?.Segmenter;
+      if (Seg) {
+        const segs = Array.from(new Seg('hi', { granularity: 'grapheme' }).segment(txt)) as Array<{ segment: string }>;
+        if (segs[0]?.segment) return segs[0].segment;
+      }
+    } catch {}
+    const m = txt.match(/^[\u0900-\u097F][\u093A-\u094F\u0951-\u0957\u0962-\u0963\u0901-\u0903\u093C]*(?:\u094D[\u0900-\u097F][\u093A-\u094F\u0951-\u0957\u0962-\u0963\u0901-\u0903\u093C]*)?|^\S/);
+    return m ? m[0] : Array.from(txt)[0] || '';
+  };
+  const firstChar = extractFirstGrapheme(bodyText);
+  const restText = bodyText ? bodyText.slice(firstChar.length).trimStart() : '';
   const useDropCap = (card.epaperDropCap ?? true) && firstChar.length > 0;
 
   const bodySizePx = compact
@@ -150,6 +231,9 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
   const headlineSizePx = compact
     ? 9
     : Math.max(13, Math.min(20, Math.round((card.headlineFontSize || 28) * (isWide ? 0.52 : 0.62))));
+  const subHeadlineSizePx = compact
+    ? 5.5
+    : Math.max(7.5, Math.min(14, Math.round((card.epaperSubHeadlineFontSize || 20) * 0.48)));
 
   const todayDisplay =
     card.date ||
@@ -167,16 +251,16 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
 
   return (
     <div
-      className={`relative w-full ${aspectClass} overflow-hidden rounded-lg shadow-2xl border border-neutral-300 flex flex-col justify-between select-none`}
+      className={`relative w-full ${aspectClass} overflow-hidden rounded-lg shadow-2xl border border-neutral-300 flex flex-col select-none`}
       style={{ backgroundColor: paperBg, fontFamily, color: '#111827' }}
     >
-      {/* 1. TOP HEADER ZONE (CUSTOM PNG NATURAL ASPECT OR NEWSPAPER MASTHEAD PRESETS) */}
+      {/* 1. TOP HEADER ZONE (CUSTOM PNG ZERO-GAP OR NEWSPAPER MASTHEAD PRESETS) */}
       {headerUrl ? (
-        <div className="w-full shrink-0 overflow-hidden bg-white">
+        <div className="w-full shrink-0 overflow-hidden leading-none">
           <img
             src={headerUrl}
             alt="E-Paper Header"
-            className="w-full h-auto max-h-24 object-contain block"
+            className="w-full h-auto max-h-24 object-cover object-top block"
           />
         </div>
       ) : (
@@ -214,11 +298,33 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
         }`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          {card.epaperKicker && (
-            <span className="bg-red-700 text-white font-black px-1.5 py-0.2 rounded-sm shrink-0">
-              {card.epaperKicker}
-            </span>
-          )}
+          {card.epaperKicker && (() => {
+            const rStyle = card.epaperRibbonStyle || 'solid';
+            const rBg = card.epaperRibbonColor || '#B91C1C';
+            const rFg = card.epaperRibbonTextColor || '#FFFFFF';
+            const rFont =
+              card.epaperRibbonFont === 'serif'
+                ? "'Noto Serif Devanagari', Georgia, serif"
+                : card.epaperRibbonFont === 'sans'
+                ? "'Noto Sans Devanagari', sans-serif"
+                : card.epaperRibbonFont === 'baloo'
+                ? "'Baloo 2', 'Noto Sans Devanagari', sans-serif"
+                : undefined;
+            const radiusClass = rStyle === 'pill' ? 'rounded-full' : rStyle === 'sharp' ? 'rounded-none' : 'rounded-sm';
+            const styleObj: React.CSSProperties = {
+              fontFamily: rFont,
+              ...(rStyle === 'outline'
+                ? { backgroundColor: '#FFFFFF', border: `1.5px solid ${rBg}`, color: card.epaperRibbonTextColor || rBg }
+                : rStyle === 'gradient'
+                ? { background: `linear-gradient(90deg, ${rBg}, #7F1D1D)`, color: rFg }
+                : { backgroundColor: rBg, color: rFg }),
+            };
+            return (
+              <span className={`font-black px-1.5 py-0.5 shrink-0 ${radiusClass}`} style={styleObj}>
+                {card.epaperKicker}
+              </span>
+            );
+          })()}
           <span className="font-bold text-neutral-700 truncate">
             {(card as any).epaperEditionNumber || 'ई-पेपर विशेष संस्करण'}
             {card.epaperShowRni !== false && card.epaperRniNumber ? ` • ${card.epaperRniNumber}` : ''}
@@ -254,9 +360,8 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
           </h2>
           {(card.epaperSubHeadline || card.subHeadline) && (
             <p
-              className={`font-bold text-neutral-700 leading-snug mt-0.5 ${
-                compact ? 'text-[5.5px] line-clamp-1' : 'text-[9.5px] line-clamp-2'
-              }`}
+              className={`font-bold text-neutral-700 leading-snug mt-0.5 ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}
+              style={{ fontSize: `${subHeadlineSizePx}px` }}
             >
               {card.epaperSubHeadline || card.subHeadline}
             </p>
@@ -284,32 +389,32 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
         {/* TOP PHOTOS (1_top, 2_side, 3_split, 1_top_2_bottom) */}
         {photoLayout === '1_top' && imgMain && (
           <div className="shrink-0">
-            {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact)}
+            {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact, 'main', onUpdateImagePosition)}
           </div>
         )}
 
         {photoLayout === '2_side' && imgMain && (
           <div className={`shrink-0 grid gap-1.5 ${imgSecond ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact)}
-            {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, topPhotoHeightClass, compact)}
+            {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact, 'main', onUpdateImagePosition)}
+            {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, topPhotoHeightClass, compact, 'second', onUpdateImagePosition)}
           </div>
         )}
 
         {photoLayout === '3_split' && imgMain && (
           <div className="shrink-0 grid grid-cols-3 gap-1.5">
             <div className="col-span-2">
-              {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact)}
+              {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact, 'main', onUpdateImagePosition)}
             </div>
             <div className="col-span-1 flex flex-col gap-1">
-              {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, compact ? 'h-3.5' : 'h-10', compact)}
-              {imgThird && renderPhotoBox(imgThird, card.epaperPhotoCaption3, card.imagePositions?.third, compact ? 'h-3.5' : 'h-10', compact)}
+              {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, compact ? 'h-3.5' : 'h-10', compact, 'second', onUpdateImagePosition)}
+              {imgThird && renderPhotoBox(imgThird, card.epaperPhotoCaption3, card.imagePositions?.third, compact ? 'h-3.5' : 'h-10', compact, 'third', onUpdateImagePosition)}
             </div>
           </div>
         )}
 
         {photoLayout === '1_top_2_bottom' && imgMain && (
           <div className="shrink-0">
-            {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact)}
+            {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, topPhotoHeightClass, compact, 'main', onUpdateImagePosition)}
           </div>
         )}
 
@@ -323,14 +428,14 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
               >
                 {photoLayout === '1_thumb_left' && imgMain && (
                   <div className="float-left w-[44%] mr-1.5 mb-1">
-                    {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, compact ? 'h-7' : 'h-14', compact)}
+                    {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, compact ? 'h-7' : 'h-14', compact, 'main', onUpdateImagePosition)}
                   </div>
                 )}
                 {useDropCap ? (
                   <>
                     <span
-                      className="float-left font-black text-red-700 leading-[0.85] mr-1 mt-0.5"
-                      style={{ fontSize: `${bodySizePx * 2.2}px` }}
+                      className="inline-block float-left font-black text-red-700 leading-[0.82] mr-1.5 mb-0.5"
+                      style={{ fontSize: `${Math.round(bodySizePx * 2.05)}px` }}
                     >
                       {firstChar}
                     </span>
@@ -353,7 +458,7 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
                 </div>
                 {photoLayout === '1_below_highlights' && imgMain && (
                   <div className="shrink-0">
-                    {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, compact ? 'h-6' : 'h-14', compact)}
+                    {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, compact ? 'h-6' : 'h-14', compact, 'main', onUpdateImagePosition)}
                   </div>
                 )}
                 {!compact && rightColAds.map((ad, idx) => (
@@ -374,14 +479,14 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
               >
                 {photoLayout === '1_thumb_left' && imgMain && (
                   <div className="mb-1">
-                    {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, compact ? 'h-7' : 'h-14', compact)}
+                    {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, compact ? 'h-7' : 'h-14', compact, 'main', onUpdateImagePosition)}
                   </div>
                 )}
                 {useDropCap ? (
                   <>
                     <span
-                      className="float-left font-black text-red-700 leading-[0.85] mr-1 mt-0.5"
-                      style={{ fontSize: `${bodySizePx * 2.1}px` }}
+                      className="inline-block float-left font-black text-red-700 leading-[0.82] mr-1.5 mb-0.5"
+                      style={{ fontSize: `${Math.round(bodySizePx * 2.0)}px` }}
                     >
                       {firstChar}
                     </span>
@@ -414,7 +519,7 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
 
               {photoLayout === '1_below_highlights' && imgMain && (
                 <div className="shrink-0">
-                  {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, bottomPhotoHeightClass, compact)}
+                  {renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, bottomPhotoHeightClass, compact, 'main', onUpdateImagePosition)}
                 </div>
               )}
             </div>
@@ -424,15 +529,15 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
         {/* BOTTOM PHOTOS (2_column_bottom, 1_top_2_bottom) */}
         {photoLayout === '2_column_bottom' && (imgMain || imgSecond) && (
           <div className={`shrink-0 grid gap-1.5 ${imgMain && imgSecond ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {imgMain && renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, bottomPhotoHeightClass, compact)}
-            {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, bottomPhotoHeightClass, compact)}
+            {imgMain && renderPhotoBox(imgMain, card.epaperPhotoCaption, card.imagePositions?.main, bottomPhotoHeightClass, compact, 'main', onUpdateImagePosition)}
+            {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, bottomPhotoHeightClass, compact, 'second', onUpdateImagePosition)}
           </div>
         )}
 
         {photoLayout === '1_top_2_bottom' && (imgSecond || imgThird) && (
           <div className={`shrink-0 grid gap-1.5 ${imgSecond && imgThird ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, bottomPhotoHeightClass, compact)}
-            {imgThird && renderPhotoBox(imgThird, card.epaperPhotoCaption3, card.imagePositions?.third, bottomPhotoHeightClass, compact)}
+            {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, bottomPhotoHeightClass, compact, 'second', onUpdateImagePosition)}
+            {imgThird && renderPhotoBox(imgThird, card.epaperPhotoCaption3, card.imagePositions?.third, bottomPhotoHeightClass, compact, 'third', onUpdateImagePosition)}
           </div>
         )}
 
@@ -463,13 +568,13 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
         ))}
       </div>
 
-      {/* 4. BOTTOM FOOTER ZONE (CUSTOM PNG NATURAL ASPECT OR NEWSPAPER FOOTER PRESETS) */}
+      {/* 4. BOTTOM FOOTER ZONE (CUSTOM PNG ZERO-GAP OR NEWSPAPER FOOTER PRESETS) */}
       {footerUrl ? (
-        <div className="w-full shrink-0 mt-auto overflow-hidden bg-white">
+        <div className="w-full shrink-0 mt-auto overflow-hidden leading-none">
           <img
             src={footerUrl}
             alt="E-Paper Footer"
-            className="w-full h-auto max-h-16 object-contain block"
+            className="w-full h-auto max-h-16 object-cover object-bottom block"
           />
         </div>
       ) : (
@@ -490,6 +595,46 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
               ? `📲 WhatsApp रीडर • ${card.socialHandle || '@ainewsmaker'}`
               : card.socialHandle || '@ainewsmaker'}
           </span>
+        </div>
+      )}
+
+      {/* 5. ADMIN-ONLY SAFE ZONE OVERLAY (Header above top line, Footer below bottom line, Text Safe Zone in middle) */}
+      {showAdminSafeZone && !compact && (
+        <div className="absolute inset-0 z-40 pointer-events-none">
+          {/* Top Header Safe Boundary */}
+          <div
+            className="absolute inset-x-0 top-0 border-b-2 border-dashed border-amber-500 bg-amber-500/10 flex items-end justify-end px-1.5 pb-0.5"
+            style={{ height: `${isWide ? 13 : isStory ? 9 : 11}%` }}
+          >
+            <span className="bg-amber-500 text-slate-950 text-[7px] font-black px-1 rounded-xs">
+              ▲ हेडर सेफ लाइन (ऊपर रखें)
+            </span>
+          </div>
+
+          {/* Center Text Safe Zone */}
+          <div
+            className="absolute border-2 border-dashed border-emerald-500/80 bg-emerald-500/5 flex items-start justify-end p-1"
+            style={{
+              top: `${(isWide ? 13 : isStory ? 9 : 11) + 0.8}%`,
+              bottom: `${(isStory ? 5 : 6) + 0.8}%`,
+              left: '3.5%',
+              right: '3.5%',
+            }}
+          >
+            <span className="bg-emerald-600 text-white text-[7px] font-black px-1 rounded-xs">
+              🛡️ TEXT SAFE ZONE (हेडर/फुटर बाहर रखें)
+            </span>
+          </div>
+
+          {/* Bottom Footer Safe Boundary */}
+          <div
+            className="absolute inset-x-0 bottom-0 border-t-2 border-dashed border-sky-500 bg-sky-500/10 flex items-start justify-end px-1.5 pt-0.5"
+            style={{ height: `${isStory ? 5 : 6}%` }}
+          >
+            <span className="bg-sky-500 text-slate-950 text-[7px] font-black px-1 rounded-xs">
+              ▼ फुटर सेफ लाइन (नीचे रखें)
+            </span>
+          </div>
         </div>
       )}
     </div>

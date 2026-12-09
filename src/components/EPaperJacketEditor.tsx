@@ -33,6 +33,9 @@ interface EPaperJacketEditorProps {
   onChange: (updates: Partial<NewsCardData>) => void;
   activeSection?: 'ai-pressnote' | 'content' | 'theme' | 'photos' | 'ads' | 'caption';
   hideInternalTabs?: boolean;
+  username?: string;
+  onDownloadEpaper?: () => void;
+  isExporting?: boolean;
 }
 
 export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
@@ -40,6 +43,9 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
   onChange,
   activeSection = 'ai-pressnote',
   hideInternalTabs = false,
+  username,
+  onDownloadEpaper,
+  isExporting = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'ai-pressnote' | 'content' | 'theme' | 'photos' | 'ads' | 'caption'>(activeSection);
 
@@ -50,7 +56,7 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
   }, [activeSection]);
   const [selectedAdTab, setSelectedAdTab] = useState<'ad1' | 'ad2'>('ad1');
   const [activePhotoTab, setActivePhotoTab] = useState<1 | 2 | 3>(1);
-  const [showPhotoCropControls, setShowPhotoCropControls] = useState(false);
+  const [showPhotoCropControls, setShowPhotoCropControls] = useState(true);
   const [pressNoteText, setPressNoteText] = useState(card.epaperRawPressNote || '');
   const [linkUrl, setLinkUrl] = useState('');
   const [cityInput, setCityInput] = useState(card.epaperCity || card.location?.split('/')[0]?.trim() || 'निवाड़ी');
@@ -504,7 +510,7 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label className="text-[10.5px] font-bold text-neutral-300 mb-0.5 block">
-                किकर / संदर्भ टैग:
+                किकर / ब्रेकिंग रिबन टैग:
               </label>
               <input
                 type="text"
@@ -528,21 +534,92 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
             </div>
           </div>
 
-          {/* Main Headline + Inline Size */}
+          {/* Ribbon Style, Color & Font Picker */}
+          <div className="p-2.5 bg-neutral-900/80 border border-neutral-800 rounded-xl space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold text-amber-300">🎗️ ब्रेकिंग रिबन डिज़ाइन, कलर व फ़ॉन्ट:</span>
+              <select
+                value={card.epaperRibbonFont || 'inherit'}
+                onChange={(e) => onChange({ epaperRibbonFont: e.target.value as any })}
+                className="bg-neutral-950 border border-neutral-700 text-neutral-200 rounded-lg px-2 py-0.5 text-[10px] font-bold cursor-pointer"
+              >
+                <option value="inherit">फ़ॉन्ट: थीम अनुसार</option>
+                <option value="serif">पारंपरिक सेरिफ़</option>
+                <option value="sans">आधुनिक सैंस</option>
+                <option value="baloo">बालू बोल्ड</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { id: 'solid', label: 'सॉलिड' },
+                  { id: 'pill', label: 'पिल' },
+                  { id: 'sharp', label: 'शार्प' },
+                  { id: 'gradient', label: 'ग्रेडिएंट' },
+                  { id: 'outline', label: 'आउटलाइन' },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => onChange({ epaperRibbonStyle: st.id as any })}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                      (card.epaperRibbonStyle || 'solid') === st.id
+                        ? 'bg-red-600 text-white border-red-500'
+                        : 'bg-neutral-950 text-neutral-400 border-neutral-800'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                {['#DC2626', '#B91C1C', '#1D4ED8', '#047857', '#7C3AED', '#111827'].map((col) => (
+                  <button
+                    key={col}
+                    type="button"
+                    onClick={() => onChange({ epaperRibbonColor: col })}
+                    className={`w-4 h-4 rounded-full border cursor-pointer ${
+                      (card.epaperRibbonColor || '#DC2626').toUpperCase() === col ? 'ring-2 ring-amber-400 border-white' : 'border-neutral-600'
+                    }`}
+                    style={{ backgroundColor: col }}
+                    title={`रिबन कलर ${col}`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Main Headline + Inline Resize Buttons */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-0.5">
               <label className="text-[11px] font-bold text-neutral-200">
                 मुख्य हेडलाइन (2-3 लाइन बोल्ड):
               </label>
-              <div className="flex items-center gap-2 text-[10px] text-neutral-400">
-                <span>साइज: {card.headlineFontSize || 28}px</span>
+              <div className="flex items-center gap-1 text-[10px] text-neutral-300">
+                <button
+                  type="button"
+                  onClick={() => onChange({ headlineFontSize: Math.max(18, (card.headlineFontSize || 28) - 2) })}
+                  className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 font-black cursor-pointer"
+                  title="हेडलाइन छोटा करें"
+                >
+                  A−
+                </button>
+                <span className="font-mono text-amber-300 font-bold min-w-[34px] text-center">{card.headlineFontSize || 28}px</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ headlineFontSize: Math.min(38, (card.headlineFontSize || 28) + 2) })}
+                  className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 font-black cursor-pointer"
+                  title="हेडलाइन बड़ा करें"
+                >
+                  A+
+                </button>
                 <input
                   type="range"
-                  min={20}
-                  max={36}
+                  min={18}
+                  max={38}
                   value={card.headlineFontSize || 28}
                   onChange={(e) => onChange({ headlineFontSize: parseInt(e.target.value, 10) })}
-                  className="w-20 accent-red-500 cursor-pointer"
+                  className="w-16 accent-red-500 cursor-pointer"
                 />
               </div>
             </div>
@@ -558,11 +635,32 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
             />
           </div>
 
-          {/* Sub-headline */}
+          {/* Sub-headline + Inline Resize Buttons */}
           <div>
-            <label className="text-[10.5px] font-bold text-neutral-300 mb-0.5 block">
-              उप-शीर्षक (Sub-headline):
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-0.5">
+              <label className="text-[10.5px] font-bold text-neutral-300">
+                उप-शीर्षक (Sub-headline):
+              </label>
+              <div className="flex items-center gap-1 text-[10px] text-neutral-300">
+                <button
+                  type="button"
+                  onClick={() => onChange({ epaperSubHeadlineFontSize: Math.max(14, (card.epaperSubHeadlineFontSize || 20) - 1) })}
+                  className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 font-black cursor-pointer"
+                  title="सब-हेडलाइन छोटा करें"
+                >
+                  A−
+                </button>
+                <span className="font-mono text-amber-300 font-bold min-w-[32px] text-center">{card.epaperSubHeadlineFontSize || 20}px</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ epaperSubHeadlineFontSize: Math.min(28, (card.epaperSubHeadlineFontSize || 20) + 1) })}
+                  className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 font-black cursor-pointer"
+                  title="सब-हेडलाइन बड़ा करें"
+                >
+                  A+
+                </button>
+              </div>
+            </div>
             <input
               type="text"
               value={card.epaperSubHeadline || ''}
@@ -657,13 +755,28 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-bold text-neutral-200">
-                अखबार स्टोरी बॉडी (2 कॉलम में प्रवाहित खबर):
+                अखबार स्टोरी बॉडी / डिस्क्रिप्शन:
               </label>
-              <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
-                <Sliders className="w-3 h-3 text-red-400" />
+              <div className="flex items-center gap-1.5 text-[11px] text-neutral-300">
+                <button
+                  type="button"
+                  onClick={() => onChange({ epaperFontSize: Math.max(14, (card.epaperFontSize || 17) - 1) })}
+                  className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-[10px] font-black cursor-pointer"
+                  title="टेक्स्ट छोटा करें"
+                >
+                  A−
+                </button>
                 <span className="font-mono text-amber-300 font-bold">
                   {card.epaperFontSize || 17}px
                 </span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ epaperFontSize: Math.min(24, (card.epaperFontSize || 17) + 1) })}
+                  className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-[10px] font-black cursor-pointer"
+                  title="टेक्स्ट बड़ा करें"
+                >
+                  A+
+                </button>
                 <span className="text-[10px] text-neutral-500">
                   ({(card.epaperArticleBody || '').trim().split(/\s+/).filter(Boolean).length} शब्द)
                 </span>
@@ -1338,41 +1451,89 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
         </div>
       )}
 
-      {/* 5. SOCIAL MEDIA CAPTION TAB */}
-      {activeTab === 'caption' && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-neutral-200">
-              सोशल मीडिया पोस्ट विवरण (Instagram व Facebook हेतु):
-            </span>
-            <button
-              type="button"
-              onClick={copyCaptionToClipboard}
-              className="py-1 px-2.5 bg-yellow-400 hover:bg-yellow-300 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow cursor-pointer transition-all active:scale-95"
-            >
-              {copiedCaption ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-800" />
-                  <span>कॉपी हो गया!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>1-क्लिक कॉपी</span>
-                </>
-              )}
-            </button>
-          </div>
+      {/* 5. SOCIAL MEDIA CAPTION & EXPORT TAB (Core Rule: #username ... news hashtags ... #AINewsMaker) */}
+      {activeTab === 'caption' && (() => {
+        const cleanHandle = (username || card.socialHandle || 'breakingnewswala')
+          .toString()
+          .replace(/^@+/, '')
+          .replace(/[^a-zA-Z0-9_\u0900-\u097F]/g, '') || 'breakingnewswala';
+        const buildCoreRuleCaption = () => {
+          const hl = (card.epaperHeadline || card.headline || '').trim();
+          const sub = (card.epaperSubHeadline || '').trim();
+          const cityTag = (card.epaperCity || '').trim().replace(/\s+/g, '');
+          const catTag = (card.category || 'समाचार').trim().replace(/\s+/g, '');
+          const firstTag = `#${cleanHandle}`;
+          const midTags = [
+            cityTag ? `#${cityTag}` : '',
+            catTag ? `#${catTag}` : '',
+            '#BreakingNews',
+            '#EPaper',
+            '#HindiNews',
+          ].filter(Boolean);
+          const lastTag = '#AINewsMaker';
+          const shortInfo = sub || hl || 'आज की प्रमुख खबर का विशेष ई-पेपर संस्करण।';
+          return `📰 ${hl || shortInfo}\n\n${sub ? `${sub}\n\n` : ''}पूरी जानकारी के लिए EPaper पढ़ें।\n\n${firstTag} ${midTags.join(' ')} ${lastTag}`;
+        };
+        return (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-neutral-200">
+                सोशल मीडिया कैप्शन व एक्सपोर्ट (कोर रूल हैशटैग सहित):
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onChange({ summary: buildCoreRuleCaption() })}
+                  className="py-1 px-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold rounded-lg cursor-pointer"
+                >
+                  ✨ कोर-रूल कैप्शन बनाएं
+                </button>
+                <button
+                  type="button"
+                  onClick={copyCaptionToClipboard}
+                  className="py-1 px-2.5 bg-yellow-400 hover:bg-yellow-300 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow cursor-pointer transition-all active:scale-95"
+                >
+                  {copiedCaption ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-800" />
+                      <span>कॉपी हो गया!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>1-क्लिक कॉपी</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
 
-          <textarea
-            rows={8}
-            value={card.summary || ''}
-            onChange={(e) => onChange({ summary: e.target.value })}
-            placeholder="सोशल मीडिया विवरण..."
-            className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-xs text-neutral-200 leading-relaxed focus:outline-none focus:border-yellow-400 font-['Baloo_2']"
-          />
-        </div>
-      )}
+            <div className="text-[10.5px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+              कोर रूल: पहला हैशटैग <strong>#{cleanHandle}</strong> • बीच में खबर के हैशटैग • अंतिम हैशटैग <strong>#AINewsMaker</strong>
+            </div>
+
+            <textarea
+              rows={7}
+              value={card.summary || buildCoreRuleCaption()}
+              onChange={(e) => onChange({ summary: e.target.value })}
+              placeholder="सोशल मीडिया विवरण..."
+              className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-xs text-neutral-200 leading-relaxed focus:outline-none focus:border-yellow-400 font-['Baloo_2']"
+            />
+
+            {onDownloadEpaper && (
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={onDownloadEpaper}
+                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                <span>{isExporting ? 'HD ई-पेपर एक्सपोर्ट हो रहा है...' : '📥 HD ई-पेपर डाउनलोड करें'}</span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

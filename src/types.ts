@@ -304,6 +304,11 @@ export interface NewsCardData {
   epaperRawPressNote?: string; // रिपोर्टर द्वारा डाला गया रॉ प्रेस नोट / लिंक
   epaperLayoutVariant?: 'standard' | 'stacked' | 'box-accent';
   epaperFontSize?: number; // 14-26 (default 19-21)
+  epaperSubHeadlineFontSize?: number; // 14-28 (default 20)
+  epaperRibbonStyle?: 'solid' | 'pill' | 'sharp' | 'gradient' | 'outline';
+  epaperRibbonColor?: string;
+  epaperRibbonTextColor?: string;
+  epaperRibbonFont?: 'inherit' | 'serif' | 'sans' | 'baloo';
   epaperTheme?: 'pure-white' | 'subtle-cream';
   epaperTemplateId?: string;
   epaperRniNumber?: string;
