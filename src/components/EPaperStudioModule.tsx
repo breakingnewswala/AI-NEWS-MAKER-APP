@@ -65,7 +65,7 @@ export interface EPaperTemplateItem {
   isFixed?: boolean;
   aspectRatio: '4:5' | '16:9' | '9:16' | '1:1';
   epaperTheme: 'subtle-cream' | 'pure-white';
-  epaperFontFamily: 'serif-traditional' | 'serif-martel' | 'sans-modern' | 'baloo';
+  epaperFontFamily: 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'serif-martel' | 'baloo';
   epaperStoryLayout: '2_equal_cols' | 'story_with_highlights' | '2_cols_with_quote' | '2_cols_with_highlights';
   epaperPhotoLayout:
     | '1_top'
@@ -273,7 +273,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       epaperShowQuote: false,
       epaperPromoTagline: `📢 अब आप भी भेजें अपनी खबर: ${currentUser?.mobileNumber || '9669802408'}`,
       epaperTheme: 'subtle-cream',
-      epaperFontFamily: 'serif-traditional',
+      epaperFontFamily: 'tiro-khand',
       epaperStoryLayout: '2_equal_cols',
       epaperPhotoLayout: '1_top',
       epaperPhotoHeightMode: 'normal',

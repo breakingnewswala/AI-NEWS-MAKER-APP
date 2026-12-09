@@ -546,9 +546,9 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
                 className="bg-neutral-950 border border-neutral-700 text-neutral-200 rounded-lg px-2 py-0.5 text-[10px] font-bold cursor-pointer"
               >
                 <option value="inherit">फ़ॉन्ट: थीम अनुसार</option>
-                <option value="serif">पारंपरिक सेरिफ़</option>
-                <option value="sans">आधुनिक सैंस</option>
-                <option value="baloo">बालू बोल्ड</option>
+                <option value="serif">तिरो / नोटो सेरिफ़</option>
+                <option value="sans">नोटो सैंस / मंगल</option>
+                <option value="khand">खंड बोल्ड (हेडिंग)</option>
               </select>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -955,31 +955,31 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[
                   {
-                    id: 'serif-traditional',
-                    title: 'पारंपरिक सेरिफ़',
-                    desc: 'दैनिक भास्कर व अमर उजाला',
-                    badge: 'अनुशंसित',
+                    id: 'tiro-khand',
+                    title: 'तिरो + खंड (प्रिंट)',
+                    desc: 'असली हिंदी अखबार क्लासिक',
+                    badge: 'सर्वश्रेष्ठ',
                   },
                   {
-                    id: 'serif-martel',
-                    title: 'मार्टेल सेरिफ़',
-                    desc: 'प्रीमियम संपादकीय लुक',
-                    badge: 'संपादकीय',
+                    id: 'serif-traditional',
+                    title: 'नोटो सेरिफ़ + तिरो',
+                    desc: 'संपादकीय न्यूज़पेपर लुक',
+                    badge: 'क्लासिक',
                   },
                   {
                     id: 'sans-modern',
-                    title: 'आधुनिक संस',
-                    desc: 'क्रिस्प डिजिटल ई-पेपर',
-                    badge: 'मॉडर्न',
+                    title: 'नोटो सैंस + मंगल',
+                    desc: 'टेको हेडिंग + डिजिटल बॉडी',
+                    badge: 'यूनिकोड',
                   },
                   {
-                    id: 'baloo',
-                    title: 'बालू 2',
-                    desc: 'राउंडेड डिस्प्ले',
-                    badge: 'क्लासिक',
+                    id: 'mukta-print',
+                    title: 'मुक्ता + खंड',
+                    desc: 'साफ़-सुथरा प्रिंट व वेब',
+                    badge: 'प्रोफेशनल',
                   },
                 ].map((f) => {
-                  const currentFont = card.epaperFontFamily || 'serif-traditional';
+                  const currentFont = card.epaperFontFamily || 'tiro-khand';
                   const isSel = currentFont === f.id;
                   return (
                     <button

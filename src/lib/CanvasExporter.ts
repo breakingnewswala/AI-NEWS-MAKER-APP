@@ -6005,19 +6005,38 @@ function wrapStoryIntoLines(
   return result;
 }
 
-// Helper: Resolve authentic e-paper font family and background for canvas export
+// Helper: Resolve authentic Unicode newspaper font families (Body = 400 Regular, Headline = Bold Khand/Teko/Serif)
 function getCanvasEpaperFont(card: NewsCardData): string {
   switch (card.epaperFontFamily) {
+    case 'tiro-khand':
+      return '"Tiro Devanagari Hindi", "Noto Serif Devanagari", Georgia, serif';
     case 'serif-traditional':
-      return '"Noto Serif Devanagari", Georgia, serif';
+      return '"Tiro Devanagari Hindi", "Noto Serif Devanagari", Georgia, serif';
     case 'serif-martel':
-      return '"Martel", Georgia, serif';
+      return '"Martel", "Tiro Devanagari Hindi", Georgia, serif';
     case 'sans-modern':
-      return '"Noto Sans Devanagari", sans-serif';
-    case 'baloo':
-      return '"Baloo 2", cursive, sans-serif';
+      return '"Noto Sans Devanagari", "Mangal", "Nirmala UI", sans-serif';
+    case 'mukta-print':
+      return '"Mukta", "Martel", "Mangal", sans-serif';
     default:
-      return '"Noto Serif Devanagari", Georgia, serif';
+      return '"Tiro Devanagari Hindi", "Noto Serif Devanagari", Georgia, serif';
+  }
+}
+
+function getCanvasEpaperHeadlineFont(card: NewsCardData): string {
+  switch (card.epaperFontFamily) {
+    case 'tiro-khand':
+      return '"Khand", "Tiro Devanagari Hindi", sans-serif';
+    case 'serif-traditional':
+      return '"Noto Serif Devanagari", "Tiro Devanagari Hindi", Georgia, serif';
+    case 'serif-martel':
+      return '"Khand", "Martel", Georgia, serif';
+    case 'sans-modern':
+      return '"Teko", "Khand", "Noto Sans Devanagari", "Mangal", sans-serif';
+    case 'mukta-print':
+      return '"Khand", "Mukta", sans-serif';
+    default:
+      return '"Khand", "Tiro Devanagari Hindi", sans-serif';
   }
 }
 
@@ -6405,7 +6424,7 @@ function wrapStoryIntoDropCapLines(
   }
 
   if (!hasDropCap) {
-    ctx.font = `600 ${bodyFontSize}px ${epaperFont}`;
+    ctx.font = `400 ${bodyFontSize}px ${epaperFont}`;
     const raw = wrapStoryIntoLines(ctx, trimmed, colW);
     return {
       lines: raw.map((r) => ({ text: r.text, xOffset: 0, width: colW, isParagraphEnd: r.isParagraphEnd })),
@@ -6436,7 +6455,7 @@ function wrapStoryIntoDropCapLines(
   const dropCapW = Math.round(ctx.measureText(dropChar).width + 10);
   ctx.restore();
 
-  ctx.font = `600 ${bodyFontSize}px ${epaperFont}`;
+  ctx.font = `400 ${bodyFontSize}px ${epaperFont}`;
 
   const rawParagraphs = remainingText.split(/\r?\n/).map((p) => p.trim()).filter(Boolean);
   const lines: { text: string; xOffset: number; width: number; isParagraphEnd: boolean }[] = [];
@@ -6497,7 +6516,7 @@ function renderStoryDropCapColumn(
     ctx.restore();
   }
 
-  ctx.font = `600 ${bodyFontSize}px ${epaperFont}`;
+  ctx.font = `400 ${bodyFontSize}px ${epaperFont}`;
   ctx.fillStyle = '#171717';
   ctx.textBaseline = 'top';
 
@@ -6523,6 +6542,7 @@ async function drawEPaperJacketContent(
   ctx.save();
 
   const epaperFont = getCanvasEpaperFont(card);
+  const epaperHeadlineFont = getCanvasEpaperHeadlineFont(card);
   const paperBg = getCanvasEpaperPaperBg(card);
 
   // Background is pure crisp white (or authentic newsprint / subtle cream)
@@ -6624,12 +6644,12 @@ async function drawEPaperJacketContent(
     curY += 36;
   }
 
-  // 2. Main Newspaper Headline (Auto-scales to 2 lines, generous line-height for Hindi ascenders)
+  // 2. Main Newspaper Headline (Bold 700/800 Newspaper Display Font, generous line-height for Hindi ascenders)
   const rawHl = card.epaperHeadline || card.headline || '';
   const userHlSize = card.headlineFontSize || 26;
   const hlFontSize = Math.max(28, Math.min(42, Math.round(userHlSize * 1.28)));
-  const hlLineH = Math.round(hlFontSize * 1.35);
-  ctx.font = `900 ${hlFontSize}px ${epaperFont}`;
+  const hlLineH = Math.round(hlFontSize * 1.32);
+  ctx.font = `700 ${hlFontSize}px ${epaperHeadlineFont}`;
   ctx.fillStyle = '#0A0A0A';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
@@ -6642,10 +6662,10 @@ async function drawEPaperJacketContent(
 
   curY += 4;
 
-  // 3. Sub-headline (if present)
+  // 3. Sub-headline (SemiBold 600 per Newspaper Core Rule)
   if (card.epaperSubHeadline) {
     const subSize = Math.max(16, Math.min(34, Math.round((card.epaperSubHeadlineFontSize || 20) * 1.1)));
-    ctx.font = `700 ${subSize}px ${epaperFont}`;
+    ctx.font = `600 ${subSize}px ${epaperFont}`;
     ctx.fillStyle = '#374151';
     const subLines = wrapTextIntoLines(ctx, card.epaperSubHeadline, contentW).slice(0, 2);
     subLines.forEach((sLine) => {
@@ -6960,11 +6980,11 @@ async function drawEPaperJacketContent(
                           (hasBottomInlinePhotos ? (inlinePhotoH + inlinePhotoGap) : 0);
   const textSectionBottomLimit = bottomLimit - reservedBottomH;
 
-  // Typography for Body Text: user adjustable (default 17-20)
+  // Typography for Body Text: Regular 400 weight, 1.52 line-height per Hindi Newspaper Core Rule
   const bodyFontSize = card.epaperFontSize || 18;
-  const bodyLineH = Math.round(bodyFontSize * 1.40);
+  const bodyLineH = Math.round(bodyFontSize * 1.52);
   const hasDropCap = card.epaperDropCap !== false;
-  ctx.font = `600 ${bodyFontSize}px ${epaperFont}`;
+  ctx.font = `400 ${bodyFontSize}px ${epaperFont}`;
   ctx.fillStyle = '#171717';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';

@@ -219,8 +219,8 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
     initialTemplate?.epaperTheme === 'pure-white' ? 'pure-white' : 'subtle-cream'
   );
   const [epaperFont, setEpaperFont] = useState<
-    'serif-traditional' | 'serif-martel' | 'sans-modern' | 'baloo'
-  >(initialTemplate?.epaperFontFamily || 'serif-traditional');
+    'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'serif-martel' | 'baloo'
+  >(initialTemplate?.epaperFontFamily || 'tiro-khand');
   const [storyLayout, setStoryLayout] = useState<
     '2_equal_cols' | 'story_with_highlights' | '2_cols_with_quote' | '2_cols_with_highlights'
   >(initialTemplate?.epaperStoryLayout || '2_equal_cols');

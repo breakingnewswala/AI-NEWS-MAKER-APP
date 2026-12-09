@@ -317,7 +317,7 @@ export interface NewsCardData {
   epaperHeaderStyle?: string;
   epaperFooterStyle?: string;
   epaperElementMarks?: Record<string, { enabled: boolean; x: number; y: number; width: number; height: number }>;
-  epaperFontFamily?: 'serif-traditional' | 'serif-martel' | 'sans-modern' | 'baloo'; // Authentic newspaper serif vs modern
+  epaperFontFamily?: 'tiro-khand' | 'serif-traditional' | 'sans-modern' | 'mukta-print' | 'serif-martel' | 'baloo'; // Authentic Unicode newspaper font pairings
   epaperDropCap?: boolean; // Authentic newspaper drop-cap on first letter
   
   // E-Paper story column options (दो कॉलम प्रवाहित खबर / प्रमुख बिंदु / बयान कॉल-आउट)

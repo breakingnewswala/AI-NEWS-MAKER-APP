@@ -11,10 +11,21 @@ interface EPaperLiveCanvasProps {
 }
 
 const FONT_FAMILY_MAP: Record<string, string> = {
-  'serif-traditional': "'Noto Serif Devanagari', 'Noto Serif', Georgia, serif",
-  'serif-martel': "'Martel', 'Noto Serif Devanagari', Georgia, serif",
-  'sans-modern': "'Noto Sans Devanagari', 'Noto Sans', sans-serif",
-  baloo: "'Baloo 2', 'Noto Sans Devanagari', sans-serif",
+  'tiro-khand': "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', Georgia, serif",
+  'serif-traditional': "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', Georgia, serif",
+  'serif-martel': "'Martel', 'Tiro Devanagari Hindi', Georgia, serif",
+  'sans-modern': "'Noto Sans Devanagari', 'Mangal', 'Nirmala UI', sans-serif",
+  'mukta-print': "'Mukta', 'Martel', 'Mangal', sans-serif",
+  baloo: "'Tiro Devanagari Hindi', 'Noto Serif Devanagari', Georgia, serif",
+};
+
+const HEADLINE_FONT_MAP: Record<string, string> = {
+  'tiro-khand': "'Khand', 'Tiro Devanagari Hindi', sans-serif",
+  'serif-traditional': "'Noto Serif Devanagari', 'Tiro Devanagari Hindi', Georgia, serif",
+  'serif-martel': "'Khand', 'Martel', Georgia, serif",
+  'sans-modern': "'Teko', 'Khand', 'Noto Sans Devanagari', 'Mangal', sans-serif",
+  'mukta-print': "'Khand', 'Mukta', sans-serif",
+  baloo: "'Khand', 'Tiro Devanagari Hindi', sans-serif",
 };
 
 const ASPECT_RATIO_CLASS: Record<string, string> = {
@@ -162,7 +173,9 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
 }) => {
   const aspectClass = ASPECT_RATIO_CLASS[card.aspectRatio || '4:5'] || 'aspect-[4/5]';
   const paperBg = card.epaperTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0';
-  const fontFamily = FONT_FAMILY_MAP[card.epaperFontFamily || 'serif-traditional'] || FONT_FAMILY_MAP['serif-traditional'];
+  const fontKey = card.epaperFontFamily || 'tiro-khand';
+  const fontFamily = FONT_FAMILY_MAP[fontKey] || FONT_FAMILY_MAP['tiro-khand'];
+  const headlineFontFamily = HEADLINE_FONT_MAP[fontKey] || HEADLINE_FONT_MAP['tiro-khand'];
 
   const ratioKey = card.aspectRatio || '4:5';
   const hasPerRatioHeaders = Boolean((card as any).epaperHeadersByRatio);
@@ -353,14 +366,14 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
         {/* Headline & Sub-headline */}
         <div className="shrink-0">
           <h2
-            className="font-black leading-[1.14] text-neutral-950"
-            style={{ fontSize: `${headlineSizePx}px` }}
+            className="font-bold leading-[1.18] text-neutral-950"
+            style={{ fontSize: `${headlineSizePx}px`, fontFamily: headlineFontFamily }}
           >
             {card.epaperHeadline || card.headline || 'मुख्य समाचार शीर्षक यहाँ दिखाई देगा'}
           </h2>
           {(card.epaperSubHeadline || card.subHeadline) && (
             <p
-              className={`font-bold text-neutral-700 leading-snug mt-0.5 ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}
+              className={`font-semibold text-neutral-700 leading-[1.4] mt-0.5 ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}
               style={{ fontSize: `${subHeadlineSizePx}px` }}
             >
               {card.epaperSubHeadline || card.subHeadline}
@@ -423,7 +436,7 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
           {storyLayout === 'story_with_highlights' ? (
             <>
               <div
-                className="w-[62%] text-justify leading-[1.35] text-neutral-900 overflow-hidden pr-1.5 border-r border-neutral-300"
+                className="w-[62%] text-justify font-normal leading-[1.52] text-neutral-900 overflow-hidden pr-1.5 border-r border-neutral-300"
                 style={{ fontSize: `${bodySizePx}px` }}
               >
                 {photoLayout === '1_thumb_left' && imgMain && (
@@ -469,7 +482,7 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
           ) : (
             <div className="w-full h-full overflow-hidden flex flex-col gap-1">
               <div
-                className="flex-1 min-h-0 overflow-hidden text-justify leading-[1.35] text-neutral-900"
+                className="flex-1 min-h-0 overflow-hidden text-justify font-normal leading-[1.52] text-neutral-900"
                 style={{
                   fontSize: `${bodySizePx}px`,
                   columnCount: 2,
