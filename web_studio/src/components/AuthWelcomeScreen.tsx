@@ -2540,47 +2540,47 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_60%_at_50%_120%,rgba(245,158,11,0.18),rgba(255,255,255,0))] pointer-events-none" />
 
       {/* Low-Opacity News Studio / Editorial Showcase Background */}
-      <div className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-[0.06] flex flex-col justify-between p-6 sm:p-10">
+      <div className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-[0.14] flex flex-col justify-between p-4 sm:p-8">
         <div className="flex items-center justify-between gap-6">
-          <div className="flex items-center gap-3 border border-amber-400/50 rounded-2xl px-4 py-3 bg-slate-900/60">
-            <img src="/assets/ai_news_maker_logo.png" alt="" className="w-10 h-10 rounded-xl object-cover" />
+          <div className="flex items-center gap-3 border border-amber-400/60 rounded-2xl px-4 py-3 bg-slate-900/80 shadow-lg">
+            <img src="/assets/ai_news_maker_logo.png" alt="" className="w-11 h-11 rounded-xl object-contain bg-white p-0.5" />
             <div className="text-left">
               <div className="text-sm font-black tracking-wider text-white">AI NEWS MAKER STUDIO</div>
               <div className="text-[11px] font-bold text-amber-300">2 मिनट में ब्रेकिंग न्यूज़ ग्राफ़िक व वीडियो</div>
             </div>
           </div>
-          <div className="hidden md:flex items-center gap-3 border border-red-400/50 rounded-2xl px-4 py-3 bg-slate-900/60">
+          <div className="hidden md:flex items-center gap-3 border border-red-400/60 rounded-2xl px-4 py-3 bg-slate-900/80 shadow-lg">
             <Tv className="w-8 h-8 text-red-400" />
             <div className="text-left">
               <div className="text-sm font-black text-white">LIVE NEWSROOM &amp; REELS</div>
-              <div className="text-[11px] font-bold text-slate-300">9:16 • 4:5 • 1:1 • 16:9 ऑटो एक्सपोर्ट</div>
+              <div className="text-[11px] font-bold text-slate-200">9:16 • 4:5 • 1:1 • 16:9 ऑटो एक्सपोर्ट</div>
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 my-auto">
-          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 my-auto">
+          <div className="border border-amber-500/40 rounded-2xl p-3.5 bg-slate-900/75 text-left space-y-1">
             <div className="text-xs font-black text-amber-300">📸 ग्राफ़िक न्यूज़ कार्ड्स</div>
-            <div className="text-[10px] text-slate-300">ब्रेकिंग • बयानबाज़ी • सुविचार • स्पेशल फ्रेम</div>
+            <div className="text-[10px] text-slate-200">ब्रेकिंग • बयानबाज़ी • सुविचार • स्पेशल फ्रेम</div>
           </div>
-          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+          <div className="border border-red-500/40 rounded-2xl p-3.5 bg-slate-900/75 text-left space-y-1">
             <div className="text-xs font-black text-red-300">🎬 वीडियो व रील्स स्टूडियो</div>
-            <div className="text-[10px] text-slate-300">रिपोर्टर वीडियो • टिकर • लोकेशन बैज</div>
+            <div className="text-[10px] text-slate-200">रिपोर्टर वीडियो • टिकर • लोकेशन बैज</div>
           </div>
-          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+          <div className="border border-purple-500/40 rounded-2xl p-3.5 bg-slate-900/75 text-left space-y-1">
             <div className="text-xs font-black text-purple-300">📰 WhatsApp ई-पेपर</div>
-            <div className="text-[10px] text-slate-300">2-कॉलम अखबार कटिंग • RNI व कस्टम मास्टहेड</div>
+            <div className="text-[10px] text-slate-200">2-कॉलम अखबार कटिंग • RNI व मास्टहेड</div>
           </div>
-          <div className="border border-slate-500/40 rounded-2xl p-4 bg-slate-900/50 text-left space-y-1">
+          <div className="border border-emerald-500/40 rounded-2xl p-3.5 bg-slate-900/75 text-left space-y-1">
             <div className="text-xs font-black text-emerald-300">🎙️ रिपोर्टर व चैनल डेस्क</div>
-            <div className="text-[10px] text-slate-300">कस्टम लोगो • वॉटरमार्क • ऑटो कैप्शन</div>
+            <div className="text-[10px] text-slate-200">कस्टम लोगो • वॉटरमार्क • ऑटो कैप्शन</div>
           </div>
         </div>
         <div className="flex items-center justify-between gap-6">
-          <div className="border border-slate-500/40 rounded-2xl px-4 py-2.5 text-xs font-black text-slate-200">
-            ⚡ AI हेडलाइन + ऑटो हिंदी ट्रांसलेशन
+          <div className="border border-amber-400/50 rounded-2xl px-4 py-2.5 bg-slate-900/80 text-xs font-black text-amber-200">
+            ⚡ AI हेडलाइन + ऑटो हिंदी ट्रांसलेशन + 1-क्लिक शेयर
           </div>
-          <div className="hidden md:block border border-slate-500/40 rounded-2xl px-4 py-2.5 text-xs font-black text-slate-200">
-            🌐 भारत के 5,000+ डिजिटल न्यूज़ चैनलों व पत्रकारों की पसंद
+          <div className="hidden md:block border border-sky-400/50 rounded-2xl px-4 py-2.5 bg-slate-900/80 text-xs font-black text-sky-200">
+            🌐 भारत के 5,000+ डिजिटल न्यूज़ चैनलों व पत्रकारों की पहली पसंद
           </div>
         </div>
       </div>
@@ -3044,31 +3044,26 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                     <p className="text-[11px] text-slate-300 leading-snug">
                       3 दिन तक <strong className="text-amber-300">VIP DESK सब्सक्रिप्शन (₹6,499/माह मूल्य)</strong> का निःशुल्क लाभ:
                     </p>
-                    <ul className="text-[10.5px] text-slate-300 space-y-1 pt-0.5">
-                      <li className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>99 दैनिक कार्ड + 30 वीडियो/दिन व VIP DESK फ्रेम्स</span>
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>4K Ultra HD एक्सपोर्ट (100% वॉटरमार्क रहित)</span>
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>कस्टम फ़ॉन्ट अपलोड व कलर कस्टमाइज़ेशन</span>
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>सोशल मीडिया स्टोरी (9:16) व रील्स एक्सपोर्टर</span>
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>Google SEO ऑटो-इंडेक्सिंग व शेयर कार्ड्स</span>
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>सुरक्षित क्लाउड स्टोरेज व 24x7 VIP सपोर्ट</span>
-                      </li>
+                    <ul className="text-[10px] text-slate-300 grid grid-cols-2 gap-x-2 gap-y-1 pt-1">
+                      {[
+                        'AI हेडलाइन व कैप्शन',
+                        '4K Ultra HD ग्राफ़िक',
+                        '9:16 वीडियो व रील्स',
+                        'WhatsApp ई-पेपर',
+                        'लाइव ब्रेकिंग न्यूज़ फ़ीड',
+                        'कस्टम लोगो व GIF',
+                        'कस्टम हेडर व फुटर',
+                        'सुविचार व हेल्थ कार्ड',
+                        'बयानबाज़ी व स्पेशल फ्रेम',
+                        'ऑटो रिपोर्टर वॉटरमार्क',
+                        'Google SEO शेयर कार्ड',
+                        'क्लाउड सेव व 24x7 सपोर्ट',
+                      ].map((feat) => (
+                        <li key={feat} className="flex items-center gap-1 truncate">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                          <span className="truncate">{feat}</span>
+                        </li>
+                      ))}
                     </ul>
                   </div>
 
@@ -3687,9 +3682,9 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-4 animate-in fade-in duration-200">
-                  {/* SECTION A: CHANNEL NAME (HINDI & ENGLISH) - MOVED TO STEP 2 WITH STRICT LINGUISTIC VALIDATION */}
-                  <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-amber-500/40 space-y-3">
+                <div className="space-y-2.5 animate-in fade-in duration-200">
+                  {/* SECTION A: CHANNEL NAME (HINDI & ENGLISH) */}
+                  <div className="p-2.5 sm:p-3 bg-slate-950/80 rounded-xl border border-amber-500/40 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                         <Tv className="w-4 h-4 text-amber-400 shrink-0" />
@@ -3699,15 +3694,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                             : 'A. न्यूज़ संस्था / चैनल संबद्धता (वैकल्पिक)'}
                         </span>
                       </h3>
-                      <span className="text-[10px] text-amber-400 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/40 font-bold shrink-0">
-                        भाषाई शुद्धता अनिवार्य
+                      <span className="text-[10px] text-amber-300/90 font-bold shrink-0">
+                        केवल देवनागरी (हिन्दी) व English (A-Z)
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-xs font-bold text-slate-300 mb-1">
-                          {accountType === 'channel' ? '1. चैनल नाम (हिन्दी में) *' : '1. न्यूज़ संस्था / चैनल (हिन्दी में - वैकल्पिक)'}
+                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                          {accountType === 'channel' ? '1. चैनल नाम (हिन्दी में) *' : '1. न्यूज़ संस्था (हिन्दी में - वैकल्पिक)'}
                         </label>
                         <input
                           type="text"
@@ -3716,11 +3711,11 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           required={accountType === 'channel'}
                           value={detailChannelNameHi}
                           onChange={(e) => handleChannelNameHiChange(e.target.value)}
-                          placeholder={accountType === 'channel' ? 'यहाँ अपने चैनल का नाम हिन्दी में लिखें (उदा. सच तक न्यूज़)' : 'यदि किसी न्यूज़ चैनल से जुड़े हैं (वैकल्पिक)'}
-                          className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-['Noto_Sans_Devanagari'] font-bold relative z-10 touch-manipulation"
+                          placeholder={accountType === 'channel' ? 'चैनल का नाम हिन्दी में लिखें' : 'यदि किसी न्यूज़ चैनल से जुड़े हैं'}
+                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-['Noto_Sans_Devanagari'] font-bold relative z-10 touch-manipulation"
                         />
                         {scriptWarningHi && (
-                          <p className="text-[11px] text-red-400 font-bold mt-1 flex items-center gap-1 animate-in fade-in">
+                          <p className="text-[10.5px] text-red-400 font-bold mt-1 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             <span>{scriptWarningHi}</span>
                           </p>
@@ -3728,8 +3723,8 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-slate-300 mb-1">
-                          {accountType === 'channel' ? '2. Channel Name (English में) *' : '2. न्यूज़ संस्था / चैनल (English में - वैकल्पिक)'}
+                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                          {accountType === 'channel' ? '2. Channel Name (English में) *' : '2. न्यूज़ संस्था (English में - वैकल्पिक)'}
                         </label>
                         <input
                           type="text"
@@ -3738,387 +3733,280 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
                           required={accountType === 'channel'}
                           value={detailChannelNameEn}
                           onChange={(e) => handleChannelNameEnChange(e.target.value)}
-                          placeholder={accountType === 'channel' ? 'यहाँ अपने चैनल का नाम English में लिखें (उदा. Sach Tak News)' : 'चैनल / संस्था का नाम English में (वैकल्पिक)'}
-                          className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-mono font-bold relative z-10 touch-manipulation"
+                          placeholder={accountType === 'channel' ? 'Channel Name in English' : 'Channel Name in English (Optional)'}
+                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden placeholder:text-slate-500/80 font-mono font-bold relative z-10 touch-manipulation"
                         />
                         {scriptWarningEn && (
-                          <p className="text-[11px] text-red-400 font-bold mt-1 flex items-center gap-1 animate-in fade-in">
+                          <p className="text-[10.5px] text-red-400 font-bold mt-1 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             <span>{scriptWarningEn}</span>
                           </p>
                         )}
                       </div>
                     </div>
-
-                    {/* Special User Instruction Note Box */}
-                    <div className="p-3 bg-amber-500/10 border border-amber-500/40 rounded-xl flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <p className="text-xs text-amber-200/90 leading-relaxed">
-                        <strong>महत्वपूर्ण निर्देश:</strong> कृपया चैनल का नाम सही लिखें, मात्रा और स्पेलिंग सही लिखें। यह बाद में आसानी से चेंज नहीं होगी। हिन्दी फ़ील्ड में केवल देवनागरी (हिन्दी) शब्द ही स्वीकार होंगे तथा English फ़ील्ड में केवल English (A-Z) शब्द ही स्वीकार होंगे।
-                      </p>
-                    </div>
-
-                    {/* Quick Presets */}
-                    {accountType === 'channel' && (
-                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                        <span className="text-[11px] text-slate-400 font-medium">त्वरित प्रीसेट्स:</span>
-                        {[
-                          { hi: 'एआई न्यूज़ मेकर', en: 'AI News Maker' },
-                          { hi: 'ब्रेकिंग न्यूज़', en: 'Breaking News' },
-                          { hi: 'लाइव 24', en: 'Live 24' },
-                          { hi: 'सच तक न्यूज़', en: 'Sach Tak News' },
-                        ].map((preset) => (
-                          <button
-                            key={preset.en}
-                            type="button"
-                            onClick={() => {
-                              setDetailChannelNameHi(preset.hi);
-                              setDetailChannelNameEn(preset.en);
-                              setScriptWarningHi('');
-                              setScriptWarningEn('');
-                            }}
-                            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] text-slate-300 hover:text-white transition cursor-pointer"
-                          >
-                            {preset.hi}
-                          </button>
-                        ))}
-                      </div>
-                    )}
                   </div>
 
-                  {/* SECTION B: CHANNEL LOGO (PNG/JPEG & OPTIONAL ANIMATED GIF) */}
-              <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4 shrink-0" />
-                    <span>
-                      {accountType === 'channel'
-                        ? 'B. चैनल लोगो (PNG / JPEG अनिवार्य) *'
-                        : 'B. प्रोफ़ाइल फोटो / लोगो (वैकल्पिक)'}
-                    </span>
-                  </h3>
-                  <span className="text-[10px] text-slate-400 font-bold shrink-0">
-                    {accountType === 'channel' ? 'PNG / GIF अनिवार्य' : 'वैकल्पिक'}
-                  </span>
-                </div>
-
-                {/* 1. Main PNG / Full Size Logo */}
-                <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-xs font-bold text-slate-200">
-                      {accountType === 'channel' ? '1. मुख्य लोगो (PNG / JPEG) *' : '1. प्रोफ़ाइल फोटो या लोगो (वैकल्पिक)'}
-                    </span>
-                    <span className="text-[10px] text-amber-400 font-medium">
-                      {accountType === 'channel' ? 'कार्ड व हेडर पर प्रयुक्त (अनिवार्य)' : 'कार्ड व हेडर पर प्रयुक्त (वैकल्पिक)'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row items-center gap-4">
-                    {/* Logo Preview Box */}
-                    <div
-                      className="w-24 h-24 rounded-2xl bg-slate-900 border-2 border-dashed border-amber-400/60 flex items-center justify-center relative overflow-hidden shrink-0 shadow-inner p-1.5"
-                      style={{
-                        backgroundImage:
-                          'linear-gradient(45deg, #1e293b 25%, transparent 25%), linear-gradient(-45deg, #1e293b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1e293b 75%), linear-gradient(-45deg, transparent 75%, #1e293b 75%)',
-                        backgroundSize: '12px 12px',
-                        backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
-                      }}
-                    >
-                      {detailChannelLogoUrl ? (
-                        <img
-                          src={detailChannelLogoUrl}
-                          alt="Channel Logo Preview"
-                          className="max-w-full max-h-full object-contain drop-shadow"
-                        />
-                      ) : (
-                        <div className="text-center p-1">
-                          <Tv className="w-6 h-6 text-slate-600 mx-auto" />
-                          <span className="text-[9px] text-slate-500 font-bold block mt-1">कोई लोगो नहीं</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Logo Controls (Mobile Balanced Grid) */}
-                    <div className="flex-1 w-full space-y-2">
-                      <div className="grid grid-cols-1 xs:grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap">
-                        <input
-                          type="file"
-                          ref={fileInputRef}
-                          onChange={handleFileUpload}
-                          accept="image/*"
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="w-full sm:w-auto justify-center min-h-[42px] px-3.5 py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition"
-                        >
-                          <Upload className="w-4 h-4 text-slate-950 shrink-0" />
-                          <span>लोगो चुनें</span>
-                        </button>
-
-                        {detailChannelLogoUrl && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCropperRawImage(detailChannelLogoUrl);
-                              setIsCropperOpen(true);
-                            }}
-                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
-                          >
-                            <Crop className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                            <span>ज़ूम / क्रॉप करें</span>
-                          </button>
-                        )}
-
-                        {detailChannelLogoUrl && (
-                          <button
-                            type="button"
-                            onClick={handleDirectRemoveWhiteBg}
-                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-emerald-950/80 hover:bg-emerald-900/80 border border-emerald-600 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
-                            title="सफेद बैकग्राउंड हटाकर पारदर्शी PNG बनाएं"
-                          >
-                            <Wand2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                            <span>PNG पारदर्शी बनाएं</span>
-                          </button>
-                        )}
-
-                        {detailChannelLogoUrl && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDetailChannelLogoUrl('');
-                              setDetailChannelLogoGifUrl('');
-                            }}
-                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-red-950/60 hover:bg-red-900/60 border border-red-700/60 text-red-300 text-xs font-bold rounded-xl transition cursor-pointer"
-                          >
-                            लोगो हटाएं
-                          </button>
-                        )}
-                      </div>
-
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
-                        💡 फुल साइज़ लोगो सीधे लोड होता है — यदि लोगो के चारों तरफ बॉर्डर या ट्रांसपेरेंट बैकग्राउंड है तो वह कटेगा नहीं।
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. Optional Animated GIF Logo */}
-                <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                      <span>🎬</span>
-                      <span>2. एनीमेटेड GIF लोगो (वैकल्पिक / Optional)</span>
-                    </span>
-                    <span className="text-[10px] text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20 font-bold shrink-0">
-                      वैकल्पिक (Optional)
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row items-center gap-4">
-                    {/* GIF Preview */}
-                    <div
-                      className="w-20 h-20 rounded-2xl bg-slate-900 border-2 border-dashed border-sky-400/60 flex items-center justify-center relative overflow-hidden shrink-0 shadow-inner p-1.5"
-                      style={{
-                        backgroundImage:
-                          'linear-gradient(45deg, #1e293b 25%, transparent 25%), linear-gradient(-45deg, #1e293b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1e293b 75%), linear-gradient(-45deg, transparent 75%, #1e293b 75%)',
-                        backgroundSize: '12px 12px',
-                        backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
-                      }}
-                    >
-                      {detailChannelLogoGifUrl ? (
-                        <img
-                          src={detailChannelLogoGifUrl}
-                          alt="GIF Logo Preview"
-                          className="max-w-full max-h-full object-contain drop-shadow"
-                        />
-                      ) : (
-                        <div className="text-center p-1">
-                          <span className="text-xl block">🎞️</span>
-                          <span className="text-[9px] text-slate-500 font-bold block mt-0.5">GIF नहीं है</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex-1 w-full space-y-2">
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-wrap">
-                        <input
-                          type="file"
-                          ref={gifFileInputRef}
-                          onChange={handleGifUpload}
-                          accept="image/gif"
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => gifFileInputRef.current?.click()}
-                          className="w-full sm:w-auto justify-center min-h-[42px] px-3.5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-md cursor-pointer transition"
-                        >
-                          <Upload className="w-4 h-4 text-slate-950 shrink-0" />
-                          <span>GIF लोगो अपलोड करें</span>
-                        </button>
-
-                        {detailChannelLogoGifUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setDetailChannelLogoGifUrl('')}
-                            className="w-full sm:w-auto justify-center min-h-[42px] px-3 py-2 bg-red-950/60 hover:bg-red-900/60 border border-red-700/60 text-red-300 text-xs font-bold rounded-xl transition cursor-pointer"
-                          >
-                            GIF हटाएं
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-400">
-                        💡 यदि आपके पास चैनल का घूमता हुआ या चमकीला GIF लोगो है, तो यहाँ अपलोड कर सकते हैं। यह ऐच्छिक है।
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION D: SOCIAL MEDIA ICONS SELECTION */}
-              <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>D. सोशल मीडिया आइकन्स (कार्ड पर दिखाने के लिए चुनें)</span>
-                  </h3>
-                  <span className="text-[10px] text-slate-400 shrink-0">ऑन / ऑफ टॉगल</span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-                  {[
-                    { key: 'youtube', label: 'YouTube', color: 'text-red-500' },
-                    { key: 'facebook', label: 'Facebook', color: 'text-blue-500' },
-                    { key: 'instagram', label: 'Instagram', color: 'text-pink-500' },
-                    { key: 'twitter', label: 'X / Twitter', color: 'text-slate-200' },
-                    { key: 'linkedin', label: 'LinkedIn', color: 'text-sky-400' },
-                  ].map((soc) => {
-                    const isChecked = (socialIcons as any)[soc.key];
-                    return (
-                      <button
-                        key={soc.key}
-                        type="button"
-                        onClick={() => {
-                          setSocialIcons((prev) => ({
-                            ...prev,
-                            [soc.key]: !isChecked,
-                          }));
-                        }}
-                        className={`flex items-center gap-2 p-2.5 min-h-[44px] rounded-xl border cursor-pointer transition select-none touch-manipulation relative z-10 ${
-                          isChecked
-                            ? 'bg-slate-900 border-amber-400/80 text-white'
-                            : 'bg-slate-950 border-slate-800 text-slate-500'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          readOnly
-                          checked={isChecked}
-                          className="accent-amber-400 rounded w-4 h-4 shrink-0 pointer-events-none"
-                        />
-                        <span className={`text-xs font-bold truncate ${isChecked ? soc.color : ''}`}>
-                          {soc.label}
+                  {/* SECTION B: CHANNEL LOGO (SIDE-BY-SIDE: LEFT PNG/JPEG + RIGHT ANIMATED GIF) */}
+                  <div className="p-2.5 sm:p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <ImageIcon className="w-4 h-4 shrink-0" />
+                        <span>
+                          {accountType === 'channel'
+                            ? 'B. चैनल लोगो (PNG / JPEG अनिवार्य) व GIF लोगो *'
+                            : 'B. प्रोफ़ाइल फोटो / लोगो व GIF (वैकल्पिक)'}
                         </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                      </h3>
+                    </div>
 
-              {/* SECTION E: USERNAME, GRAPHIC CONTACT NUMBER & VISIBILITY TICKMARK */}
-              <div className="p-3 sm:p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
-                <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <AtSign className="w-4 h-4 shrink-0" />
-                  <span>E. यूज़रनेम, ग्राफ़िक संपर्क नंबर व वेबसाइट</span>
-                </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {/* Left: Main PNG / JPEG Logo */}
+                      <div className="p-2.5 bg-slate-900/60 rounded-xl border border-slate-800 flex items-center gap-3">
+                        <div
+                          className="w-16 h-16 rounded-xl bg-slate-900 border-2 border-dashed border-amber-400/60 flex items-center justify-center relative overflow-hidden shrink-0 p-1"
+                          style={{
+                            backgroundImage:
+                              'linear-gradient(45deg, #1e293b 25%, transparent 25%), linear-gradient(-45deg, #1e293b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1e293b 75%), linear-gradient(-45deg, transparent 75%, #1e293b 75%)',
+                            backgroundSize: '10px 10px',
+                            backgroundPosition: '0 0, 0 5px, 5px -5px, -5px 0px',
+                          }}
+                        >
+                          {detailChannelLogoUrl ? (
+                            <img src={detailChannelLogoUrl} alt="Logo" className="max-w-full max-h-full object-contain" />
+                          ) : (
+                            <Tv className="w-5 h-5 text-slate-600" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-200 truncate">
+                            {accountType === 'channel' ? '1. मुख्य लोगो (PNG/JPG) *' : '1. प्रोफ़ाइल फोटो (PNG/JPG)'}
+                          </div>
+                          <input
+                            type="file"
+                            ref={fileInputRef}
+                            onChange={handleFileUpload}
+                            accept="image/*"
+                            className="hidden"
+                          />
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              className="px-2.5 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-[11px] rounded-lg flex items-center gap-1 cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>लोगो चुनें</span>
+                            </button>
+                            {detailChannelLogoUrl && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCropperRawImage(detailChannelLogoUrl);
+                                  setIsCropperOpen(true);
+                                }}
+                                className="px-2 py-1.5 bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold rounded-lg cursor-pointer"
+                              >
+                                क्रॉप
+                              </button>
+                            )}
+                            {detailChannelLogoUrl && (
+                              <button
+                                type="button"
+                                onClick={handleDirectRemoveWhiteBg}
+                                className="px-2 py-1.5 bg-emerald-950/80 border border-emerald-600 text-emerald-300 text-[10px] font-bold rounded-lg cursor-pointer"
+                              >
+                                PNG
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
 
-                {/* Username */}
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                    <label className="text-xs font-bold text-slate-300">
-                      6. फाइनल यूज़रनेम (चैनल सोशल हैंडल)
+                      {/* Right: Optional Animated GIF Logo */}
+                      <div className="p-2.5 bg-slate-900/60 rounded-xl border border-slate-800 flex items-center gap-3">
+                        <div
+                          className="w-16 h-16 rounded-xl bg-slate-900 border-2 border-dashed border-sky-400/60 flex items-center justify-center relative overflow-hidden shrink-0 p-1"
+                          style={{
+                            backgroundImage:
+                              'linear-gradient(45deg, #1e293b 25%, transparent 25%), linear-gradient(-45deg, #1e293b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1e293b 75%), linear-gradient(-45deg, transparent 75%, #1e293b 75%)',
+                            backgroundSize: '10px 10px',
+                            backgroundPosition: '0 0, 0 5px, 5px -5px, -5px 0px',
+                          }}
+                        >
+                          {detailChannelLogoGifUrl ? (
+                            <img src={detailChannelLogoGifUrl} alt="GIF Logo" className="max-w-full max-h-full object-contain" />
+                          ) : (
+                            <span className="text-lg">🎞️</span>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-200 truncate">
+                            2. GIF लोगो (वैकल्पिक)
+                          </div>
+                          <input
+                            type="file"
+                            ref={gifFileInputRef}
+                            onChange={handleGifUpload}
+                            accept="image/gif"
+                            className="hidden"
+                          />
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => gifFileInputRef.current?.click()}
+                              className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[11px] rounded-lg flex items-center gap-1 cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>GIF चुनें</span>
+                            </button>
+                            {detailChannelLogoGifUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setDetailChannelLogoGifUrl('')}
+                                className="px-2 py-1.5 bg-red-950/60 border border-red-700/60 text-red-300 text-[10px] font-bold rounded-lg cursor-pointer"
+                              >
+                                हटाएं
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* SECTION D: SOCIAL MEDIA ICONS SELECTION (COMPACT) */}
+                  <div className="p-2.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <h3 className="text-[11px] font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>D. सोशल मीडिया आइकन्स</span>
+                      </h3>
+                      <span className="text-[10px] text-slate-400">ऑन / ऑफ टॉगल</span>
+                    </div>
+
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                      {[
+                        { key: 'youtube', label: 'YouTube', color: 'text-red-500' },
+                        { key: 'facebook', label: 'Facebook', color: 'text-blue-500' },
+                        { key: 'instagram', label: 'Instagram', color: 'text-pink-500' },
+                        { key: 'twitter', label: 'X / Twitter', color: 'text-slate-200' },
+                        { key: 'linkedin', label: 'LinkedIn', color: 'text-sky-400' },
+                      ].map((soc) => {
+                        const isChecked = (socialIcons as any)[soc.key];
+                        return (
+                          <button
+                            key={soc.key}
+                            type="button"
+                            onClick={() => {
+                              setSocialIcons((prev) => ({
+                                ...prev,
+                                [soc.key]: !isChecked,
+                              }));
+                            }}
+                            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border cursor-pointer transition select-none ${
+                              isChecked
+                                ? 'bg-slate-900 border-amber-400/80 text-white'
+                                : 'bg-slate-950 border-slate-800 text-slate-500'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              readOnly
+                              checked={isChecked}
+                              className="accent-amber-400 rounded w-3.5 h-3.5 shrink-0 pointer-events-none"
+                            />
+                            <span className={`text-[11px] font-bold truncate ${isChecked ? soc.color : ''}`}>
+                              {soc.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* SECTION E: USERNAME, CONTACT NUMBER & WEBSITE (COMPACT 3-COLUMN GRID) */}
+                  <div className="p-2.5 sm:p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
+                    <h3 className="text-[11px] font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <AtSign className="w-3.5 h-3.5 shrink-0" />
+                      <span>E. यूज़रनेम, संपर्क नंबर व वेबसाइट</span>
+                    </h3>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-300 mb-1">
+                          6. यूज़रनेम (@ हैंडल) *
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-2.5 top-2 text-amber-400 font-bold text-xs">@</span>
+                          <input
+                            type="text"
+                            inputMode="text"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            required
+                            readOnly={Boolean((currentUser as any)?.setupCompleted && initialProfile?.username)}
+                            value={username}
+                            onChange={(e) => {
+                              if (!(currentUser as any)?.setupCompleted || !initialProfile?.username) {
+                                setIsUsernameCustomized(true);
+                                setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''));
+                              }
+                            }}
+                            placeholder="yourchannel"
+                            className={`w-full pl-6 pr-2.5 py-2 border rounded-xl text-xs font-mono ${
+                              (currentUser as any)?.setupCompleted && initialProfile?.username
+                                ? 'bg-slate-900/60 border-slate-800 text-slate-300 cursor-not-allowed'
+                                : 'bg-slate-900 border-slate-700 text-white focus:border-amber-400 focus:outline-hidden'
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-300 mb-1">
+                          7. कार्ड संपर्क नंबर
+                        </label>
+                        <div className="relative">
+                          <Phone className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-slate-500" />
+                          <input
+                            type="text"
+                            value={graphicContactNumber}
+                            onChange={(e) => setGraphicContactNumber(e.target.value)}
+                            placeholder="9876543210"
+                            className="w-full pl-8 pr-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-300 mb-1">
+                          8. वेबसाइट एड्रेस (वैकल्पिक)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="url"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          value={websiteUrl}
+                          onChange={(e) => handleWebsiteChange(e.target.value)}
+                          placeholder="yourchannel.com"
+                          className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:border-amber-400 focus:outline-hidden font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={showMobileNumber}
+                        onChange={(e) => setShowMobileNumber(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-amber-400 rounded"
+                      />
+                      <span className="text-[11px] text-slate-200 font-bold">
+                        ग्राफ़िक / कार्ड में संपर्क नंबर विजिबल रखें (Show Number on Graphic)
+                      </span>
                     </label>
-                    <span className="text-[10px] text-slate-400">कार्ड फुटर पर @ हैंडल दिखेगा</span>
                   </div>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-amber-400 font-bold text-sm">@</span>
-                    <input
-                      type="text"
-                      inputMode="text"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      required
-                      readOnly={Boolean((currentUser as any)?.setupCompleted && initialProfile?.username)}
-                      value={username}
-                      onChange={(e) => {
-                        if (!(currentUser as any)?.setupCompleted || !initialProfile?.username) {
-                          setIsUsernameCustomized(true);
-                          setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''));
-                        }
-                      }}
-                      placeholder="यहाँ अपना सोशल मीडिया यूज़रनेम दर्ज करें (उदा. yourchannel)"
-                      className={`w-full pl-8 pr-3 py-2.5 border rounded-xl text-xs sm:text-sm font-mono placeholder:text-slate-500/80 placeholder:font-normal relative z-10 touch-manipulation ${
-                        (currentUser as any)?.setupCompleted && initialProfile?.username
-                          ? 'bg-slate-900/60 border-slate-800 text-slate-300 cursor-not-allowed'
-                          : 'bg-slate-900 border-slate-700 text-white focus:border-amber-400 focus:outline-hidden'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Graphic Display Number with Visibility Checkbox */}
-                <div className="pt-1 space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">
-                    7. ग्राफ़िक / कार्ड पर संपर्क नंबर (Graphic Contact Number)
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
-                    <input
-                      type="text"
-                      value={graphicContactNumber}
-                      onChange={(e) => setGraphicContactNumber(e.target.value)}
-                      placeholder="यहाँ अपना व्हाट्सएप्प / संपर्क नंबर दर्ज करें (उदा. 9876543210)"
-                      className="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden font-mono placeholder:text-slate-500/80 placeholder:font-normal"
-                    />
-                  </div>
-
-                  {/* Tickmark for visibility on graphic */}
-                  <label className="flex items-center gap-2 cursor-pointer pt-1 select-none">
-                    <input
-                      type="checkbox"
-                      checked={showMobileNumber}
-                      onChange={(e) => setShowMobileNumber(e.target.checked)}
-                      className="w-4 h-4 accent-amber-400 rounded"
-                    />
-                    <span className="text-xs text-slate-200 font-bold">
-                      ग्राफ़िक / कार्ड में नंबर विजिबल (दिखाएं) रखें (Show Number on Graphic)
-                    </span>
-                  </label>
-                </div>
-
-                {/* Website URL */}
-                <div className="pt-1">
-                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                    <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
-                      <Globe className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                      <span>8. वेबसाइट एड्रेस (बिना https:// या www के)</span>
-                    </label>
-                    <span className="text-[10px] text-slate-400">उदा. yourchannel.com</span>
-                  </div>
-                  <input
-                    type="text"
-                    inputMode="url"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    value={websiteUrl}
-                    onChange={(e) => handleWebsiteChange(e.target.value)}
-                    placeholder="यहाँ अपना वेबसाइट एड्रेस दर्ज करें (उदा. yourchannel.com)"
-                    className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs sm:text-sm focus:border-amber-400 focus:outline-hidden font-mono placeholder:text-slate-500/80 placeholder:font-normal relative z-10 touch-manipulation"
-                  />
-                </div>
-              </div>
 
               {/* SECTION F: MANDATORY 3-DAY VIP DESK FREE TRIAL & TERMS ACCEPTANCE CHECKBOX (Step 2) */}
               <div className="p-3 sm:p-3.5 bg-slate-950/90 rounded-xl border border-amber-500/40 space-y-2.5">

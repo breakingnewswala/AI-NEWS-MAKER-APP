@@ -90,6 +90,7 @@ export interface EPaperTemplateItem {
   perRatioConfigs?: Record<string, any>;
   assignedToEmail?: string;
   assignedPlanTier?: string;
+  assignedPlanTiers?: string[];
 }
 
 interface EPaperStudioModuleProps {
@@ -430,6 +431,9 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       if (isAdmin) return true;
       if (tpl.isFixed) return true;
       if (tpl.assignedToEmail && tpl.assignedToEmail.toLowerCase() === emailLower) return true;
+      if (Array.isArray(tpl.assignedPlanTiers) && tpl.assignedPlanTiers.length > 0) {
+        return tpl.assignedPlanTiers.map((p) => p.toLowerCase()).includes(userPlanTier);
+      }
       if (tpl.assignedPlanTier) {
         return tpl.assignedPlanTier.toLowerCase() === userPlanTier;
       }

@@ -217,11 +217,18 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
   });
 
   const [selectedMarkKey, setSelectedMarkKey] = useState<EpaperMarkKey>('headline');
-  const [assignedPlanTier, setAssignedPlanTier] = useState<string>(initialTemplate?.assignedPlanTier || '');
-  const [assignedEmail, setAssignedEmail] = useState<string>(initialTemplate?.assignedToEmail || '');
-  const [allUsers, setAllUsers] = useState<any[]>([]);
-  const [userSearch, setUserSearch] = useState('');
-  const [userPlanFilter, setUserPlanFilter] = useState<'all' | 'basic' | 'advance' | 'professional' | 'ultra'>('all');
+  const [assignedPlanTiers, setAssignedPlanTiers] = useState<string[]>(() => {
+    if (Array.isArray(initialTemplate?.assignedPlanTiers) && initialTemplate.assignedPlanTiers.length > 0) {
+      return initialTemplate.assignedPlanTiers;
+    }
+    if (initialTemplate?.assignedPlanTier) {
+      return [String(initialTemplate.assignedPlanTier).toLowerCase()];
+    }
+    return ['basic', 'advance', 'professional', 'ultra'];
+  });
+  const [isTestModeTarget, setIsTestModeTarget] = useState<boolean>(
+    initialTemplate?.approvalStatus === 'TESTING'
+  );
 
   const [rawScript, setRawScript] = useState('');
   const [aiPreviewHeadline, setAiPreviewHeadline] = useState('शहर में प्रशासन की बड़ी कार्रवाई, अतिक्रमण हटाने चला विशेष अभियान');
@@ -230,15 +237,11 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    fetch(getApiUrl('/api/users'), { headers: getAuthHeaders() })
-      .then((r) => r.json())
-      .then((d) => {
-        const list = Array.isArray(d) ? d : Array.isArray(d?.users) ? d.users : [];
-        setAllUsers(list);
-      })
-      .catch(() => {});
-  }, []);
+  const togglePlanTier = (tierId: string) => {
+    setAssignedPlanTiers((prev) =>
+      prev.includes(tierId) ? prev.filter((t) => t !== tierId) : [...prev, tierId]
+    );
+  };
 
   const ratioCfg = perRatioConfigs[activeRatio];
 
@@ -377,8 +380,9 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
             accentColor: ratioCfg.accentColor,
           },
           perRatioConfigs,
-          assignedToEmail: assignedEmail.trim().toLowerCase(),
-          assignedPlanTier: assignedPlanTier.trim().toLowerCase(),
+          assignedToEmail: '',
+          assignedPlanTier: assignedPlanTiers.length === 1 ? assignedPlanTiers[0] : '',
+          assignedPlanTiers,
         }),
       });
       const data = await resp.json();
@@ -398,26 +402,6 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
       setIsSaving(false);
     }
   };
-
-  const normalizePlanTier = (u: any) => {
-    const t = String(u?.tier || u?.plan || 'basic').toLowerCase();
-    if (t.includes('ultra') || t.includes('vip')) return 'ultra';
-    if (t.includes('pro')) return 'professional';
-    if (t.includes('adv')) return 'advance';
-    return 'basic';
-  };
-
-  const filteredUsers = allUsers
-    .filter((u) => {
-      if (userPlanFilter !== 'all' && normalizePlanTier(u) !== userPlanFilter) return false;
-      const q = userSearch.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        String(u?.email || '').toLowerCase().includes(q) ||
-        String(u?.fullName || u?.name || '').toLowerCase().includes(q)
-      );
-    })
-    .slice(0, 12);
 
   const selectedMark = ratioCfg.elementMarks[selectedMarkKey];
 
@@ -939,65 +923,114 @@ export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> =
 
           {step === 4 && (
             <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
-                <div className="font-black text-amber-300 flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4" />
-                    <span>ई-पेपर कैटेगरी चुनें व पब्लिश करें:</span>
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-bold">
-                    प्लान आवंटन: प्रोफ़ाइल → ई-पेपर टेम्पलेट कंट्रोल
-                  </span>
+              <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">मॉड्यूल / फ्रेम का नाम *</label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="उदा. डिज़ाइन 1 / क्लासिक 4:5 मॉड्यूल"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">फ्रेम की विशेषताएं (वैकल्पिक)</label>
+                    <input
+                      type="text"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="विशेषताएं लिखें..."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                    />
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {EPAPER_FRAME_CATEGORIES.map((cat) => (
+
+                <div className="space-y-1.5">
+                  <label className="block font-black text-amber-300">डिज़ाइन कैटेगरी (Design Category):</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button
-                      key={cat.id}
                       type="button"
-                      onClick={() => setCategory(cat.id)}
+                      onClick={() => setIsTestModeTarget(true)}
                       className={`p-2 rounded-xl border text-left cursor-pointer transition ${
-                        category === cat.id
-                          ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400'
+                        isTestModeTarget
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200 ring-1 ring-amber-400'
                           : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <div className="text-[11px] font-black">{cat.label}</div>
-                      <div className="text-[9.5px] text-slate-400 truncate">{cat.desc}</div>
+                      <div className="text-[11px] font-black">🧪 टेस्ट फ्रेम्स</div>
+                      <div className="text-[9.5px] text-slate-400 truncate">TEST_FRAMES मोड</div>
                     </button>
-                  ))}
-                </div>
-                <div className="pt-1 space-y-1.5">
-                  <div className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-sky-400" />
-                    <span>विशिष्ट यूज़र ईमेल असाइन करें (वैकल्पिक):</span>
+                    {EPAPER_FRAME_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setIsTestModeTarget(false);
+                          setCategory(cat.id);
+                        }}
+                        className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                          !isTestModeTarget && category === cat.id
+                            ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="text-[11px] font-black">{cat.label}</div>
+                        <div className="text-[9.5px] text-slate-400 truncate">{cat.desc}</div>
+                      </button>
+                    ))}
                   </div>
-                  <input
-                    type="text"
-                    value={userSearch}
-                    onChange={(e) => setUserSearch(e.target.value)}
-                    placeholder="नाम या ईमेल से यूज़र खोजें..."
-                    className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                  />
-                  {filteredUsers.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-24 overflow-y-auto">
-                      {filteredUsers.map((u) => {
-                        const email = String(u?.email || '').toLowerCase();
-                        const isSel = assignedEmail === email;
-                        return (
-                          <button
-                            key={email}
-                            type="button"
-                            onClick={() => setAssignedEmail(isSel ? '' : email)}
-                            className={`p-1.5 rounded-lg border text-left text-[11px] truncate cursor-pointer ${
-                              isSel ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-slate-950 border-slate-800 text-slate-300'
-                            }`}
-                          >
-                            {u?.fullName || u?.name || email} ({email})
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                </div>
+
+                {isTestModeTarget && (
+                  <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-1.5">
+                    <label className="block text-[11px] font-black text-amber-300">
+                      यह टेस्ट फ्रेम किस कैटेगरी के लिए है (Target Category):
+                    </label>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-white font-bold text-xs"
+                    >
+                      {EPAPER_FRAME_CATEGORIES.map((cat) => (
+                        <option key={cat.id} value={cat.id}>{cat.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="block font-bold text-slate-300">
+                    मेंबरशिप प्लान असाइनमेंट (किन प्लान्स में यह ई-पेपर डिज़ाइन दिखेगी):
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { id: 'basic', label: 'BASIC' },
+                      { id: 'advance', label: 'ADVANCED' },
+                      { id: 'professional', label: 'PRO' },
+                      { id: 'ultra', label: 'VIP DESK' },
+                    ].map((p) => {
+                      const active = assignedPlanTiers.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => togglePlanTier(p.id)}
+                          className={`py-2 px-3 rounded-xl border text-xs font-black cursor-pointer transition ${
+                            active
+                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                              : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}{p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-amber-300/80">
+                    चयनित प्लान्स: {assignedPlanTiers.length > 0 ? assignedPlanTiers.map((t) => t.toUpperCase()).join(', ') : 'कोई नहीं (कम से कम एक प्लान चुनें)'}
+                  </p>
                 </div>
               </div>
 

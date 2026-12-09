@@ -41667,6 +41667,7 @@ app.post("/api/epaper-templates", requireAdminMiddleware, async (req, res) => {
       perRatioConfigs: body.perRatioConfigs && typeof body.perRatioConfigs === "object" ? body.perRatioConfigs : void 0,
       assignedToEmail: String(body.assignedToEmail || "").trim().toLowerCase(),
       assignedPlanTier: String(body.assignedPlanTier || "").trim().toLowerCase(),
+      assignedPlanTiers: Array.isArray(body.assignedPlanTiers) ? body.assignedPlanTiers.map((p) => String(p || "").trim().toLowerCase()).filter(Boolean) : void 0,
       createdAt: Number(body.createdAt || Date.now()),
       updatedAt: Date.now()
     };
