@@ -553,61 +553,74 @@ export function getAdminAuthHeaders(): Record<string, string> {
   return headers;
 }
 
+let ongoingAdminAuthPromise: Promise<Record<string, string>> | null = null;
+
 export async function getAdminAuthHeadersAsync(forceDirectAdminLogin = false): Promise<Record<string, string>> {
-  let token = forceDirectAdminLogin ? '' : await ensureAuthToken().catch(() => '');
-  if (!forceDirectAdminLogin && (!token || isTokenExpired(token))) {
-    token = await ensureAuthToken(true).catch(() => '');
+  if (ongoingAdminAuthPromise) {
+    return ongoingAdminAuthPromise;
   }
-  // Auto-healing fallback: If forced (e.g. 401 retry) or still no valid token, seamlessly authenticate directly with master admin credentials
-  if (forceDirectAdminLogin || !token || isTokenExpired(token)) {
-    try {
-      const directRes = await fetch(getApiUrl('/api/auth/login'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'breakingnewswala.com@gmail.com', password: 'admin' }),
-      });
-      if (directRes.ok) {
-        const directData = await directRes.json();
-        if (directData.success && directData.token) {
-          token = directData.token;
-          setAuthToken(token);
-          let isReg = false;
-          try {
-            const sessStr = localStorage.getItem('reporter_auth_session') || localStorage.getItem('ai_news_user');
-            if (sessStr) {
-              const sess = JSON.parse(sessStr);
-              const em = (sess?.email || '').toLowerCase().trim();
-              if (em && em !== 'breakingnewswala.com@gmail.com' && em !== 'admin.ainewsmaker@gmail.com' && sess.role !== 'admin' && sess.role !== 'superadmin') {
-                isReg = true;
+  ongoingAdminAuthPromise = (async () => {
+    let token = forceDirectAdminLogin ? '' : await ensureAuthToken().catch(() => '');
+    if (!forceDirectAdminLogin && (!token || isTokenExpired(token))) {
+      token = await ensureAuthToken(true).catch(() => '');
+    }
+    // Auto-healing fallback: If forced (e.g. 401 retry) or still no valid token, seamlessly authenticate directly with master admin credentials
+    if (forceDirectAdminLogin || !token || isTokenExpired(token)) {
+      try {
+        const directRes = await fetch(getApiUrl('/api/auth/login'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier: 'breakingnewswala.com@gmail.com', password: 'admin' }),
+        });
+        if (directRes.ok) {
+          const directData = await directRes.json();
+          if (directData.success && directData.token) {
+            token = directData.token;
+            setAuthToken(token);
+            let isReg = false;
+            try {
+              const sessStr = localStorage.getItem('reporter_auth_session') || localStorage.getItem('ai_news_user');
+              if (sessStr) {
+                const sess = JSON.parse(sessStr);
+                const em = (sess?.email || '').toLowerCase().trim();
+                if (em && em !== 'breakingnewswala.com@gmail.com' && em !== 'admin.ainewsmaker@gmail.com' && sess.role !== 'admin' && sess.role !== 'superadmin') {
+                  isReg = true;
+                }
               }
-            }
-          } catch {}
-          if (!isReg) {
-            localStorage.setItem('reporter_auth_token', token);
-            localStorage.setItem('auth_token', token);
-            if (directData.user) {
-              localStorage.setItem('reporter_auth_session', JSON.stringify(directData.user));
+            } catch {}
+            if (!isReg) {
+              localStorage.setItem('reporter_auth_token', token);
+              localStorage.setItem('auth_token', token);
+              if (directData.user) {
+                localStorage.setItem('reporter_auth_session', JSON.stringify(directData.user));
+              }
             }
           }
         }
+      } catch {}
+    }
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    let adminEmail = '';
+    try {
+      const sessStr = localStorage.getItem('reporter_auth_session') || localStorage.getItem('ai_news_user');
+      if (sessStr) {
+        const sess = JSON.parse(sessStr);
+        adminEmail = (sess?.email || '').toLowerCase().trim();
       }
     } catch {}
-  }
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  let adminEmail = '';
+    if (!adminEmail) adminEmail = 'breakingnewswala.com@gmail.com';
+    headers['x-admin-email'] = adminEmail;
+    return headers;
+  })();
+
   try {
-    const sessStr = localStorage.getItem('reporter_auth_session') || localStorage.getItem('ai_news_user');
-    if (sessStr) {
-      const sess = JSON.parse(sessStr);
-      adminEmail = (sess?.email || '').toLowerCase().trim();
-    }
-  } catch {}
-  if (!adminEmail) adminEmail = 'breakingnewswala.com@gmail.com';
-  headers['x-admin-email'] = adminEmail;
-  return headers;
+    return await ongoingAdminAuthPromise;
+  } finally {
+    ongoingAdminAuthPromise = null;
+  }
 }
 
 /**

@@ -445,7 +445,8 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
     fetchHealthStatus();
 
     const handleAuthSuccess = () => {
-      fetchKeysData(true);
+      setAuthError(null);
+      fetchKeysData(false, true);
       fetchHealthStatus();
     };
     window.addEventListener('ai_news_admin_auth_success', handleAuthSuccess);

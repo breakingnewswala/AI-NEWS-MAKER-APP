@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { registerOrUpdateUser, fetchAuthoritativeSubscription } from '../lib/userPlanManager';
 import { safeLocalStorageSet } from '../lib/storageUtils';
 import { getApiUrl, getAuthHeaders, setAuthToken, isTokenExpired } from '../lib/apiConfig';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged } from 'firebase/auth';
 import { auth, FIREBASE_CONFIG } from '../lib/firebaseConfig';
 import {
   getAllIndianStates,
@@ -140,6 +140,60 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     }
   }, [isOpen, initialMode]);
 
+  const processGoogleUserRef = React.useRef<any>(null);
+
+  // Resume Mobile Chrome Google signInWithRedirect result on mount
+  useEffect(() => {
+    if (typeof window === 'undefined' || !auth) return;
+    let handled = false;
+    const pendingTs = Number(
+      sessionStorage.getItem('login_modal_redirect_pending') ||
+        localStorage.getItem('login_modal_redirect_pending') ||
+        '0'
+    );
+    const isRedirectPending = pendingTs > 0 && Date.now() - pendingTs < 10 * 60 * 1000;
+    if (!isRedirectPending) return;
+
+    const resumeUser = async (fbUser: any) => {
+      if (!fbUser?.email || handled) return;
+      handled = true;
+      try {
+        sessionStorage.removeItem('login_modal_redirect_pending');
+        localStorage.removeItem('login_modal_redirect_pending');
+      } catch {}
+      setLoading(true);
+      let idTok = '';
+      try {
+        idTok = (await fbUser.getIdToken(true)) || '';
+        if (idTok) safeLocalStorageSet('firebase_id_token', idTok);
+      } catch {}
+      if (processGoogleUserRef.current) {
+        await processGoogleUserRef.current(fbUser.email, fbUser.displayName || undefined, idTok);
+      }
+    };
+
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user?.email) {
+          resumeUser(res.user);
+        } else if (auth.currentUser?.email) {
+          resumeUser(auth.currentUser);
+        }
+      })
+      .catch(() => {
+        if (auth.currentUser?.email) {
+          resumeUser(auth.currentUser);
+        }
+      });
+
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser?.email && !handled) {
+        resumeUser(fbUser);
+      }
+    });
+    return () => unsub();
+  }, []);
+
   if (!isOpen || !isAdminMode) return null;
 
   // Helper to process authenticated Google User
@@ -254,6 +308,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             setLoading(false);
             if (data.error) setErrorMessage(data.error);
             else setSuccessMessage(data.message || 'कृपया Google Authenticator से 6-अंकों का OTP दर्ज करें।');
+            return;
+          }
+          if (res.status === 401 && !data?.requiresTotp) {
+            setLoading(false);
+            setErrorMessage(data?.error || 'Google प्रमाणीकरण सर्वर से सत्यापित नहीं हो सका। कृपया पुनः प्रयास करें।');
             return;
           }
           if (res.ok) {
@@ -397,6 +456,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           .catch(() => {});
       } catch {}
 
+      try {
+        window.dispatchEvent(
+          new CustomEvent('ai_news_admin_auth_success', {
+            detail: { token: (user as any).token || getAuthHeaders().Authorization, user },
+          })
+        );
+      } catch {}
       setSuccessMessage(`🎉 खाता सत्यापित हो गया (${user.role === 'admin' || user.role === 'superadmin' ? '👑 एडमिन' : '👤 रिपोर्टर'})!`);
       setTimeout(() => {
         setLoading(false);
@@ -404,8 +470,55 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         onClose();
       }, 400);
     };
+  processGoogleUserRef.current = processGoogleUser;
 
-  // Handle Real Google Login (Single Clean Picker — Android Bridge / Mobile OAuth2 / Desktop Firebase Popup)
+  const triggerFirebasePopupOrRedirect = async () => {
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const userCredential = await signInWithPopup(auth, provider);
+      if (userCredential?.user?.email) {
+        let idToken = '';
+        try {
+          idToken = (await userCredential.user.getIdToken()) || '';
+          if (idToken) {
+            safeLocalStorageSet('firebase_id_token', idToken);
+          }
+        } catch (tokenErr) {
+          console.warn('Could not retrieve Firebase ID token:', tokenErr);
+        }
+        processGoogleUser(
+          userCredential.user.email,
+          userCredential.user.displayName || undefined,
+          idToken
+        );
+        return;
+      }
+      setLoading(false);
+    } catch (firebaseErr: any) {
+      console.warn('Firebase popup notice:', firebaseErr);
+      if (firebaseErr?.code === 'auth/popup-closed-by-user' || firebaseErr?.code === 'auth/cancelled-popup-request') {
+        setLoading(false);
+        return;
+      }
+      if (firebaseErr?.code === 'auth/popup-blocked' || firebaseErr?.code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          const redirectProvider = new GoogleAuthProvider();
+          redirectProvider.setCustomParameters({ prompt: 'select_account' });
+          sessionStorage.setItem('login_modal_redirect_pending', String(Date.now()));
+          safeLocalStorageSet('login_modal_redirect_pending', String(Date.now()));
+          await signInWithRedirect(auth, redirectProvider);
+          return;
+        } catch (redirErr) {
+          console.warn('LoginModal signInWithRedirect fallback notice:', redirErr);
+        }
+      }
+      setLoading(false);
+      setErrorMessage('Google लॉगिन पॉप-अप पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
+    }
+  };
+
+  // Handle Real Google Login (Single Clean Picker — Android Bridge / Mobile OAuth2 / Desktop Firebase Popup + Redirect Fallback)
   const handleGoogleLogin = () => {
     if (loading) return;
     setLoading(true);
@@ -471,7 +584,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           },
           error_callback: (error: any) => {
             console.warn('Google auth popup error or closed:', error);
-            setLoading(false);
+            if (error?.type === 'popup_closed') {
+              setLoading(false);
+              return;
+            }
+            // Fallback to Firebase Auth popup / Mobile Chrome redirect when GIS popup is blocked or fails
+            triggerFirebasePopupOrRedirect();
           },
         });
         tokenClient.requestAccessToken({ prompt: 'select_account' });
@@ -481,42 +599,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       }
     }
 
-    // 3. Single Firebase Auth signInWithPopup (Desktop Chrome primary)
-    try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      signInWithPopup(auth, provider).then(async (userCredential) => {
-        if (userCredential?.user?.email) {
-          let idToken = '';
-          try {
-            idToken = (await userCredential.user.getIdToken()) || '';
-            if (idToken) {
-              safeLocalStorageSet('firebase_id_token', idToken);
-            }
-          } catch (tokenErr) {
-            console.warn('Could not retrieve Firebase ID token:', tokenErr);
-          }
-          processGoogleUser(
-            userCredential.user.email,
-            userCredential.user.displayName || undefined,
-            idToken
-          );
-          return;
-        }
-        setLoading(false);
-      }).catch((firebaseErr: any) => {
-        console.warn('Firebase popup notice:', firebaseErr);
-        setLoading(false);
-        if (firebaseErr?.code !== 'auth/popup-closed-by-user' && firebaseErr?.code !== 'auth/cancelled-popup-request') {
-          setErrorMessage('Google लॉगिन पॉप-अप पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
-        }
-      });
-      return;
-    } catch (popupErr) {
-      console.warn('Firebase auth attempt error:', popupErr);
-      setLoading(false);
-      setErrorMessage('Google लॉगिन शुरू नहीं हो सका। कृपया पुनः प्रयास करें।');
-    }
+    // 3. Single Firebase Auth signInWithPopup with Mobile Chrome signInWithRedirect fallback
+    triggerFirebasePopupOrRedirect();
   };
 
   // Handle Sign In
