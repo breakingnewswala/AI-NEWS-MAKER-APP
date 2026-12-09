@@ -8380,6 +8380,8 @@ function broadcastVideoPublishedNotification(videoId: string, title: string, tar
   }
 }
 
+const COIN_GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000; // 3 days post-expiry coin grace window
+
 function computeTrialFields(u: AuthoritativeUser, now = Date.now()) {
   const isSuper = u.role === 'superadmin' || isProtectedAdminAccount(u.email);
   const activatedViaLower = String(u.activatedVia || '').toLowerCase();
@@ -8392,18 +8394,25 @@ function computeTrialFields(u: AuthoritativeUser, now = Date.now()) {
         activatedViaLower.includes('razorpay') ||
         activatedViaLower.includes('paid'))
   );
+  const rawExpTs = Number((u as any).expiresAt || 0);
+  const isExplicitlyPaidExpired = !isSuper && (
+    Boolean((u as any).isPlanExpired) ||
+    (rawExpTs > 0 && rawExpTs <= now)
+  );
   const isUpgraded =
     isSuper ||
-    (u.tier && u.tier !== 'basic') ||
-    Boolean(u.hasActivePaidPlan) ||
-    Boolean(u.expiresAt && u.expiresAt > now && isPaidActivationSource) ||
-    Boolean(
-      u.planName &&
-        !['TRIAL', 'BASIC', 'FREE', ''].includes(String(u.planName).toUpperCase().trim()) &&
-        (!u.expiresAt || u.expiresAt > now)
-    );
+    (!isExplicitlyPaidExpired && (
+      (u.tier && u.tier !== 'basic') ||
+      Boolean(u.hasActivePaidPlan) ||
+      Boolean(rawExpTs > now && isPaidActivationSource) ||
+      Boolean(
+        u.planName &&
+          !['TRIAL', 'BASIC', 'FREE', ''].includes(String(u.planName).toUpperCase().trim()) &&
+          (!rawExpTs || rawExpTs > now)
+      )
+    ));
   if (isUpgraded) {
-    const effectiveExpiresAt = (u.expiresAt && u.expiresAt > now) ? u.expiresAt : (now + 365 * 86400000);
+    const effectiveExpiresAt = (rawExpTs && rawExpTs > now) ? rawExpTs : (now + 365 * 86400000);
     const msRemaining = Math.max(0, effectiveExpiresAt - now);
     const daysRemaining = isSuper ? 3650 : Math.max(1, Math.ceil(msRemaining / (24 * 3600 * 1000)));
     return {
@@ -8412,7 +8421,29 @@ function computeTrialFields(u: AuthoritativeUser, now = Date.now()) {
       minutesRemaining: 60,
       isTrialActive: false,
       isTrialExpired: false,
+      isPlanExpired: false,
       hasActivePaidPlan: true,
+      inCoinGracePeriod: false,
+      coinGraceEndsAt: 0,
+      expiredAt: 0,
+    };
+  }
+
+  if (isExplicitlyPaidExpired) {
+    const expiredAt = rawExpTs > 0 ? rawExpTs : now;
+    const coinGraceEndsAt = expiredAt + COIN_GRACE_PERIOD_MS;
+    const inCoinGracePeriod = now >= expiredAt && now <= coinGraceEndsAt;
+    return {
+      daysRemaining: 0,
+      hoursRemaining: 0,
+      minutesRemaining: 0,
+      isTrialActive: false,
+      isTrialExpired: true,
+      isPlanExpired: true,
+      hasActivePaidPlan: false,
+      inCoinGracePeriod,
+      coinGraceEndsAt,
+      expiredAt,
     };
   }
 
@@ -8425,6 +8456,8 @@ function computeTrialFields(u: AuthoritativeUser, now = Date.now()) {
   const daysRemaining = isExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(msRemaining / (24 * 3600 * 1000)));
   const hoursRemaining = isExpired ? 0 : Math.floor((Math.max(0, msRemaining) % (24 * 3600 * 1000)) / (3600 * 1000));
   const minutesRemaining = isExpired ? 0 : Math.floor((Math.max(0, msRemaining) % (3600 * 1000)) / (60 * 1000));
+  const coinGraceEndsAt = trialEnds + COIN_GRACE_PERIOD_MS;
+  const inCoinGracePeriod = isExpired && now <= coinGraceEndsAt;
 
   return {
     daysRemaining,
@@ -8432,7 +8465,11 @@ function computeTrialFields(u: AuthoritativeUser, now = Date.now()) {
     minutesRemaining,
     isTrialActive: !isExpired,
     isTrialExpired: isExpired,
+    isPlanExpired: isExpired,
     hasActivePaidPlan: false,
+    inCoinGracePeriod,
+    coinGraceEndsAt,
+    expiredAt: isExpired ? trialEnds : 0,
   };
 }
 
@@ -31673,6 +31710,262 @@ app.delete("/api/epaper-templates/:id", requireAdminMiddleware, async (req, res)
 });
 
 // ==========================================
+// E-PAPER ONBOARDING & RNI ADMIN APPROVALS
+// ==========================================
+const EPAPER_APPROVALS_FILE = path.join(DATA_DIR, "epaper_approvals_db.json");
+
+interface EPaperApprovalRequest {
+  id: string;
+  email: string;
+  userId?: string;
+  channelName: string;
+  channelLogo?: string;
+  city: string;
+  website?: string;
+  socialHandle?: string;
+  hasRni: boolean;
+  rniNumber?: string;
+  selectedTemplateId?: string;
+  safetyConsentAccepted: boolean;
+  requestType: "signup" | "rni_enable";
+  status: "pending" | "approved" | "rejected";
+  adminNote?: string;
+  reviewedBy?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function loadEpaperApprovalsLocal(): EPaperApprovalRequest[] {
+  try {
+    if (fs.existsSync(EPAPER_APPROVALS_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(EPAPER_APPROVALS_FILE, "utf8"));
+      if (Array.isArray(raw)) return raw;
+    }
+  } catch {}
+  return [];
+}
+
+function saveEpaperApprovalsLocal(items: EPaperApprovalRequest[]) {
+  try {
+    fs.writeFileSync(EPAPER_APPROVALS_FILE, JSON.stringify(items, null, 2), "utf8");
+  } catch (e) {
+    console.warn("Failed to save epaper approvals locally:", e);
+  }
+}
+
+async function readEpaperApprovalsDb(): Promise<EPaperApprovalRequest[]> {
+  const local = loadEpaperApprovalsLocal();
+  if (centralDb?.useFirestore && typeof centralDb.readCollection === "function") {
+    try {
+      const remote = await centralDb.readCollection("epaper_approvals");
+      if (Array.isArray(remote) && remote.length > 0) {
+        const merged = new Map<string, EPaperApprovalRequest>();
+        for (const r of local) if (r?.id) merged.set(r.id, r);
+        for (const r of remote as any[]) if (r?.id) merged.set(r.id, r);
+        const list = Array.from(merged.values()).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+        saveEpaperApprovalsLocal(list);
+        return list;
+      }
+    } catch {}
+  }
+  return local.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+}
+
+app.get("/api/epaper/onboarding-status", async (req, res) => {
+  try {
+    const email = String(req.query?.email || "").toLowerCase().trim();
+    if (!email) return res.status(400).json({ success: false, error: "email required" });
+    const all = await readEpaperApprovalsDb();
+    const userReqs = all.filter((r) => (r.email || "").toLowerCase().trim() === email);
+    const latest = userReqs[0] || null;
+    const signupApproved = userReqs.some((r) => r.requestType === "signup" && r.status === "approved");
+    const rniApproved = userReqs.some((r) => r.hasRni && r.status === "approved");
+    const pendingReq = userReqs.find((r) => r.status === "pending") || null;
+    return res.json({
+      success: true,
+      latest,
+      signupApproved,
+      rniApproved,
+      pendingRequest: pendingReq,
+      requests: userReqs,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to fetch onboarding status" });
+  }
+});
+
+app.post("/api/epaper/onboarding", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const email = String(body.email || "").toLowerCase().trim();
+    if (!email) return res.status(400).json({ success: false, error: "User email is required" });
+    if (!body.safetyConsentAccepted) {
+      return res.status(400).json({
+        success: false,
+        error: "ई-पेपर साइन-अप के लिए सुरक्षा व संपादकीय जिम्मेदारी सहमति चेकबॉक्स पर टिक करना अनिवार्य है।",
+      });
+    }
+    const all = await readEpaperApprovalsDb();
+    const requestType: "signup" | "rni_enable" = body.requestType === "rni_enable" ? "rni_enable" : "signup";
+    const id = `ep_app_${requestType}_${email.replace(/[^a-z0-9]/g, "_")}_${Date.now()}`;
+    const reqItem: EPaperApprovalRequest = {
+      id,
+      email,
+      userId: body.userId ? String(body.userId) : undefined,
+      channelName: String(body.channelName || "समाचार चैनल").trim(),
+      channelLogo: body.channelLogo ? String(body.channelLogo) : undefined,
+      city: String(body.city || "भोपाल").trim(),
+      website: String(body.website || "").trim(),
+      socialHandle: String(body.socialHandle || "").trim(),
+      hasRni: Boolean(body.hasRni),
+      rniNumber: body.hasRni ? String(body.rniNumber || "").trim() : "",
+      selectedTemplateId: body.selectedTemplateId ? String(body.selectedTemplateId) : undefined,
+      safetyConsentAccepted: true,
+      requestType,
+      status: "pending",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    const next = [reqItem, ...all.filter((x) => !(x.email === email && x.requestType === requestType && x.status === "pending"))];
+    saveEpaperApprovalsLocal(next);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_approvals", id, reqItem).catch(() => {});
+    }
+    try {
+      const notifs = loadNotificationsDatabase();
+      notifs.unshift({
+        id: `notif_ep_req_${Date.now()}`,
+        title: requestType === "rni_enable" ? "📰 नया RNI नंबर अप्रूवल अनुरोध" : "📰 नया ई-पेपर साइन-अप अप्रूवल अनुरोध",
+        message: `${reqItem.channelName} (${reqItem.email}) ने ${requestType === "rni_enable" ? `RNI नंबर (${reqItem.rniNumber}) चालू करने` : "ई-पेपर स्टूडियो साइन-अप"} हेतु अप्रूवल अनुरोध भेजा है।`,
+        time: "अभी",
+        timestamp: Date.now(),
+        unread: true,
+        type: "system",
+        targetRole: "admin",
+        linkTab: "newsroom",
+      });
+      if (notifs.length > 300) notifs.length = 300;
+      saveNotificationsDatabase(notifs);
+    } catch {}
+    return res.json({ success: true, request: reqItem });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to submit E-Paper onboarding" });
+  }
+});
+
+app.post("/api/epaper/rni-request", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const email = String(body.email || "").toLowerCase().trim();
+    const rniNumber = String(body.rniNumber || "").trim();
+    if (!email || !rniNumber) {
+      return res.status(400).json({ success: false, error: "ईमेल और RNI नंबर दर्ज करना अनिवार्य है।" });
+    }
+    const all = await readEpaperApprovalsDb();
+    const id = `ep_app_rni_enable_${email.replace(/[^a-z0-9]/g, "_")}_${Date.now()}`;
+    const reqItem: EPaperApprovalRequest = {
+      id,
+      email,
+      userId: body.userId ? String(body.userId) : undefined,
+      channelName: String(body.channelName || "समाचार चैनल").trim(),
+      channelLogo: body.channelLogo ? String(body.channelLogo) : undefined,
+      city: String(body.city || "भोपाल").trim(),
+      website: String(body.website || "").trim(),
+      socialHandle: String(body.socialHandle || "").trim(),
+      hasRni: true,
+      rniNumber,
+      safetyConsentAccepted: true,
+      requestType: "rni_enable",
+      status: "pending",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    const next = [reqItem, ...all.filter((x) => !(x.email === email && x.requestType === "rni_enable" && x.status === "pending"))];
+    saveEpaperApprovalsLocal(next);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_approvals", id, reqItem).catch(() => {});
+    }
+    try {
+      const notifs = loadNotificationsDatabase();
+      notifs.unshift({
+        id: `notif_ep_rni_${Date.now()}`,
+        title: "📰 नया RNI नंबर अप्रूवल अनुरोध",
+        message: `${reqItem.channelName} (${reqItem.email}) ने ई-पेपर में RNI (${rniNumber}) सक्रिय करने हेतु अनुमति मांगी है।`,
+        time: "अभी",
+        timestamp: Date.now(),
+        unread: true,
+        type: "system",
+        targetRole: "admin",
+        linkTab: "newsroom",
+      });
+      if (notifs.length > 300) notifs.length = 300;
+      saveNotificationsDatabase(notifs);
+    } catch {}
+    return res.json({ success: true, request: reqItem });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to submit RNI request" });
+  }
+});
+
+app.get("/api/admin/epaper-approvals", requireAdminMiddleware, async (_req, res) => {
+  try {
+    const items = await readEpaperApprovalsDb();
+    return res.json({ success: true, requests: items });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load epaper approvals" });
+  }
+});
+
+app.post("/api/admin/epaper-approvals/:id/decision", requireAdminMiddleware, async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    const decision = req.body?.decision === "rejected" ? "rejected" : "approved";
+    const adminNote = String(req.body?.adminNote || "").trim();
+    const reviewedBy = String((req as any).user?.email || req.body?.adminEmail || "master_admin");
+    const all = await readEpaperApprovalsDb();
+    const idx = all.findIndex((r) => r.id === id);
+    if (idx < 0) return res.status(404).json({ success: false, error: "Approval request not found" });
+
+    all[idx] = {
+      ...all[idx],
+      status: decision,
+      adminNote: adminNote || undefined,
+      reviewedBy,
+      updatedAt: Date.now(),
+    };
+    saveEpaperApprovalsLocal(all);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_approvals", id, all[idx]).catch(() => {});
+    }
+
+    try {
+      const notifs = loadNotificationsDatabase();
+      notifs.unshift({
+        id: `notif_ep_dec_${Date.now()}`,
+        title: decision === "approved"
+          ? (all[idx].requestType === "rni_enable" ? "✅ RNI नंबर स्वीकृत हुआ" : "✅ ई-पेपर साइन-अप स्वीकृत हुआ")
+          : (all[idx].requestType === "rni_enable" ? "❌ RNI नंबर अनुरोध अस्वीकृत" : "❌ ई-पेपर साइन-अप अस्वीकृत"),
+        message: decision === "approved"
+          ? `मास्टर एडमिन ने आपका ${all[idx].requestType === "rni_enable" ? `RNI नंबर (${all[idx].rniNumber})` : "ई-पेपर स्टूडियो खाता"} अप्रूव कर दिया है।`
+          : `आपका ई-पेपर अनुरोध अस्वीकृत किया गया है। ${adminNote ? `कारण: ${adminNote}` : ""}`,
+        time: "अभी",
+        timestamp: Date.now(),
+        unread: true,
+        type: "system",
+        targetUserEmail: all[idx].email,
+        linkTab: "studio",
+      });
+      if (notifs.length > 300) notifs.length = 300;
+      saveNotificationsDatabase(notifs);
+    } catch {}
+
+    return res.json({ success: true, request: all[idx] });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to update approval" });
+  }
+});
+
+// ==========================================
 // E-PAPER JACKET: PRESS NOTE AI PROCESSOR
 // ==========================================
 app.post("/api/process-epaper-pressnote", enforceUserAccessMiddleware, async (req, res) => {
@@ -35178,16 +35471,56 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
       });
     }
 
-    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+    const isBonusReq = Boolean(req.body?.isBonus);
+    const useCoinsReq = Boolean(req.body?.useCoins);
+    const requestedCoinCost = Math.max(1, Number(req.body?.coinCost || 10));
+
+    if (!isBonusReq && trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      const inGrace = Boolean((trialFields as any).inCoinGracePeriod);
+      const graceEndsAt = Number((trialFields as any).coinGraceEndsAt || 0);
+      if (inGrace && useCoinsReq) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || cleanUserId;
+        if (!rDb.wallets[walletKey]) rDb.wallets[walletKey] = { coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
+        if (rDb.wallets[walletKey].coinBalance < requestedCoinCost) {
+          return res.status(403).json({
+            success: false,
+            exhausted: true,
+            trialExpired: true,
+            inCoinGracePeriod: true,
+            coinGraceEndsAt,
+            insufficientCoins: true,
+            coinCost: requestedCoinCost,
+            coinBalance: rDb.wallets[walletKey].coinBalance,
+            error: `पर्याप्त कॉइन नहीं हैं। आवश्यक: ${requestedCoinCost} कॉइन (उपलब्ध: ${rDb.wallets[walletKey].coinBalance})।`,
+          });
+        }
+        rDb.wallets[walletKey].coinBalance -= requestedCoinCost;
+        saveRewardsDatabase(rDb);
+        return res.json({
+          success: true,
+          usedCoinGrace: true,
+          coinCost: requestedCoinCost,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          inCoinGracePeriod: true,
+          coinGraceEndsAt,
+          remainingToday: 1,
+        });
+      }
       return res.status(403).json({
         success: false,
         exhausted: true,
         trialExpired: true,
         requiresUpgrade: true,
+        inCoinGracePeriod: inGrace,
+        coinGraceEndsAt,
+        coinCost: requestedCoinCost,
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। ग्राफिक बनाने के लिए कृपया कोई पैकेज चुनें व सब्सक्राइब करें।",
+        error: inGrace
+          ? `आपका प्लान समाप्त हो चुका है। आप 3-दिवसीय ग्रेस अवधि में ${requestedCoinCost} कॉइन खर्च करके इस खबर का उपयोग कर सकते हैं या प्लान अपग्रेड करें।`
+          : "आपका प्लान/ट्रायल समाप्त हो चुका है। ग्राफिक बनाने के लिए कृपया कोई पैकेज चुनें व सब्सक्राइब करें।",
       });
     }
 
@@ -35412,16 +35745,55 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
       });
     }
 
-    if (!isMaster && trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+    const isBonusVideo = Boolean(req.body?.isBonus);
+    const requestedVidCoinCost = Math.max(1, Number(req.body?.coinCost || EXTRA_VIDEO_COIN_COST));
+
+    if (!isMaster && !isBonusVideo && trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      const inGrace = Boolean((trialFields as any).inCoinGracePeriod);
+      const graceEndsAt = Number((trialFields as any).coinGraceEndsAt || 0);
+      if (inGrace && useCoins === true) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || cleanUserId;
+        if (!rDb.wallets[walletKey]) rDb.wallets[walletKey] = { coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
+        if (rDb.wallets[walletKey].coinBalance < requestedVidCoinCost) {
+          return res.status(403).json({
+            success: false,
+            exhausted: true,
+            trialExpired: true,
+            inCoinGracePeriod: true,
+            coinGraceEndsAt,
+            insufficientCoins: true,
+            extraExportCoinCost: requestedVidCoinCost,
+            coinBalance: rDb.wallets[walletKey].coinBalance,
+            error: `पर्याप्त कॉइन नहीं हैं। वीडियो एक्सपोर्ट के लिए ${requestedVidCoinCost} कॉइन आवश्यक हैं (उपलब्ध: ${rDb.wallets[walletKey].coinBalance})।`,
+          });
+        }
+        rDb.wallets[walletKey].coinBalance -= requestedVidCoinCost;
+        saveRewardsDatabase(rDb);
+        return res.json({
+          success: true,
+          usedCoinGrace: true,
+          coinCost: requestedVidCoinCost,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          inCoinGracePeriod: true,
+          coinGraceEndsAt,
+          remainingToday: 1,
+        });
+      }
       return res.status(403).json({
         success: false,
         exhausted: true,
         trialExpired: true,
         requiresUpgrade: true,
+        inCoinGracePeriod: inGrace,
+        coinGraceEndsAt,
+        extraExportCoinCost: requestedVidCoinCost,
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। वीडियो बनाने व डाउनलोड करने के लिए कृपया कोई पैकेज सब्सक्राइब करें।",
+        error: inGrace
+          ? `आपका प्लान समाप्त हो चुका है। आप 3-दिवसीय ग्रेस अवधि में ${requestedVidCoinCost} कॉइन से यह वीडियो डाउनलोड कर सकते हैं या पैकेज सब्सक्राइब करें।`
+          : "आपका प्लान/ट्रायल समाप्त हो चुका है। वीडियो डाउनलोड करने के लिए कृपया कोई पैकेज सब्सक्राइब करें।",
       });
     }
 
@@ -36234,23 +36606,14 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
       });
     }
 
-    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
-      return res.status(403).json({
-        allowed: false,
-        trialExpired: true,
-        requiresUpgrade: true,
-        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। सेवाएं जारी रखने के लिए कृपया पैकेज सब्सक्राइब करें।",
-      });
-    }
-
-    // 0. Bonus video generation entitlement verification (SEC-11: Verify against database — only for non-expired accounts)
+    // 0. Bonus news generation/download entitlement verification (allowed even for expired accounts per Core Rule)
     if (isBonus) {
-      const candidateId = String(newsId || postId || '').trim();
-      let verifiedBonus = false;
+      const candidateId = String(newsId || postId || card?.newsId || card?.postId || '').trim();
+      let verifiedBonus = Boolean(card?.isBonus);
       if (candidateId) {
         const newsDb = loadNewsDatabase();
         const article = newsDb.find((p) => p.id === candidateId);
-        verifiedBonus = Boolean(article?.isBonus);
+        if (article?.isBonus) verifiedBonus = true;
       }
       if (verifiedBonus) {
         return res.json({
@@ -36262,6 +36625,53 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
           unlimited: true,
         });
       }
+    }
+
+    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      const inGrace = Boolean((trialFields as any).inCoinGracePeriod);
+      const graceEndsAt = Number((trialFields as any).coinGraceEndsAt || 0);
+      const requestedCoinCost = Math.max(1, Number(req.body?.coinCost || 10));
+      if (inGrace && req.body?.useCoins === true) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || String(matchedUser?.userId || "");
+        if (!rDb.wallets[walletKey]) rDb.wallets[walletKey] = { coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
+        if (rDb.wallets[walletKey].coinBalance < requestedCoinCost) {
+          return res.status(403).json({
+            allowed: false,
+            trialExpired: true,
+            inCoinGracePeriod: true,
+            coinGraceEndsAt: graceEndsAt,
+            insufficientCoins: true,
+            coinCost: requestedCoinCost,
+            coinBalance: rDb.wallets[walletKey].coinBalance,
+            error: `पर्याप्त कॉइन नहीं हैं। डाउनलोड के लिए ${requestedCoinCost} कॉइन आवश्यक हैं (उपलब्ध: ${rDb.wallets[walletKey].coinBalance})।`,
+          });
+        }
+        if (!checkOnly) {
+          rDb.wallets[walletKey].coinBalance -= requestedCoinCost;
+          saveRewardsDatabase(rDb);
+        }
+        return res.json({
+          allowed: true,
+          usedCoinGrace: true,
+          coinCost: requestedCoinCost,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          inCoinGracePeriod: true,
+          coinGraceEndsAt: graceEndsAt,
+          remainingToday: 1,
+        });
+      }
+      return res.status(403).json({
+        allowed: false,
+        trialExpired: true,
+        requiresUpgrade: true,
+        inCoinGracePeriod: inGrace,
+        coinGraceEndsAt: graceEndsAt,
+        coinCost: requestedCoinCost,
+        error: inGrace
+          ? `आपका प्लान समाप्त हो चुका है। आप 3-दिवसीय ग्रेस अवधि में ${requestedCoinCost} कॉइन खर्च करके यह ग्राफिक डाउनलोड कर सकते हैं या पैकेज सब्सक्राइब करें।`
+          : "आपका प्लान/ट्रायल समाप्त हो चुका है। डाउनलोड के लिए कृपया पैकेज सब्सक्राइब करें।",
+      });
     }
 
     // 3. User tier

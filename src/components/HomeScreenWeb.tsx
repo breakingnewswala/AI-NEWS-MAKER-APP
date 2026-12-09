@@ -1443,6 +1443,16 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
     } catch {}
   };
 
+  const isUserPlanExpiredOnFeed = React.useMemo(() => {
+    if (canModerate || !currentUser?.email) return false;
+    try {
+      const sub = getUserSubscription(currentUser.email);
+      return !isUserActionAllowed(currentUser, sub).allowed;
+    } catch {
+      return false;
+    }
+  }, [canModerate, currentUser]);
+
   const handleOpenStudioSafe = async (post: NewsFeedPost) => {
     try {
       fetch(getApiUrl('/api/analytics/track'), {
@@ -1474,7 +1484,18 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       // Strict trial/block guard before studio access or quota consumption
       const sub = getUserSubscription(currentUser?.email);
       const allowance = isUserActionAllowed(currentUser, sub);
+      const isPostPrePublishedOrBonus = Boolean(
+        post.isBonus ||
+        (post as any).bonusNews ||
+        post.status === 'pre_published' ||
+        (post as any).status === 'PRE_PUBLISHED' ||
+        (post as any).isPrePublished
+      );
       if (!allowance.allowed) {
+        if (isPostPrePublishedOrBonus) {
+          onOpenStudioWithNews(post);
+          return;
+        }
         showAppWarning(allowance.reason || 'आपका ट्रायल समाप्त हो चुका है। कृपया पैकेज सब्सक्राइब करें।', 'ट्रायल समाप्त');
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
@@ -3614,11 +3635,11 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
         {/* User Mobile Category Strip (below the 3 cards) */}
         {!canModerate && (
-          <div className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          <div className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-none">
             <button
               type="button"
               onClick={() => setSelectedCategory('all')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition cursor-pointer ${
+              className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 transition cursor-pointer whitespace-nowrap ${
                 selectedCategory === 'all'
                   ? 'bg-amber-400 text-slate-950 font-black shadow-xs'
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
@@ -3629,7 +3650,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             <button
               type="button"
               onClick={() => setSelectedCategory('favorites')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition cursor-pointer flex items-center gap-1 ${
+              className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 transition cursor-pointer flex items-center gap-1 whitespace-nowrap ${
                 selectedCategory === 'favorites'
                   ? 'bg-red-600 text-white font-black shadow-xs'
                   : 'bg-white dark:bg-slate-900 text-red-500 dark:text-red-400 border border-red-500/30'
@@ -3638,7 +3659,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
               <span>❤️</span>
               <span>पसंदीदा</span>
               {favoriteCount > 0 && (
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold leading-none ${
+                <span className={`text-[9.5px] px-1.5 py-0.2 rounded-full font-bold leading-none ${
                   selectedCategory === 'favorites' ? 'bg-white text-red-600' : 'bg-red-500/20 text-red-400'
                 }`}>
                   {favoriteCount}
@@ -3648,7 +3669,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             <button
               type="button"
               onClick={() => setSelectedCategory('local_alerts')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition cursor-pointer flex items-center gap-1 ${
+              className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 transition cursor-pointer flex items-center gap-1 whitespace-nowrap ${
                 selectedCategory === 'local_alerts'
                   ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
                   : 'bg-white dark:bg-slate-900 text-amber-500 dark:text-amber-400 border border-amber-500/30'
@@ -3662,7 +3683,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                 key={cat.id || cat.name}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id || cat.name)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 transition cursor-pointer whitespace-nowrap ${
                   selectedCategory === (cat.id || cat.name)
                     ? 'bg-amber-400 text-slate-950 font-black shadow-xs'
                     : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
@@ -4255,7 +4276,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                     )}
                     <div className="flex items-center gap-2 relative z-20">
                       {/* खबर से ग्राफिक बनाएं / कॉइन अनलॉक */}
-                      {isPostRestricted(post) ? (
+                      {isUserPlanExpiredOnFeed && !isBonus && !(post.status === 'pre_published' || (post as any).status === 'PRE_PUBLISHED' || Boolean((post as any).isPrePublished)) ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                          }}
+                          className="flex-1 py-1.5 px-2.5 bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>प्लान अपग्रेड करें</span>
+                        </button>
+                      ) : isPostRestricted(post) ? (
                         <button
                           type="button"
                           disabled={isUnlockingPostId === post.id}
@@ -5398,7 +5431,19 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                       </span>
                     )}
                     <div className="flex items-center justify-between gap-2 relative z-20">
-                      {isPostRestricted(post) ? (
+                      {isUserPlanExpiredOnFeed && !isBonus && !(post.status === 'pre_published' || (post as any).status === 'PRE_PUBLISHED' || Boolean((post as any).isPrePublished)) ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                          }}
+                          className="flex-1 py-2 px-3 bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>प्लान अपग्रेड करें</span>
+                        </button>
+                      ) : isPostRestricted(post) ? (
                         <button
                           type="button"
                           disabled={isUnlockingPostId === post.id}
@@ -5917,8 +5962,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
       {/* Admin Edit News Modal */}
       {editingPost && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in zoom-in-95 my-auto overflow-hidden">
+        <div className="fixed inset-0 z-[130] bg-black/80 backdrop-blur-sm flex items-start sm:items-center justify-center p-2 pb-24 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-2xl w-full max-h-[82vh] sm:max-h-[90vh] flex flex-col shadow-2xl animate-in zoom-in-95 my-auto overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 p-4 shrink-0 bg-slate-50/50 dark:bg-slate-950/40">
               <div className="flex items-center gap-2">
                 <Edit className="w-5 h-5 text-blue-500 dark:text-blue-400" />

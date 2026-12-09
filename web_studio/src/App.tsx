@@ -2801,6 +2801,7 @@ export default function App() {
   const [blockRequestId, setBlockRequestId] = useState('');
 
   const [showPackagePurchaseModal, setShowPackagePurchaseModal] = useState<boolean>(false);
+  const [dismissedExpiredModal, setDismissedExpiredModal] = useState<boolean>(false);
   const [graphicQuotaModal, setGraphicQuotaModal] = useState<{ open: boolean; message: string; formatOverride?: 'png' | 'jpeg' } | null>(null);
   const [packageModalOptions, setPackageModalOptions] = useState<{ minRequiredTier?: string; hideCurrentAndLower?: boolean }>({});
   const [unlockedStudioFrameIds, setUnlockedStudioFrameIds] = useState<string[]>([]);
@@ -3746,11 +3747,6 @@ export default function App() {
       showToast(`⚠️ JPG डाउनलोड के लिए कृपया सभी 7 स्टेप पूरे करें (वर्तमान: ${progress.percentage}% पूर्ण)।`);
       return;
     }
-    if (isActionLocked) {
-      showToast('⚠️ आपका ट्रायल समाप्त हो चुका है। कार्ड डाउनलोड करने के लिए कृपया पैकेज सब्सक्राइब करें।');
-      setShowPackagePurchaseModal(true);
-      return;
-    }
     const isBonusCard = Boolean(card?.isBonus);
     if (!isActiveFrameEligible) {
       showToast('🔒 यह फ्रेम केवल प्रीव्यू के लिए है! डाउनलोड करने के लिए कृपया अपने पैकेज का फ्रेम चुनें या इसे अनलॉक करें।');
@@ -3803,25 +3799,69 @@ export default function App() {
       });
       if (verifyRes.status === 403 || verifyRes.status === 400) {
         const data = await verifyRes.json();
-        showToast(`⚠️ ${data.error || 'ट्रायल समाप्त हो चुका है। कृपया प्लान चुनें।'}`);
-        if (verifyRes.status === 403) {
-          if (data.quotaExceeded || data.canBuyGraphicPack) {
-            setGraphicQuotaModal({
-              open: true,
-              message: data.error || 'आपकी आज की ग्राफ़िक डाउनलोड सीमा समाप्त हो चुकी है।',
-              formatOverride,
+        if (verifyRes.status === 403 && data.inCoinGracePeriod && !isBonusCard) {
+          const coinCost = Number(data.coinCost || 10);
+          const confirmedCoinUse = await new Promise<boolean>((resolve) => {
+            showAppConfirm({
+              title: '🪙 3-दिवसीय कॉइन ग्रेस अवधि',
+              message: `आपका प्लान समाप्त हो चुका है। क्या आप ${coinCost} बोनस कॉइन खर्च करके यह ग्राफिक डाउनलोड करना चाहते हैं?`,
+              confirmText: `हाँ, ${coinCost} कॉइन से डाउनलोड करें`,
+              cancelText: 'प्लान अपग्रेड करें',
+              onConfirm: () => resolve(true),
+              onCancel: () => resolve(false),
             });
-          } else if (data.trialExpired || data.requiresUpgrade) {
-            setShowPackagePurchaseModal(true);
+          });
+          if (confirmedCoinUse) {
+            const coinRes = await fetch(getApiUrl('/api/verify-download-entitlement'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                email: currentUser?.email,
+                createdAt: userSubscription?.trialStartedAt || (currentUser as any)?.createdAt,
+                trialEndsAt: userSubscription?.trialEndsAt,
+                isBonus: false,
+                useCoins: true,
+                coinCost,
+                card,
+                checkOnly: false,
+                downloadRequestId,
+              }),
+            });
+            const coinData = await coinRes.json().catch(() => ({}));
+            if (coinRes.ok && coinData?.allowed) {
+              preflightToken = coinData.downloadToken || '';
+              showToast(`🪙 ${coinCost} कॉइन से डाउनलोड अनलॉक हो गया!`);
+            } else {
+              showToast(`⚠️ ${coinData?.error || 'कॉइन अपर्याप्त हैं। कृपया प्लान अपग्रेड करें।'}`);
+              setShowPackagePurchaseModal(true);
+              return;
+            }
           } else {
-            setCurrentTab('profile');
+            setShowPackagePurchaseModal(true);
+            return;
           }
+        } else {
+          showToast(`⚠️ ${data.error || 'ट्रायल समाप्त हो चुका है। कृपया प्लान चुनें।'}`);
+          if (verifyRes.status === 403) {
+            if (data.quotaExceeded || data.canBuyGraphicPack) {
+              setGraphicQuotaModal({
+                open: true,
+                message: data.error || 'आपकी आज की ग्राफ़िक डाउनलोड सीमा समाप्त हो चुकी है।',
+                formatOverride,
+              });
+            } else if (data.trialExpired || data.requiresUpgrade) {
+              setShowPackagePurchaseModal(true);
+            } else {
+              setCurrentTab('profile');
+            }
+          }
+          return;
         }
-        return;
-      }
-      const verifyData = await verifyRes.json();
-      if (verifyData && verifyData.downloadToken) {
-        preflightToken = verifyData.downloadToken;
+      } else {
+        const verifyData = await verifyRes.json();
+        if (verifyData && verifyData.downloadToken) {
+          preflightToken = verifyData.downloadToken;
+        }
       }
     } catch {}
 
@@ -4114,8 +4154,15 @@ export default function App() {
   }, []);
 
   const handleOpenStudioWithNews = async (post: NewsFeedPost) => {
-    if (!isAdminUser && (isExpiredUser || isActionLocked)) {
-      showToast('🔒 आपका ट्रायल समाप्त हो चुका है। सेवाएं जारी रखने के लिए कृपया पैकेज सब्सक्राइब करें।');
+    const isPostPrePublishedOrBonus = Boolean(
+      post.isBonus ||
+      (post as any).bonusNews ||
+      post.status === 'pre_published' ||
+      (post as any).status === 'PRE_PUBLISHED' ||
+      (post as any).isPrePublished
+    );
+    if (!isAdminUser && (isExpiredUser || isActionLocked) && !isPostPrePublishedOrBonus) {
+      showToast('🔒 आपका ट्रायल/प्लान समाप्त हो चुका है। केवल प्री-पब्लिश्ड या बोनस खबरें ही खोली जा सकती हैं।');
       setShowPackagePurchaseModal(true);
       return;
     }
@@ -4972,10 +5019,10 @@ export default function App() {
   }, [posts]);
 
   const handleOpenStudioWithVideo = async (vid: VideoFeedItem): Promise<boolean> => {
-    if (!isAdminUser && (isExpiredUser || isActionLocked)) {
-      showToast('🔒 आपका ट्रायल समाप्त हो चुका है। वीडियो बनाने के लिए कृपया पैकेज सब्सक्राइब करें।');
-      setShowPackagePurchaseModal(true);
-      return false;
+    const isVidBonus = Boolean((vid as any).isBonus);
+    if (!isAdminUser && (isExpiredUser || isActionLocked) && !isVidBonus) {
+      // Allow expired users to open Video Studio & edit/generate preview; final Download/Export enforces lock or 3-day coin grace.
+      return true;
     }
     if (vid.isDoubleVideo && !isAdminUser) {
       const tier = String(userSubscription?.tier || userSubscription?.planName || 'basic').toLowerCase();
@@ -6011,7 +6058,7 @@ export default function App() {
       )}
 
       {/* Expired Plan Users Modal Pop-up (Strictly Mandatory Until Package Subscribed — No Dismiss / No Bonus Bypass) */}
-      {isExpiredUser && !showPackagePurchaseModal && (
+      {isExpiredUser && !showPackagePurchaseModal && !dismissedExpiredModal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain animate-in fade-in">
           <div className="w-full max-w-md bg-slate-900 border-2 border-red-500/60 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 relative">
             <div className="flex items-center gap-3">
@@ -6047,11 +6094,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  handleLogout();
+                  setDismissedExpiredModal(true);
                 }}
-                className="w-full py-2 px-3 bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-700/70 rounded-xl text-xs transition cursor-pointer text-center"
+                className="w-full py-2.5 px-3 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-600/80 rounded-xl text-xs font-bold transition cursor-pointer text-center"
               >
-                अन्य खाते से लॉग-इन / लॉग-आउट करें
+                रद्द करें (फ़ीड देखें)
               </button>
             </div>
           </div>

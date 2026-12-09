@@ -3657,8 +3657,19 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       f?.isDoubleVideo
     );
 
-  const canUseTwoWindowFrame =
-    isAdminViewer || effectiveUserTier === 'professional' || effectiveUserTier === 'ultra';
+  const canUseTwoWindowFrame = useMemo(() => {
+    if (isAdminViewer) return true;
+    if (effectiveUserTier === 'professional' || effectiveUserTier === 'ultra') return true;
+    const rawTier = String((currentUser as any)?.tier || (currentUser as any)?.planName || '').toLowerCase().trim();
+    if (['pro', 'professional', 'vip', 'vip desk', 'vip_desk', 'ultra'].includes(rawTier)) return true;
+    try {
+      const sub = getUserSubscription(currentUser?.email);
+      if (sub?.isTrialActive) return true;
+      const subTier = String(sub?.tier || sub?.planKey || '').toLowerCase().trim();
+      if (['pro', 'professional', 'vip', 'vip desk', 'vip_desk', 'ultra'].includes(subTier)) return true;
+    } catch {}
+    return false;
+  }, [isAdminViewer, effectiveUserTier, currentUser]);
 
   const isFrameLockedForEntry = (f: any) => {
     const frameIsDouble = isFrameDoubleWindow(f);
@@ -5957,8 +5968,9 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
       return;
     }
 
-    // Daily Video Creation Quota Enforcement (Basic: 3, Advanced: 7, Pro: 15, VIP: 30; + 199 coin fallback)
-    if (currentUser?.email && !skipNextVideoQuotaCheckRef.current) {
+    // Daily Video Creation Quota Enforcement (Basic: 3, Advanced: 7, Pro: 15, VIP: 30; + 199 coin fallback & 3-day post-expiry coin grace)
+    const isBonusVideo = Boolean((initialVideo as any)?.isBonus);
+    if (currentUser?.email && !skipNextVideoQuotaCheckRef.current && !isBonusVideo) {
       try {
         const requestId = `req_vid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         const targetVidId = initialVideo?.id || `vid_${activeHeadline.slice(0, 30).replace(/\s+/g, '_')}`;
@@ -5970,19 +5982,55 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             userId: currentUser.userId,
             requestId,
             videoId: targetVidId,
+            isBonus: isBonusVideo,
           }),
         });
         const quotaData = await quotaRes.json();
         if (quotaRes.status === 403 || quotaData.exhausted || quotaData.trialExpired) {
-          setVideoQuotaLimitModal({
-            open: true,
-            message: quotaData.error || 'आज की वीडियो निर्माण दैनिक सीमा समाप्त हो चुकी है।',
-            coinCost: Number(quotaData.extraExportCoinCost || 199),
-            isTrialExpired: Boolean(quotaData.trialExpired),
-          });
-          return;
-        }
-        if (quotaData && quotaData.success) {
+          if (quotaData.inCoinGracePeriod && !quotaData.insufficientCoins) {
+            const coinCost = Number(quotaData.extraExportCoinCost || 199);
+            const useCoinNow = window.confirm(
+              `🪙 3-दिवसीय कॉइन ग्रेस अवधि:\nआपका प्लान समाप्त हो चुका है। क्या आप ${coinCost} बोनस कॉइन खर्च करके यह वीडियो डाउनलोड करना चाहते हैं?`
+            );
+            if (useCoinNow) {
+              const coinRes = await fetch(getApiUrl('/api/user/consume-video-creation-quota'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  email: currentUser.email,
+                  userId: currentUser.userId,
+                  requestId: `${requestId}_coins`,
+                  videoId: targetVidId,
+                  useCoins: true,
+                  coinCost,
+                }),
+              });
+              const coinData = await coinRes.json().catch(() => ({}));
+              if (coinRes.ok && coinData.success) {
+                showToast(`🪙 ${coinCost} कॉइन से वीडियो डाउनलोड अनलॉक हो गया!`);
+              } else {
+                showToast(coinData?.error || 'कॉइन अपर्याप्त हैं। कृपया प्लान अपग्रेड करें।');
+                if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+                return;
+              }
+            } else {
+              if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+              return;
+            }
+          } else if (quotaData.trialExpired && !quotaData.inCoinGracePeriod) {
+            showToast(quotaData.error || 'आपका प्लान समाप्त हो चुका है। वीडियो डाउनलोड करने के लिए कृपया पैकेज सब्सक्राइब करें।');
+            if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+            return;
+          } else {
+            setVideoQuotaLimitModal({
+              open: true,
+              message: quotaData.error || 'आज की वीडियो निर्माण दैनिक सीमा समाप्त हो चुकी है।',
+              coinCost: Number(quotaData.extraExportCoinCost || 199),
+              isTrialExpired: Boolean(quotaData.trialExpired),
+            });
+            return;
+          }
+        } else if (quotaData && quotaData.success) {
           window.dispatchEvent(new CustomEvent('ai_news_video_quota_updated', { detail: quotaData }));
         }
       } catch (e) {

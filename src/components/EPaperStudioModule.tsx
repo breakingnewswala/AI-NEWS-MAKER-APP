@@ -214,15 +214,21 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     } catch {}
     return false;
   });
-  const [onboardCity, setOnboardCity] = useState<string>('भोपाल');
+  const [onboardCity, setOnboardCity] = useState<string>(
+    () => (currentUser as any)?.district || (currentUser as any)?.city || (currentUser as any)?.location || 'भोपाल'
+  );
   const [onboardHasRni, setOnboardHasRni] = useState<boolean>(false);
   const [onboardRniNumber, setOnboardRniNumber] = useState<string>('');
   const [onboardWebsite, setOnboardWebsite] = useState<string>(
-    () => (currentUser as any)?.website || (currentUser as any)?.channelWebsite || ''
+    () => (currentUser as any)?.website || (currentUser as any)?.channelWebsite || (currentUser as any)?.websiteUrl || ''
   );
   const [onboardSocial, setOnboardSocial] = useState<string>(
-    () => (currentUser as any)?.socialHandle || (currentUser as any)?.instagramId || ''
+    () => (currentUser as any)?.socialHandle || (currentUser as any)?.instagramId || (currentUser as any)?.socialMediaHandle || ''
   );
+  const [onboardSafetyConsent, setOnboardSafetyConsent] = useState<boolean>(false);
+  const [onboardApprovalStatus, setOnboardApprovalStatus] = useState<'none' | 'pending' | 'approved' | 'rejected'>('none');
+  const [rniApprovalStatus, setRniApprovalStatus] = useState<'none' | 'pending' | 'approved' | 'rejected'>('none');
+  const [submittingOnboarding, setSubmittingOnboarding] = useState<boolean>(false);
   const [onboardTemplateId, setOnboardTemplateId] = useState<string>('');
   const [subMode, setSubMode] = useState<'studio' | 'generator'>('studio');
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
@@ -496,18 +502,95 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     setActiveStep(3);
   }, [initialPost]);
 
-  const handleCompleteOnboarding = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (isAdmin || !currentUser?.email) return;
+    fetch(getApiUrl(`/api/epaper/onboarding-status?email=${encodeURIComponent(currentUser.email)}`))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.success) return;
+        if (data.signupApproved) {
+          setOnboardApprovalStatus('approved');
+        } else if (data.pendingRequest?.requestType === 'signup') {
+          setOnboardApprovalStatus('pending');
+        } else if (data.latest?.requestType === 'signup' && data.latest?.status === 'rejected') {
+          setOnboardApprovalStatus('rejected');
+        }
+        if (data.rniApproved) {
+          setRniApprovalStatus('approved');
+          setOnboardHasRni(true);
+          const approvedRni = (data.requests || []).find((x: any) => x.hasRni && x.status === 'approved')?.rniNumber || '';
+          if (approvedRni) {
+            setOnboardRniNumber(approvedRni);
+            updateCard({ epaperShowRni: true, epaperRniNumber: approvedRni } as any);
+          }
+        } else if (data.pendingRequest?.requestType === 'rni_enable') {
+          setRniApprovalStatus('pending');
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.email, isAdmin]);
+
+  const handleCompleteOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!onboardSafetyConsent) {
+      setStatusMsg('⚠️ कृपया पहले सुरक्षा व संपादकीय जिम्मेदारी सहमति चेकबॉक्स पर टिक करें।');
+      return;
+    }
+    const existingSavedRaw = (() => {
+      try {
+        return JSON.parse(localStorage.getItem(onboardingStorageKey) || 'null');
+      } catch {
+        return null;
+      }
+    })();
+    const isSwitchingRniFromNoToYes = Boolean(existingSavedRaw?.completed && !existingSavedRaw?.hasRni && onboardHasRni && rniApprovalStatus !== 'approved');
+
     const payload = {
       completed: true,
       city: onboardCity.trim() || 'भोपाल',
-      hasRni: onboardHasRni,
-      rniNumber: onboardHasRni ? onboardRniNumber.trim() : '',
+      hasRni: isSwitchingRniFromNoToYes ? false : onboardHasRni,
+      rniNumber: (isSwitchingRniFromNoToYes ? false : onboardHasRni) ? onboardRniNumber.trim() : '',
       website: onboardWebsite.trim(),
       socialHandle: onboardSocial.trim(),
       selectedTemplateId: onboardTemplateId,
+      safetyConsentAccepted: true,
       updatedAt: Date.now(),
     };
+    setSubmittingOnboarding(true);
+    try {
+      const resolvedLogo =
+        currentUser?.channelLogo ||
+        (currentUser as any)?.channelLogoUrl ||
+        (currentUser as any)?.channelLogoPngUrl ||
+        '';
+      const resolvedChannelName =
+        (currentUser as any)?.channelNameHi ||
+        (currentUser as any)?.channelName ||
+        currentUser?.fullName ||
+        'समाचार चैनल';
+      if (currentUser?.email) {
+        await fetch(getApiUrl('/api/epaper/onboarding'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: currentUser.email,
+            userId: (currentUser as any)?.userId || currentUser?.id,
+            channelName: resolvedChannelName,
+            channelLogo: resolvedLogo,
+            city: payload.city,
+            website: payload.website,
+            socialHandle: payload.socialHandle,
+            hasRni: onboardHasRni,
+            rniNumber: onboardHasRni ? onboardRniNumber.trim() : '',
+            selectedTemplateId: onboardTemplateId,
+            safetyConsentAccepted: true,
+            requestType: isSwitchingRniFromNoToYes ? 'rni_enable' : 'signup',
+          }),
+        }).catch(() => {});
+      }
+    } finally {
+      setSubmittingOnboarding(false);
+    }
     try {
       localStorage.setItem(onboardingStorageKey, JSON.stringify(payload));
     } catch {}
@@ -522,9 +605,15 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       epaperWebsite: payload.website,
       epaperSocialHandle: payload.socialHandle,
     } as any);
+    if (isSwitchingRniFromNoToYes) {
+      setRniApprovalStatus('pending');
+      setStatusMsg('⏳ आपका RNI सक्रिय करने का अनुरोध मास्टर एडमिन अप्रूवल के लिए भेज दिया गया है।');
+    } else {
+      setOnboardApprovalStatus('pending');
+      setStatusMsg('✅ ई-पेपर साइन-अप व चैनल सेटअप पूरा हो गया और मास्टर एडमिन अप्रूवल के लिए भेज दिया गया है!');
+    }
     setEpaperOnboarded(true);
-    setStatusMsg('✅ आपका ई-पेपर स्टूडियो सेटअप पूरा हो गया है! अब आप दैनिक ई-पेपर बना सकते हैं।');
-    setTimeout(() => setStatusMsg(null), 4000);
+    setTimeout(() => setStatusMsg(null), 5000);
   };
 
   const updateCard = (updates: Partial<NewsCardData>) => {
@@ -983,9 +1072,9 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
           </div>
 
           <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            {currentUser?.channelLogo ? (
+            {(currentUser?.channelLogo || (currentUser as any)?.channelLogoUrl || (currentUser as any)?.channelLogoPngUrl) ? (
               <img
-                src={currentUser.channelLogo}
+                src={currentUser?.channelLogo || (currentUser as any)?.channelLogoUrl || (currentUser as any)?.channelLogoPngUrl}
                 alt="Channel Logo"
                 className="w-12 h-12 rounded-xl object-contain bg-white p-1 border border-slate-700 shrink-0"
               />
@@ -994,14 +1083,17 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                 LOGO
               </div>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-xs sm:text-sm font-black text-white truncate">
                 {(currentUser as any)?.channelNameHi || (currentUser as any)?.channelName || currentUser?.fullName || 'आपका न्यूज़ चैनल'}
               </div>
-              <div className="text-[11px] text-emerald-400 font-bold">
+              <div className="text-[11px] text-emerald-400 font-bold truncate">
                 प्लान श्रेणी: {userPlanTier.toUpperCase()} • {currentUser?.email}
               </div>
             </div>
+            <span className="text-[10px] font-black px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 shrink-0">
+              ✓ ऑटो-फ़िल
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1109,11 +1201,30 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
           </div>
 
+          <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/40 space-y-2">
+            <label className="flex items-start gap-2.5 cursor-pointer text-xs text-slate-200 leading-relaxed">
+              <input
+                type="checkbox"
+                required
+                checked={onboardSafetyConsent}
+                onChange={(e) => setOnboardSafetyConsent(e.target.checked)}
+                className="mt-1 w-4 h-4 rounded accent-amber-400 shrink-0 cursor-pointer"
+              />
+              <span>
+                हाँ, मैं ई-पेपर मॉड्यूल का प्रॉपर व जिम्मेदार तरीके से उपयोग करूंगा। मैं इस मॉड्यूल के माध्यम से कोई भी गलत, फर्जी या भ्रामक खबर प्रसारित नहीं करूंगा और इस मॉड्यूल में बनने वाली प्रत्येक खबर के लिए मैं स्वयं जिम्मेदार हूँ।
+              </span>
+            </label>
+            <div className="text-[10px] text-amber-300/90 font-bold">
+              नोट: यह साइन-अप अनुरोध और RNI अनुमति मास्टर एडमिन के अप्रूवल के लिए भेजी जाएगी।
+            </div>
+          </div>
+
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg cursor-pointer"
+            disabled={submittingOnboarding || !onboardSafetyConsent}
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg cursor-pointer disabled:opacity-50"
           >
-            ✅ सेटअप सेव करें व ई-पेपर स्टूडियो शुरू करें
+            {submittingOnboarding ? '⏳ सबमिट हो रहा है...' : '✅ सेटअप सेव करें व एडमिन अप्रूवल हेतु भेजें'}
           </button>
         </form>
       ) : subMode === 'studio' || !isMasterAdmin ? (
@@ -1200,12 +1311,15 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     </button>
                     <button
                       type="button"
-                      disabled={isExporting}
-                      onClick={handleDownloadEpaper}
-                      className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                      onClick={() => setShowAdminSafeZone((v) => !v)}
+                      title="सेफ ज़ोन"
+                      className={`p-1.5 rounded-lg border flex items-center justify-center cursor-pointer text-[10px] font-black ${
+                        showAdminSafeZone
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-300'
+                      }`}
                     >
-                      {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                      <span>डाउनलोड</span>
+                      🛡️
                     </button>
                   </div>
                 </div>
@@ -1225,6 +1339,15 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     </button>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={handleDownloadEpaper}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  <span>डाउनलोड</span>
+                </button>
               </div>
             ) : (
               /* 4:5 Portrait or 9:16 Story -> Flush-Left Preview + Full-Height Right Editor Steps */
@@ -1246,68 +1369,55 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                 </div>
 
                 <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="space-y-1 shrink-0">
-                    <div className="flex items-center justify-between gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCard(buildSampleTestCard());
-                          setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
-                        }}
-                        title="रीसेट करें"
-                        className="flex-1 p-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCard((prev) => ({
-                            ...prev,
-                            headline: '',
-                            epaperHeadline: '',
-                            formattedHeadline: '',
-                            epaperSubHeadline: '',
-                            epaperArticleBody: '',
-                            epaperHighlights: [],
-                            epaperQuoteText: '',
-                            images: { main: '' },
-                            epaperPhotoCaption: '',
-                            epaperPhotoCaption2: '',
-                            epaperPhotoCaption3: '',
-                            epaperAd: prev.epaperAd ? { ...prev.epaperAd, showAd: false } : undefined,
-                            updatedAt: Date.now(),
-                          }));
-                          setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
-                        }}
-                        title="क्लियर करें"
-                        className="flex-1 p-1 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 flex items-center justify-center cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                    {(isAdmin || isMasterAdmin) && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAdminSafeZone((v) => !v)}
-                        title="एडमिन सेफ ज़ोन"
-                        className={`p-1 rounded-lg border flex items-center justify-center cursor-pointer text-[10px] font-black ${
-                          showAdminSafeZone
-                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                            : 'bg-slate-800 border-slate-700 text-slate-300'
-                        }`}
-                      >
-                        🛡️
-                      </button>
-                    )}
+                  <div className="grid grid-cols-3 gap-1 shrink-0">
                     <button
                       type="button"
-                      disabled={isExporting}
-                      onClick={handleDownloadEpaper}
-                      className="w-full py-1 px-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                      onClick={() => {
+                        setCard(buildSampleTestCard());
+                        setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
+                      }}
+                      title="रीसेट करें"
+                      className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
                     >
-                      {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                      <span>डाउनलोड</span>
+                      <RefreshCw className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCard((prev) => ({
+                          ...prev,
+                          headline: '',
+                          epaperHeadline: '',
+                          formattedHeadline: '',
+                          epaperSubHeadline: '',
+                          epaperArticleBody: '',
+                          epaperHighlights: [],
+                          epaperQuoteText: '',
+                          images: { main: '' },
+                          epaperPhotoCaption: '',
+                          epaperPhotoCaption2: '',
+                          epaperPhotoCaption3: '',
+                          epaperAd: prev.epaperAd ? { ...prev.epaperAd, showAd: false } : undefined,
+                          updatedAt: Date.now(),
+                        }));
+                        setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
+                      }}
+                      title="क्लियर करें"
+                      className="p-1.5 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminSafeZone((v) => !v)}
+                      title="सेफ ज़ोन"
+                      className={`p-1.5 rounded-lg border flex items-center justify-center cursor-pointer text-[10px] font-black ${
+                        showAdminSafeZone
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      🛡️
                     </button>
                   </div>
 
@@ -1327,6 +1437,16 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       </button>
                     ))}
                   </div>
+
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={handleDownloadEpaper}
+                    className="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 shrink-0"
+                  >
+                    {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                    <span>डाउनलोड</span>
+                  </button>
                 </div>
               </div>
             )}

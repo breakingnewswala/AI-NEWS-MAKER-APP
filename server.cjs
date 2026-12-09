@@ -22774,17 +22774,20 @@ function broadcastVideoPublishedNotification(videoId, title, targetDistrict, tar
     console.error("Error broadcasting video notification:", e);
   }
 }
+var COIN_GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1e3;
 function computeTrialFields(u, now = Date.now()) {
   const isSuper = u.role === "superadmin" || isProtectedAdminAccount(u.email);
   const activatedViaLower = String(u.activatedVia || "").toLowerCase();
   const isPaidActivationSource = Boolean(
     activatedViaLower && (activatedViaLower.includes("cashfree") || activatedViaLower.includes("coupon") || activatedViaLower.includes("promo") || activatedViaLower.includes("admin preset") || activatedViaLower.includes("razorpay") || activatedViaLower.includes("paid"))
   );
-  const isUpgraded = isSuper || u.tier && u.tier !== "basic" || Boolean(u.hasActivePaidPlan) || Boolean(u.expiresAt && u.expiresAt > now && isPaidActivationSource) || Boolean(
-    u.planName && !["TRIAL", "BASIC", "FREE", ""].includes(String(u.planName).toUpperCase().trim()) && (!u.expiresAt || u.expiresAt > now)
-  );
+  const rawExpTs = Number(u.expiresAt || 0);
+  const isExplicitlyPaidExpired = !isSuper && (Boolean(u.isPlanExpired) || rawExpTs > 0 && rawExpTs <= now);
+  const isUpgraded = isSuper || !isExplicitlyPaidExpired && (u.tier && u.tier !== "basic" || Boolean(u.hasActivePaidPlan) || Boolean(rawExpTs > now && isPaidActivationSource) || Boolean(
+    u.planName && !["TRIAL", "BASIC", "FREE", ""].includes(String(u.planName).toUpperCase().trim()) && (!rawExpTs || rawExpTs > now)
+  ));
   if (isUpgraded) {
-    const effectiveExpiresAt = u.expiresAt && u.expiresAt > now ? u.expiresAt : now + 365 * 864e5;
+    const effectiveExpiresAt = rawExpTs && rawExpTs > now ? rawExpTs : now + 365 * 864e5;
     const msRemaining2 = Math.max(0, effectiveExpiresAt - now);
     const daysRemaining2 = isSuper ? 3650 : Math.max(1, Math.ceil(msRemaining2 / (24 * 3600 * 1e3)));
     return {
@@ -22793,7 +22796,28 @@ function computeTrialFields(u, now = Date.now()) {
       minutesRemaining: 60,
       isTrialActive: false,
       isTrialExpired: false,
-      hasActivePaidPlan: true
+      isPlanExpired: false,
+      hasActivePaidPlan: true,
+      inCoinGracePeriod: false,
+      coinGraceEndsAt: 0,
+      expiredAt: 0
+    };
+  }
+  if (isExplicitlyPaidExpired) {
+    const expiredAt = rawExpTs > 0 ? rawExpTs : now;
+    const coinGraceEndsAt3 = expiredAt + COIN_GRACE_PERIOD_MS;
+    const inCoinGracePeriod2 = now >= expiredAt && now <= coinGraceEndsAt3;
+    return {
+      daysRemaining: 0,
+      hoursRemaining: 0,
+      minutesRemaining: 0,
+      isTrialActive: false,
+      isTrialExpired: true,
+      isPlanExpired: true,
+      hasActivePaidPlan: false,
+      inCoinGracePeriod: inCoinGracePeriod2,
+      coinGraceEndsAt: coinGraceEndsAt3,
+      expiredAt
     };
   }
   const trialStart = u.trialStartedAt || u.createdAt || now;
@@ -22805,13 +22829,19 @@ function computeTrialFields(u, now = Date.now()) {
   const daysRemaining = isExpired ? 0 : Math.min(TRIAL_DURATION_DAYS, Math.ceil(msRemaining / (24 * 3600 * 1e3)));
   const hoursRemaining = isExpired ? 0 : Math.floor(Math.max(0, msRemaining) % (24 * 3600 * 1e3) / (3600 * 1e3));
   const minutesRemaining = isExpired ? 0 : Math.floor(Math.max(0, msRemaining) % (3600 * 1e3) / (60 * 1e3));
+  const coinGraceEndsAt2 = trialEnds + COIN_GRACE_PERIOD_MS;
+  const inCoinGracePeriod = isExpired && now <= coinGraceEndsAt2;
   return {
     daysRemaining,
     hoursRemaining,
     minutesRemaining,
     isTrialActive: !isExpired,
     isTrialExpired: isExpired,
-    hasActivePaidPlan: false
+    isPlanExpired: isExpired,
+    hasActivePaidPlan: false,
+    inCoinGracePeriod,
+    coinGraceEndsAt: coinGraceEndsAt2,
+    expiredAt: isExpired ? trialEnds : 0
   };
 }
 function checkUserAccess(userEmailOrUid) {
@@ -41815,6 +41845,230 @@ app.delete("/api/epaper-templates/:id", requireAdminMiddleware, async (req, res)
     return res.status(500).json({ success: false, error: err?.message || "Failed to delete epaper template" });
   }
 });
+var EPAPER_APPROVALS_FILE = import_path2.default.join(DATA_DIR, "epaper_approvals_db.json");
+function loadEpaperApprovalsLocal() {
+  try {
+    if (import_fs2.default.existsSync(EPAPER_APPROVALS_FILE)) {
+      const raw = JSON.parse(import_fs2.default.readFileSync(EPAPER_APPROVALS_FILE, "utf8"));
+      if (Array.isArray(raw)) return raw;
+    }
+  } catch {
+  }
+  return [];
+}
+function saveEpaperApprovalsLocal(items) {
+  try {
+    import_fs2.default.writeFileSync(EPAPER_APPROVALS_FILE, JSON.stringify(items, null, 2), "utf8");
+  } catch (e) {
+    console.warn("Failed to save epaper approvals locally:", e);
+  }
+}
+async function readEpaperApprovalsDb() {
+  const local = loadEpaperApprovalsLocal();
+  if (centralDb?.useFirestore && typeof centralDb.readCollection === "function") {
+    try {
+      const remote = await centralDb.readCollection("epaper_approvals");
+      if (Array.isArray(remote) && remote.length > 0) {
+        const merged = /* @__PURE__ */ new Map();
+        for (const r of local) if (r?.id) merged.set(r.id, r);
+        for (const r of remote) if (r?.id) merged.set(r.id, r);
+        const list = Array.from(merged.values()).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+        saveEpaperApprovalsLocal(list);
+        return list;
+      }
+    } catch {
+    }
+  }
+  return local.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+}
+app.get("/api/epaper/onboarding-status", async (req, res) => {
+  try {
+    const email = String(req.query?.email || "").toLowerCase().trim();
+    if (!email) return res.status(400).json({ success: false, error: "email required" });
+    const all = await readEpaperApprovalsDb();
+    const userReqs = all.filter((r) => (r.email || "").toLowerCase().trim() === email);
+    const latest = userReqs[0] || null;
+    const signupApproved = userReqs.some((r) => r.requestType === "signup" && r.status === "approved");
+    const rniApproved = userReqs.some((r) => r.hasRni && r.status === "approved");
+    const pendingReq = userReqs.find((r) => r.status === "pending") || null;
+    return res.json({
+      success: true,
+      latest,
+      signupApproved,
+      rniApproved,
+      pendingRequest: pendingReq,
+      requests: userReqs
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to fetch onboarding status" });
+  }
+});
+app.post("/api/epaper/onboarding", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const email = String(body.email || "").toLowerCase().trim();
+    if (!email) return res.status(400).json({ success: false, error: "User email is required" });
+    if (!body.safetyConsentAccepted) {
+      return res.status(400).json({
+        success: false,
+        error: "\u0908-\u092A\u0947\u092A\u0930 \u0938\u093E\u0907\u0928-\u0905\u092A \u0915\u0947 \u0932\u093F\u090F \u0938\u0941\u0930\u0915\u094D\u0937\u093E \u0935 \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u091C\u093F\u092E\u094D\u092E\u0947\u0926\u093E\u0930\u0940 \u0938\u0939\u092E\u0924\u093F \u091A\u0947\u0915\u092C\u0949\u0915\u094D\u0938 \u092A\u0930 \u091F\u093F\u0915 \u0915\u0930\u0928\u093E \u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F \u0939\u0948\u0964"
+      });
+    }
+    const all = await readEpaperApprovalsDb();
+    const requestType = body.requestType === "rni_enable" ? "rni_enable" : "signup";
+    const id = `ep_app_${requestType}_${email.replace(/[^a-z0-9]/g, "_")}_${Date.now()}`;
+    const reqItem = {
+      id,
+      email,
+      userId: body.userId ? String(body.userId) : void 0,
+      channelName: String(body.channelName || "\u0938\u092E\u093E\u091A\u093E\u0930 \u091A\u0948\u0928\u0932").trim(),
+      channelLogo: body.channelLogo ? String(body.channelLogo) : void 0,
+      city: String(body.city || "\u092D\u094B\u092A\u093E\u0932").trim(),
+      website: String(body.website || "").trim(),
+      socialHandle: String(body.socialHandle || "").trim(),
+      hasRni: Boolean(body.hasRni),
+      rniNumber: body.hasRni ? String(body.rniNumber || "").trim() : "",
+      selectedTemplateId: body.selectedTemplateId ? String(body.selectedTemplateId) : void 0,
+      safetyConsentAccepted: true,
+      requestType,
+      status: "pending",
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    const next = [reqItem, ...all.filter((x) => !(x.email === email && x.requestType === requestType && x.status === "pending"))];
+    saveEpaperApprovalsLocal(next);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_approvals", id, reqItem).catch(() => {
+      });
+    }
+    try {
+      const notifs = loadNotificationsDatabase();
+      notifs.unshift({
+        id: `notif_ep_req_${Date.now()}`,
+        title: requestType === "rni_enable" ? "\u{1F4F0} \u0928\u092F\u093E RNI \u0928\u0902\u092C\u0930 \u0905\u092A\u094D\u0930\u0942\u0935\u0932 \u0905\u0928\u0941\u0930\u094B\u0927" : "\u{1F4F0} \u0928\u092F\u093E \u0908-\u092A\u0947\u092A\u0930 \u0938\u093E\u0907\u0928-\u0905\u092A \u0905\u092A\u094D\u0930\u0942\u0935\u0932 \u0905\u0928\u0941\u0930\u094B\u0927",
+        message: `${reqItem.channelName} (${reqItem.email}) \u0928\u0947 ${requestType === "rni_enable" ? `RNI \u0928\u0902\u092C\u0930 (${reqItem.rniNumber}) \u091A\u093E\u0932\u0942 \u0915\u0930\u0928\u0947` : "\u0908-\u092A\u0947\u092A\u0930 \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0938\u093E\u0907\u0928-\u0905\u092A"} \u0939\u0947\u0924\u0941 \u0905\u092A\u094D\u0930\u0942\u0935\u0932 \u0905\u0928\u0941\u0930\u094B\u0927 \u092D\u0947\u091C\u093E \u0939\u0948\u0964`,
+        time: "\u0905\u092D\u0940",
+        timestamp: Date.now(),
+        unread: true,
+        type: "system",
+        targetRole: "admin",
+        linkTab: "newsroom"
+      });
+      if (notifs.length > 300) notifs.length = 300;
+      saveNotificationsDatabase(notifs);
+    } catch {
+    }
+    return res.json({ success: true, request: reqItem });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to submit E-Paper onboarding" });
+  }
+});
+app.post("/api/epaper/rni-request", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const email = String(body.email || "").toLowerCase().trim();
+    const rniNumber = String(body.rniNumber || "").trim();
+    if (!email || !rniNumber) {
+      return res.status(400).json({ success: false, error: "\u0908\u092E\u0947\u0932 \u0914\u0930 RNI \u0928\u0902\u092C\u0930 \u0926\u0930\u094D\u091C \u0915\u0930\u0928\u093E \u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F \u0939\u0948\u0964" });
+    }
+    const all = await readEpaperApprovalsDb();
+    const id = `ep_app_rni_enable_${email.replace(/[^a-z0-9]/g, "_")}_${Date.now()}`;
+    const reqItem = {
+      id,
+      email,
+      userId: body.userId ? String(body.userId) : void 0,
+      channelName: String(body.channelName || "\u0938\u092E\u093E\u091A\u093E\u0930 \u091A\u0948\u0928\u0932").trim(),
+      channelLogo: body.channelLogo ? String(body.channelLogo) : void 0,
+      city: String(body.city || "\u092D\u094B\u092A\u093E\u0932").trim(),
+      website: String(body.website || "").trim(),
+      socialHandle: String(body.socialHandle || "").trim(),
+      hasRni: true,
+      rniNumber,
+      safetyConsentAccepted: true,
+      requestType: "rni_enable",
+      status: "pending",
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    const next = [reqItem, ...all.filter((x) => !(x.email === email && x.requestType === "rni_enable" && x.status === "pending"))];
+    saveEpaperApprovalsLocal(next);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_approvals", id, reqItem).catch(() => {
+      });
+    }
+    try {
+      const notifs = loadNotificationsDatabase();
+      notifs.unshift({
+        id: `notif_ep_rni_${Date.now()}`,
+        title: "\u{1F4F0} \u0928\u092F\u093E RNI \u0928\u0902\u092C\u0930 \u0905\u092A\u094D\u0930\u0942\u0935\u0932 \u0905\u0928\u0941\u0930\u094B\u0927",
+        message: `${reqItem.channelName} (${reqItem.email}) \u0928\u0947 \u0908-\u092A\u0947\u092A\u0930 \u092E\u0947\u0902 RNI (${rniNumber}) \u0938\u0915\u094D\u0930\u093F\u092F \u0915\u0930\u0928\u0947 \u0939\u0947\u0924\u0941 \u0905\u0928\u0941\u092E\u0924\u093F \u092E\u093E\u0902\u0917\u0940 \u0939\u0948\u0964`,
+        time: "\u0905\u092D\u0940",
+        timestamp: Date.now(),
+        unread: true,
+        type: "system",
+        targetRole: "admin",
+        linkTab: "newsroom"
+      });
+      if (notifs.length > 300) notifs.length = 300;
+      saveNotificationsDatabase(notifs);
+    } catch {
+    }
+    return res.json({ success: true, request: reqItem });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to submit RNI request" });
+  }
+});
+app.get("/api/admin/epaper-approvals", requireAdminMiddleware, async (_req, res) => {
+  try {
+    const items = await readEpaperApprovalsDb();
+    return res.json({ success: true, requests: items });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load epaper approvals" });
+  }
+});
+app.post("/api/admin/epaper-approvals/:id/decision", requireAdminMiddleware, async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    const decision = req.body?.decision === "rejected" ? "rejected" : "approved";
+    const adminNote = String(req.body?.adminNote || "").trim();
+    const reviewedBy = String(req.user?.email || req.body?.adminEmail || "master_admin");
+    const all = await readEpaperApprovalsDb();
+    const idx = all.findIndex((r) => r.id === id);
+    if (idx < 0) return res.status(404).json({ success: false, error: "Approval request not found" });
+    all[idx] = {
+      ...all[idx],
+      status: decision,
+      adminNote: adminNote || void 0,
+      reviewedBy,
+      updatedAt: Date.now()
+    };
+    saveEpaperApprovalsLocal(all);
+    if (centralDb?.useFirestore) {
+      centralDb.writeDoc("epaper_approvals", id, all[idx]).catch(() => {
+      });
+    }
+    try {
+      const notifs = loadNotificationsDatabase();
+      notifs.unshift({
+        id: `notif_ep_dec_${Date.now()}`,
+        title: decision === "approved" ? all[idx].requestType === "rni_enable" ? "\u2705 RNI \u0928\u0902\u092C\u0930 \u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u0939\u0941\u0906" : "\u2705 \u0908-\u092A\u0947\u092A\u0930 \u0938\u093E\u0907\u0928-\u0905\u092A \u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u0939\u0941\u0906" : all[idx].requestType === "rni_enable" ? "\u274C RNI \u0928\u0902\u092C\u0930 \u0905\u0928\u0941\u0930\u094B\u0927 \u0905\u0938\u094D\u0935\u0940\u0915\u0943\u0924" : "\u274C \u0908-\u092A\u0947\u092A\u0930 \u0938\u093E\u0907\u0928-\u0905\u092A \u0905\u0938\u094D\u0935\u0940\u0915\u0943\u0924",
+        message: decision === "approved" ? `\u092E\u093E\u0938\u094D\u091F\u0930 \u090F\u0921\u092E\u093F\u0928 \u0928\u0947 \u0906\u092A\u0915\u093E ${all[idx].requestType === "rni_enable" ? `RNI \u0928\u0902\u092C\u0930 (${all[idx].rniNumber})` : "\u0908-\u092A\u0947\u092A\u0930 \u0938\u094D\u091F\u0942\u0921\u093F\u092F\u094B \u0916\u093E\u0924\u093E"} \u0905\u092A\u094D\u0930\u0942\u0935 \u0915\u0930 \u0926\u093F\u092F\u093E \u0939\u0948\u0964` : `\u0906\u092A\u0915\u093E \u0908-\u092A\u0947\u092A\u0930 \u0905\u0928\u0941\u0930\u094B\u0927 \u0905\u0938\u094D\u0935\u0940\u0915\u0943\u0924 \u0915\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 ${adminNote ? `\u0915\u093E\u0930\u0923: ${adminNote}` : ""}`,
+        time: "\u0905\u092D\u0940",
+        timestamp: Date.now(),
+        unread: true,
+        type: "system",
+        targetUserEmail: all[idx].email,
+        linkTab: "studio"
+      });
+      if (notifs.length > 300) notifs.length = 300;
+      saveNotificationsDatabase(notifs);
+    } catch {
+    }
+    return res.json({ success: true, request: all[idx] });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to update approval" });
+  }
+});
 app.post("/api/process-epaper-pressnote", enforceUserAccessMiddleware, async (req, res) => {
   try {
     const {
@@ -44837,16 +45091,53 @@ app.post("/api/user/consume-graphic-creation-quota", async (req, res) => {
         error: "\u0906\u092A\u0915\u093E \u0916\u093E\u0924\u093E \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 (Admin) \u0926\u094D\u0935\u093E\u0930\u093E \u092C\u094D\u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964"
       });
     }
-    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+    const isBonusReq = Boolean(req.body?.isBonus);
+    const useCoinsReq = Boolean(req.body?.useCoins);
+    const requestedCoinCost = Math.max(1, Number(req.body?.coinCost || 10));
+    if (!isBonusReq && trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      const inGrace = Boolean(trialFields.inCoinGracePeriod);
+      const graceEndsAt = Number(trialFields.coinGraceEndsAt || 0);
+      if (inGrace && useCoinsReq) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || cleanUserId;
+        if (!rDb.wallets[walletKey]) rDb.wallets[walletKey] = { coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
+        if (rDb.wallets[walletKey].coinBalance < requestedCoinCost) {
+          return res.status(403).json({
+            success: false,
+            exhausted: true,
+            trialExpired: true,
+            inCoinGracePeriod: true,
+            coinGraceEndsAt,
+            insufficientCoins: true,
+            coinCost: requestedCoinCost,
+            coinBalance: rDb.wallets[walletKey].coinBalance,
+            error: `\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0915\u0949\u0907\u0928 \u0928\u0939\u0940\u0902 \u0939\u0948\u0902\u0964 \u0906\u0935\u0936\u094D\u092F\u0915: ${requestedCoinCost} \u0915\u0949\u0907\u0928 (\u0909\u092A\u0932\u092C\u094D\u0927: ${rDb.wallets[walletKey].coinBalance})\u0964`
+          });
+        }
+        rDb.wallets[walletKey].coinBalance -= requestedCoinCost;
+        saveRewardsDatabase(rDb);
+        return res.json({
+          success: true,
+          usedCoinGrace: true,
+          coinCost: requestedCoinCost,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          inCoinGracePeriod: true,
+          coinGraceEndsAt,
+          remainingToday: 1
+        });
+      }
       return res.status(403).json({
         success: false,
         exhausted: true,
         trialExpired: true,
         requiresUpgrade: true,
+        inCoinGracePeriod: inGrace,
+        coinGraceEndsAt,
+        coinCost: requestedCoinCost,
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u091A\u0941\u0928\u0947\u0902 \u0935 \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+        error: inGrace ? `\u0906\u092A\u0915\u093E \u092A\u094D\u0932\u093E\u0928 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0906\u092A 3-\u0926\u093F\u0935\u0938\u0940\u092F \u0917\u094D\u0930\u0947\u0938 \u0905\u0935\u0927\u093F \u092E\u0947\u0902 ${requestedCoinCost} \u0915\u0949\u0907\u0928 \u0916\u0930\u094D\u091A \u0915\u0930\u0915\u0947 \u0907\u0938 \u0916\u092C\u0930 \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902 \u092F\u093E \u092A\u094D\u0932\u093E\u0928 \u0905\u092A\u0917\u094D\u0930\u0947\u0921 \u0915\u0930\u0947\u0902\u0964` : "\u0906\u092A\u0915\u093E \u092A\u094D\u0932\u093E\u0928/\u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u092C\u0928\u093E\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u091A\u0941\u0928\u0947\u0902 \u0935 \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
       });
     }
     let tier = targetUser?.tier || "basic";
@@ -45044,16 +45335,52 @@ app.post("/api/user/consume-video-creation-quota", async (req, res) => {
         error: "\u0906\u092A\u0915\u093E \u0916\u093E\u0924\u093E \u0935\u094D\u092F\u0935\u0938\u094D\u0925\u093E\u092A\u0915 (Admin) \u0926\u094D\u0935\u093E\u0930\u093E \u092C\u094D\u0932\u0949\u0915 \u0915\u0930 \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964 \u0938\u0939\u093E\u092F\u0924\u093E \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964"
       });
     }
-    if (!isMaster && trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+    const isBonusVideo = Boolean(req.body?.isBonus);
+    const requestedVidCoinCost = Math.max(1, Number(req.body?.coinCost || EXTRA_VIDEO_COIN_COST));
+    if (!isMaster && !isBonusVideo && trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      const inGrace = Boolean(trialFields.inCoinGracePeriod);
+      const graceEndsAt = Number(trialFields.coinGraceEndsAt || 0);
+      if (inGrace && useCoins === true) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || cleanUserId;
+        if (!rDb.wallets[walletKey]) rDb.wallets[walletKey] = { coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
+        if (rDb.wallets[walletKey].coinBalance < requestedVidCoinCost) {
+          return res.status(403).json({
+            success: false,
+            exhausted: true,
+            trialExpired: true,
+            inCoinGracePeriod: true,
+            coinGraceEndsAt,
+            insufficientCoins: true,
+            extraExportCoinCost: requestedVidCoinCost,
+            coinBalance: rDb.wallets[walletKey].coinBalance,
+            error: `\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0915\u0949\u0907\u0928 \u0928\u0939\u0940\u0902 \u0939\u0948\u0902\u0964 \u0935\u0940\u0921\u093F\u092F\u094B \u090F\u0915\u094D\u0938\u092A\u094B\u0930\u094D\u091F \u0915\u0947 \u0932\u093F\u090F ${requestedVidCoinCost} \u0915\u0949\u0907\u0928 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0902 (\u0909\u092A\u0932\u092C\u094D\u0927: ${rDb.wallets[walletKey].coinBalance})\u0964`
+          });
+        }
+        rDb.wallets[walletKey].coinBalance -= requestedVidCoinCost;
+        saveRewardsDatabase(rDb);
+        return res.json({
+          success: true,
+          usedCoinGrace: true,
+          coinCost: requestedVidCoinCost,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          inCoinGracePeriod: true,
+          coinGraceEndsAt,
+          remainingToday: 1
+        });
+      }
       return res.status(403).json({
         success: false,
         exhausted: true,
         trialExpired: true,
         requiresUpgrade: true,
+        inCoinGracePeriod: inGrace,
+        coinGraceEndsAt,
+        extraExportCoinCost: requestedVidCoinCost,
         limit: 0,
         usedToday: 0,
         remainingToday: 0,
-        error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0935\u0940\u0921\u093F\u092F\u094B \u092C\u0928\u093E\u0928\u0947 \u0935 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+        error: inGrace ? `\u0906\u092A\u0915\u093E \u092A\u094D\u0932\u093E\u0928 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0906\u092A 3-\u0926\u093F\u0935\u0938\u0940\u092F \u0917\u094D\u0930\u0947\u0938 \u0905\u0935\u0927\u093F \u092E\u0947\u0902 ${requestedVidCoinCost} \u0915\u0949\u0907\u0928 \u0938\u0947 \u092F\u0939 \u0935\u0940\u0921\u093F\u092F\u094B \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902 \u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964` : "\u0906\u092A\u0915\u093E \u092A\u094D\u0932\u093E\u0928/\u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0935\u0940\u0921\u093F\u092F\u094B \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u0915\u094B\u0908 \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
       });
     }
     let tier = targetUser?.tier || (isMaster ? "ultra" : "basic");
@@ -45693,21 +46020,13 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
         blocked: true
       });
     }
-    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
-      return res.status(403).json({
-        allowed: false,
-        trialExpired: true,
-        requiresUpgrade: true,
-        error: "\u0906\u092A\u0915\u093E 3-\u0926\u093F\u0935\u0938\u0940\u092F VIP DESK \u092B\u094D\u0930\u0940 \u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0938\u0947\u0935\u093E\u090F\u0902 \u091C\u093E\u0930\u0940 \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
-      });
-    }
     if (isBonus) {
-      const candidateId = String(newsId || postId || "").trim();
-      let verifiedBonus = false;
+      const candidateId = String(newsId || postId || card?.newsId || card?.postId || "").trim();
+      let verifiedBonus = Boolean(card?.isBonus);
       if (candidateId) {
         const newsDb = loadNewsDatabase();
         const article = newsDb.find((p) => p.id === candidateId);
-        verifiedBonus = Boolean(article?.isBonus);
+        if (article?.isBonus) verifiedBonus = true;
       }
       if (verifiedBonus) {
         return res.json({
@@ -45719,6 +46038,50 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
           unlimited: true
         });
       }
+    }
+    if (trialFields && !trialFields.hasActivePaidPlan && trialFields.isTrialExpired) {
+      const inGrace = Boolean(trialFields.inCoinGracePeriod);
+      const graceEndsAt = Number(trialFields.coinGraceEndsAt || 0);
+      const requestedCoinCost = Math.max(1, Number(req.body?.coinCost || 10));
+      if (inGrace && req.body?.useCoins === true) {
+        const rDb = loadRewardsDatabase();
+        const walletKey = cleanEmail || String(matchedUser?.userId || "");
+        if (!rDb.wallets[walletKey]) rDb.wallets[walletKey] = { coinBalance: 0, pendingCoins: 0, totalEarnedCoins: 0 };
+        if (rDb.wallets[walletKey].coinBalance < requestedCoinCost) {
+          return res.status(403).json({
+            allowed: false,
+            trialExpired: true,
+            inCoinGracePeriod: true,
+            coinGraceEndsAt: graceEndsAt,
+            insufficientCoins: true,
+            coinCost: requestedCoinCost,
+            coinBalance: rDb.wallets[walletKey].coinBalance,
+            error: `\u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0915\u0949\u0907\u0928 \u0928\u0939\u0940\u0902 \u0939\u0948\u0902\u0964 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0947 \u0932\u093F\u090F ${requestedCoinCost} \u0915\u0949\u0907\u0928 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0902 (\u0909\u092A\u0932\u092C\u094D\u0927: ${rDb.wallets[walletKey].coinBalance})\u0964`
+          });
+        }
+        if (!checkOnly) {
+          rDb.wallets[walletKey].coinBalance -= requestedCoinCost;
+          saveRewardsDatabase(rDb);
+        }
+        return res.json({
+          allowed: true,
+          usedCoinGrace: true,
+          coinCost: requestedCoinCost,
+          coinBalance: rDb.wallets[walletKey].coinBalance,
+          inCoinGracePeriod: true,
+          coinGraceEndsAt: graceEndsAt,
+          remainingToday: 1
+        });
+      }
+      return res.status(403).json({
+        allowed: false,
+        trialExpired: true,
+        requiresUpgrade: true,
+        inCoinGracePeriod: inGrace,
+        coinGraceEndsAt: graceEndsAt,
+        coinCost: requestedCoinCost,
+        error: inGrace ? `\u0906\u092A\u0915\u093E \u092A\u094D\u0932\u093E\u0928 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0906\u092A 3-\u0926\u093F\u0935\u0938\u0940\u092F \u0917\u094D\u0930\u0947\u0938 \u0905\u0935\u0927\u093F \u092E\u0947\u0902 ${requestedCoinCost} \u0915\u0949\u0907\u0928 \u0916\u0930\u094D\u091A \u0915\u0930\u0915\u0947 \u092F\u0939 \u0917\u094D\u0930\u093E\u092B\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902 \u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964` : "\u0906\u092A\u0915\u093E \u092A\u094D\u0932\u093E\u0928/\u091F\u094D\u0930\u093E\u092F\u0932 \u0938\u092E\u093E\u092A\u094D\u0924 \u0939\u094B \u091A\u0941\u0915\u093E \u0939\u0948\u0964 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u092A\u0948\u0915\u0947\u091C \u0938\u092C\u094D\u0938\u0915\u094D\u0930\u093E\u0907\u092C \u0915\u0930\u0947\u0902\u0964"
+      });
     }
     let tier = (matchedUser?.tier || "basic").toLowerCase();
     if (trialFields && trialFields.isTrialActive && tier === "basic") {

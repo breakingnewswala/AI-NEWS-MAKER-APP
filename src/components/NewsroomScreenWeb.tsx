@@ -44,8 +44,19 @@ import { VoiceInputButton } from './VoiceInputButton';
 import { NewsDraft } from '../types';
 import { getSavedDrafts, deleteDraft, saveDraft } from '../lib/draftsManager';
 import { ReporterUser } from './LoginModal';
-import { isEffectiveAdmin, unblockUserAuthoritative, getEffectiveUserTier, getUserSubscription } from '../lib/userPlanManager';
-import { getAuthHeaders } from '../lib/apiConfig';
+import {
+  isEffectiveAdmin,
+  unblockUserAuthoritative,
+  getEffectiveUserTier,
+  getUserSubscription,
+  LogoChangeRequest,
+  getLogoChangeRequests,
+  fetchLogoChangeRequests,
+  approveLogoChangeRequest,
+  rejectLogoChangeRequest,
+  MASTER_ADMIN_EMAIL,
+} from '../lib/userPlanManager';
+import { getAuthHeaders, getApiUrl } from '../lib/apiConfig';
 import {
   SupportInquiry,
   getSupportInquiries,
@@ -122,23 +133,86 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
   const [expandedSections, setExpandedSections] = useState<{
     whatsapp: boolean;
     socialFeed: boolean;
+    epaperApprovals: boolean;
+    logoRequests: boolean;
     support: boolean;
     history: boolean;
     drafts: boolean;
   }>({
     whatsapp: false,
     socialFeed: false,
+    epaperApprovals: false,
+    logoRequests: false,
     support: false,
     history: false,
     drafts: false,
   });
 
-  const toggleSection = (section: 'whatsapp' | 'socialFeed' | 'support' | 'history' | 'drafts') => {
+  const toggleSection = (section: 'whatsapp' | 'socialFeed' | 'epaperApprovals' | 'logoRequests' | 'support' | 'history' | 'drafts') => {
     setExpandedSections((prev) => ({
       ...prev,
       [section]: !prev[section],
     }));
   };
+
+  const isNewsroomAdmin = isEffectiveAdmin(currentUser);
+  const isNewsroomMasterAdmin = Boolean(
+    currentUser?.email && currentUser.email.toLowerCase().trim() === MASTER_ADMIN_EMAIL
+  ) || String((currentUser as any)?.role || '').toLowerCase() === 'superadmin';
+
+  const [epaperApprovals, setEpaperApprovals] = useState<any[]>([]);
+  const [loadingEpaperApprovals, setLoadingEpaperApprovals] = useState(false);
+  const [newsroomLogoRequests, setNewsroomLogoRequests] = useState<LogoChangeRequest[]>(() => getLogoChangeRequests());
+  const [loadingLogoRequests, setLoadingLogoRequests] = useState(false);
+
+  const loadEpaperApprovals = async () => {
+    if (!isNewsroomAdmin) return;
+    setLoadingEpaperApprovals(true);
+    try {
+      const res = await fetch(getApiUrl('/api/admin/epaper-approvals'), { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.requests)) {
+        setEpaperApprovals(data.requests);
+      }
+    } catch {}
+    finally {
+      setLoadingEpaperApprovals(false);
+    }
+  };
+
+  const handleEpaperApprovalDecision = async (id: string, decision: 'approved' | 'rejected') => {
+    try {
+      const res = await fetch(getApiUrl(`/api/admin/epaper-approvals/${encodeURIComponent(id)}/decision`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ decision, adminEmail: currentUser?.email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.request) {
+        setEpaperApprovals((prev) => prev.map((r) => (r.id === id ? data.request : r)));
+      }
+    } catch {}
+  };
+
+  const loadNewsroomLogoRequests = async () => {
+    if (!isNewsroomAdmin) return;
+    setLoadingLogoRequests(true);
+    try {
+      const reqs = await fetchLogoChangeRequests();
+      setNewsroomLogoRequests(reqs);
+    } catch {
+      setNewsroomLogoRequests(getLogoChangeRequests());
+    } finally {
+      setLoadingLogoRequests(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isNewsroomAdmin) {
+      loadEpaperApprovals();
+      loadNewsroomLogoRequests();
+    }
+  }, [isNewsroomAdmin]);
 
   const [socialFeedCards, setSocialFeedCards] = useState<any[]>([]);
   const [isSocialFeedLoading, setIsSocialFeedLoading] = useState(false);
@@ -2631,6 +2705,233 @@ export const NewsroomScreenWeb: React.FC<NewsroomScreenWebProps> = ({
             </div>
           )}
         </div>
+
+        {/* Admin / Master Admin Section: E-Paper Approvals (Signup & RNI Enable) */}
+        {isNewsroomAdmin && (
+          <div className="bg-white dark:bg-slate-900/90 border border-amber-500/30 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl transition-all">
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !expandedSections.epaperApprovals;
+                toggleSection('epaperApprovals');
+                if (nextOpen) loadEpaperApprovals();
+              }}
+              className="w-full p-4 sm:p-5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition select-none"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                  <Newspaper className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">📰 ई-पेपर अप्रूवल</h3>
+                    {epaperApprovals.filter((r) => r.status === 'pending').length > 0 && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-600 text-white font-black animate-pulse">
+                        {epaperApprovals.filter((r) => r.status === 'pending').length} लंबित
+                      </span>
+                    )}
+                    {isNewsroomMasterAdmin && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">
+                        Master Admin
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">ई-पेपर साइन-अप व RNI नंबर सक्रिय करने के अनुरोध</p>
+                </div>
+              </div>
+              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${expandedSections.epaperApprovals ? 'rotate-180 text-amber-400' : ''}`} />
+            </button>
+
+            {expandedSections.epaperApprovals && (
+              <div className="p-4 sm:p-6 border-t border-slate-800 bg-slate-950/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-400">कुल अनुरोध: {epaperApprovals.length}</span>
+                  <button
+                    type="button"
+                    onClick={loadEpaperApprovals}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingEpaperApprovals ? 'animate-spin' : ''}`} />
+                    <span>रीफ्रेश</span>
+                  </button>
+                </div>
+                {epaperApprovals.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 text-center text-xs text-slate-400">
+                    अभी कोई ई-पेपर साइन-अप या RNI अप्रूवल अनुरोध नहीं है।
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {epaperApprovals.map((req) => (
+                      <div key={req.id} className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          {req.channelLogo ? (
+                            <img src={req.channelLogo} alt={req.channelName} className="w-11 h-11 rounded-lg object-contain bg-white p-1 shrink-0" />
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 font-black text-xs shrink-0">
+                              EP
+                            </div>
+                          )}
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs sm:text-sm font-black text-white">{req.channelName}</span>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                                req.requestType === 'rni_enable'
+                                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                                  : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                              }`}>
+                                {req.requestType === 'rni_enable' ? 'RNI सक्रिय अनुरोध' : 'ई-पेपर साइन-अप'}
+                              </span>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                                req.status === 'approved'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : req.status === 'rejected'
+                                  ? 'bg-red-500/20 text-red-300'
+                                  : 'bg-amber-500/20 text-amber-300'
+                              }`}>
+                                {req.status === 'approved' ? '✅ स्वीकृत' : req.status === 'rejected' ? '❌ अस्वीकृत' : '⏳ लंबित'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {req.email} • शहर: {req.city} {req.hasRni ? `• RNI: ${req.rniNumber || 'हाँ'}` : '• RNI: नहीं'}
+                            </div>
+                            {req.safetyConsentAccepted && (
+                              <div className="text-[10px] text-emerald-400/90 font-bold">
+                                ✓ संपादकीय सुरक्षा व जिम्मेदारी घोषणा स्वीकार की गई
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        {req.status === 'pending' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleEpaperApprovalDecision(req.id, 'approved')}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer"
+                            >
+                              ✅ स्वीकृत करें
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEpaperApprovalDecision(req.id, 'rejected')}
+                              className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-black text-xs cursor-pointer"
+                            >
+                              ✕ अस्वीकृत
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Admin & Master Admin Section: Logo Requests */}
+        {isNewsroomAdmin && (
+          <div className="bg-white dark:bg-slate-900/90 border border-indigo-500/30 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl transition-all">
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !expandedSections.logoRequests;
+                toggleSection('logoRequests');
+                if (nextOpen) loadNewsroomLogoRequests();
+              }}
+              className="w-full p-4 sm:p-5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition select-none"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                  <ImageIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">🖼️ लोगो रिक्वेस्ट</h3>
+                    {newsroomLogoRequests.filter((r) => r.status === 'pending').length > 0 && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-600 text-white font-black animate-pulse">
+                        {newsroomLogoRequests.filter((r) => r.status === 'pending').length} नए
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">यूज़र्स द्वारा भेजे गए चैनल लोगो बदलाव अनुरोध</p>
+                </div>
+              </div>
+              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${expandedSections.logoRequests ? 'rotate-180 text-indigo-400' : ''}`} />
+            </button>
+
+            {expandedSections.logoRequests && (
+              <div className="p-4 sm:p-6 border-t border-slate-800 bg-slate-950/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-400">कुल लोगो रिक्वेस्ट: {newsroomLogoRequests.length}</span>
+                  <button
+                    type="button"
+                    onClick={loadNewsroomLogoRequests}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingLogoRequests ? 'animate-spin' : ''}`} />
+                    <span>रीफ्रेश</span>
+                  </button>
+                </div>
+                {newsroomLogoRequests.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 text-center text-xs text-slate-400">
+                    अभी कोई लोगो बदलाव अनुरोध नहीं है।
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {newsroomLogoRequests.map((req) => (
+                      <div key={req.id} className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {req.newLogoDataUrl && (
+                            <img src={req.newLogoDataUrl} alt="New Logo" className="w-12 h-12 rounded-xl object-contain bg-white p-1 border border-indigo-400/50 shrink-0" />
+                          )}
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs sm:text-sm font-black text-white">{req.userName || req.channelName || req.userEmail}</span>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                                req.status === 'approved'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : req.status === 'rejected'
+                                  ? 'bg-red-500/20 text-red-300'
+                                  : 'bg-amber-500/20 text-amber-300'
+                              }`}>
+                                {req.status === 'approved' ? '✅ स्वीकृत' : req.status === 'rejected' ? '❌ अस्वीकृत' : '⏳ लंबित'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">{req.userEmail}</div>
+                          </div>
+                        </div>
+                        {req.status === 'pending' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await approveLogoChangeRequest(req.id);
+                                setNewsroomLogoRequests(getLogoChangeRequests());
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer"
+                            >
+                              ✅ स्वीकृत करें
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await rejectLogoChangeRequest(req.id);
+                                setNewsroomLogoRequests(getLogoChangeRequests());
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-black text-xs cursor-pointer"
+                            >
+                              ✕ अस्वीकृत
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Section 3: Drafts & Projects (Theme-aware for Light & Dark mode) */}
         <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl transition-all">
