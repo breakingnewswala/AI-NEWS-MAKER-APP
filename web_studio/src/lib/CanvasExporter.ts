@@ -929,8 +929,17 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
     // ==========================================
     // E-PAPER JACKET (NEWSPAPER FRONT-PAGE 2-COLUMN ARTICLE)
     // ==========================================
-    const headerHeight = 150;
-    await drawEPaperJacketContent(ctx, card, width, height, footerBarHeight, headerHeight);
+    let epaperHeaderH = 115;
+    const epHdrUrl = (card as any).epaperHeadersByRatio?.[card.aspectRatio || '4:5'] || getActiveHeaderPng(card);
+    if (epHdrUrl) {
+      try {
+        const hdrImg = await loadImage(epHdrUrl);
+        if (hdrImg.width > 0 && hdrImg.height > 0) {
+          epaperHeaderH = Math.min(260, Math.round(width / (hdrImg.width / hdrImg.height)));
+        }
+      } catch {}
+    }
+    await drawEPaperJacketContent(ctx, card, width, height, footerBarHeight, epaperHeaderH);
   } else if (card.frameDesign === 'jacket-text-breaking') {
     // ==========================================
     // TEXT BREAKING JACKET (NO PHOTO - EXCLUSIVE TEXT ONLY)
@@ -1313,6 +1322,8 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
       } catch (err) {
         drawOriginalHeader(ctx, width, card, customLogoImg);
       }
+    } else if (card.frameDesign === 'jacket-epaper') {
+      drawEpaperMastheadHeader(ctx, width, card);
     } else {
       // jacket-original, jacket-breaking-red, jacket-quote & jacket-text-breaking use the official header!
       drawOriginalHeader(ctx, width, card, customLogoImg);
@@ -1349,15 +1360,18 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
     !(card.frameDesign === 'custom-png' && card.hideDefaultFooterInCustomFrame);
 
   if (shouldDrawFooter) {
-    await drawThemeFooterBar(
-      ctx,
-      width,
-      height,
-      footerBarHeight,
-      card.socialHandle,
-      card.whatsappNumber,
-      activeFooter,
-      card.websiteUrl,
+    if (card.frameDesign === 'jacket-epaper' && !activeFooter) {
+      drawEpaperNewspaperFooter(ctx, width, height, footerBarHeight, card);
+    } else {
+      await drawThemeFooterBar(
+        ctx,
+        width,
+        height,
+        footerBarHeight,
+        card.socialHandle,
+        card.whatsappNumber,
+        activeFooter,
+        card.websiteUrl,
       card.activeSocialIcons as any,
       card.showMobileNumber,
       card.footerBgColor || '#FFFFFF',
@@ -1366,6 +1380,7 @@ export async function renderCardToCanvas(card: NewsCardData): Promise<HTMLCanvas
       card.showWebsite,
       card.customFooterConfig || (card.customDynamicFrame as any)?.footerConfig
     );
+    }
   }
 
   // 9. Draw Custom Floating Text Overlays (Custom fonts, colors, badges)
@@ -6054,6 +6069,96 @@ function getCanvasEpaperHeadlineFont(card: NewsCardData): string {
   }
 }
 
+function drawEpaperMastheadHeader(ctx: CanvasRenderingContext2D, width: number, card: NewsCardData): void {
+  const headerPreset = (card as any).epaperHeaderPreset || 'classic_masthead';
+  const hdrH = 112;
+  const grad = ctx.createLinearGradient(0, 0, width, 0);
+  if (headerPreset === 'bureau_edition') {
+    grad.addColorStop(0, '#0F172A');
+    grad.addColorStop(0.5, '#172554');
+    grad.addColorStop(1, '#0F172A');
+  } else if (headerPreset === 'breaking_bulletin') {
+    grad.addColorStop(0, '#0A0A0A');
+    grad.addColorStop(0.5, '#7F1D1D');
+    grad.addColorStop(1, '#0A0A0A');
+  } else {
+    grad.addColorStop(0, '#991B1B');
+    grad.addColorStop(0.5, '#B91C1C');
+    grad.addColorStop(1, '#7F1D1D');
+  }
+  ctx.save();
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, hdrH);
+  ctx.fillStyle = headerPreset === 'breaking_bulletin' ? '#EF4444' : '#FBBF24';
+  ctx.fillRect(0, hdrH - 4, width, 4);
+
+  const hlFont = getCanvasEpaperHeadlineFont(card);
+  const title = (card.channelNameHi || card.channelNameEn || 'BREAKING NEWS WALA').toUpperCase();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `900 36px ${hlFont}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 36, 44, width - 72);
+
+  const sub = `${card.epaperCity || 'डिजिटल समाचार'} • ${
+    headerPreset === 'bureau_edition'
+      ? 'राष्ट्रीय ब्यूरो संस्करण'
+      : headerPreset === 'breaking_bulletin'
+      ? 'विशेष ब्रेकिंग बुलेटिन'
+      : 'WhatsApp ई-पेपर संस्करण'
+  }`;
+  ctx.fillStyle = '#FDE68A';
+  ctx.font = `700 18px ${getCanvasEpaperFont(card)}`;
+  ctx.fillText(sub, 36, 82, width - 72);
+  ctx.restore();
+}
+
+function drawEpaperNewspaperFooter(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  footerBarHeight: number,
+  card: NewsCardData
+): void {
+  const footerPreset = (card as any).epaperFooterPreset || 'newspaper_rni_social';
+  const ftrH = Math.max(54, Math.min(72, footerBarHeight || 60));
+  const y = height - ftrH;
+  ctx.save();
+  ctx.fillStyle =
+    footerPreset === 'whatsapp_reader_bar'
+      ? '#022C22'
+      : footerPreset === 'daily_page_footer'
+      ? '#0F172A'
+      : '#171717';
+  ctx.fillRect(0, y, width, ftrH);
+  ctx.fillStyle =
+    footerPreset === 'whatsapp_reader_bar'
+      ? '#34D399'
+      : footerPreset === 'daily_page_footer'
+      ? '#FBBF24'
+      : '#DC2626';
+  ctx.fillRect(0, y, width, 4);
+
+  const font = getCanvasEpaperFont(card);
+  ctx.font = `800 20px ${font}`;
+  ctx.fillStyle = '#FCD34D';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(card.channelNameHi || card.channelNameEn || 'BREAKING NEWS WALA', 36, y + ftrH / 2 + 2, width * 0.5);
+
+  const rightTxt =
+    footerPreset === 'daily_page_footer'
+      ? `पृष्ठ 1 • ${card.socialHandle || '@ainewsmaker'}`
+      : footerPreset === 'whatsapp_reader_bar'
+      ? `WhatsApp रीडर • ${card.socialHandle || '@ainewsmaker'}`
+      : card.socialHandle || '@ainewsmaker';
+  ctx.font = `700 18px ${font}`;
+  ctx.fillStyle = '#D4D4D8';
+  ctx.textAlign = 'right';
+  ctx.fillText(rightTxt, width - 36, y + ftrH / 2 + 2, width * 0.44);
+  ctx.restore();
+}
+
 function getCanvasEpaperPaperBg(card: NewsCardData): string {
   if (card.epaperTheme === 'pure-white') return '#FFFFFF';
   return '#FAF8F2';
@@ -6612,20 +6717,22 @@ async function drawEPaperJacketContent(
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(kickerText, startX + 13, curY + 14);
+  // Visual vertical center for Devanagari shirorekha inside 28px badge
+  ctx.fillText(kickerText, startX + 13, curY + 15.5);
 
-  // Sub-kicker text
+  // Sub-kicker + RNI text
   ctx.fillStyle = '#4B5563';
-  ctx.font = `700 18px ${epaperFont}`;
-  ctx.fillText('• ई-पेपर विशेष संस्करण', startX + kickerBadgeW + 12, curY + 14);
+  ctx.font = `700 17px ${epaperFont}`;
+  const rniPart = card.epaperShowRni !== false && card.epaperRniNumber ? ` • ${card.epaperRniNumber}` : '';
+  ctx.fillText(`• ई-पेपर विशेष संस्करण${rniPart}`, startX + kickerBadgeW + 10, curY + 15.5);
 
-  // Right date text (respects showDate toggle)
+  // Right date text (Single Date, respects showDate toggle, safe maxWidth so never clipped)
   if (card.showDate !== false) {
     const dateText = card.dateStr || getFormattedHindiDate();
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#6B7280';
-    ctx.font = `700 18px ${epaperFont}`;
-    ctx.fillText(dateText, startX + contentW, curY + 14);
+    ctx.fillStyle = '#4B5563';
+    ctx.font = `700 16px ${epaperFont}`;
+    ctx.fillText(dateText, startX + contentW, curY + 15.5, 250);
   }
 
   curY += 34;
@@ -6755,17 +6862,17 @@ async function drawEPaperJacketContent(
   const tCropY = (thirdCrop.y ?? 50) / 100;
   const tZoom = Math.max(1, thirdCrop.zoom || 1);
 
-  // Base Photo Section Height based on user height mode & canvas height (scales cleanly for 9:16)
+  // Base Photo Section Height synced proportionally with Live Preview
   const isStoryTall = height >= 1800;
   let basePhotoH = isStoryTall
-    ? Math.min(480, Math.max(260, Math.round(availableRemainingH * 0.32)))
-    : Math.min(300, Math.max(190, Math.round(availableRemainingH * 0.38)));
+    ? Math.min(420, Math.max(240, Math.round(availableRemainingH * 0.28)))
+    : Math.min(230, Math.max(175, Math.round(availableRemainingH * 0.28)));
   if (card.epaperPhotoHeightMode === 'compact') {
-    basePhotoH = isStoryTall ? 260 : 190;
+    basePhotoH = isStoryTall ? 220 : 160;
   } else if (card.epaperPhotoHeightMode === 'tall') {
-    basePhotoH = isStoryTall ? 460 : 320;
+    basePhotoH = isStoryTall ? 400 : 275;
   } else if (card.epaperPhotoHeightMode === 'extra-tall') {
-    basePhotoH = isStoryTall ? 540 : 370;
+    basePhotoH = isStoryTall ? 470 : 320;
   }
 
   // 6. Top Photos Rendering (for 1_top, 2_side, 3_split, 1_top_2_bottom)
@@ -6995,9 +7102,10 @@ async function drawEPaperJacketContent(
                           (hasBottomInlinePhotos ? (inlinePhotoH + inlinePhotoGap) : 0);
   const textSectionBottomLimit = bottomLimit - reservedBottomH;
 
-  // Typography for Body Text: Regular 400 weight, 1.52 line-height per Hindi Newspaper Core Rule
-  const bodyFontSize = card.epaperFontSize || 18;
-  const bodyLineH = Math.round(bodyFontSize * 1.52);
+  // Typography for Body Text: scaled proportionally to 1080px canvas so Autofill & Download match Preview 100%
+  const rawBodySz = card.epaperFontSize || 18;
+  const bodyFontSize = Math.max(20, Math.min(34, Math.round(rawBodySz * 1.38)));
+  const bodyLineH = Math.round(bodyFontSize * 1.50);
   const hasDropCap = card.epaperDropCap !== false;
   ctx.font = `400 ${bodyFontSize}px ${epaperFont}`;
   ctx.fillStyle = '#171717';
@@ -7071,12 +7179,12 @@ async function drawEPaperJacketContent(
     const colData = wrapStoryIntoDropCapLines(ctx, fullArticleText, articleLeftW, epaperFont, bodyFontSize, bodyLineH, hasDropCap);
     renderStoryDropCapColumn(ctx, colData, startX, curY, articleLeftW, bodyFontSize, bodyLineH, epaperFont, 0, maxStoryLines);
 
-    // Right Column: Upper section = Highlights Box (50%), Lower section = Photo 1 (50%)
-    const rightBoxH = Math.round(fullColH * 0.50);
+    // Right Column: Upper section = Highlights Box (60%), Lower section = Photo 1 (compact, synced with Preview)
+    const rightBoxH = Math.min(340, Math.max(210, Math.round(fullColH * 0.56)));
     drawEpaperHighlightsBox(ctx, card, boxX, curY, boxW, rightBoxH, epaperFont);
 
     const rightPhotoY = curY + rightBoxH + 10;
-    const rightPhotoH = textSectionBottomLimit - rightPhotoY;
+    const rightPhotoH = Math.min(200, Math.max(130, textSectionBottomLimit - rightPhotoY));
 
     try {
       const img1 = await loadImage(card.images.main);
@@ -7311,6 +7419,36 @@ async function drawEPaperJacketContent(
         drawEpaperHighlightsBox(ctx, card, boxX, curY, boxW, boxH, epaperFont);
       }
     }
+  }
+
+  // Extra "और पढ़ें" Text-Only Headlines (1-2 headlines for remaining space)
+  const extraHeadlines = Array.isArray(card.epaperExtraReadHeadlines)
+    ? card.epaperExtraReadHeadlines.map((h) => String(h || '').trim()).filter(Boolean).slice(0, 2)
+    : [];
+  if (extraHeadlines.length > 0) {
+    const extraBoxH = extraHeadlines.length === 2 ? 78 : 54;
+    const extraY = (hasBottomStrip ? bottomLimit - bottomStripH - extraBoxH - 8 : bottomLimit - extraBoxH);
+    ctx.save();
+    ctx.fillStyle = '#F3F4F6';
+    drawRoundedRect(ctx, startX, extraY, contentW, extraBoxH, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#D1D5DB';
+    ctx.lineWidth = 1;
+    drawRoundedRect(ctx, startX, extraY, contentW, extraBoxH, 6);
+    ctx.stroke();
+
+    ctx.fillStyle = '#991B1B';
+    ctx.font = `900 15px ${epaperHeadlineFont}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('और पढ़ें:', startX + 12, extraY + 8);
+
+    ctx.fillStyle = '#111827';
+    ctx.font = `700 16px ${epaperFont}`;
+    extraHeadlines.forEach((hl, i) => {
+      ctx.fillText(`• ${hl}`, startX + 12, extraY + 28 + i * 22, contentW - 24);
+    });
+    ctx.restore();
   }
 
   // Movable or Bottom Strip Advertisement (if enabled)

@@ -321,6 +321,7 @@ export interface NewsCardData {
   epaperHeadlineFont?: string;
   epaperSubHeadlineFont?: string;
   epaperBodyFont?: string;
+  epaperExtraReadHeadlines?: string[]; // 1-2 short text-only "और पढ़ें" headlines for remaining space
   epaperDropCap?: boolean; // Authentic newspaper drop-cap on first letter
   
   // E-Paper story column options (दो कॉलम प्रवाहित खबर / प्रमुख बिंदु / बयान कॉल-आउट)

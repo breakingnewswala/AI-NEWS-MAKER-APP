@@ -302,11 +302,6 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
                 {card.epaperCity || 'डिजिटल समाचार'} • {headerPreset === 'bureau_edition' ? 'राष्ट्रीय ब्यूरो संस्करण' : headerPreset === 'breaking_bulletin' ? 'विशेष ब्रेकिंग बुलेटिन' : 'WhatsApp ई-पेपर संस्करण'}
               </div>
             </div>
-            {showDate && (
-              <div className={`${compact ? 'text-[5px]' : isWide ? 'text-[7.5px]' : 'text-[8.5px]'} text-right font-bold text-white/90 shrink-0`}>
-                {todayDisplay}
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -340,7 +335,7 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
                 : { backgroundColor: rBg, color: rFg }),
             };
             return (
-              <span className={`font-black px-1.5 py-0.5 shrink-0 ${radiusClass}`} style={styleObj}>
+              <span className={`inline-flex items-center justify-center leading-none font-black px-2 py-1 shrink-0 ${radiusClass}`} style={styleObj}>
                 {card.epaperKicker}
               </span>
             );
@@ -558,6 +553,23 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
           <div className={`shrink-0 grid gap-1.5 ${imgSecond && imgThird ? 'grid-cols-2' : 'grid-cols-1'}`}>
             {imgSecond && renderPhotoBox(imgSecond, card.epaperPhotoCaption2, card.imagePositions?.second, bottomPhotoHeightClass, compact, 'second', onUpdateImagePosition)}
             {imgThird && renderPhotoBox(imgThird, card.epaperPhotoCaption3, card.imagePositions?.third, bottomPhotoHeightClass, compact, 'third', onUpdateImagePosition)}
+          </div>
+        )}
+
+        {/* EXTRA READ HEADLINES ("और पढ़ें" 1-2 Text-Only Headlines for remaining space) */}
+        {!compact && Array.isArray(card.epaperExtraReadHeadlines) && card.epaperExtraReadHeadlines.filter((h) => h && h.trim()).length > 0 && (
+          <div className="shrink-0 bg-neutral-100 border border-neutral-300 rounded px-2 py-1 space-y-0.5">
+            <div className="text-[7.5px] font-black text-red-800 uppercase tracking-wide">
+              📰 और पढ़ें:
+            </div>
+            {card.epaperExtraReadHeadlines
+              .filter((h) => h && h.trim())
+              .slice(0, 2)
+              .map((hl, i) => (
+                <div key={i} className="text-[8px] font-bold text-neutral-900 leading-tight truncate">
+                  • {hl}
+                </div>
+              ))}
           </div>
         )}
 

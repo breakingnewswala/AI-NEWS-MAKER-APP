@@ -1499,6 +1499,57 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       </div>
                     </div>
 
+                    {/* Custom Header/Footer Override Bar ABOVE Design Mode / Template Selector (Only Master Admin, Admin, PRO & VIP DESK) */}
+                    {(isAdmin || isMasterAdmin || userPlanTier === 'professional' || userPlanTier === 'ultra') && (
+                      <div className="p-2.5 rounded-xl bg-purple-950/25 border border-purple-500/35 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-purple-200 flex items-center gap-1.5">
+                            <Upload className="w-3.5 h-3.5 text-purple-400" />
+                            <span>कस्टम हेडर / फुटर अपलोड ({activeRatioKey} — डिफ़ॉल्ट टेम्पलेट ओवरराइड)</span>
+                          </span>
+                          {(activeHeaderSet || activeFooterSet) && (
+                            <span className="text-[9.5px] font-bold text-emerald-300 bg-emerald-950/70 border border-emerald-700/50 px-2 py-0.5 rounded-full">
+                              ✓ कस्टम हेडर/फुटर सक्रिय (टेम्पलेट हेडर हाइड)
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
+                            <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-amber-300 flex-1 min-w-0">
+                              <Upload className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{activeHeaderSet ? 'हेडर PNG बदलें' : 'कस्टम हेडर PNG चुनें'}</span>
+                              <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'header', true)} />
+                            </label>
+                            {activeHeaderSet && (
+                              <button
+                                type="button"
+                                onClick={() => handleResetHeaderOrFooter('header')}
+                                className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9.5px] font-black cursor-pointer shrink-0"
+                              >
+                                रीसेट
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
+                            <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-emerald-300 flex-1 min-w-0">
+                              <Upload className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{activeFooterSet ? 'फुटर PNG बदलें' : 'कस्टम फुटर PNG चुनें'}</span>
+                              <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'footer', true)} />
+                            </label>
+                            {activeFooterSet && (
+                              <button
+                                type="button"
+                                onClick={() => handleResetHeaderOrFooter('footer')}
+                                className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9.5px] font-black cursor-pointer shrink-0"
+                              >
+                                रीसेट
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Exclusive Mode Toggle: Choose Template vs Upload Custom Header/Footer */}
                     <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2">
                       <span className="text-[11px] font-black text-slate-300 block">
@@ -1735,20 +1786,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     </div>
                     )}
 
-                    <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => updateCard({ showDate: card.showDate === false })}
-                        className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
-                          card.showDate !== false
-                            ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
-                            : 'bg-slate-950 border-slate-700 text-slate-400'
-                        }`}
-                      >
-                        <span>📅 दिनांक:</span>
-                        <span>{card.showDate !== false ? 'ON' : 'OFF'}</span>
-                      </button>
-
+                    <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-slate-800">
                       <button
                         type="button"
                         onClick={() => {
