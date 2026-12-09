@@ -21,7 +21,7 @@ import {
   Shield,
   Activity,
 } from 'lucide-react';
-import { getApiUrl, getAuthToken, ensureAuthToken, isTokenExpired, reauthenticateAdmin } from '../lib/apiConfig';
+import { getApiUrl, getAuthToken, ensureAuthToken, isTokenExpired, reauthenticateAdmin, getAdminAuthHeadersAsync } from '../lib/apiConfig';
 
 const DEFAULT_INITIAL_HEALTH: ApiHealthCheckItem[] = [
   { id: 'gemini_ai', name: 'Google Gemini AI Engine', provider: 'Google Cloud / Gemini API', status: 'Healthy', latencyMs: 145, httpCode: 200, lastChecked: Date.now() },
@@ -158,6 +158,16 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
   const adminEmail = currentUser?.email || 'breakingnewswala.com@gmail.com';
 
   const getAuthHeaders = async (extra: Record<string, string> = {}) => {
+    try {
+      const healed = await getAdminAuthHeadersAsync();
+      if (healed?.Authorization) {
+        return {
+          ...healed,
+          'x-admin-email': adminEmail,
+          ...extra,
+        };
+      }
+    } catch {}
     let token = await ensureAuthToken().catch(() => '');
     if (!token || isTokenExpired(token)) {
       token = await ensureAuthToken(true).catch(() => '');
@@ -186,10 +196,11 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       });
 
       if (res.status === 401) {
-        const freshToken = await ensureAuthToken(true);
-        if (freshToken) {
-          headers = { 'Authorization': `Bearer ${freshToken}`, 'x-admin-email': adminEmail };
-          res = await fetch(getApiUrl('/api/admin/api-keys'), { headers });
+        const healed = await getAdminAuthHeadersAsync().catch(() => ({} as Record<string, string>));
+        if (healed?.Authorization) {
+          res = await fetch(getApiUrl(apiPath), {
+            headers: { ...healed, 'x-admin-email': adminEmail },
+          });
         }
       }
 

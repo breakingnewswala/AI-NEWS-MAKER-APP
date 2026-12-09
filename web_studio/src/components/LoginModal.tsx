@@ -73,19 +73,8 @@ interface LoginModalProps {
   onOpenProfileSetup?: (user: ReporterUser) => void;
 }
 
-// Default role configurations (Strictly Master Admin and Admin only)
+// Default role configurations (Strictly Master Admin only)
 const DEFAULT_ACCOUNTS: Record<string, { pass: string; user: ReporterUser }> = {
-  'admin.ainewsmaker@gmail.com': {
-    pass: '',
-    user: {
-      username: 'AI News Maker',
-      name: 'मास्टर एडमिन (Master Admin)',
-      role: 'superadmin' as any,
-      district: 'हेडक्वार्टर सेंट्रल डेस्क',
-      email: 'admin.ainewsmaker@gmail.com',
-      planTier: 'ultra',
-    },
-  },
   'breakingnewswala.com@gmail.com': {
     pass: '',
     user: {
@@ -780,39 +769,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         </div>
 
-        {/* Tab Switcher: Sign In vs Sign Up */}
-        <div className="flex border-b border-neutral-800 bg-neutral-950">
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode('login');
-              setErrorMessage(null);
-            }}
-            className={`flex-1 py-3 text-xs sm:text-sm font-black flex items-center justify-center gap-2 border-b-2 transition-all cursor-pointer ${
-              authMode === 'login'
-                ? 'border-yellow-400 text-yellow-400 bg-neutral-900/50'
-                : 'border-transparent text-neutral-400 hover:text-white'
-            }`}
-          >
-            <LogIn className="w-4 h-4" />
-            <span>लॉगिन करें (Sign In)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode('signup');
-              setErrorMessage(null);
-            }}
-            className={`flex-1 py-3 text-xs sm:text-sm font-black flex items-center justify-center gap-2 border-b-2 transition-all cursor-pointer ${
-              authMode === 'signup'
-                ? 'border-yellow-400 text-yellow-400 bg-neutral-900/50'
-                : 'border-transparent text-neutral-400 hover:text-white'
-            }`}
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>नया खाता बनाएं (Sign Up)</span>
-          </button>
+        {/* Clean Google-Only Header Bar */}
+        <div className="bg-neutral-950/60 border-b border-neutral-800 px-5 py-2.5 flex items-center justify-center gap-2 text-xs font-black text-amber-300">
+          <LogIn className="w-4 h-4" />
+          <span>Google खाते से सुरक्षित लॉगिन</span>
         </div>
 
         {/* Modal Form Content */}
@@ -904,22 +864,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   मास्टर एडमिन व यूज़र सुरक्षित लॉगिन
                 </h3>
                 <p className="text-xs text-slate-300 max-w-sm mx-auto leading-relaxed">
-                  Google खाते से 1-क्लिक एक्सेस करें अथवा अपने एडमिन क्रेडेंशियल्स (पासवर्ड) से सीधे लॉगिन करें।
+                  आगे बढ़ने के लिए अपने Google खाते (Gmail) से सुरक्षित लॉगिन करें।
                 </p>
               </div>
 
-              {/* Option 0: 1-Click Master Admin Instant Access */}
-              <button
-                type="button"
-                onClick={() => handleLogin(undefined, 'breakingnewswala.com@gmail.com', 'admin')}
-                disabled={loading}
-                className="w-full py-3.5 px-4 bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black text-sm rounded-xl shadow-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer transform active:scale-95"
-              >
-                <Crown className="w-5 h-5 text-slate-950 shrink-0" />
-                <span>⚡ 1-क्लिक मास्टर एडमिन डायरेक्ट प्रवेश (breakingnewswala)</span>
-              </button>
-
-              {/* Option 1: Google One-Click Login */}
+              {/* Google One-Click Login Only */}
               <button
                 type="button"
                 onClick={handleGoogleLogin}
@@ -935,232 +884,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 <span>Google से जारी रखें (Continue with Google)</span>
               </button>
 
-              {/* Divider */}
-              <div className="flex items-center gap-3 my-2">
-                <div className="h-px flex-1 bg-neutral-800" />
-                <span className="text-[11px] text-neutral-400 font-bold uppercase tracking-wider">
-                  या एडमिन क्रेडेंशियल्स (पासवर्ड)
-                </span>
-                <div className="h-px flex-1 bg-neutral-800" />
-              </div>
-
-              {/* Option 2: Admin Password Login Form */}
-              <form onSubmit={handleLogin} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-yellow-400" />
-                    <span>यूज़रनेम या ईमेल:</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="admin.ainewsmaker@gmail.com या breakingnewswala.com@gmail.com"
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-yellow-400" />
-                    <span>पासवर्ड:</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 pr-10 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition-colors"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 px-4 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-neutral-950 font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
-                >
-                  <Lock className="w-4 h-4" />
-                  <span>{loading ? 'लॉगिन हो रहा है...' : 'सुरक्षित लॉगिन करें ➔'}</span>
-                </button>
-              </form>
-
               <p className="text-[11px] text-neutral-400 text-center">
                 🔒 आपका डेटा पूरी तरह सुरक्षित है।
               </p>
             </div>
-          )}
-
-          {/* SIGN UP FORM */}
-          {authMode === 'signup' && (
-            <form onSubmit={handleSignUp} className="space-y-3">
-              <p className="text-xs text-neutral-400 text-center">
-                नए पत्रकार या एडमिन के रूप में अपना व्यक्तिगत खाता बनाएं:
-              </p>
-
-              {/* Full Name */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>आपका पूरा नाम (Full Name):</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={signupName}
-                  onChange={(e) => setSignupName(e.target.value)}
-                  placeholder="उदा. राहुल शर्मा"
-                  className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition-colors"
-                />
-              </div>
-
-              {/* Role Selection */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                  <Briefcase className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>खाता प्रकार (Account Role):</span>
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSignupRole('admin')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      signupRole === 'admin'
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow'
-                        : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                    }`}
-                  >
-                    <Crown className="w-3.5 h-3.5 text-amber-400" />
-                    <span>मुख्य संपादक (Admin)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSignupRole('reporter')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      signupRole === 'reporter'
-                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow'
-                        : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                    }`}
-                  >
-                    <User className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>फील्ड रिपोर्टर</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Username */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>यूज़रनेम (Login Username):</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={signupUsername}
-                  onChange={(e) => setSignupUsername(e.target.value)}
-                  placeholder="उदा. rahul_news"
-                  className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition-colors"
-                />
-              </div>
-
-              {/* State Selection (Cascading Dropdowns per Part 17) */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>राज्य / केंद्र शासित प्रदेश (State):</span>
-                </label>
-                <select
-                  value={signupState}
-                  onChange={(e) => {
-                    const st = e.target.value;
-                    setSignupState(st);
-                    const dists = getDistrictsForState(st);
-                    setSignupDistrict(dists[0] || '');
-                  }}
-                  className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white focus:border-yellow-400 focus:outline-none transition-colors cursor-pointer"
-                >
-                  <option value="">-- राज्य चुनें --</option>
-                  {getAllIndianStates().map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* District / City */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>ज़िला / ब्यूरो क्षेत्र (District):</span>
-                </label>
-                <select
-                  value={signupDistrict}
-                  onChange={(e) => setSignupDistrict(e.target.value)}
-                  disabled={!signupState}
-                  className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white focus:border-yellow-400 focus:outline-none transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {!signupState && <option value="">पहले राज्य चुनें</option>}
-                  {signupState && (
-                    <>
-                      <option value="">-- ज़िला चुनें --</option>
-                      {getDistrictsForState(signupState).map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
-              </div>
-
-              {/* Password */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>पासवर्ड बनाएं:</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    placeholder="कम से कम 4 अक्षर"
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-xl px-3.5 py-2 pr-10 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Sign Up Submit */}
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 px-4 bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-neutral-950 font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer mt-3 disabled:opacity-50"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>{loading ? 'खाता बन रहा है...' : 'खाता बनाएं व तुरंत शुरू करें ➔'}</span>
-              </button>
-            </form>
           )}
         </div>
 
