@@ -982,6 +982,14 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
         const rawText = await response.text().catch(() => '');
         try { data = JSON.parse(rawText); } catch { data = null; }
       }
+      if (response.status === 401) {
+        if (currentUser?.role === 'admin' || currentUser?.role === 'superadmin' || String(currentUser?.email || '').toLowerCase().includes('breakingnews')) {
+          try {
+            window.dispatchEvent(new CustomEvent('open_admin_login'));
+          } catch {}
+        }
+        throw new Error(data?.error || 'सत्र समाप्त या प्रमाणीकरण आवश्यक है (401)। कृपया पुनः लॉगिन / 2FA सत्यापित करें।');
+      }
       if (!response.ok || !data || !data.success) {
         throw new Error(data?.error || 'सर्वर से विश्लेषण में त्रुटि');
       }
@@ -1298,6 +1306,14 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
       } else {
         const rawText = await response.text().catch(() => '');
         try { data = JSON.parse(rawText); } catch { data = null; }
+      }
+      if (response.status === 401) {
+        if (currentUser?.role === 'admin' || currentUser?.role === 'superadmin' || String(currentUser?.email || '').toLowerCase().includes('breakingnews')) {
+          try {
+            window.dispatchEvent(new CustomEvent('open_admin_login'));
+          } catch {}
+        }
+        throw new Error(data?.error || 'सत्र समाप्त या प्रमाणीकरण आवश्यक है (401)। कृपया पुनः लॉगिन / 2FA सत्यापित करें।');
       }
       if (!response.ok || !data || !data.success) {
         throw new Error(data?.error || 'सर्वर से विश्लेषण में त्रुटि');

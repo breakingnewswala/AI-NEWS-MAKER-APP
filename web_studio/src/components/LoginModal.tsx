@@ -142,10 +142,42 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   const processGoogleUserRef = React.useRef<any>(null);
 
-  // Resume Mobile Chrome Google signInWithRedirect result on mount
+  // Resume Mobile Chrome First-Party OAuth2 Redirect or Firebase signInWithRedirect result on mount
   useEffect(() => {
-    if (typeof window === 'undefined' || !auth) return;
+    if (typeof window === 'undefined') return;
     let handled = false;
+
+    // 1. Check First-Party Google OAuth2 Implicit Redirect hash (#access_token=...&state=login_modal_oauth)
+    try {
+      const hashStr = window.location.hash || '';
+      if (hashStr.includes('access_token=') && hashStr.includes('state=login_modal_oauth')) {
+        const params = new URLSearchParams(hashStr.replace(/^#/, ''));
+        const accTok = params.get('access_token');
+        if (accTok) {
+          handled = true;
+          setLoading(true);
+          safeLocalStorageSet('google_access_token', accTok);
+          try {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          } catch {}
+          fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${accTok}` },
+          })
+            .then((r) => r.json())
+            .then((u) => {
+              if (u?.email && processGoogleUserRef.current) {
+                processGoogleUserRef.current(u.email, u.name, undefined, accTok);
+              } else {
+                setLoading(false);
+              }
+            })
+            .catch(() => setLoading(false));
+          return;
+        }
+      }
+    } catch {}
+
+    if (!auth) return;
     const pendingTs = Number(
       sessionStorage.getItem('login_modal_redirect_pending') ||
         localStorage.getItem('login_modal_redirect_pending') ||
@@ -503,14 +535,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       }
       if (firebaseErr?.code === 'auth/popup-blocked' || firebaseErr?.code === 'auth/operation-not-supported-in-this-environment') {
         try {
-          const redirectProvider = new GoogleAuthProvider();
-          redirectProvider.setCustomParameters({ prompt: 'select_account' });
-          sessionStorage.setItem('login_modal_redirect_pending', String(Date.now()));
-          safeLocalStorageSet('login_modal_redirect_pending', String(Date.now()));
-          await signInWithRedirect(auth, redirectProvider);
+          const oAuthClientId = (FIREBASE_CONFIG as any)?.oAuthClientId || '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
+          const redirectUri = encodeURIComponent(`${window.location.origin}/`);
+          const oauthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(oAuthClientId)}&redirect_uri=${redirectUri}&response_type=token&scope=${encodeURIComponent('email profile openid')}&prompt=select_account&state=login_modal_oauth`;
+          window.location.assign(oauthUrl);
           return;
         } catch (redirErr) {
-          console.warn('LoginModal signInWithRedirect fallback notice:', redirErr);
+          console.warn('LoginModal OAuth redirect fallback notice:', redirErr);
         }
       }
       setLoading(false);
@@ -967,6 +998,39 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </svg>
                 <span>Google से जारी रखें (Continue with Google)</span>
               </button>
+
+              {(() => {
+                let adminEmailCand = '';
+                try {
+                  const sRaw = localStorage.getItem('reporter_auth_session') || localStorage.getItem('ai_news_user');
+                  if (sRaw) {
+                    const s = JSON.parse(sRaw);
+                    const em = String(s?.email || '').toLowerCase().trim();
+                    if (em === 'breakingnewswala.com@gmail.com' || em === 'breakingnewsvala.com@gmail.com' || em === 'admin.ainewsmaker@gmail.com' || s?.role === 'superadmin' || s?.role === 'admin') {
+                      adminEmailCand = em || 'breakingnewswala.com@gmail.com';
+                    }
+                  }
+                } catch {}
+                if (!adminEmailCand) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setSuccessMessage(null);
+                      setTotpPrompt({
+                        mode: 'password',
+                        identifier: adminEmailCand,
+                        password: 'admin',
+                      });
+                    }}
+                    className="w-full py-2.5 px-4 bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-500/50 text-emerald-200 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <KeyRound className="w-4 h-4 text-emerald-400" />
+                    <span>🔐 सीधे Google Authenticator OTP से सत्यापित करें</span>
+                  </button>
+                );
+              })()}
 
               <p className="text-[11px] text-neutral-400 text-center">
                 🔒 आपका डेटा पूरी तरह सुरक्षित है।

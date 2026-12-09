@@ -361,6 +361,15 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   const [isCredentialsSubmitting, setIsCredentialsSubmitting] = useState<boolean>(false);
   const [totpNeeded, setTotpNeeded] = useState<boolean>(false);
   const [totpCode, setTotpCode] = useState<string>('');
+  const [googleTotpPending, setGoogleTotpPending] = useState<{
+    email: string;
+    name?: string;
+    picture?: string;
+    idToken?: string;
+    message?: string;
+    error?: string;
+  } | null>(null);
+  const [googleTotpInput, setGoogleTotpInput] = useState<string>('');
 
   const handleCredentialsLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -974,7 +983,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
   };
 
   // 1. Google User Success Handler (Handles Existing User vs New Google User -> Direct Home Feed)
-  const handleGoogleUserSuccess = async (email: string, name?: string, picture?: string, idToken?: string) => {
+  const handleGoogleUserSuccess = async (email: string, name?: string, picture?: string, idToken?: string, overrideTotp?: string) => {
     googleSignInLockRef.current = false;
     safeLocalStorageRemove('user_explicitly_logged_out');
     safeLocalStorageRemove('show_auth_welcome_screen');
@@ -1028,6 +1037,7 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             firebaseToken: isGoogleAccessTok ? undefined : rawExchangeTok,
             idToken: isGoogleAccessTok ? undefined : rawExchangeTok,
             accessToken: isGoogleAccessTok ? rawExchangeTok : undefined,
+            ...(overrideTotp ? { totpCode: overrideTotp } : {}),
             profileData: {
               email: cleanEmail,
               name: name || undefined,
@@ -1040,24 +1050,40 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
             isAccountBlocked = true;
             if (blockedData?.user) serverProfile = blockedData.user;
           }
-        } else if (loginRes.ok) {
-          const loginData = await loginRes.json();
-          if (loginData?.token) {
-            setAuthToken(loginData.token);
-            safeLocalStorageSet('reporter_auth_token', loginData.token);
-            safeLocalStorageSet('auth_token', loginData.token);
+        } else if (loginRes.ok || loginRes.status === 401) {
+          const loginData = await loginRes.json().catch(() => ({}));
+          if (loginData?.requiresTotp) {
+            setIsLoggingIn(false);
+            setGoogleTotpPending({
+              email: cleanEmail,
+              name,
+              picture,
+              idToken: rawExchangeTok || idToken,
+              message: loginData.message,
+              error: loginData.error,
+            });
+            return;
           }
-          if (loginData?.isBlocked || loginData?.user?.isBlocked) {
-            isAccountBlocked = true;
-          }
-          if (loginData?.isProfileComplete) {
-            serverLoginSaysComplete = true;
-          }
-          if (loginData?.user) {
-            serverProfile = {
-              ...loginData.user,
-              isProfileComplete: Boolean(loginData.isProfileComplete || loginData.user.isProfileComplete),
-            };
+          if (loginRes.ok) {
+            setGoogleTotpPending(null);
+            setGoogleTotpInput('');
+            if (loginData?.token) {
+              setAuthToken(loginData.token);
+              safeLocalStorageSet('reporter_auth_token', loginData.token);
+              safeLocalStorageSet('auth_token', loginData.token);
+            }
+            if (loginData?.isBlocked || loginData?.user?.isBlocked) {
+              isAccountBlocked = true;
+            }
+            if (loginData?.isProfileComplete) {
+              serverLoginSaysComplete = true;
+            }
+            if (loginData?.user) {
+              serverProfile = {
+                ...loginData.user,
+                isProfileComplete: Boolean(loginData.isProfileComplete || loginData.user.isProfileComplete),
+              };
+            }
           }
         }
       } catch (ex) {
@@ -1660,6 +1686,37 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       );
     };
 
+    // Check for First-Party Google OAuth2 Implicit Redirect hash (#access_token=...&state=welcome_oauth)
+    try {
+      const hashStr = window.location.hash || '';
+      if (hashStr.includes('access_token=') && hashStr.includes('state=welcome_oauth')) {
+        const params = new URLSearchParams(hashStr.replace(/^#/, ''));
+        const accTok = params.get('access_token');
+        if (accTok) {
+          handledRedirectResume = true;
+          setIsLoggingIn(true);
+          safeLocalStorageSet('google_access_token', accTok);
+          safeLocalStorageRemove('user_explicitly_logged_out');
+          safeLocalStorageRemove('show_auth_welcome_screen');
+          try {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          } catch {}
+          fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${accTok}` },
+          })
+            .then((r) => r.json())
+            .then((u) => {
+              if (u?.email) {
+                handleGoogleSuccessRef.current(u.email, u.name, u.picture, accTok);
+              } else {
+                setIsLoggingIn(false);
+              }
+            })
+            .catch(() => setIsLoggingIn(false));
+        }
+      }
+    } catch {}
+
     // Check for completed mobile Firebase redirect sign-in result on mount
     getRedirectResult(auth)
       .then(async (redirectResult) => {
@@ -2003,15 +2060,16 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
       }
       if (firebaseErr?.code === 'auth/popup-blocked' || firebaseErr?.code === 'auth/operation-not-supported-in-this-environment') {
         try {
-          const redirectProvider = new GoogleAuthProvider();
-          redirectProvider.setCustomParameters({ prompt: 'select_account' });
-          sessionStorage.setItem('google_login_redirect_pending', String(Date.now()));
-          safeLocalStorageSet('google_login_redirect_pending', String(Date.now()));
+          const oAuthClientId =
+            (FIREBASE_CONFIG as any)?.oAuthClientId ||
+            '401033199805-5hl33kn2tltd8n69sjmrlv21roe2880j.apps.googleusercontent.com';
+          const redirectUri = encodeURIComponent(`${window.location.origin}/`);
+          const oauthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(oAuthClientId)}&redirect_uri=${redirectUri}&response_type=token&scope=${encodeURIComponent('email profile openid')}&prompt=select_account&state=welcome_oauth`;
           safeLocalStorageRemove('user_explicitly_logged_out');
-          await signInWithRedirect(auth, redirectProvider);
+          window.location.assign(oauthUrl);
           return;
         } catch (redirErr) {
-          console.warn('signInWithRedirect fallback notice:', redirErr);
+          console.warn('First-party OAuth redirect fallback notice:', redirErr);
         }
         setIsPopupBlocked(true);
         setLoginErrorMsg('आपके ब्राउज़र ने Google लॉगिन पॉप-अप को ब्लॉक कर दिया है। कृपया पॉप-अप की अनुमति दें और पुनः टैप करें।');
@@ -4185,6 +4243,73 @@ export const AuthWelcomeScreen: React.FC<AuthWelcomeScreenProps> = ({
           setDetailChannelLogoType('png');
         }}
       />
+
+      {/* Google Authenticator 2FA OTP Modal for Admin Google Login */}
+      {googleTotpPending && (
+        <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-sm bg-slate-900 border border-emerald-500/40 rounded-2xl p-5 shadow-2xl space-y-4">
+            <div className="text-center space-y-1">
+              <div className="text-base font-black text-emerald-300">🔐 Google Authenticator 2FA सत्यापन</div>
+              <p className="text-xs text-slate-300">
+                {googleTotpPending.message || 'मास्टर एडमिन लॉगिन के लिए Google Authenticator ऐप से 6-अंकों का OTP दर्ज करें।'}
+              </p>
+              <p className="text-[11px] text-amber-300 font-mono">{googleTotpPending.email}</p>
+            </div>
+            {googleTotpPending.error && (
+              <div className="p-2.5 bg-red-950/80 border border-red-700/80 rounded-xl text-xs text-red-200 text-center">
+                {googleTotpPending.error}
+              </div>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (googleTotpInput.trim().length !== 6 || isLoggingIn) return;
+                setIsLoggingIn(true);
+                handleGoogleUserSuccess(
+                  googleTotpPending.email,
+                  googleTotpPending.name,
+                  googleTotpPending.picture,
+                  googleTotpPending.idToken,
+                  googleTotpInput.trim()
+                );
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                autoFocus
+                required
+                value={googleTotpInput}
+                onChange={(e) => setGoogleTotpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full text-center tracking-[0.45em] font-mono text-2xl font-black py-3 rounded-xl bg-slate-950 border border-emerald-500/40 text-white focus:outline-none focus:border-emerald-400"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoogleTotpPending(null);
+                    setGoogleTotpInput('');
+                    setIsLoggingIn(false);
+                  }}
+                  className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl cursor-pointer"
+                >
+                  रद्द करें
+                </button>
+                <button
+                  type="submit"
+                  disabled={googleTotpInput.trim().length !== 6 || isLoggingIn}
+                  className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl cursor-pointer"
+                >
+                  {isLoggingIn ? 'सत्यापन...' : 'सत्यापित करें'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Requirement 1: In-Page Terms & Privacy Modal Popup (Preserves all entered form inputs) */}
       {legalModalTab && (
