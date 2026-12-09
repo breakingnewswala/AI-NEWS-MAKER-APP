@@ -1644,27 +1644,22 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
         };
         return (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-neutral-200">
-                सोशल मीडिया कैप्शन व एक्सपोर्ट:
-              </span>
+            {onDownloadEpaper && (
               <button
                 type="button"
-                onClick={copyCaptionToClipboard}
-                className="py-1.5 px-3 bg-yellow-400 hover:bg-yellow-300 text-neutral-950 text-xs font-black rounded-lg flex items-center gap-1.5 shadow cursor-pointer transition-all active:scale-95"
+                disabled={isExporting}
+                onClick={onDownloadEpaper}
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                {copiedCaption ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-800" />
-                    <span>कॉपी हो गया!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>1-क्लिक कॉपी</span>
-                  </>
-                )}
+                {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                <span>{isExporting ? 'HD ई-पेपर एक्सपोर्ट हो रहा है...' : '📥 HD ई-पेपर डाउनलोड करें'}</span>
               </button>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-xs font-black text-neutral-200">
+                सोशल मीडिया कैप्शन:
+              </span>
             </div>
 
             <textarea
@@ -1675,17 +1670,23 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-xs text-neutral-200 leading-relaxed focus:outline-none focus:border-yellow-400"
             />
 
-            {onDownloadEpaper && (
-              <button
-                type="button"
-                disabled={isExporting}
-                onClick={onDownloadEpaper}
-                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                <span>{isExporting ? 'HD ई-पेपर एक्सपोर्ट हो रहा है...' : '📥 HD ई-पेपर डाउनलोड करें'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={copyCaptionToClipboard}
+              className="w-full py-3 px-4 bg-gradient-to-r from-yellow-400 to-amber-400 hover:from-yellow-300 hover:to-amber-300 text-neutral-950 text-sm font-black rounded-xl flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all active:scale-95"
+            >
+              {copiedCaption ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-800" />
+                  <span>कैप्शन सफलतापूर्वक कॉपी हो गया!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>📋 कैप्शन कॉपी करें</span>
+                </>
+              )}
+            </button>
           </div>
         );
       })()}

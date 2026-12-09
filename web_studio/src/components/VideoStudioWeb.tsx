@@ -3151,6 +3151,16 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
   const [mobileStep, setMobileStep] = useState<number>(1);
 
   useEffect(() => {
+    const onModeReq = (e: any) => {
+      const target = e?.detail?.mode;
+      if (target === 'quick') setIsReadyToUseMode(true);
+      if (target === 'studio') setIsReadyToUseMode(false);
+    };
+    window.addEventListener('ai_news_video_mode_switch', onModeReq);
+    return () => window.removeEventListener('ai_news_video_mode_switch', onModeReq);
+  }, []);
+
+  useEffect(() => {
     if (isMobile || initialVideo) {
       setIsReadyToUseMode(true);
     }
@@ -8967,8 +8977,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               </div>
             )}
 
-            {/* Action Buttons Underneath Preview: Visible on Desktop, OR on Mobile when quickStep === 7 (R2) */}
-            {(!isMobile || quickStep === 7) && (
+            {/* Action Buttons Underneath Preview: Hidden on Web/Desktop (handled in Step 7); visible on Mobile Step 7 */}
+            {isMobile && quickStep === 7 && (
               <div className="w-full mt-3 pt-2.5 border-t border-neutral-800/80 space-y-2">
                 {!quickVideoValidation.isValid && (
                   <div className="p-2.5 bg-amber-950/40 border border-amber-600/40 rounded-xl text-[11px] text-amber-300 space-y-1.5">
@@ -9222,10 +9232,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
             onChange={handleCustomAudioUpload}
           />
 
-          {/* Desktop Editing Mode Switcher Bar */}
-          <div className="hidden lg:block">
-            {renderModeSwitcherBar()}
-          </div>
+          {/* Desktop Editing Mode Switcher moved to Top Video Studio Header Bar */}
 
           {/* ============================================================ */}
           {/* WORKFLOW DISPATCH: Quick Video Mode vs Studio Mode           */}
@@ -9261,8 +9268,8 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   </div>
                 </div>
 
-                {/* Horizontal Step Navigation Pills (Horizontally scrollable with full Hindi labels) */}
-                <div className="flex items-center gap-1.5 sm:gap-2 w-full text-xs font-bold overflow-x-auto no-scrollbar scroll-smooth py-1">
+                {/* Single-Row 1-7 Step Navigation Pills on Desktop (Uniform with E-Paper Studio) */}
+                <div className="flex items-center lg:grid lg:grid-cols-7 gap-1 sm:gap-1.5 w-full text-xs font-bold overflow-x-auto no-scrollbar scroll-smooth py-1">
                   {[
                     { step: 1, label: 'वीडियो व फ्रेम्स', icon: Film, ok: Boolean((videoUrl && videoUrl.trim()) || clips.length > 0) },
                     { step: 2, label: 'संगीत व ऑडियो', icon: Music, ok: Boolean(audioOption === 'original' || audioOption === 'none' || (audioOption === 'bgm' && (bgmTrack || customAudioUrl))) },
@@ -9281,7 +9288,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                         type="button"
                         onClick={() => setQuickStep(s.step)}
                         title={`चरण ${s.step}: ${s.label}`}
-                        className={`shrink-0 px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer select-none whitespace-nowrap text-xs ${
+                        className={`shrink-0 px-2.5 py-1.5 lg:px-1.5 lg:py-2 rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer select-none whitespace-nowrap text-[11px] truncate ${
                           isActive
                             ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white font-black shadow-md ring-1 ring-white/30'
                             : s.ok
@@ -10508,7 +10515,7 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
                   <div className="flex items-center justify-between pb-1 border-b border-slate-800">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
                       <Download className="w-4 h-4 text-amber-400" />
-                      7. डाउनलोड (Download & Export)
+                      7. डाउनलोड एवं एक्सपोर्ट
                     </span>
                     <span
                       className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${

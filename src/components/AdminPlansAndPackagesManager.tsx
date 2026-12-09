@@ -3578,7 +3578,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
               </div>
             ) : (
         <div className="space-y-6">
-          {/* 0. LOGO CHANGE REQUESTS MANAGEMENT CARD */}
+          {/* 0. LOGO CHANGE REQUESTS MANAGEMENT CARD (Moved to Newsroom) */}
+          {false && (
           <div className="bg-gradient-to-br from-slate-900 via-amber-950/20 to-slate-900 border-2 border-amber-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-amber-500/30 pb-3">
               <div className="flex items-center gap-2.5">
@@ -3808,6 +3809,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
               </div>
             )}
           </div>
+          )}
 
           {/* 2. Manual Plan Assignment Form */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
@@ -4066,6 +4068,40 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncingUsers ? 'animate-spin text-amber-400' : ''}`} />
                   <span>{isSyncingUsers ? 'सिंक हो रहा...' : 'रीफ्रेश'}</span>
+                </button>
+
+                {/* Google Sheets Sync Button */}
+                <button
+                  type="button"
+                  onClick={() => setIsSheetsSyncModalOpen(true)}
+                  className="px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 text-white font-black text-xs rounded-xl shadow flex items-center gap-1.5 cursor-pointer transition active:scale-95"
+                  title="Google Sheets से यूज़र डेटा सिंक करें"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-200" />
+                  <span>Google Sheets Sync</span>
+                </button>
+
+                {/* Support Logo Default Reset Button */}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(getApiUrl('/api/admin/reset-user-logo'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+                        body: JSON.stringify({ email: 'support.ainewsmaker@gmail.com' }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (res.ok && data.success) {
+                        setManualAssignMsg('सपोर्ट अकाउंट (support.ainewsmaker@gmail.com) का लोगो डिफ़ॉल्ट पर रीसेट कर दिया गया है।');
+                      }
+                    } catch {}
+                  }}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-black text-xs rounded-xl shadow flex items-center gap-1.5 cursor-pointer transition active:scale-95"
+                  title="सपोर्ट अकाउंट का लोगो डिफ़ॉल्ट पर रीसेट करें"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>सपोर्ट लोगो रीसेट</span>
                 </button>
               </div>
             </div>
@@ -4355,6 +4391,18 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                                     <span className="font-bold text-slate-200 truncate">{displayChannel}</span>
                                   </span>
                                 </div>
+
+                                <div className="text-[9.5px] text-slate-400 font-mono flex items-center gap-2 flex-wrap pt-0.5">
+                                  {isSuper || (u.tier && u.tier !== 'basic') ? (
+                                    <span>
+                                      प्रारंभ: {u.createdAt ? new Date(u.createdAt).toLocaleDateString('hi-IN') : '-'} • वैधता: {u.expiresAt ? new Date(u.expiresAt).toLocaleDateString('hi-IN') : 'स्थायी'}
+                                    </span>
+                                  ) : (
+                                    <span>
+                                      प्रारंभ: {trialStart ? new Date(trialStart).toLocaleDateString('hi-IN') : '-'} • समाप्ति: {trialEnds ? new Date(trialEnds).toLocaleDateString('hi-IN') : '-'}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
 
                               {/* Linked Sub-Users Display (Section 11) */}
@@ -4446,30 +4494,17 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                                 {/* Plan / Trial Validity underneath */}
                                 <div className="pt-0.5">
                                   {isSuper || (u.tier && u.tier !== 'basic') ? (
-                                    <div className="space-y-0.5">
-                                      <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9.5px] font-bold rounded flex items-center gap-1 w-max">
-                                        ⭐ सशुल्क / पेड प्लान
-                                      </span>
-                                      <div className="text-[10px] text-slate-400 font-mono">
-                                        वैधता: {u.expiresAt ? new Date(u.expiresAt).toLocaleDateString('hi-IN') : 'स्थायी (Lifetime)'}
-                                      </div>
-                                    </div>
+                                    <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9.5px] font-bold rounded flex items-center gap-1 w-max">
+                                      ⭐ सशुल्क / पेड प्लान
+                                    </span>
+                                  ) : isExpired ? (
+                                    <span className="px-2 py-0.5 bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[9.5px] font-bold rounded flex items-center gap-1 w-max">
+                                      🔒 ट्रायल समाप्त
+                                    </span>
                                   ) : (
-                                    <div className="space-y-1">
-                                      {isExpired ? (
-                                        <span className="px-2 py-0.5 bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[9.5px] font-bold rounded flex items-center gap-1 w-max">
-                                          🔒 7-दिन ट्रायल समाप्त
-                                        </span>
-                                      ) : (
-                                        <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9.5px] font-bold rounded flex items-center gap-1 w-max">
-                                          ⏱️ {u.daysRemaining ?? 7} दिन {u.hoursRemaining ?? 0} घंटे शेष
-                                        </span>
-                                      )}
-                                      <div className="text-[9px] text-slate-400 font-mono leading-tight">
-                                        प्रारंभ: {trialStart ? new Date(trialStart).toLocaleDateString('hi-IN') : '-'}<br />
-                                        समाप्ति: {trialEnds ? new Date(trialEnds).toLocaleDateString('hi-IN') : '-'}
-                                      </div>
-                                    </div>
+                                    <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9.5px] font-bold rounded flex items-center gap-1 w-max">
+                                      ⏱️ {u.daysRemaining ?? 3} दिन {u.hoursRemaining ?? 0} घंटे शेष
+                                    </span>
                                   )}
                                 </div>
                               </div>

@@ -2089,6 +2089,7 @@ export default function App() {
   });
   const [photoStudioSubMode, setPhotoStudioSubMode] = useState<'studio' | 'generator'>('studio');
   const [videoStudioSubMode, setVideoStudioSubMode] = useState<'studio' | 'generator'>('studio');
+  const [videoEditingModeHeader, setVideoEditingModeHeader] = useState<'quick' | 'studio'>('quick');
   const [pendingEpaperPost, setPendingEpaperPost] = useState<any | null>(() => {
     try {
       const raw = localStorage.getItem('epaper_pending_post');
@@ -6303,15 +6304,49 @@ export default function App() {
           ) : studioMode === 'video' ? (
             <ErrorBoundary fallbackTitle="वीडियो स्टूडियो लोड करने में समस्या आई">
               <div className="w-full space-y-3">
-                {isUserMasterAdmin(currentUser) && (
-                  <div className="hidden lg:flex max-w-[1560px] mx-auto flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
-                    <div className="flex items-center gap-2 text-xs font-black text-white">
-                      <Film className="w-4 h-4 text-red-400" />
-                      <span>वीडियो न्यूज़ स्टूडियो</span>
+                <div className="hidden lg:flex max-w-[1560px] mx-auto flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
+                  <div className="flex items-center gap-2 text-xs font-black text-white">
+                    <Film className="w-4 h-4 text-red-400" />
+                    <span>वीडियो न्यूज़ स्टूडियो</span>
+                    {isUserMasterAdmin(currentUser) && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
-                        Master Admin
+                        मास्टर एडमिन
                       </span>
-                    </div>
+                    )}
+                    {videoStudioSubMode === 'studio' && (
+                      <div className="flex items-center gap-1.5 ml-3 pl-3 border-l border-slate-700">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVideoEditingModeHeader('quick');
+                            window.dispatchEvent(new CustomEvent('ai_news_video_mode_switch', { detail: { mode: 'quick' } }));
+                          }}
+                          className={`px-3 py-1 rounded-xl text-[11px] font-black cursor-pointer transition flex items-center gap-1 ${
+                            videoEditingModeHeader === 'quick'
+                              ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow'
+                              : 'bg-slate-950 text-slate-300 border border-slate-700 hover:text-white'
+                          }`}
+                        >
+                          <span>⚡ त्वरित वीडियो मोड</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVideoEditingModeHeader('studio');
+                            window.dispatchEvent(new CustomEvent('ai_news_video_mode_switch', { detail: { mode: 'studio' } }));
+                          }}
+                          className={`px-3 py-1 rounded-xl text-[11px] font-black cursor-pointer transition flex items-center gap-1 ${
+                            videoEditingModeHeader === 'studio'
+                              ? 'bg-gradient-to-r from-red-600 to-amber-600 text-white shadow'
+                              : 'bg-slate-950 text-slate-300 border border-slate-700 hover:text-white'
+                          }`}
+                        >
+                          <span>🎬 स्टूडियो मोड</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {isUserMasterAdmin(currentUser) && (
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -6338,8 +6373,8 @@ export default function App() {
                         <span>वीडियो फ्रेम जनरेटर</span>
                       </button>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
                 {isUserMasterAdmin(currentUser) && videoStudioSubMode === 'generator' ? (
                   <div className="max-w-[1560px] mx-auto">
                     <Suspense fallback={<div className="w-full h-80 flex items-center justify-center text-amber-400 text-xs font-bold">वीडियो फ्रेम जनरेटर लोड हो रहा है...</div>}>
@@ -7071,8 +7106,8 @@ export default function App() {
                       );
                     })()}
 
-                    {/* Horizontal Compact Tabs: Step 1 to 7 with Multicolor Themes */}
-                    <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full">
+                    {/* Single-Row 1-7 Stepper on Desktop (Uniform with E-Paper Studio) */}
+                    <div className="flex items-center lg:grid lg:grid-cols-7 gap-1 sm:gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full">
                       {STUDIO_STEPS.map((s) => {
                         const isActive = activeStep === s.step;
                         const isStep1Locked = s.step === 1 && card.newsType === 'bayanbazi';
