@@ -33,6 +33,8 @@ import { AppNotificationModal } from './components/AppNotificationModal';
 import { showAppSuccess, showAppConfirm } from './lib/notificationService';
 import { getApiUrl, getApiBaseUrl, ensureAuthToken, setAuthToken, getAuthHeaders, getAdminAuthHeadersAsync, getAuthToken, isTokenExpired, clearAuthTokens, reauthenticateAdmin } from './lib/apiConfig';
 import { UpdateNotificationBanner } from './components/UpdateNotificationBanner';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
+const NotFoundPage = lazyWithRetry(() => import('./components/NotFoundPage').then((m) => ({ default: m.NotFoundPage })), 'NotFoundPage');
 import { StepNavigator, scrollToStepById, DEFAULT_STEPS } from './components/StepNavigator';
 // CanvasExporter is dynamically imported on download/share to keep initial Home load fast
 import { validateCardBeforeDownload } from './lib/canonicalLayoutEngine';
@@ -165,7 +167,8 @@ type AppTab =
   | 'privacy'
   | 'refunds'
   | 'delete-account'
-  | 'support';
+  | 'support'
+  | 'not-found';
 
 const STORAGE_KEY = 'breaking_news_card_state_v3';
 
@@ -613,6 +616,26 @@ export default function App() {
         return 'newsroom';
       }
 
+      const isKnownRootOrQuery =
+        path === '/' ||
+        path === '' ||
+        path === '/index.html' ||
+        path === '/home' ||
+        path.startsWith('/news/') ||
+        path.startsWith('/article/') ||
+        path.startsWith('/epaper') ||
+        path.startsWith('/drafts') ||
+        path.startsWith('/export') ||
+        path.startsWith('/testing') ||
+        fullUrl.includes('article=') ||
+        fullUrl.includes('news=') ||
+        fullUrl.includes('newsid=') ||
+        fullUrl.includes('tab=') ||
+        fullUrl.includes('view=');
+      if (!isKnownRootOrQuery) {
+        return 'not-found';
+      }
+
       // 4. Primary domain directly lands on Home without any hashtag or fragment
       return 'home';
     }
@@ -880,6 +903,26 @@ export default function App() {
       if (path.includes('video') || hash === 'videos') { setCurrentTab('videos'); return; }
       if (path.includes('studio') || hash === 'studio') { setCurrentTab('studio'); return; }
       if (path.includes('newsroom') || hash === 'newsroom') { setCurrentTab('newsroom'); return; }
+      const isKnownPopPath =
+        path === '/' ||
+        path === '' ||
+        path === '/index.html' ||
+        path === '/home' ||
+        path.startsWith('/news/') ||
+        path.startsWith('/article/') ||
+        path.startsWith('/epaper') ||
+        path.startsWith('/drafts') ||
+        path.startsWith('/export') ||
+        path.startsWith('/testing') ||
+        search.includes('article=') ||
+        search.includes('news=') ||
+        search.includes('newsid=') ||
+        search.includes('tab=') ||
+        search.includes('view=');
+      if (!isKnownPopPath) {
+        setCurrentTab('not-found');
+        return;
+      }
       setCurrentTab('home');
     };
 
@@ -1101,6 +1144,20 @@ export default function App() {
       lastTrackedPathRef.current = currentPath;
       trackSpaPageView(currentMeta.title, currentPath);
     }
+
+    // Lightweight non-PII live presence heartbeat for Master Admin Real-Time Analytics
+    try {
+      let sid = sessionStorage.getItem('ai_news_rt_sid');
+      if (!sid) {
+        sid = `s_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+        sessionStorage.setItem('ai_news_rt_sid', sid);
+      }
+      fetch(getApiUrl('/api/analytics/heartbeat'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: sid, page: currentPath || '/', referrer: document.referrer || '' }),
+      }).catch(() => {});
+    } catch {}
   }, [currentTab]);
 
   // News feed posts state: starts empty; authoritative state is populated only by server verification
@@ -7027,6 +7084,11 @@ export default function App() {
             currentUser={currentUser}
           />
         )}
+        {currentTab === 'not-found' && (
+          <NotFoundPage
+            onNavigateToTab={(tab) => navigateToTab(tab)}
+          />
+        )}
       </Suspense>
 
       {/* Website Footer — Shared on Home, Video & Reels, and Drafts (Excluded from full 12-features showcase on Newsroom) */}
@@ -7430,6 +7492,8 @@ export default function App() {
         />
       )}
       </Suspense>
+
+      <CookieConsentBanner />
 
       {/* Global Development Mode Overlay for Viewers/Users (Admin & Master Admin bypass) */}
       {devModeOverlay.enabled && devModeOverlay.endsAt > devModeNowTick && !isAdminUser && (() => {

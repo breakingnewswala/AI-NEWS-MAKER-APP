@@ -1,6 +1,7 @@
 import { sanitizeObjectStrings, sanitizeUtf8Hindi } from '../lib/utf8Sanitizer';
 import { getAuthToken, reauthenticateAdmin } from '../lib/apiConfig';
 import { showAppConfirm, showAppSuccess } from '../lib/notificationService';
+import { AdminRealtimeAnalytics } from './AdminRealtimeAnalytics';
 import React, { useState, useEffect } from 'react';
 import {
   Package,
@@ -192,7 +193,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
     window.addEventListener('admin_selected_user_changed', handleSelectedUserChanged);
     return () => window.removeEventListener('admin_selected_user_changed', handleSelectedUserChanged);
   }, []);
-  const [analyticsTab, setAnalyticsTab] = useState<'news' | 'video' | 'users'>('news');
+  const [analyticsTab, setAnalyticsTab] = useState<'news' | 'video' | 'users' | 'realtime'>('realtime');
   const [analyticsData, setAnalyticsData] = useState<any>(null);
   const [selectedTrendingArticle, setSelectedTrendingArticle] = useState<any | null>(null);
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
@@ -7449,7 +7450,21 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
           {subTab === 'analytics' && (
             <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200 space-y-5">
               {/* Top Sub-Nav & Refresh */}
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:flex sm:items-center sm:justify-between gap-2 sm:gap-3 bg-slate-900/80 p-2.5 sm:p-3 rounded-xl border border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-slate-900/80 p-2.5 sm:p-3 rounded-xl border border-slate-800">
+                {isSuperAdminUser && (
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsTab('realtime')}
+                    className={`px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 min-w-0 ${
+                      analyticsTab === 'realtime'
+                        ? 'bg-emerald-500 text-slate-950 shadow-md'
+                        : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
+                    }`}
+                  >
+                    <span>📊 रियल-टाइम डैशबोर्ड</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setAnalyticsTab('news')}
@@ -7489,7 +7504,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 </button>
               </div>
 
-              {isLoadingAnalytics ? (
+              {analyticsTab === 'realtime' && isSuperAdminUser ? (
+                <AdminRealtimeAnalytics />
+              ) : isLoadingAnalytics ? (
                 <div className="p-8 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
                   <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
                   <p className="text-xs">एनालिटिक्स डेटा लोड हो रहा है...</p>

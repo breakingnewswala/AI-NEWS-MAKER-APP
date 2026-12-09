@@ -340,6 +340,14 @@ export const AppFooterWeb: React.FC<AppFooterWebProps> = ({
             <span className="text-slate-700">•</span>
             <button
               type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open_cookie_preferences'))}
+              className="text-slate-400 hover:text-amber-300 transition-colors cursor-pointer"
+            >
+              कुकी सेटिंग्स
+            </button>
+            <span className="text-slate-700">•</span>
+            <button
+              type="button"
               onClick={() => onNavigateToTab('delete-account')}
               className="text-slate-500 hover:text-rose-400 transition-colors cursor-pointer text-[11px]"
             >

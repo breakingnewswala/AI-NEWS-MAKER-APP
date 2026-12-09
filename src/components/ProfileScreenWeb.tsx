@@ -1,4 +1,5 @@
 import { Smartphone, Download, Coins, Award, Clock } from 'lucide-react';
+import { AdminDevTestingCenter } from './AdminDevTestingCenter';
 import React, { useState, useEffect } from 'react';
 import {
   User,
@@ -3010,6 +3011,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
               </button>
             </div>
           </div>
+          {isSuperAdmin && <AdminDevTestingCenter />}
         </div>
       )}
     </div>

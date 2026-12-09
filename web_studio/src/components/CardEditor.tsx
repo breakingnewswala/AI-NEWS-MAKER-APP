@@ -940,6 +940,48 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   };
 
   const frameCategoryItems = React.useMemo(() => {
+    const rawTags: string[] = Array.isArray((card as any).frameTags)
+      ? (card as any).frameTags.map((t: any) => String(t).toLowerCase().trim()).filter(Boolean)
+      : [];
+    const hasStrictFrameTags = rawTags.length > 0;
+
+    const isCategoryTagEligible = (catId: string): boolean => {
+      if (!hasStrictFrameTags) return true;
+      if (catId === 'TEST_FRAMES') return Boolean(isMaster || isAdmin);
+      const norm = normalizeToCanonicalCategory(catId);
+      if (norm === 'Regular Frames' || catId === 'Regular Frame') {
+        return rawTags.includes('regular');
+      }
+      if (norm === 'Package Frames' || catId === 'Package Frame') {
+        return rawTags.includes('package_frame') || rawTags.includes('package');
+      }
+      if (norm === 'Special Frames' || catId === 'Special Frame') {
+        return rawTags.includes('special_frame') || rawTags.includes('special');
+      }
+      if (norm === 'Text Breaking' || catId === 'Text Breaking') {
+        return rawTags.includes('text_breaking') || rawTags.includes('breaking');
+      }
+      if (norm === 'Super Breaking' || catId === 'Super Breaking') {
+        return rawTags.includes('text_breaking') || rawTags.includes('breaking') || rawTags.includes('super_breaking');
+      }
+      if (norm === 'बयानबाजी' || catId === 'बयानबाज़ी फ्रेम' || catId === 'बयानबाजी') {
+        return rawTags.includes('bayanbazi');
+      }
+      if (norm === 'Suvichar' || catId === 'Suvichar') {
+        return rawTags.includes('suvichar');
+      }
+      if (norm === 'Health' || catId === 'Health') {
+        return rawTags.includes('health');
+      }
+      if (norm === 'Bollywood' || catId === 'Bollywood') {
+        return rawTags.includes('bollywood') || rawTags.includes('entertainment');
+      }
+      if (norm === 'Bonus Frames' || catId === 'Bonus Frame') {
+        return rawTags.includes('bonus_frame') || rawTags.includes('bonus');
+      }
+      return false;
+    };
+
     const categoriesInOrder = [
       'Custom Frame',
       ...FRAME_CATEGORIES.filter((c) => (c as string) !== 'TEST_FRAMES' && (c as string) !== 'Custom Frame')
@@ -957,7 +999,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           const c = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || 'Regular Frame');
           return c === 'Custom Frames';
         }).length;
-        return { id: catName, label: getFrameCategoryHindiLabel('My Frames'), badge: `${savedCount + customDynamicCount + favCount + 1}` };
+        return {
+          id: catName,
+          label: getFrameCategoryHindiLabel('My Frames'),
+          badge: `${savedCount + customDynamicCount + favCount + 1}`,
+          isTagEligible: isCategoryTagEligible(catName),
+        };
       }
       const count = currentFrameOptions.filter((f) => {
         const cfg = getTemplateConfig(f.id);
@@ -967,15 +1014,40 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         const c = normalizeToCanonicalCategory(cfg.category || f.categoryLabel || 'Regular Frame');
         return c === normCatName;
       }).length;
-      return { id: catName, label: getFrameCategoryHindiLabel(catName), badge: `${count}` };
+      return {
+        id: catName,
+        label: getFrameCategoryHindiLabel(catName),
+        badge: `${count}`,
+        isTagEligible: isCategoryTagEligible(catName),
+      };
     });
 
     if (isMaster || isAdmin) {
       const testCount = currentFrameOptions.filter((f) => f.categoryLabel === 'TEST_FRAMES' || (f as any).isTestFrame).length;
-      list.unshift({ id: 'TEST_FRAMES', label: getFrameCategoryHindiLabel('TEST_FRAMES'), badge: `${testCount}` });
+      list.unshift({
+        id: 'TEST_FRAMES',
+        label: getFrameCategoryHindiLabel('TEST_FRAMES'),
+        badge: `${testCount}`,
+        isTagEligible: true,
+      });
     }
     return list;
   }, [currentFrameOptions, savedCustomFramesList, favoriteFrameIds, isMaster, isAdmin, card.newsType, card.sourceNewsId, (card as any).frameTags]);
+
+  // Auto-switch to first tag-eligible category whenever a news card with frameTags is loaded
+  React.useEffect(() => {
+    const rawTags: string[] = Array.isArray((card as any).frameTags)
+      ? (card as any).frameTags.map((t: any) => String(t).toLowerCase().trim()).filter(Boolean)
+      : [];
+    if (rawTags.length === 0) return;
+    const currentItem = frameCategoryItems.find((c) => c.id === selectedFrameCategory);
+    if (!currentItem || !currentItem.isTagEligible) {
+      const firstEligible = frameCategoryItems.find((c) => c.isTagEligible && c.id !== 'TEST_FRAMES') || frameCategoryItems.find((c) => c.isTagEligible);
+      if (firstEligible && firstEligible.id !== selectedFrameCategory) {
+        setSelectedFrameCategory(firstEligible.id);
+      }
+    }
+  }, [frameCategoryItems, selectedFrameCategory, (card as any).frameTags]);
 
   // Load Custom Header & Footer for eligible user or admin assignment
   React.useEffect(() => {
@@ -2152,18 +2224,28 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           {/* Frame Category Filter Buttons — Placed cleanly in flow so it never overlaps frozen Preview */}
           <div className="bg-neutral-950/95 -mx-1 px-1 py-1.5 border-b border-neutral-800/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {frameCategoryItems.map((cat) => {
-              const isActive = selectedFrameCategory === cat.id;
+              const isTagEligible = (cat as any).isTagEligible !== false;
+              const isActive = isTagEligible && selectedFrameCategory === cat.id;
               return (
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setSelectedFrameCategory(cat.id)}
-                  className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-xs ${
-                    isActive
-                      ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-neutral-950 ring-2 ring-yellow-400 shadow-md scale-105'
-                      : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-800'
+                  disabled={!isTagEligible}
+                  aria-disabled={!isTagEligible}
+                  title={!isTagEligible ? 'इस खबर के लिए एडमिन द्वारा यह श्रेणी सक्षम नहीं की गई है' : undefined}
+                  onClick={() => {
+                    if (!isTagEligible) return;
+                    setSelectedFrameCategory(cat.id);
+                  }}
+                  className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 shadow-xs ${
+                    !isTagEligible
+                      ? 'opacity-45 cursor-not-allowed bg-neutral-950 text-neutral-500 border border-neutral-800/60'
+                      : isActive
+                      ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-neutral-950 ring-2 ring-yellow-400 shadow-md scale-105 cursor-pointer active:scale-95'
+                      : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-800 cursor-pointer active:scale-95'
                   }`}
                 >
+                  {!isTagEligible && <span className="text-[10px]" aria-hidden="true">🔒</span>}
                   <span>{getCategoryLabelHi(cat.id)}</span>
                   <span
                     className={`text-[9px] px-1 py-0.2 rounded-full font-bold ${

@@ -6495,6 +6495,133 @@ app.get("/api/admin/analytics/summary", (req, res) => {
   }
 });
 
+// --- Phase 17: Master Admin Real-Time Analytics & Session Heartbeat ---
+const liveSessionsHeartbeat = new Map<string, { lastSeen: number; page: string; device: "mobile" | "desktop"; source: string }>();
+
+app.post("/api/analytics/heartbeat", (req, res) => {
+  try {
+    const sid = String(req.body?.sessionId || req.ip || "").slice(0, 80).trim();
+    const page = String(req.body?.page || "/").slice(0, 120);
+    const ua = String(req.headers["user-agent"] || "").toLowerCase();
+    const device: "mobile" | "desktop" = /mobile|android|iphone|ipad/.test(ua) ? "mobile" : "desktop";
+    const ref = String(req.body?.referrer || req.headers.referer || "").toLowerCase();
+    const source = ref.includes("google") || ref.includes("bing") ? "organic" : ref.includes("whatsapp") || ref.includes("facebook") || ref.includes("instagram") || ref.includes("t.co") ? "social" : ref ? "referral" : "direct";
+    if (sid) {
+      liveSessionsHeartbeat.set(sid, { lastSeen: Date.now(), page, device, source });
+    }
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    for (const [k, v] of liveSessionsHeartbeat.entries()) {
+      if (v.lastSeen < cutoff) liveSessionsHeartbeat.delete(k);
+    }
+    return res.json({ success: true });
+  } catch {
+    return res.json({ success: false });
+  }
+});
+
+app.get("/api/admin/realtime-analytics", requireMasterAdminMiddleware, async (req, res) => {
+  try {
+    const now = Date.now();
+    const cutoff30m = now - 30 * 60 * 1000;
+    const cutoff5m = now - 5 * 60 * 1000;
+    const cutoff60s = now - 60 * 1000;
+
+    let activeNow = 0;
+    let active5m = 0;
+    let active30m = 0;
+    let mobileCount = 0;
+    let desktopCount = 0;
+    const pageCounts: Record<string, number> = {};
+    const sourceCounts: Record<string, number> = { direct: 0, organic: 0, social: 0, referral: 0 };
+
+    for (const [k, v] of liveSessionsHeartbeat.entries()) {
+      if (v.lastSeen < cutoff30m) {
+        liveSessionsHeartbeat.delete(k);
+        continue;
+      }
+      active30m++;
+      if (v.lastSeen >= cutoff5m) active5m++;
+      if (v.lastSeen >= cutoff60s) activeNow++;
+      if (v.device === "mobile") mobileCount++;
+      else desktopCount++;
+      pageCounts[v.page] = (pageCounts[v.page] || 0) + 1;
+      sourceCounts[v.source] = (sourceCounts[v.source] || 0) + 1;
+    }
+
+    const usersList = typeof loadUsersMasterDatabase === "function" ? loadUsersMasterDatabase() : [];
+    const todayStart = new Date().setHours(0, 0, 0, 0);
+    const weekStart = now - 7 * 24 * 60 * 60 * 1000;
+    let newToday = 0;
+    let newThisWeek = 0;
+    let activeSubscriptions = 0;
+    const planDistribution: Record<string, number> = { basic: 0, advanced: 0, professional: 0, ultra: 0 };
+
+    for (const u of usersList) {
+      const created = Number(u?.createdAt || u?.trialStartedAt || 0);
+      if (created >= todayStart) newToday++;
+      if (created >= weekStart) newThisWeek++;
+      const tier = String(u?.tier || "basic").toLowerCase();
+      planDistribution[tier] = (planDistribution[tier] || 0) + 1;
+      if (u?.hasActivePaidPlan) activeSubscriptions++;
+    }
+
+    const aDb = loadAnalyticsDatabase();
+    let graphicsTotal = 0;
+    let videoTotal = 0;
+    let sharesTotal = 0;
+    Object.values(aDb.userGraphics || {}).forEach((u: any) => {
+      graphicsTotal += Number(u?.totalGraphics || 0);
+      videoTotal += Number(u?.totalVideos || 0);
+      sharesTotal += Number(u?.totalShares || 0);
+    });
+
+    const ga4PropertyId = process.env.GA4_PROPERTY_ID || "";
+
+    return res.json({
+      success: true,
+      lastUpdated: now,
+      range: String(req.query?.range || "live"),
+      ga4Status: {
+        configured: Boolean(ga4PropertyId),
+        propertyId: ga4PropertyId || null,
+        gtmContainerId: "GTM-PFTVZL3G",
+      },
+      liveOverview: {
+        activeNow,
+        active5m,
+        active30m,
+        devices: { mobile: mobileCount, desktop: desktopCount },
+        sources: sourceCounts,
+      },
+      userActivity: {
+        totalUsers: usersList.length,
+        newToday,
+        newThisWeek,
+      },
+      appUsage: {
+        newsGraphicsGenerated: graphicsTotal || Object.keys(aDb.news?.downloads || {}).length,
+        videoDownloads: videoTotal || Object.keys(aDb.video?.downloads || {}).length,
+        shares: sharesTotal,
+        captionCopies: 0,
+        epaperGenerated: 0,
+      },
+      subscriptionRevenue: {
+        activeSubscriptions,
+        planDistribution,
+        totalRevenueInr: 0,
+      },
+      trafficReports: {
+        topPages: Object.entries(pageCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(([path, views]) => ({ path, views })),
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
+  }
+});
+
 // 9. POST /api/upload-logo - Downscaled & compressed logo upload endpoint (PNG & GIF)
 app.post("/api/upload-logo", requireAuthMiddleware, async (req, res) => {
   const release = await userDbLock.acquire();
@@ -37099,6 +37226,200 @@ app.get("/api/admin/development-mode/subscribers", requireAdminMiddleware, async
   }
 });
 
+// --- Phase 18: Development Mode Website Health & Testing Center (Master Admin Only) ---
+const TESTING_CENTER_HISTORY_FILE = path.join(process.cwd(), "testing_center_history.json");
+let isTestingCenterJobRunning = false;
+
+function loadTestingCenterHistory(): any[] {
+  try {
+    if (fs.existsSync(TESTING_CENTER_HISTORY_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(TESTING_CENTER_HISTORY_FILE, "utf-8"));
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch {}
+  return [];
+}
+
+function saveTestingCenterHistory(list: any[]) {
+  try {
+    fs.writeFileSync(TESTING_CENTER_HISTORY_FILE, JSON.stringify(list.slice(0, 30), null, 2), "utf-8");
+  } catch {}
+}
+
+app.get("/api/admin/testing-center/overview", requireMasterAdminMiddleware, async (_req, res) => {
+  try {
+    const history = loadTestingCenterHistory();
+    const latest = history[0] || null;
+    const usersCount = typeof loadUsersMasterDatabase === "function" ? loadUsersMasterDatabase().length : 0;
+    const newsCount = typeof loadNewsDatabase === "function" ? loadNewsDatabase().length : 0;
+    return res.json({
+      success: true,
+      overview: {
+        overallStatus: latest ? (latest.failedCount === 0 ? "PASS" : "PARTIAL") : "PASS",
+        dbStatus: `Connected (${usersCount} users, ${newsCount} news)`,
+        seoFilesStatus: "sitemap.xml + robots.txt active",
+        lastRunAt: latest?.completedAt || null,
+      },
+      history,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/admin/testing-center/run", requireMasterAdminMiddleware, async (req, res) => {
+  if (isTestingCenterJobRunning) {
+    return res.status(409).json({ success: false, error: "एक टेस्ट स्कैन पहले से चल रहा है। कृपया प्रतीक्षा करें।" });
+  }
+  isTestingCenterJobRunning = true;
+  const startedAt = Date.now();
+  try {
+    const suite = String(req.body?.suite || "full").toLowerCase();
+    let baseUrl = String(req.body?.targetUrl || "https://www.ainewsmaker.online").trim().replace(/\/+$/, "");
+    try {
+      const u = new URL(baseUrl);
+      const h = u.hostname.toLowerCase();
+      if (!h.endsWith("ainewsmaker.online") && h !== "localhost" && h !== "127.0.0.1") {
+        baseUrl = "https://www.ainewsmaker.online";
+      }
+    } catch {
+      baseUrl = "https://www.ainewsmaker.online";
+    }
+
+    const checks: Array<{ name: string; status: "PASS" | "WARN" | "FAIL"; detail: string }> = [];
+
+    if (suite === "health" || suite === "full") {
+      try {
+        const t0 = Date.now();
+        const r = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(8000) });
+        checks.push({
+          name: "Homepage HTTPS Reachability",
+          status: r.ok ? "PASS" : "FAIL",
+          detail: `HTTP ${r.status} in ${Date.now() - t0}ms`,
+        });
+      } catch (e: any) {
+        checks.push({ name: "Homepage HTTPS Reachability", status: "FAIL", detail: e?.message || "Fetch error" });
+      }
+      try {
+        const rRobots = await fetch(`${baseUrl}/robots.txt`, { signal: AbortSignal.timeout(6000) });
+        const rSitemap = await fetch(`${baseUrl}/sitemap.xml`, { signal: AbortSignal.timeout(6000) });
+        checks.push({
+          name: "robots.txt & sitemap.xml",
+          status: rRobots.ok && rSitemap.ok ? "PASS" : "FAIL",
+          detail: `robots=${rRobots.status}, sitemap=${rSitemap.status}`,
+        });
+      } catch (e: any) {
+        checks.push({ name: "robots.txt & sitemap.xml", status: "FAIL", detail: e?.message || "Error" });
+      }
+    }
+
+    if (suite === "speed" || suite === "full") {
+      const t0 = Date.now();
+      try {
+        const r = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(8000) });
+        const ttfb = Date.now() - t0;
+        const body = await r.text();
+        const kb = Math.round(Buffer.byteLength(body, "utf8") / 1024);
+        checks.push({
+          name: "Homepage TTFB & HTML Payload",
+          status: ttfb < 1500 ? "PASS" : "WARN",
+          detail: `TTFB=${ttfb}ms, HTML=${kb}KB, Cache=${r.headers.get("cache-control") || "none"}`,
+        });
+      } catch (e: any) {
+        checks.push({ name: "Homepage TTFB & HTML Payload", status: "FAIL", detail: e?.message || "Error" });
+      }
+    }
+
+    if (suite === "seo" || suite === "full" || suite === "accessibility") {
+      try {
+        const r = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(8000) });
+        const html = await r.text();
+        const hasTitle = /<title>[^<]+<\/title>/i.test(html);
+        const hasDesc = /<meta\s+name=["']description["']/i.test(html);
+        const hasCanonical = /<link\s+rel=["']canonical["']/i.test(html);
+        const hasOg = /<meta\s+property=["']og:image["']/i.test(html);
+        const hasZoomableViewport = !/user-scalable\s*=\s*no/i.test(html);
+        if (suite === "seo" || suite === "full") {
+          checks.push({
+            name: "SEO Meta (Title, Description, Canonical, OG)",
+            status: hasTitle && hasDesc && hasCanonical && hasOg ? "PASS" : "WARN",
+            detail: `title=${hasTitle}, desc=${hasDesc}, canonical=${hasCanonical}, og:image=${hasOg}`,
+          });
+        }
+        if (suite === "accessibility" || suite === "full") {
+          checks.push({
+            name: "Viewport Zoom & Lang Attribute",
+            status: hasZoomableViewport && /<html[^>]+lang=["']hi["']/i.test(html) ? "PASS" : "WARN",
+            detail: `zoomAllowed=${hasZoomableViewport}`,
+          });
+        }
+      } catch (e: any) {
+        checks.push({ name: "SEO / A11y Scan", status: "FAIL", detail: e?.message || "Error" });
+      }
+    }
+
+    if (suite === "security" || suite === "full") {
+      try {
+        const r = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(8000) });
+        const hsts = Boolean(r.headers.get("strict-transport-security"));
+        const xfo = Boolean(r.headers.get("x-frame-options"));
+        const xcto = Boolean(r.headers.get("x-content-type-options"));
+        checks.push({
+          name: "Security Headers (HSTS, X-Frame-Options, nosniff)",
+          status: hsts && xfo && xcto ? "PASS" : "WARN",
+          detail: `HSTS=${hsts}, XFO=${xfo}, nosniff=${xcto}`,
+        });
+        const rAdmin = await fetch(`${baseUrl}/api/admin/api-keys`, { signal: AbortSignal.timeout(6000) });
+        checks.push({
+          name: "Admin Endpoint Auth Guard (Unauthenticated 401)",
+          status: rAdmin.status === 401 ? "PASS" : "FAIL",
+          detail: `/api/admin/api-keys without token => HTTP ${rAdmin.status}`,
+        });
+      } catch (e: any) {
+        checks.push({ name: "Security Check", status: "FAIL", detail: e?.message || "Error" });
+      }
+    }
+
+    if (suite === "links" || suite === "full") {
+      const publicPaths = ["/", "/studio", "/videos", "/newsroom", "/terms", "/privacy", "/refunds", "/support"];
+      let okCount = 0;
+      for (const p of publicPaths) {
+        try {
+          const r = await fetch(`${baseUrl}${p}`, { signal: AbortSignal.timeout(6000) });
+          if (r.ok) okCount++;
+        } catch {}
+      }
+      checks.push({
+        name: "Public Routes Link Scanner",
+        status: okCount === publicPaths.length ? "PASS" : "WARN",
+        detail: `${okCount}/${publicPaths.length} public routes returned HTTP 200`,
+      });
+    }
+
+    const passedCount = checks.filter((c) => c.status === "PASS").length;
+    const failedCount = checks.filter((c) => c.status === "FAIL").length;
+    const report = {
+      id: `audit_${Date.now()}`,
+      suite,
+      targetUrl: baseUrl,
+      startedAt,
+      completedAt: Date.now(),
+      passedCount,
+      failedCount,
+      totalCount: checks.length,
+      checks,
+    };
+    const history = loadTestingCenterHistory();
+    history.unshift(report);
+    saveTestingCenterHistory(history);
+    return res.json({ success: true, report });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: cleanErrorMessage(err) });
+  } finally {
+    isTestingCenterJobRunning = false;
+  }
+});
+
 app.post("/api/development-mode/notify", async (req, res) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -37414,7 +37735,7 @@ async function startServer() {
           let title = "AI News Maker - स्मार्ट डिजिटल न्यूज़ स्टूडियो";
           let description = "भारत का स्मार्ट डिजिटल न्यूज़ स्टूडियो। ब्रेकिंग न्यूज़ ग्राफिक्स, वीडियो रील्स और ई-पेपर बनाएं।";
           let canonical = `${cleanBase}${req.path === "/" ? "" : req.path}`;
-          let ogImage = `${cleanBase}/assets/ai_news_maker_logo.png?v=2`;
+          let ogImage = `${cleanBase}/assets/og-social-preview.png?v=4`;
           let ogType = "website";
           let extraJsonLd = "";
           let prerenderContent = "";
@@ -37490,7 +37811,7 @@ async function startServer() {
                   }
                   ogImage = cleanThumb;
                 } else {
-                  ogImage = `${cleanBase}/assets/ai_news_maker_logo.png?v=2`;
+                  ogImage = `${cleanBase}/assets/og-social-preview.png?v=4`;
                 }
 
                 ogType = "article";
@@ -37587,8 +37908,8 @@ async function startServer() {
           modified = modified.replace(/<meta\s+property=["']og:title["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:title" content="${title.replace(/"/g, '&quot;')}" />`);
           modified = modified.replace(/<meta\s+property=["']og:description["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:description" content="${description.replace(/"/g, '&quot;')}" />`);
           modified = modified.replace(/<meta\s+property=["']og:url["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:url" content="${canonical}" />`);
-          const imgWidth = ogType === "website" ? "1024" : "1200";
-          const imgHeight = ogType === "website" ? "1024" : "630";
+          const imgWidth = "1200";
+          const imgHeight = "630";
           modified = modified.replace(/<meta\s+property=["']og:image["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:image" content="${ogImage}" />\n    <meta property="og:image:secure_url" content="${ogImage}" />\n    <meta property="og:image:type" content="image/png" />\n    <meta property="og:image:width" content="${imgWidth}" />\n    <meta property="og:image:height" content="${imgHeight}" />\n    <meta property="og:image:alt" content="${title.replace(/"/g, '&quot;')}" />`);
           modified = modified.replace(/<meta\s+property=["']og:type["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:type" content="${ogType}" />`);
           modified = modified.replace(/<meta\s+name=["']twitter:card["']\s+content=["'][^"']*["']\s*\/?>/i, '<meta name="twitter:card" content="summary_large_image" />');
@@ -37608,6 +37929,19 @@ async function startServer() {
           }
           if (verificationMetaTags) {
             modified = modified.replace("</head>", `${verificationMetaTags}\n  </head>`);
+          }
+
+          const isNoIndexRoute =
+            rawPath.startsWith("/admin") ||
+            rawPath.startsWith("/testing") ||
+            rawPath.startsWith("/profile") ||
+            rawPath.startsWith("/drafts") ||
+            Boolean((req as any)._isNotFoundRoute);
+          if (isNoIndexRoute) {
+            modified = modified.replace(
+              /<meta\s+name=["']robots["']\s+content=["'][^"']*["']\s*\/?>/i,
+              '<meta name="robots" content="noindex, nofollow" />'
+            );
           }
 
           if (extraJsonLd) {
@@ -37695,10 +38029,41 @@ async function startServer() {
         if (ext && ext !== ".html") {
           return res.status(404).json({ success: false, error: "Not Found" });
         }
+        const normPath = (req.path || "/").toLowerCase().replace(/\/+$/, "") || "/";
+        const hasValidQueryTarget = Boolean(
+          req.query?.article || req.query?.news || req.query?.newsId || req.query?.articleId || req.query?.tab || req.query?.view
+        );
+        const isKnownPublicSpaPath =
+          normPath === "/" ||
+          normPath === "/index.html" ||
+          normPath === "/home" ||
+          normPath === "/studio" ||
+          normPath === "/generator" ||
+          normPath === "/videos" ||
+          normPath === "/newsroom" ||
+          normPath === "/epaper" ||
+          normPath === "/profile" ||
+          normPath === "/drafts" ||
+          normPath === "/export" ||
+          normPath === "/terms" ||
+          normPath === "/privacy" ||
+          normPath === "/refunds" ||
+          normPath === "/support" ||
+          normPath === "/delete-account" ||
+          normPath === "/account-deletion" ||
+          normPath.startsWith("/news/") ||
+          normPath.startsWith("/article/") ||
+          hasValidQueryTarget;
+
+        if (!isKnownPublicSpaPath) {
+          (req as any)._isNotFoundRoute = true;
+        }
         if (req.path && req.path.startsWith("/admin")) {
           res.setHeader("Cache-Control", "no-cache, must-revalidate");
           res.setHeader("Pragma", "no-cache");
           res.setHeader("Expires", "0");
+        } else if (!isKnownPublicSpaPath) {
+          res.setHeader("Cache-Control", "no-store");
         } else {
           res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
         }
@@ -37721,9 +38086,9 @@ async function startServer() {
             }
           }
           html = injectServerSeoMeta(html, req);
-          return res.status(200).set({ "Content-Type": "text/html" }).send(html);
+          return res.status(isKnownPublicSpaPath ? 200 : 404).set({ "Content-Type": "text/html" }).send(html);
         } catch {
-          return res.sendFile(indexHtmlPath);
+          return res.status(isKnownPublicSpaPath ? 200 : 404).sendFile(indexHtmlPath);
         }
       });
     }
