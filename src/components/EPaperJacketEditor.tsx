@@ -866,10 +866,10 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
                 <span>📰</span>
-                <span>अखबार का कॉलम लेआउट (Justified Format):</span>
+                <span>अखबार का कॉलम लेआउट (समान मार्जिन):</span>
               </label>
               <span className="text-[10px] text-emerald-400 font-semibold bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.5 rounded">
-                100% Justified
+                100% समान कॉलम
               </span>
             </div>
 
@@ -877,7 +877,7 @@ export const EPaperJacketEditor: React.FC<EPaperJacketEditorProps> = ({
               {[
                 {
                   id: '2_equal_cols',
-                  title: '2 समान कॉलम (Continuous)',
+                  title: '2 समान कॉलम',
                   desc: 'पूरी खबर 2 बराबर कॉलम में',
                   icon: '⚖️',
                 },

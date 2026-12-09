@@ -7471,8 +7471,8 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
 
       {/* Admin Raw News Modal */}
       {isRawNewsModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-amber-500/40 rounded-2xl w-full max-w-full sm:max-w-2xl p-4 sm:p-6 shadow-2xl space-y-4 my-2 sm:my-8 max-h-[92vh] flex flex-col">
+        <div className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-sm flex items-start sm:items-center justify-center p-2 pb-20 sm:p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-amber-500/40 rounded-2xl w-full max-w-full sm:max-w-2xl p-3.5 sm:p-6 shadow-2xl space-y-3 sm:space-y-4 my-1 sm:my-8 max-h-[84vh] sm:max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-amber-400" />
@@ -8494,21 +8494,21 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-between pt-3 border-t border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800 shrink-0">
               <button
                 type="button"
                 onClick={() => setRawPreviewMode(!rawPreviewMode)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 sm:px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] sm:text-xs font-bold rounded-xl flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>{rawPreviewMode ? 'प्रीव्यू बंद करें' : 'प्रीव्यू देखें'}</span>
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
                 <button
                   type="button"
                   onClick={() => setIsRawNewsModalOpen(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl cursor-pointer"
+                  className="px-3 sm:px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] sm:text-xs font-bold rounded-xl cursor-pointer shrink-0"
                 >
                   रद्द करें
                 </button>
@@ -8516,10 +8516,10 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
                   type="button"
                   onClick={handleSaveRawNews}
                   disabled={rawSaving}
-                  className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-3.5 sm:px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-[11px] sm:text-xs rounded-xl shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>{rawSaving ? 'सहेज रहे हैं...' : rawStatus === 'Published' ? 'होम फ़ीड पर प्रकाशित करें' : 'रॉ न्यूज़ सुरक्षित करें'}</span>
+                  <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="whitespace-nowrap">{rawSaving ? 'सहेज रहे हैं...' : rawStatus === 'Published' ? 'होम फ़ीड पर प्रकाशित करें' : 'रॉ न्यूज़ सुरक्षित करें'}</span>
                 </button>
               </div>
             </div>

@@ -2760,10 +2760,10 @@ export const InlineAiNewsTools: React.FC<InlineAiNewsToolsProps> = ({
             <button
               type="button"
               onClick={handleApplyToCard}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-neutral-950 font-black text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg active:scale-[0.99] transition-all"
+              className="w-full py-3 px-3 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-neutral-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer shadow-lg active:scale-[0.99] transition-all whitespace-nowrap"
             >
-              <Check className="w-4 h-4" />
-              <span>कार्ड में लागू करें और अगले स्टेप (फोटो) पर जाएं ➔</span>
+              <Check className="w-4 h-4 shrink-0" />
+              <span>कार्ड में लागू करें और आगे बढ़ें ➔</span>
             </button>
 
             <button

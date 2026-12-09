@@ -721,20 +721,15 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
 
   return (
     <div className="p-2.5 sm:p-5 border-t border-slate-800 bg-slate-950/80 space-y-3 sm:space-y-4 text-left overflow-x-clip">
-      {/* Top Header Bar: Studio vs Template Generator */}
+      {/* Top Header Bar: Clean Hindi Header + Desktop Generator Switch */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
         <div>
           <h4 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
             <Newspaper className="w-5 h-5 text-amber-400 shrink-0" />
             <span>WhatsApp एडिशन ई-पेपर स्टूडियो</span>
-            {isAdmin && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-black">
-                ADMIN LIVE
-              </span>
-            )}
           </h4>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            4:5 • 16:9 • 9:16 • 1:1 | कस्टम हेडर/फुटर PNG | रियल-टाइम प्रीव्यू
+            4:5 • 16:9 • 9:16 • 1:1 | कस्टम हेडर व फुटर PNG | रियल-टाइम प्रीव्यू
           </p>
         </div>
 
@@ -749,31 +744,33 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
               <span>⚙️ सेटअप / RNI</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setSubMode('studio')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
-              subMode === 'studio'
-                ? 'bg-amber-400 text-slate-950 shadow-md'
-                : 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
-            }`}
-          >
-            <Newspaper className="w-3.5 h-3.5" />
-            <span>ई-पेपर स्टूडियो</span>
-          </button>
           {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setSubMode('generator')}
-              className={`hidden lg:inline-flex px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition items-center gap-1.5 ${
-                subMode === 'generator'
-                  ? 'bg-purple-500 text-white shadow-md'
-                  : 'bg-slate-900 text-purple-300 border border-purple-500/40 hover:bg-purple-500/20'
-              }`}
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>ई-पेपर जेनरेटर</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setSubMode('studio')}
+                className={`hidden lg:inline-flex px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition items-center gap-1.5 ${
+                  subMode === 'studio'
+                    ? 'bg-amber-400 text-slate-950 shadow-md'
+                    : 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
+                }`}
+              >
+                <Newspaper className="w-3.5 h-3.5" />
+                <span>ई-पेपर स्टूडियो</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubMode('generator')}
+                className={`hidden lg:inline-flex px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition items-center gap-1.5 ${
+                  subMode === 'generator'
+                    ? 'bg-purple-500 text-white shadow-md'
+                    : 'bg-slate-900 text-purple-300 border border-purple-500/40 hover:bg-purple-500/20'
+                }`}
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>ई-पेपर जेनरेटर</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -935,19 +932,41 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
         </form>
       ) : subMode === 'studio' || !isAdmin ? (
         <div className="space-y-4">
-          {/* MOBILE FROZEN HEADER BAR (Compact Preview + Controls + Left-to-Right Scrollable Step Tabs) */}
-          <div className="lg:hidden sticky top-14 z-30 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-2 shadow-2xl">
-            <div className="flex items-start gap-2.5">
-              <div className="w-[114px] sm:w-[132px] shrink-0">
-                <EPaperLiveCanvas card={card} compact={true} />
-                <div className="text-[9px] text-center text-amber-300 font-bold mt-1 truncate">
-                  {ratioDimensionsLabel}
-                </div>
-              </div>
+          {/* MOBILE FROZEN HEADER BAR (Top Size Strip + Ratio-Aware Preview + Steps) */}
+          <div className="lg:hidden sticky top-0 z-40 bg-slate-950 border border-slate-800 rounded-2xl p-2 shadow-2xl space-y-2">
+            {/* 1. Top Row: 4 Compact Size Buttons Left-to-Right */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-slate-800/80">
+              {(
+                [
+                  { id: '4:5', label: '4:5 पोर्ट्रेट' },
+                  { id: '16:9', label: '16:9 वाइड' },
+                  { id: '9:16', label: '9:16 स्टोरी' },
+                  { id: '1:1', label: '1:1 स्क्वायर' },
+                ] as const
+              ).map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => updateCard({ aspectRatio: r.id as AspectRatio })}
+                  className={`flex-1 min-w-[74px] py-1 px-2 rounded-lg text-[10px] font-black cursor-pointer border transition whitespace-nowrap ${
+                    (card.aspectRatio || '4:5') === r.id
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
+                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-600'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
 
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-black text-amber-300 truncate">स्टेप {activeStep}/6</span>
+            {card.aspectRatio === '16:9' || card.aspectRatio === '1:1' ? (
+              /* 16:9 Wide or 1:1 Square -> Full-Width Preview on Top + Horizontal Steps Just Below */
+              <div className="space-y-2">
+                <div className={`mx-auto ${card.aspectRatio === '1:1' ? 'max-w-[235px]' : 'w-full'}`}>
+                  <EPaperLiveCanvas card={card} compact={false} />
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[10px] font-black text-amber-300 truncate">{ratioDimensionsLabel}</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
@@ -955,7 +974,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         setCard(buildSampleTestCard());
                         setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
                       }}
-                      title="प्रीव्यू रीसेट / रीफ्रेश करें"
+                      title="रीसेट करें"
                       className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3" />
@@ -997,51 +1016,106 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     </button>
                   </div>
                 </div>
-
-                <div className="text-[11px] font-bold text-slate-200 truncate">
-                  {STUDIO_STEPS.find((s) => s.id === activeStep)?.label}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={activeStep <= 1}
-                    onClick={() => setActiveStep((prev) => Math.max(1, prev - 1) as any)}
-                    className="flex-1 py-1.5 px-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
-                  >
-                    <ChevronLeft className="w-3 h-3" />
-                    <span>पिछला</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={activeStep >= 6}
-                    onClick={() => setActiveStep((prev) => Math.min(6, prev + 1) as any)}
-                    className="flex-1 py-1.5 px-2 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
-                  >
-                    <span>अगला</span>
-                    <ChevronRight className="w-3 h-3" />
-                  </button>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-800/80">
+                  {STUDIO_STEPS.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setActiveStep(st.id)}
+                      className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[10.5px] font-black transition cursor-pointer ${
+                        activeStep === st.id
+                          ? 'bg-red-600 text-white shadow'
+                          : 'bg-slate-900 text-slate-300 border border-slate-800'
+                      }`}
+                    >
+                      {st.shortLabel}
+                    </button>
+                  ))}
                 </div>
               </div>
-            </div>
+            ) : (
+              /* 4:5 Portrait or 9:16 Story -> ~68% Left Preview + ~32% Right Editor Steps */
+              <div className="flex items-stretch gap-2">
+                <div className="w-[66%] shrink-0 flex flex-col justify-center">
+                  <div className={card.aspectRatio === '9:16' ? 'max-w-[175px] mx-auto w-full' : 'w-full'}>
+                    <EPaperLiveCanvas card={card} compact={false} />
+                  </div>
+                  <div className="text-[9px] text-center text-amber-300 font-bold mt-1 truncate">
+                    {ratioDimensionsLabel}
+                  </div>
+                </div>
 
-            {/* Left-to-Right Scrollable Step Tabs Bar */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 mt-2 border-t border-slate-800/80">
-              {STUDIO_STEPS.map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setActiveStep(st.id)}
-                  className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[10.5px] font-black transition cursor-pointer ${
-                    activeStep === st.id
-                      ? 'bg-red-600 text-white shadow'
-                      : 'bg-slate-900 text-slate-300 border border-slate-800 hover:text-white'
-                  }`}
-                >
-                  {st.shortLabel}
-                </button>
-              ))}
-            </div>
+                <div className="w-[34%] min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCard(buildSampleTestCard());
+                          setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
+                        }}
+                        title="रीसेट करें"
+                        className="flex-1 p-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCard((prev) => ({
+                            ...prev,
+                            headline: '',
+                            epaperHeadline: '',
+                            formattedHeadline: '',
+                            epaperSubHeadline: '',
+                            epaperArticleBody: '',
+                            epaperHighlights: [],
+                            epaperQuoteText: '',
+                            images: { main: '' },
+                            epaperPhotoCaption: '',
+                            epaperPhotoCaption2: '',
+                            epaperPhotoCaption3: '',
+                            epaperAd: prev.epaperAd ? { ...prev.epaperAd, showAd: false } : undefined,
+                            updatedAt: Date.now(),
+                          }));
+                          setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
+                        }}
+                        title="क्लियर करें"
+                        className="flex-1 p-1 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={handleDownloadEpaper}
+                      className="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                    >
+                      {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                      <span>डाउनलोड</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-1 flex-1 flex flex-col justify-center">
+                    {STUDIO_STEPS.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setActiveStep(st.id)}
+                        className={`w-full px-2 py-1.5 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer ${
+                          activeStep === st.id
+                            ? 'bg-red-600 text-white shadow'
+                            : 'bg-slate-900 text-slate-300 border border-slate-800'
+                        }`}
+                      >
+                        {st.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* DESKTOP & MOBILE MAIN WORKSPACE */}
@@ -1195,17 +1269,17 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                           <LayoutTemplate className="w-4 h-4" />
-                          <span>2. ई-पेपर टेम्पलेट चुनें (फिक्स्ड + कस्टम):</span>
+                          <span>2. ई-पेपर टेम्पलेट चुनें (बाएँ-दाएँ स्क्रॉल करें):</span>
                         </span>
                         {loadingTemplates && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="flex lg:grid lg:grid-cols-2 gap-2 overflow-x-auto no-scrollbar pb-1">
                         {userVisibleTemplates.map((tpl) => {
                           const active = card.epaperTemplateId === tpl.id;
                           return (
                             <div
                               key={tpl.id}
-                              className={`p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
+                              className={`min-w-[47%] lg:min-w-0 shrink-0 p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
                                 active
                                   ? 'bg-amber-500/20 border-amber-400 text-amber-100'
                                   : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
