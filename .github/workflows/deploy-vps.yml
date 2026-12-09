@@ -30,7 +30,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" bash -s << 'EOF'
             set -euo pipefail
             cd /var/www/ai-news-maker
-            git checkout -- app/src/main/assets/news_studio/rss.xml app/src/main/assets/news_studio/rss_sources_database.json public/rss.xml public/rss_sources_database.json 2>/dev/null || true
+            git checkout -- generated_web_rss_feeds.json app/src/main/assets/news_studio/rss.xml app/src/main/assets/news_studio/rss_sources_database.json public/rss.xml public/rss_sources_database.json 2>/dev/null || true
             git pull origin main
             npm run build
             pm2 restart ai-news-maker --update-env
