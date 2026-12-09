@@ -41838,7 +41838,7 @@ app.delete("/api/epaper-templates/:id", requireAdminMiddleware, async (req, res)
     return res.status(500).json({ success: false, error: err?.message || "Failed to delete epaper template" });
   }
 });
-var EPAPER_APPROVALS_FILE = import_path2.default.join(DATA_DIR, "epaper_approvals_db.json");
+var EPAPER_APPROVALS_FILE = import_path2.default.join(process.cwd(), "epaper_approvals_db.json");
 function loadEpaperApprovalsLocal() {
   try {
     if (import_fs2.default.existsSync(EPAPER_APPROVALS_FILE)) {

@@ -31704,7 +31704,7 @@ app.delete("/api/epaper-templates/:id", requireAdminMiddleware, async (req, res)
 // ==========================================
 // E-PAPER ONBOARDING & RNI ADMIN APPROVALS
 // ==========================================
-const EPAPER_APPROVALS_FILE = path.join(DATA_DIR, "epaper_approvals_db.json");
+const EPAPER_APPROVALS_FILE = path.join(process.cwd(), "epaper_approvals_db.json");
 
 interface EPaperApprovalRequest {
   id: string;
