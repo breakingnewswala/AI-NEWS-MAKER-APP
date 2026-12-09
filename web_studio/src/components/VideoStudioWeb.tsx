@@ -7616,12 +7616,12 @@ export const VideoStudioWeb: React.FC<VideoStudioWebProps> = ({
               className={
                 isMobileStepFocus
                   ? 'w-full h-[185px] overflow-hidden rounded-xl relative bg-black'
-                  : 'w-full'
+                  : 'w-full flex justify-center'
               }
             >
             <div
               ref={liveCanvasFrameRef}
-              className={`relative w-full ${aspectClass} rounded-2xl overflow-hidden shadow-2xl bg-black border border-neutral-800 flex items-center justify-center group select-none`}
+              className={`relative mx-auto w-full ${aspectClass} rounded-2xl overflow-hidden shadow-2xl bg-black border border-neutral-800 flex items-center justify-center group select-none`}
               style={mobileFocusInnerStyle}
               onClick={isMobileStepFocus ? undefined : togglePlay}
             >

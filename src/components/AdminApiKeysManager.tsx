@@ -196,7 +196,7 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       });
 
       if (res.status === 401) {
-        const healed = await getAdminAuthHeadersAsync().catch(() => ({} as Record<string, string>));
+        const healed = await getAdminAuthHeadersAsync(true).catch(() => ({} as Record<string, string>));
         if (healed?.Authorization) {
           res = await fetch(getApiUrl(apiPath), {
             headers: { ...healed, 'x-admin-email': adminEmail },
@@ -233,10 +233,11 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
       let headers = await getAuthHeaders();
       let res = await fetch(getApiUrl('/api/admin/api-health/status'), { headers });
       if (res.status === 401) {
-        const freshToken = await ensureAuthToken(true);
-        if (freshToken) {
-          headers = { 'Authorization': `Bearer ${freshToken}`, 'x-admin-email': adminEmail };
-          res = await fetch(getApiUrl('/api/admin/api-health/status'), { headers });
+        const healed = await getAdminAuthHeadersAsync(true).catch(() => ({} as Record<string, string>));
+        if (healed?.Authorization) {
+          res = await fetch(getApiUrl('/api/admin/api-health/status'), {
+            headers: { ...healed, 'x-admin-email': adminEmail },
+          });
         }
       }
       if (res.ok) {
@@ -794,10 +795,17 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
           <button
             type="button"
             onClick={async () => {
+              const healed = await getAdminAuthHeadersAsync(true).catch(() => ({} as Record<string, string>));
+              if (healed?.Authorization) {
+                setAuthError(null);
+                fetchKeysData(false, true);
+                fetchHealthStatus();
+                return;
+              }
               const ok = await reauthenticateAdmin();
               if (ok) {
                 setAuthError(null);
-                fetchKeysData();
+                fetchKeysData(false, true);
                 fetchHealthStatus();
               }
             }}

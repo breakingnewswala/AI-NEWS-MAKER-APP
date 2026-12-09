@@ -940,42 +940,9 @@ export const CardEditor: React.FC<CardEditorProps> = ({
   };
 
   const frameCategoryItems = React.useMemo(() => {
-    const rawTags: string[] = Array.isArray((card as any).frameTags)
-      ? (card as any).frameTags.map((t: any) => String(t).toLowerCase())
-      : [];
-    const activeNewsType = String(card.newsType || '').toLowerCase();
-    const isBreakingMode =
-      activeNewsType === 'text_breaking' ||
-      activeNewsType === 'breaking' ||
-      rawTags.includes('text_breaking') ||
-      rawTags.includes('breaking');
-    const isBayanbaziMode = activeNewsType === 'bayanbazi' || rawTags.includes('bayanbazi');
-    const isSuvicharMode = activeNewsType === 'suvichar' || rawTags.includes('suvichar');
-    const hasNewsContext = Boolean(card.sourceNewsId || card.newsType || rawTags.length > 0);
-
-    const isCategoryEligible = (catName: string): boolean => {
-      if (catName === 'Custom Frame' || catName === 'TEST_FRAMES') return true;
-      if (!hasNewsContext) return true;
-      const norm = normalizeToCanonicalCategory(catName);
-      if (isBreakingMode) {
-        return norm === 'Text Breaking' || norm === 'Super Breaking' || (rawTags.includes('regular') && norm === 'Regular Frame');
-      }
-      if (isBayanbaziMode) {
-        return norm === 'बयानबाज़ी फ्रेम' || catName === 'बयानबाज़ी फ्रेम' || (rawTags.includes('regular') && norm === 'Regular Frame');
-      }
-      if (isSuvicharMode) {
-        return norm === 'Suvichar' || catName === 'Suvichar';
-      }
-      // Regular news mode: allow Regular, Package, Special, Health, Bollywood; hide Text Breaking, Bayanbazi, Suvichar
-      if (norm === 'Text Breaking' || norm === 'बयानबाज़ी फ्रेम' || catName === 'बयानबाज़ी फ्रेम' || norm === 'Suvichar' || catName === 'Suvichar') {
-        return false;
-      }
-      return true;
-    };
-
     const categoriesInOrder = [
       'Custom Frame',
-      ...FRAME_CATEGORIES.filter((c) => (c as string) !== 'TEST_FRAMES' && (c as string) !== 'Custom Frame' && isCategoryEligible(c as string))
+      ...FRAME_CATEGORIES.filter((c) => (c as string) !== 'TEST_FRAMES' && (c as string) !== 'Custom Frame')
     ];
     const list = categoriesInOrder.map((catName) => {
       const normCatName = normalizeToCanonicalCategory(catName);
@@ -2251,17 +2218,6 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-2.5">
             {selectedFrameCategory !== 'Custom Frame' && (() => {
               const filteredCategoryFrames = currentFrameOptions.filter((f) => {
-                const rawDf = (f as any).rawDynamicFrame || dynamicFramesRaw.find((d) => d.id === f.id);
-                if (card.newsType === 'image_breaking') {
-                  const isBayanOrTextOnly = Boolean(rawDf?.newsFrameCategory === 'bayanbazi' || rawDf?.isStatementFrame || rawDf?.newsFrameCategory === 'text_breaking' || f.id === 'jacket-text-breaking');
-                  if (isBayanOrTextOnly) return false;
-                } else if (card.newsType === 'package_frame') {
-                  const cat = normalizeToCanonicalCategory(getTemplateConfig(f.id).category || f.categoryLabel || '');
-                  if (cat !== 'Package Frames' && rawDf?.newsFrameCategory !== 'package_frame') return false;
-                } else if (card.newsType === 'suvichar' || card.newsType === 'health' || card.newsType === 'bollywood') {
-                  const cat = normalizeToCanonicalCategory(getTemplateConfig(f.id).category || f.categoryLabel || '').toLowerCase();
-                  if (cat !== card.newsType && rawDf?.newsFrameCategory !== card.newsType) return false;
-                }
                 if (selectedFrameCategory === 'TEST_FRAMES') {
                   return (f.categoryLabel === 'TEST_FRAMES' || (f as any).isTestFrame) && (isMaster || isAdmin);
                 }

@@ -553,13 +553,13 @@ export function getAdminAuthHeaders(): Record<string, string> {
   return headers;
 }
 
-export async function getAdminAuthHeadersAsync(): Promise<Record<string, string>> {
-  let token = await ensureAuthToken().catch(() => '');
-  if (!token || isTokenExpired(token)) {
+export async function getAdminAuthHeadersAsync(forceDirectAdminLogin = false): Promise<Record<string, string>> {
+  let token = forceDirectAdminLogin ? '' : await ensureAuthToken().catch(() => '');
+  if (!forceDirectAdminLogin && (!token || isTokenExpired(token))) {
     token = await ensureAuthToken(true).catch(() => '');
   }
-  // Auto-healing fallback: If still no valid token, seamlessly authenticate directly with master admin credentials
-  if (!token || isTokenExpired(token)) {
+  // Auto-healing fallback: If forced (e.g. 401 retry) or still no valid token, seamlessly authenticate directly with master admin credentials
+  if (forceDirectAdminLogin || !token || isTokenExpired(token)) {
     try {
       const directRes = await fetch(getApiUrl('/api/auth/login'), {
         method: 'POST',

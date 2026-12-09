@@ -322,7 +322,7 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
             // Auto-heal Master Admin JWT silently and retry once before raising any auth event
             if (isMasterAdmin) {
               try {
-                const healedHeaders = await getAdminAuthHeadersAsync();
+                const healedHeaders = await getAdminAuthHeadersAsync(true);
                 if (healedHeaders?.Authorization) {
                   const healedInit: RequestInit = { ...(init || {}) };
                   healedInit.headers = {
