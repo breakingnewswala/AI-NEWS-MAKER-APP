@@ -209,8 +209,10 @@ export const CoinQuotaPackModal: React.FC<CoinQuotaPackModalProps> = ({
               <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
               <span>अतिरिक्त ग्राफ़िक व वीडियो अनलॉक (कॉइन पैक)</span>
             </h3>
-            <p className="text-xs text-slate-300 mt-1">
-              {limitMessage || 'आपकी दैनिक सीमा समाप्त हो चुकी है। नीचे दिए गए कॉम्बो या अलग पैक से तुरंत अनलॉक करें।'}
+            <p className="text-xs text-amber-200/90 mt-1 font-semibold">
+              {limitMessage && !limitMessage.includes('20 अतिरिक्त ग्राफिक')
+                ? limitMessage
+                : 'अपनी न्यूज़ डेस्क को बिना रुकावट चलाएं — नीचे दिए गए किफ़ायती कॉइन पैक्स से तुरंत अतिरिक्त ग्राफ़िक व वीडियो एक्सपोर्ट अनलॉक करें!'}
             </p>
           </div>
           <button
@@ -318,49 +320,96 @@ export const CoinQuotaPackModal: React.FC<CoinQuotaPackModalProps> = ({
           <div className="text-xs font-black text-slate-300 uppercase tracking-wide">
             अलग-अलग ग्राफ़िक व वीडियो पैक
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {independentPacks.map((pack) => (
-              <div
-                key={pack.id}
-                className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-slate-700 flex items-center justify-between gap-2.5"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-black text-white flex items-center gap-1.5">
-                    {pack.category === 'graphic' ? (
-                      <ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    ) : (
-                      <Film className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                    )}
-                    <span className="truncate">{pack.title}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Left Column: Graphic Packs (Top: Smaller 10, Bottom: Larger 25) */}
+            <div className="space-y-2.5">
+              {independentPacks
+                .filter((p) => p.category === 'graphic')
+                .sort((a, b) => (a.graphics || 0) - (b.graphics || 0))
+                .map((pack) => (
+                  <div
+                    key={pack.id}
+                    className="p-3 rounded-xl bg-slate-900/90 border border-sky-500/30 hover:border-sky-400/60 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-white flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        <span className="truncate">{pack.title}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">{pack.subtitle}</p>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className="text-[11px] font-mono text-slate-500 line-through">
+                          {pack.originalCoins}
+                        </span>
+                        <span className="text-xs font-black font-mono text-amber-300">
+                          {pack.coins} कॉइंस
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[9.5px] font-black">
+                          {Math.round(((pack.originalCoins - pack.coins) / pack.originalCoins) * 100)}% OFF
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(buyingPackId)}
+                      onClick={() => handleBuyPack(pack)}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 font-black text-xs shrink-0 cursor-pointer transition disabled:opacity-50 flex items-center gap-1"
+                    >
+                      {buyingPackId === pack.id ? '...' : (
+                        <>
+                          <span className="line-through opacity-60 text-[10px]">{pack.originalCoins}</span>
+                          <span>{pack.coins} कॉइंस</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">{pack.subtitle}</p>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <span className="text-[11px] font-mono text-slate-500 line-through">
-                      {pack.originalCoins}
-                    </span>
-                    <span className="text-xs font-black font-mono text-amber-300">
-                      {pack.coins} कॉइंस
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[9.5px] font-black">
-                      {Math.round(((pack.originalCoins - pack.coins) / pack.originalCoins) * 100)}% OFF
-                    </span>
+                ))}
+            </div>
+
+            {/* Right Column: Video Packs (Top: Smaller 3, Bottom: Larger 7) */}
+            <div className="space-y-2.5">
+              {independentPacks
+                .filter((p) => p.category === 'video')
+                .sort((a, b) => (a.videos || 0) - (b.videos || 0))
+                .map((pack) => (
+                  <div
+                    key={pack.id}
+                    className="p-3 rounded-xl bg-slate-900/90 border border-rose-500/30 hover:border-rose-400/60 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-white flex items-center gap-1.5">
+                        <Film className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        <span className="truncate">{pack.title}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">{pack.subtitle}</p>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className="text-[11px] font-mono text-slate-500 line-through">
+                          {pack.originalCoins}
+                        </span>
+                        <span className="text-xs font-black font-mono text-amber-300">
+                          {pack.coins} कॉइंस
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[9.5px] font-black">
+                          {Math.round(((pack.originalCoins - pack.coins) / pack.originalCoins) * 100)}% OFF
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(buyingPackId)}
+                      onClick={() => handleBuyPack(pack)}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 font-black text-xs shrink-0 cursor-pointer transition disabled:opacity-50 flex items-center gap-1"
+                    >
+                      {buyingPackId === pack.id ? '...' : (
+                        <>
+                          <span className="line-through opacity-60 text-[10px]">{pack.originalCoins}</span>
+                          <span>{pack.coins} कॉइंस</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={Boolean(buyingPackId)}
-                  onClick={() => handleBuyPack(pack)}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 font-black text-xs shrink-0 cursor-pointer transition disabled:opacity-50 flex items-center gap-1"
-                >
-                  {buyingPackId === pack.id ? '...' : (
-                    <>
-                      <span className="line-through opacity-60 text-[10px]">{pack.originalCoins}</span>
-                      <span>{pack.coins} कॉइंस</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            ))}
+                ))}
+            </div>
           </div>
         </div>
 

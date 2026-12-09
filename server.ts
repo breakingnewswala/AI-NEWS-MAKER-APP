@@ -8536,32 +8536,24 @@ function checkUserAccess(userEmailOrUid?: string): { allowed: boolean; status?: 
     };
   }
 
-  if (match.tier === 'basic') {
-    const startTs = match.trialStartedAt || match.createdAt || Date.now();
-    const maxEnds = startTs + TRIAL_DURATION_MS;
-    const trialEnds = Math.min(match.trialEndsAt || maxEnds, maxEnds);
-    if (Date.now() >= trialEnds || match.isTrialExpired) {
-      return {
-        allowed: false,
-        status: 403,
-        error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान अपग्रेड करें।",
-        trialExpired: true
-      };
-    }
-  } else {
-    const expTs = Number((match as any).expiresAt || 0);
-    const isPaidExpired = Boolean((match as any).isPlanExpired) || (expTs > 0 && Date.now() >= expTs);
-    if (isPaidExpired) {
-      return {
-        allowed: false,
-        status: 403,
-        error: "आपका पैकेज प्लान समाप्त (Expired) हो चुका है। कृपया आगे उपयोग के लिए प्लान रिचार्ज करें।",
-        trialExpired: true
-      };
-    }
+  const tf = computeTrialFields(match);
+  if (tf.hasActivePaidPlan || tf.isTrialActive) {
+    return { allowed: true };
   }
-
-  return { allowed: true };
+  if (match.tier === 'basic' && !match.hasActivePaidPlan) {
+    return {
+      allowed: false,
+      status: 403,
+      error: "आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान अपग्रेड करें।",
+      trialExpired: true,
+    };
+  }
+  return {
+    allowed: false,
+    status: 403,
+    error: "आपका पैकेज प्लान समाप्त (Expired) हो चुका है। कृपया आगे उपयोग के लिए प्लान रिचार्ज करें।",
+    trialExpired: true,
+  };
 }
 
 function extractUserIdentifier(req: express.Request): string | undefined {
@@ -36850,7 +36842,7 @@ app.post("/api/verify-download-entitlement", async (req, res) => {
       }
 
       return res.status(403).json({
-        error: "आपकी आज की ग्राफिक डाउनलोड सीमा पूरी हो चुकी है। कृपया अगली दैनिक सीमा रीसेट होने तक प्रतीक्षा करें या ₹99 में 20 अतिरिक्त ग्राफिक अनलॉक करें।",
+        error: "अपनी न्यूज़ डेस्क को बिना रुकावट चलाएं — नीचे दिए गए किफ़ायती कॉइन पैक्स से तुरंत अतिरिक्त ग्राफ़िक व वीडियो एक्सपोर्ट अनलॉक करें!",
         message: "आज का आपका दैनिक ग्राफिक डाउनलोड कोटा समाप्त हो गया है।",
         quotaExceeded: true,
         maxAllowed,

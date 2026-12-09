@@ -2803,6 +2803,17 @@ export default function App() {
   const [showPackagePurchaseModal, setShowPackagePurchaseModal] = useState<boolean>(false);
   const [dismissedExpiredModal, setDismissedExpiredModal] = useState<boolean>(false);
   const [graphicQuotaModal, setGraphicQuotaModal] = useState<{ open: boolean; message: string; formatOverride?: 'png' | 'jpeg' } | null>(null);
+
+  useEffect(() => {
+    const handleOpenGraphicQuotaModal = (e: any) => {
+      setGraphicQuotaModal({
+        open: true,
+        message: e?.detail?.message || 'अपनी न्यूज़ डेस्क को बिना रुकावट चलाएं — नीचे दिए गए किफ़ायती कॉइन पैक्स से तुरंत अतिरिक्त ग्राफ़िक व वीडियो एक्सपोर्ट अनलॉक करें!',
+      });
+    };
+    window.addEventListener('open_graphic_quota_modal', handleOpenGraphicQuotaModal);
+    return () => window.removeEventListener('open_graphic_quota_modal', handleOpenGraphicQuotaModal);
+  }, []);
   const [packageModalOptions, setPackageModalOptions] = useState<{ minRequiredTier?: string; hideCurrentAndLower?: boolean }>({});
   const [unlockedStudioFrameIds, setUnlockedStudioFrameIds] = useState<string[]>([]);
 

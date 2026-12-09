@@ -1513,7 +1513,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
             : 10;
       const currentRemaining = dailyQuotaStatus?.remainingToday !== undefined ? dailyQuotaStatus.remainingToday : defaultMax;
       if (!dailyQuotaStatus?.unlimited && currentRemaining <= 0) {
-        showAppWarning('आज की ग्राफिक निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।', 'दैनिक सीमा');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('open_graphic_quota_modal', {
+            detail: { message: 'अपनी न्यूज़ डेस्क को बिना रुकावट चलाएं — नीचे दिए गए किफ़ायती कॉइन पैक्स से तुरंत अतिरिक्त ग्राफ़िक व वीडियो एक्सपोर्ट अनलॉक करें!' }
+          }));
+        } else {
+          showAppWarning('आज की ग्राफिक निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या कॉइन पैक अनलॉक करें।', 'दैनिक सीमा');
+        }
         return;
       }
     } catch (guardErr) {
@@ -1573,9 +1579,13 @@ export const HomeScreenWeb: React.FC<HomeScreenWebProps> = ({
       const data = await res.json();
       if (res.status === 403 || data.exhausted || data.trialExpired) {
         fetchDownloadStatus();
-        showAppWarning(data.error || 'आज की ग्राफिक निर्माण दैनिक सीमा समाप्त हो चुकी है। कृपया कल पुनः प्रयास करें या प्लान अपग्रेड करें।', data.trialExpired ? 'ट्रायल समाप्त' : 'दैनिक सीमा');
         if (data.trialExpired || data.requiresUpgrade) {
+          showAppWarning(data.error || 'आपका प्लान/ट्रायल समाप्त हो चुका है। कृपया पैकेज सब्सक्राइब करें।', 'ट्रायल समाप्त');
           window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
+        } else {
+          window.dispatchEvent(new CustomEvent('open_graphic_quota_modal', {
+            detail: { message: data.error || 'अपनी न्यूज़ डेस्क को बिना रुकावट चलाएं — नीचे दिए गए किफ़ायती कॉइन पैक्स से तुरंत अतिरिक्त ग्राफ़िक व वीडियो एक्सपोर्ट अनलॉक करें!' }
+          }));
         }
         return;
       }

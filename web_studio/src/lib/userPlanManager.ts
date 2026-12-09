@@ -3008,7 +3008,7 @@ export function isUserActionAllowed(
   if (sub.isBlocked) {
     return { allowed: false, reason: 'आपका खाता व्यवस्थापक (Admin) द्वारा ब्लॉक कर दिया गया है। सहायता डेस्क से संपर्क करें।' };
   }
-  if (sub.tier === 'basic' && (sub.isTrialExpired || (sub.daysRemaining !== undefined && sub.daysRemaining <= 0))) {
+  if (!sub.hasActivePaidPlan && sub.tier === 'basic' && (sub.isTrialExpired || (sub.daysRemaining !== undefined && sub.daysRemaining <= 0))) {
     return { allowed: false, reason: 'आपका 3-दिवसीय VIP DESK फ्री ट्रायल समाप्त हो चुका है। कृपया आगे उपयोग के लिए प्लान चुनें।' };
   }
   if (
