@@ -108,6 +108,7 @@ const VideosScreenWeb = lazyWithRetry(() => import('./components/VideosScreenWeb
 const ProfileScreenWeb = lazyWithRetry(() => import('./components/ProfileScreenWeb').then((m) => ({ default: m.ProfileScreenWeb })), 'ProfileScreenWeb');
 const NewsroomScreenWeb = lazyWithRetry(() => import('./components/NewsroomScreenWeb').then((m) => ({ default: m.NewsroomScreenWeb })), 'NewsroomScreenWeb');
 const EPaperStudioModule = lazyWithRetry(() => import('./components/EPaperStudioModule').then((m) => ({ default: m.EPaperStudioModule })), 'EPaperStudioModule');
+const DynamicFrameGeneratorModal = lazyWithRetry(() => import('./components/DynamicFrameGeneratorModal').then((m) => ({ default: m.DynamicFrameGeneratorModal })), 'DynamicFrameGeneratorModal');
 import { addProjectToHistory } from './lib/projectHistoryManager';
 const TermsPage = lazyWithRetry(() => import('./components/TermsPage').then((m) => ({ default: m.TermsPage })), 'TermsPage');
 const PrivacyPolicyPage = lazyWithRetry(() => import('./components/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })), 'PrivacyPolicyPage');
@@ -130,6 +131,7 @@ import {
 } from './lib/notificationManager';
 import {
   isUserAdmin,
+  isUserMasterAdmin,
   setAdminSystemMode,
   getAdminSystemMode,
   getAdminTestPlanTier,
@@ -2085,6 +2087,8 @@ export default function App() {
     } catch {}
     return 'graphic';
   });
+  const [photoStudioSubMode, setPhotoStudioSubMode] = useState<'studio' | 'generator'>('studio');
+  const [videoStudioSubMode, setVideoStudioSubMode] = useState<'studio' | 'generator'>('studio');
   const [pendingEpaperPost, setPendingEpaperPost] = useState<any | null>(() => {
     try {
       const raw = localStorage.getItem('epaper_pending_post');
@@ -4868,6 +4872,7 @@ export default function App() {
           category: post.categoryName,
           summary: post.summary || '',
           newsType: post.newsType,
+          frameTags: Array.isArray((post as any).frameTags) ? (post as any).frameTags : undefined,
           subHeadline: (post as any).subHeadline || post.subheadline || (isSuvicharPost ? ((post as any).thoughtQuote || '') : '') || ((post.newsType === 'package_frame' && post.speakerName) ? `${post.speakerName}${post.speakerDesignation ? ` · ${post.speakerDesignation}` : ''}` : ''),
           speakerName: post.speakerName || '',
           speakerDesignation: post.speakerDesignation || '',
@@ -6229,6 +6234,7 @@ export default function App() {
                   <EPaperStudioModule
                     currentUser={currentUser}
                     isAdmin={isUserAdmin(currentUser)}
+                    isMasterAdmin={isUserMasterAdmin(currentUser)}
                     initialPost={pendingEpaperPost}
                   />
                 </Suspense>
@@ -6236,7 +6242,62 @@ export default function App() {
             </ErrorBoundary>
           ) : studioMode === 'video' ? (
             <ErrorBoundary fallbackTitle="वीडियो स्टूडियो लोड करने में समस्या आई">
-              <div className="w-full">
+              <div className="w-full space-y-3">
+                {isUserMasterAdmin(currentUser) && (
+                  <div className="max-w-[1560px] mx-auto flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
+                    <div className="flex items-center gap-2 text-xs font-black text-white">
+                      <Film className="w-4 h-4 text-red-400" />
+                      <span>वीडियो न्यूज़ स्टूडियो</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
+                        Master Admin
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setVideoStudioSubMode('studio')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+                          videoStudioSubMode === 'studio'
+                            ? 'bg-amber-400 text-slate-950 shadow-md'
+                            : 'bg-slate-950 text-slate-300 border border-slate-700 hover:text-white'
+                        }`}
+                      >
+                        <Film className="w-3.5 h-3.5" />
+                        <span>वीडियो न्यूज़ स्टूडियो</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVideoStudioSubMode('generator')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+                          videoStudioSubMode === 'generator'
+                            ? 'bg-indigo-600 text-white shadow-md'
+                            : 'bg-slate-950 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/20'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>वीडियो फ्रेम जनरेटर</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {isUserMasterAdmin(currentUser) && videoStudioSubMode === 'generator' ? (
+                  <div className="max-w-[1560px] mx-auto">
+                    <Suspense fallback={<div className="w-full h-80 flex items-center justify-center text-amber-400 text-xs font-bold">वीडियो फ्रेम जनरेटर लोड हो रहा है...</div>}>
+                      <DynamicFrameGeneratorModal
+                        isOpen={true}
+                        inline={true}
+                        initialMode="video"
+                        currentUser={currentUser}
+                        onClose={() => setVideoStudioSubMode('studio')}
+                        onFramePublished={() => {
+                          window.dispatchEvent(new CustomEvent('dynamic_frames_updated'));
+                          window.dispatchEvent(new CustomEvent('template_plans_updated'));
+                          setVideoStudioSubMode('studio');
+                        }}
+                      />
+                    </Suspense>
+                  </div>
+                ) : (
                 <Suspense
                   fallback={
                     <div className="w-full h-96 flex flex-col items-center justify-center gap-3 bg-slate-950/80 rounded-2xl border border-slate-800 text-amber-400">
@@ -6256,10 +6317,67 @@ export default function App() {
                     onMobileFocusDownloadChange={setIsVideoStudioFocusedDownload}
                   />
                 </Suspense>
+                )}
               </div>
             </ErrorBoundary>
           ) : (
             <ErrorBoundary fallbackTitle="ग्राफिक स्टूडियो लोड करने में समस्या आई">
+              <>
+              {isUserMasterAdmin(currentUser) && (
+                <div className="max-w-[1560px] mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 shadow-lg">
+                  <div className="flex items-center gap-2 text-xs font-black text-white">
+                    <Palette className="w-4 h-4 text-amber-400" />
+                    <span>फोटो न्यूज़ स्टूडियो</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
+                      Master Admin
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPhotoStudioSubMode('studio')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+                        photoStudioSubMode === 'studio'
+                          ? 'bg-amber-400 text-slate-950 shadow-md'
+                          : 'bg-slate-950 text-slate-300 border border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      <Palette className="w-3.5 h-3.5" />
+                      <span>फोटो न्यूज़ स्टूडियो</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhotoStudioSubMode('generator')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition flex items-center gap-1.5 ${
+                        photoStudioSubMode === 'generator'
+                          ? 'bg-amber-500 text-slate-950 shadow-md'
+                          : 'bg-slate-950 text-amber-300 border border-amber-500/40 hover:bg-amber-500/20'
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>फोटो फ्रेम जनरेटर</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+              {isUserMasterAdmin(currentUser) && photoStudioSubMode === 'generator' ? (
+                <div className="max-w-[1560px] mx-auto">
+                  <Suspense fallback={<div className="w-full h-80 flex items-center justify-center text-amber-400 text-xs font-bold">फोटो फ्रेम जनरेटर लोड हो रहा है...</div>}>
+                    <DynamicFrameGeneratorModal
+                      isOpen={true}
+                      inline={true}
+                      initialMode="photo"
+                      currentUser={currentUser}
+                      onClose={() => setPhotoStudioSubMode('studio')}
+                      onFramePublished={() => {
+                        window.dispatchEvent(new CustomEvent('dynamic_frames_updated'));
+                        window.dispatchEvent(new CustomEvent('template_plans_updated'));
+                        setPhotoStudioSubMode('studio');
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              ) : (
               <>
               {/* ============================================================== */}
               {/* 1. MOBILE & TABLET RESPONSIVE WORKSPACE (xl:hidden) */}
@@ -6972,6 +7090,8 @@ export default function App() {
                   </div>
                 </div>
               </div>
+              </>
+              )}
               </>
             </ErrorBoundary>
           )}

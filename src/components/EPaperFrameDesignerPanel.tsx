@@ -1,0 +1,1094 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Image as ImageIcon,
+  Loader2,
+  Move,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Type,
+  Users,
+} from 'lucide-react';
+import { getApiUrl, getAuthHeaders } from '../lib/apiConfig';
+
+export const EPAPER_FRAME_CATEGORIES = [
+  { id: 'classic_epaper', label: '📰 क्लासिक अखबार', desc: 'पारंपरिक 2-कॉलम अखबार कटिंग' },
+  { id: 'inset_highlights', label: '📌 मुख्य बिंदु इनसेट', desc: 'मुख्य बिंदु बॉक्स व बुलेट्स' },
+  { id: 'story_edition', label: '📱 स्टोरी एडिशन', desc: '9:16 WhatsApp व इंस्टा स्टोरी' },
+  { id: 'digest_square', label: '🗞️ डाइजेस्ट फ्रेम', desc: '1:1 स्क्वायर न्यूज़ डाइजेस्ट' },
+  { id: 'breaking_bulletin', label: '🚨 ब्रेकिंग बुलेटिन', desc: '16:9 वाइड या विशेष बुलेटिन' },
+  { id: 'custom_edition', label: '✨ कस्टम एडिशन', desc: 'ब्रांडेड/कस्टम यूज़र एडिशन' },
+] as const;
+
+export type EpaperRatio = '4:5' | '16:9' | '9:16' | '1:1';
+
+export type EpaperMarkKey =
+  | 'logo'
+  | 'date'
+  | 'rni'
+  | 'suvichar'
+  | 'headline'
+  | 'subheadline'
+  | 'body'
+  | 'photo1'
+  | 'photo2'
+  | 'photo3'
+  | 'website'
+  | 'social';
+
+export interface EpaperElementMark {
+  enabled: boolean;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  fontSize?: number;
+  textColor?: string;
+  align?: 'left' | 'center' | 'right';
+}
+
+export interface PerRatioEpaperConfig {
+  headerHeightPct: number;
+  footerHeightPct: number;
+  safeMarginPx: number;
+  customHeaderUrl: string;
+  customFooterUrl: string;
+  defaultHeaderStyle: string;
+  defaultFooterStyle: string;
+  showDate: boolean;
+  showRni: boolean;
+  headlineFontSize: number;
+  subheadlineFontSize: number;
+  bodyFontSize: number;
+  headlineColor: string;
+  accentColor: string;
+  elementMarks: Record<EpaperMarkKey, EpaperElementMark>;
+}
+
+const NEWSPAPER_HEADER_PRESETS = [
+  { id: 'classic_masthead', label: '1. दैनिक समाचार क्लासिक मास्टहेड' },
+  { id: 'bureau_edition', label: '2. राष्ट्रीय ब्यूरो व RNI मास्टहेड' },
+  { id: 'breaking_bulletin', label: '3. ब्रेकिंग न्यूज़ विशेष एडिशन' },
+];
+
+const NEWSPAPER_FOOTER_PRESETS = [
+  { id: 'newspaper_rni_social', label: '1. क्लासिक RNI + सोशल मीडिया पट्टी' },
+  { id: 'daily_page_footer', label: '2. दैनिक पृष्ठ संख्या + संपर्क फुटर' },
+  { id: 'whatsapp_reader_bar', label: '3. WhatsApp एडिशन रीडर बार' },
+];
+
+export function buildDefaultMarksForRatio(ratio: EpaperRatio): Record<EpaperMarkKey, EpaperElementMark> {
+  const isWide = ratio === '16:9';
+  const isStory = ratio === '9:16';
+  return {
+    logo: { enabled: true, label: 'लोगो (Logo)', x: 3, y: 2, width: isWide ? 14 : 18, height: isStory ? 6 : 8, color: '#f59e0b' },
+    rni: { enabled: true, label: 'RNI नंबर', x: isWide ? 19 : 23, y: 2, width: 26, height: 4, color: '#f43f5e' },
+    date: { enabled: true, label: 'दिनांक (Date)', x: 72, y: 2, width: 24, height: 5, color: '#38bdf8' },
+    suvichar: { enabled: true, label: 'सुविचार', x: 8, y: isStory ? 9 : 12, width: 84, height: 4, color: '#a855f7' },
+    headline: {
+      enabled: true,
+      label: 'मुख्य हेडिंग (Headline)',
+      x: 5,
+      y: isStory ? 14 : 17,
+      width: 90,
+      height: isWide ? 13 : 10,
+      color: '#ef4444',
+      fontSize: isWide ? 34 : isStory ? 38 : 36,
+      textColor: '#111827',
+      align: 'left',
+    },
+    subheadline: {
+      enabled: true,
+      label: 'उप-शीर्षक (Subhead)',
+      x: 5,
+      y: isWide ? 31 : isStory ? 25 : 28,
+      width: 90,
+      height: 5,
+      color: '#6366f1',
+      fontSize: 18,
+      textColor: '#374151',
+      align: 'left',
+    },
+    photo1: {
+      enabled: true,
+      label: 'फोटो 1',
+      x: 5,
+      y: isWide ? 38 : isStory ? 31 : 35,
+      width: isWide ? 38 : 44,
+      height: isWide ? 46 : 24,
+      color: '#06b6d4',
+    },
+    photo2: { enabled: false, label: 'फोटो 2', x: 52, y: 35, width: 42, height: 24, color: '#8b5cf6' },
+    photo3: { enabled: false, label: 'फोटो 3', x: 5, y: 61, width: 42, height: 20, color: '#f97316' },
+    body: {
+      enabled: true,
+      label: 'खबर कॉलम (Body Text)',
+      x: isWide ? 45 : 51,
+      y: isWide ? 38 : 35,
+      width: isWide ? 50 : 44,
+      height: isWide ? 48 : 52,
+      color: '#14b8a6',
+      fontSize: 15,
+      textColor: '#1f2937',
+      align: 'left',
+    },
+    website: { enabled: true, label: 'वेबसाइट', x: 5, y: 94, width: 38, height: 4, color: '#10b981' },
+    social: { enabled: true, label: 'सोशल (@)', x: 56, y: 94, width: 39, height: 4, color: '#ec4899' },
+  };
+}
+
+function buildDefaultRatioConfig(ratio: EpaperRatio): PerRatioEpaperConfig {
+  return {
+    headerHeightPct: ratio === '9:16' ? 9 : ratio === '16:9' ? 12 : 11,
+    footerHeightPct: ratio === '9:16' ? 5 : 6,
+    safeMarginPx: ratio === '16:9' ? 40 : 50,
+    customHeaderUrl: '',
+    customFooterUrl: '',
+    defaultHeaderStyle: 'classic_masthead',
+    defaultFooterStyle: 'newspaper_rni_social',
+    showDate: true,
+    showRni: true,
+    headlineFontSize: ratio === '16:9' ? 34 : 36,
+    subheadlineFontSize: 18,
+    bodyFontSize: 15,
+    headlineColor: '#111827',
+    accentColor: '#b91c1c',
+    elementMarks: buildDefaultMarksForRatio(ratio),
+  };
+}
+
+interface EPaperFrameDesignerPanelProps {
+  initialTemplate?: any | null;
+  onPublished?: (template: any) => void;
+}
+
+export const EPaperFrameDesignerPanel: React.FC<EPaperFrameDesignerPanelProps> = ({
+  initialTemplate = null,
+  onPublished,
+}) => {
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [name, setName] = useState<string>(initialTemplate?.name || '');
+  const [description, setDescription] = useState<string>(initialTemplate?.description || '');
+  const [category, setCategory] = useState<string>(initialTemplate?.category || 'classic_epaper');
+  const [activeRatio, setActiveRatio] = useState<EpaperRatio>(
+    (initialTemplate?.aspectRatio as EpaperRatio) || '4:5'
+  );
+  const [epaperTheme, setEpaperTheme] = useState<'subtle-cream' | 'pure-white'>(
+    initialTemplate?.epaperTheme === 'pure-white' ? 'pure-white' : 'subtle-cream'
+  );
+  const [epaperFont, setEpaperFont] = useState<
+    'serif-traditional' | 'serif-martel' | 'sans-modern' | 'baloo'
+  >(initialTemplate?.epaperFontFamily || 'serif-traditional');
+  const [storyLayout, setStoryLayout] = useState<
+    '2_equal_cols' | 'story_with_highlights' | '2_cols_with_quote' | '2_cols_with_highlights'
+  >(initialTemplate?.epaperStoryLayout || '2_equal_cols');
+  const [photoLayout, setPhotoLayout] = useState<string>(initialTemplate?.epaperPhotoLayout || '1_top');
+  const [dropCap, setDropCap] = useState<boolean>(initialTemplate?.epaperDropCap !== false);
+  const [rniNumber, setRniNumber] = useState<string>(initialTemplate?.rniNumber || 'RNI: MPHIN/2026/001');
+  const [suvicharText, setSuvicharText] = useState<string>(
+    initialTemplate?.suvicharText || 'सत्यमेव जयते • निष्पक्ष व विश्वसनीय पत्रकारिता'
+  );
+
+  const [perRatioConfigs, setPerRatioConfigs] = useState<Record<EpaperRatio, PerRatioEpaperConfig>>(() => {
+    const base: Record<EpaperRatio, PerRatioEpaperConfig> = {
+      '4:5': buildDefaultRatioConfig('4:5'),
+      '16:9': buildDefaultRatioConfig('16:9'),
+      '9:16': buildDefaultRatioConfig('9:16'),
+      '1:1': buildDefaultRatioConfig('1:1'),
+    };
+    if (initialTemplate?.perRatioConfigs) {
+      (['4:5', '16:9', '9:16', '1:1'] as EpaperRatio[]).forEach((r) => {
+        if (initialTemplate.perRatioConfigs[r]) {
+          base[r] = {
+            ...base[r],
+            ...initialTemplate.perRatioConfigs[r],
+            elementMarks: {
+              ...base[r].elementMarks,
+              ...(initialTemplate.perRatioConfigs[r].elementMarks || {}),
+            },
+          };
+        }
+      });
+    }
+    return base;
+  });
+
+  const [selectedMarkKey, setSelectedMarkKey] = useState<EpaperMarkKey>('headline');
+  const [assignedPlanTier, setAssignedPlanTier] = useState<string>(initialTemplate?.assignedPlanTier || '');
+  const [assignedEmail, setAssignedEmail] = useState<string>(initialTemplate?.assignedToEmail || '');
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userPlanFilter, setUserPlanFilter] = useState<'all' | 'basic' | 'advance' | 'professional' | 'ultra'>('all');
+
+  const [rawScript, setRawScript] = useState('');
+  const [aiPreviewHeadline, setAiPreviewHeadline] = useState('शहर में प्रशासन की बड़ी कार्रवाई, अतिक्रमण हटाने चला विशेष अभियान');
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    fetch(getApiUrl('/api/users'), { headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((d) => {
+        const list = Array.isArray(d) ? d : Array.isArray(d?.users) ? d.users : [];
+        setAllUsers(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  const ratioCfg = perRatioConfigs[activeRatio];
+
+  const updateRatioCfg = (patch: Partial<PerRatioEpaperConfig>) => {
+    setPerRatioConfigs((prev) => ({
+      ...prev,
+      [activeRatio]: { ...prev[activeRatio], ...patch },
+    }));
+  };
+
+  const updateMark = (key: EpaperMarkKey, patch: Partial<EpaperElementMark>) => {
+    setPerRatioConfigs((prev) => ({
+      ...prev,
+      [activeRatio]: {
+        ...prev[activeRatio],
+        elementMarks: {
+          ...prev[activeRatio].elementMarks,
+          [key]: { ...prev[activeRatio].elementMarks[key], ...patch },
+        },
+      },
+    }));
+  };
+
+  const handlePngUpload = (e: React.ChangeEvent<HTMLInputElement>, target: 'header' | 'footer') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth || 0;
+        const h = img.naturalHeight || 1;
+        const expectedW = activeRatio === '16:9' ? 1920 : 1080;
+        const aspect = w / h;
+        const minR = target === 'header' ? (activeRatio === '16:9' ? 7 : 3) : (activeRatio === '16:9' ? 10 : 5);
+        if (aspect < minR || w < Math.round(expectedW * 0.55)) {
+          setStatusMsg(
+            `⚠️ ${activeRatio} के लिए अपलोड की गई ${target === 'header' ? 'हेडर' : 'फुटर'} इमेज (${w}×${h} px) छोटी या अनुपात से बाहर है। अनुशंसित चौड़ाई: ${expectedW} px.`
+          );
+        } else {
+          setStatusMsg(null);
+        }
+      };
+      img.src = dataUrl;
+      if (target === 'header') updateRatioCfg({ customHeaderUrl: dataUrl });
+      else updateRatioCfg({ customFooterUrl: dataUrl });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const copyHeaderFooterToAllRatios = () => {
+    const src = perRatioConfigs[activeRatio];
+    setPerRatioConfigs((prev) => {
+      const next = { ...prev };
+      (['4:5', '16:9', '9:16', '1:1'] as EpaperRatio[]).forEach((r) => {
+        next[r] = {
+          ...next[r],
+          customHeaderUrl: src.customHeaderUrl,
+          customFooterUrl: src.customFooterUrl,
+          defaultHeaderStyle: src.defaultHeaderStyle,
+          defaultFooterStyle: src.defaultFooterStyle,
+          showDate: src.showDate,
+          showRni: src.showRni,
+        };
+      });
+      return next;
+    });
+    setStatusMsg('✅ हेडर/फुटर डिज़ाइन सभी साइज़ (4:5, 16:9, 9:16, 1:1) पर लागू किया गया');
+  };
+
+  const handleAiTest = async () => {
+    if (!rawScript.trim()) {
+      setStatusMsg('⚠️ कृपया पहले कोई रॉ खबर या प्रेस नोट पेस्ट करें');
+      return;
+    }
+    setIsGeneratingAi(true);
+    try {
+      const resp = await fetch(getApiUrl('/api/process-epaper-pressnote'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ rawText: rawScript.trim() }),
+      });
+      const data = await resp.json();
+      if (data?.success && data?.data?.headline) {
+        setAiPreviewHeadline(data.data.headline);
+        setStatusMsg('✅ Gemini AI प्रीव्यू अपडेट हो गया');
+      }
+    } catch {
+      setStatusMsg('❌ AI प्रीव्यू विफल रहा');
+    } finally {
+      setIsGeneratingAi(false);
+    }
+  };
+
+  const handlePublishTemplate = async (targetStatus: 'APPROVED' | 'TESTING' = 'APPROVED') => {
+    if (!name.trim()) {
+      setStatusMsg('⚠️ कृपया ई-पेपर फ्रेम का नाम दर्ज करें');
+      setStep(1);
+      return;
+    }
+    setIsSaving(true);
+    setStatusMsg(null);
+    try {
+      const resp = await fetch(getApiUrl('/api/epaper-templates'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          id: initialTemplate?.id,
+          name: name.trim(),
+          description: description.trim() || `${activeRatio} ई-पेपर फ्रेम`,
+          category,
+          approvalStatus: targetStatus,
+          isFixed: false,
+          aspectRatio: activeRatio,
+          epaperTheme,
+          epaperFontFamily: epaperFont,
+          epaperStoryLayout: storyLayout,
+          epaperPhotoLayout: photoLayout,
+          epaperDropCap: dropCap,
+          customHeaderUrl: ratioCfg.customHeaderUrl,
+          customFooterUrl: ratioCfg.customFooterUrl,
+          headerHeightPct: ratioCfg.headerHeightPct,
+          footerHeightPct: ratioCfg.footerHeightPct,
+          safeMarginPx: ratioCfg.safeMarginPx,
+          rniNumber: ratioCfg.showRni ? rniNumber.trim() : '',
+          suvicharText: suvicharText.trim(),
+          defaultHeaderStyle: ratioCfg.defaultHeaderStyle,
+          defaultFooterStyle: ratioCfg.defaultFooterStyle,
+          elementMarks: ratioCfg.elementMarks,
+          textElementConfig: {
+            headlineFontSize: ratioCfg.headlineFontSize,
+            subheadlineFontSize: ratioCfg.subheadlineFontSize,
+            bodyFontSize: ratioCfg.bodyFontSize,
+            headlineColor: ratioCfg.headlineColor,
+            accentColor: ratioCfg.accentColor,
+          },
+          perRatioConfigs,
+          assignedToEmail: assignedEmail.trim().toLowerCase(),
+          assignedPlanTier: assignedPlanTier.trim().toLowerCase(),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.success) {
+        throw new Error(data?.error || 'सेव करने में त्रुटि');
+      }
+      setStatusMsg(
+        targetStatus === 'TESTING'
+          ? `🧪 ई-पेपर फ्रेम "${name.trim()}" टेस्ट मोड में सेव हो गया! (प्रोफाइल → EPaperTemplateControl से अप्रूव करें)`
+          : `✅ ई-पेपर फ्रेम "${name.trim()}" अप्रूव व फाइनल प्रकाशित हो गया!`
+      );
+      window.dispatchEvent(new CustomEvent('epaper_templates_updated', { detail: data.template }));
+      if (onPublished) onPublished(data.template);
+    } catch (err: any) {
+      setStatusMsg(`❌ ${err?.message || 'ई-पेपर फ्रेम सेव विफल'}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const normalizePlanTier = (u: any) => {
+    const t = String(u?.tier || u?.plan || 'basic').toLowerCase();
+    if (t.includes('ultra') || t.includes('vip')) return 'ultra';
+    if (t.includes('pro')) return 'professional';
+    if (t.includes('adv')) return 'advance';
+    return 'basic';
+  };
+
+  const filteredUsers = allUsers
+    .filter((u) => {
+      if (userPlanFilter !== 'all' && normalizePlanTier(u) !== userPlanFilter) return false;
+      const q = userSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        String(u?.email || '').toLowerCase().includes(q) ||
+        String(u?.fullName || u?.name || '').toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 12);
+
+  const selectedMark = ratioCfg.elementMarks[selectedMarkKey];
+
+  return (
+    <div className="p-4 sm:p-5 space-y-4 text-white">
+      {statusMsg && (
+        <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold">
+          {statusMsg}
+        </div>
+      )}
+
+      {/* 4-Step Wizard Bar */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {[
+          { id: 1 as const, label: '1. नाम, श्रेणी व साइज़' },
+          { id: 2 as const, label: '2. हेडर / फुटर व RNI' },
+          { id: 3 as const, label: '3. टेक्स्ट, बॉक्स व मार्किंग' },
+          { id: 4 as const, label: '4. प्लान, AI व पब्लिश' },
+        ].map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => setStep(s.id)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer border transition ${
+              step === s.id
+                ? 'bg-purple-600 text-white border-purple-400 shadow-md'
+                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left: Interactive Per-Size Canvas Marking */}
+        <div className="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <span>कैनवास मार्किंग ({activeRatio}) — एलिमेंट ड्रैग करें</span>
+            </span>
+            <div className="flex gap-1">
+              {(['4:5', '16:9', '9:16', '1:1'] as EpaperRatio[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setActiveRatio(r)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer border ${
+                    activeRatio === r
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-slate-900 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <div
+              ref={canvasRef}
+              className={`relative w-full border-2 border-slate-700 rounded-xl overflow-hidden shadow-2xl select-none ${
+                activeRatio === '16:9'
+                  ? 'max-w-[390px] aspect-video'
+                  : activeRatio === '9:16'
+                  ? 'max-w-[230px] aspect-[9/16]'
+                  : activeRatio === '1:1'
+                  ? 'max-w-[300px] aspect-square'
+                  : 'max-w-[300px] aspect-[4/5]'
+              }`}
+              style={{ backgroundColor: epaperTheme === 'pure-white' ? '#FFFFFF' : '#FAF7F0' }}
+            >
+              {/* Header Zone */}
+              <div
+                className="absolute inset-x-0 top-0 border-b-2 border-dashed border-amber-500 bg-amber-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
+                style={{ height: `${ratioCfg.headerHeightPct}%` }}
+              >
+                {ratioCfg.customHeaderUrl ? (
+                  <img src={ratioCfg.customHeaderUrl} alt="Header" className="w-full h-full object-contain" />
+                ) : (
+                  <span className="text-[9px] font-black text-amber-900">HEADER ({ratioCfg.headerHeightPct}%)</span>
+                )}
+              </div>
+
+              {/* Safe Zone */}
+              <div
+                className="absolute border border-dashed border-emerald-600/60 bg-emerald-500/5 pointer-events-none flex items-end justify-center p-1"
+                style={{
+                  top: `${ratioCfg.headerHeightPct + 1}%`,
+                  bottom: `${ratioCfg.footerHeightPct + 1}%`,
+                  left: `${Math.round((ratioCfg.safeMarginPx / 1080) * 100)}%`,
+                  right: `${Math.round((ratioCfg.safeMarginPx / 1080) * 100)}%`,
+                }}
+              >
+                <span className="text-[8px] font-bold text-emerald-800/70 truncate">
+                  {aiPreviewHeadline}
+                </span>
+              </div>
+
+              {/* Footer Zone */}
+              <div
+                className="absolute inset-x-0 bottom-0 border-t-2 border-dashed border-sky-600 bg-sky-500/15 flex items-center justify-center overflow-hidden pointer-events-none"
+                style={{ height: `${ratioCfg.footerHeightPct}%` }}
+              >
+                {ratioCfg.customFooterUrl ? (
+                  <img src={ratioCfg.customFooterUrl} alt="Footer" className="w-full h-full object-contain" />
+                ) : (
+                  <span className="text-[9px] font-black text-sky-900">FOOTER ({ratioCfg.footerHeightPct}%)</span>
+                )}
+              </div>
+
+              {/* Draggable Elements */}
+              {(Object.keys(ratioCfg.elementMarks) as EpaperMarkKey[]).map((key) => {
+                const m = ratioCfg.elementMarks[key];
+                if (!m?.enabled) return null;
+                const isSel = selectedMarkKey === key;
+                return (
+                  <div
+                    key={key}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      setSelectedMarkKey(key);
+                      const box = canvasRef.current?.getBoundingClientRect();
+                      if (!box) return;
+                      const startX = e.clientX;
+                      const startY = e.clientY;
+                      const origX = m.x;
+                      const origY = m.y;
+                      const onMove = (ev: PointerEvent) => {
+                        const dxPct = ((ev.clientX - startX) / box.width) * 100;
+                        const dyPct = ((ev.clientY - startY) / box.height) * 100;
+                        updateMark(key, {
+                          x: Math.max(0, Math.min(96 - m.width, Math.round(origX + dxPct))),
+                          y: Math.max(0, Math.min(98 - m.height, Math.round(origY + dyPct))),
+                        });
+                      };
+                      const onUp = () => {
+                        window.removeEventListener('pointermove', onMove);
+                        window.removeEventListener('pointerup', onUp);
+                      };
+                      window.addEventListener('pointermove', onMove);
+                      window.addEventListener('pointerup', onUp);
+                    }}
+                    className={`absolute cursor-move touch-none flex items-center justify-center rounded px-1 text-[8px] font-black truncate shadow-sm ${
+                      isSel ? 'ring-2 ring-slate-900 z-30' : 'z-20 opacity-90'
+                    }`}
+                    style={{
+                      left: `${m.x}%`,
+                      top: `${m.y}%`,
+                      width: `${m.width}%`,
+                      height: `${m.height}%`,
+                      backgroundColor: `${m.color}38`,
+                      border: `1.5px solid ${m.color}`,
+                      color: '#0f172a',
+                    }}
+                  >
+                    {m.label}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Configuration Controls */}
+        <div className="lg:col-span-7 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-4">
+          {step === 1 && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">ई-पेपर फ्रेम का नाम *</label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="उदा. दैनिक प्रीमियम 2-कॉलम एडिशन"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">विवरण (Description)</label>
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="उदा. सभी साइज़ के लिए कस्टम अखबार फ्रेम"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-black text-amber-300">ई-पेपर फ्रेम कैटेगरी चुनें:</label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {EPAPER_FRAME_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                        category === cat.id
+                          ? 'bg-purple-600/30 border-purple-400 text-white ring-1 ring-purple-400'
+                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="text-xs font-black">{cat.label}</div>
+                      <div className="text-[10px] text-slate-400">{cat.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट साइज़</label>
+                  <select
+                    value={activeRatio}
+                    onChange={(e) => setActiveRatio(e.target.value as EpaperRatio)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="4:5">4:5 (1080×1350)</option>
+                    <option value="16:9">16:9 (1920×1080)</option>
+                    <option value="9:16">9:16 (1080×1920)</option>
+                    <option value="1:1">1:1 (1080×1080)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">कागज का रंग</label>
+                  <select
+                    value={epaperTheme}
+                    onChange={(e) => setEpaperTheme(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="subtle-cream">क्रीम (#FAF7F0)</option>
+                    <option value="pure-white">व्हाइट (#FFFFFF)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">फ़ॉन्ट</label>
+                  <select
+                    value={epaperFont}
+                    onChange={(e) => setEpaperFont(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="serif-traditional">Noto Serif</option>
+                    <option value="serif-martel">Martel Serif</option>
+                    <option value="sans-modern">Noto Sans</option>
+                    <option value="baloo">Baloo 2</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">कॉलम लेआउट</label>
+                  <select
+                    value={storyLayout}
+                    onChange={(e) => setStoryLayout(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="2_equal_cols">2 बराबर कॉलम</option>
+                    <option value="story_with_highlights">खबर + मुख्य बिंदु</option>
+                    <option value="2_cols_with_quote">2 कॉलम + बयान</option>
+                    <option value="2_cols_with_highlights">2 कॉलम + इनसेट</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-black text-amber-300">साइज़ {activeRatio} के लिए हेडर व फुटर सेटिंग्स:</span>
+                <button
+                  type="button"
+                  onClick={copyHeaderFooterToAllRatios}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[11px] cursor-pointer"
+                >
+                  सभी साइज़ पर लागू करें
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी हेडर शैली</label>
+                  <select
+                    value={ratioCfg.defaultHeaderStyle}
+                    onChange={(e) => updateRatioCfg({ defaultHeaderStyle: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                  >
+                    {NEWSPAPER_HEADER_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">डिफ़ॉल्ट अखबारी फुटर शैली</label>
+                  <select
+                    value={ratioCfg.defaultFooterStyle}
+                    onChange={(e) => updateRatioCfg({ defaultFooterStyle: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                  >
+                    {NEWSPAPER_FOOTER_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between font-bold text-amber-300">
+                    <span>हेडर PNG ({ratioCfg.headerHeightPct}%)</span>
+                    {ratioCfg.customHeaderUrl && (
+                      <button type="button" onClick={() => updateRatioCfg({ customHeaderUrl: '' })} className="text-rose-400 text-[10px]">
+                        हटाएँ
+                      </button>
+                    )}
+                  </div>
+                  <label className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-950 border border-dashed border-slate-700 hover:border-amber-400 cursor-pointer">
+                    <ImageIcon className="w-4 h-4 text-amber-400" />
+                    <span>{ratioCfg.customHeaderUrl ? 'हेडर PNG बदलें' : 'हेडर PNG अपलोड करें'}</span>
+                    <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'header')} />
+                  </label>
+                  <input
+                    type="range"
+                    min={6}
+                    max={20}
+                    value={ratioCfg.headerHeightPct}
+                    onChange={(e) => updateRatioCfg({ headerHeightPct: Number(e.target.value) })}
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between font-bold text-emerald-300">
+                    <span>फुटर PNG ({ratioCfg.footerHeightPct}%)</span>
+                    {ratioCfg.customFooterUrl && (
+                      <button type="button" onClick={() => updateRatioCfg({ customFooterUrl: '' })} className="text-rose-400 text-[10px]">
+                        हटाएँ
+                      </button>
+                    )}
+                  </div>
+                  <label className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-950 border border-dashed border-slate-700 hover:border-emerald-400 cursor-pointer">
+                    <ImageIcon className="w-4 h-4 text-emerald-400" />
+                    <span>{ratioCfg.customFooterUrl ? 'फुटर PNG बदलें' : 'फुटर PNG अपलोड करें'}</span>
+                    <input type="file" accept="image/png,image/*" className="hidden" onChange={(e) => handlePngUpload(e, 'footer')} />
+                  </label>
+                  <input
+                    type="range"
+                    min={4}
+                    max={12}
+                    value={ratioCfg.footerHeightPct}
+                    onChange={(e) => updateRatioCfg({ footerHeightPct: Number(e.target.value) })}
+                    className="w-full accent-emerald-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-300">RNI नंबर</label>
+                    <button
+                      type="button"
+                      onClick={() => updateRatioCfg({ showRni: !ratioCfg.showRni })}
+                      className={`px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer ${
+                        ratioCfg.showRni ? 'bg-sky-500/20 border-sky-400 text-sky-300' : 'bg-slate-900 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      RNI: {ratioCfg.showRni ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={rniNumber}
+                    disabled={!ratioCfg.showRni}
+                    onChange={(e) => setRniNumber(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white disabled:opacity-45"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">सुविचार / मोटो लाइन</label>
+                  <input
+                    type="text"
+                    value={suvicharText}
+                    onChange={(e) => setSuvicharText(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 block">हेडिंग साइज़ ({ratioCfg.headlineFontSize}px)</label>
+                  <input
+                    type="range"
+                    min={22}
+                    max={56}
+                    value={ratioCfg.headlineFontSize}
+                    onChange={(e) => updateRatioCfg({ headlineFontSize: Number(e.target.value) })}
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 block">बॉडी टेक्स्ट ({ratioCfg.bodyFontSize}px)</label>
+                  <input
+                    type="range"
+                    min={12}
+                    max={24}
+                    value={ratioCfg.bodyFontSize}
+                    onChange={(e) => updateRatioCfg({ bodyFontSize: Number(e.target.value) })}
+                    className="w-full accent-sky-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 block">हेडिंग रंग</label>
+                  <input
+                    type="color"
+                    value={ratioCfg.headlineColor}
+                    onChange={(e) => updateRatioCfg({ headlineColor: e.target.value })}
+                    className="w-full h-7 rounded bg-slate-950 border border-slate-700 cursor-pointer"
+                  />
+                </div>
+                <div className="flex items-center gap-2 pt-3">
+                  <input type="checkbox" checked={dropCap} onChange={(e) => setDropCap(e.target.checked)} id="ep-dropcap" />
+                  <label htmlFor="ep-dropcap" className="font-bold text-slate-200 cursor-pointer">ड्रॉप कैप</label>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="font-black text-amber-300 flex items-center gap-1.5">
+                  <Move className="w-3.5 h-3.5" />
+                  <span>एलिमेंट मार्किंग ({activeRatio}):</span>
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] font-bold text-cyan-300 mr-1">फोटो:</span>
+                  {[0, 1, 2, 3].map((cnt) => {
+                    const activeCount =
+                      (ratioCfg.elementMarks.photo1?.enabled ? 1 : 0) +
+                      (ratioCfg.elementMarks.photo2?.enabled ? 1 : 0) +
+                      (ratioCfg.elementMarks.photo3?.enabled ? 1 : 0);
+                    return (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => {
+                          updateMark('photo1', { enabled: cnt >= 1 });
+                          updateMark('photo2', { enabled: cnt >= 2 });
+                          updateMark('photo3', { enabled: cnt >= 3 });
+                          setPhotoLayout(cnt === 0 ? '0_none' : cnt === 1 ? '1_top' : cnt === 2 ? '2_side' : '3_split');
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer border ${
+                          activeCount === cnt ? 'bg-cyan-500 text-slate-950 border-cyan-400' : 'bg-slate-900 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        {cnt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(ratioCfg.elementMarks) as EpaperMarkKey[]).map((key) => {
+                  const m = ratioCfg.elementMarks[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedMarkKey(key)}
+                      className={`px-2 py-1 rounded-lg text-[10.5px] font-black cursor-pointer border flex items-center gap-1.5 ${
+                        selectedMarkKey === key
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-900 text-slate-300 border-slate-800'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: m.color }} />
+                      <span>{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedMark && (
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 items-center text-[10.5px]">
+                  <label className="flex items-center gap-1.5 font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedMark.enabled}
+                      onChange={(e) => updateMark(selectedMarkKey, { enabled: e.target.checked })}
+                    />
+                    <span>सक्रिय</span>
+                  </label>
+                  <div>
+                    <span className="text-slate-400">X: {selectedMark.x}%</span>
+                    <input type="range" min={0} max={92} value={selectedMark.x} onChange={(e) => updateMark(selectedMarkKey, { x: Number(e.target.value) })} className="w-full accent-amber-400" />
+                  </div>
+                  <div>
+                    <span className="text-slate-400">Y: {selectedMark.y}%</span>
+                    <input type="range" min={0} max={95} value={selectedMark.y} onChange={(e) => updateMark(selectedMarkKey, { y: Number(e.target.value) })} className="w-full accent-amber-400" />
+                  </div>
+                  <div>
+                    <span className="text-slate-400">W: {selectedMark.width}%</span>
+                    <input type="range" min={8} max={96} value={selectedMark.width} onChange={(e) => updateMark(selectedMarkKey, { width: Number(e.target.value) })} className="w-full accent-sky-400" />
+                  </div>
+                  <div>
+                    <span className="text-slate-400">H: {selectedMark.height}%</span>
+                    <input type="range" min={3} max={65} value={selectedMark.height} onChange={(e) => updateMark(selectedMarkKey, { height: Number(e.target.value) })} className="w-full accent-sky-400" />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                <div className="font-black text-amber-300 flex items-center gap-1.5">
+                  <Users className="w-4 h-4" />
+                  <span>प्लान व यूज़र असाइनमेंट (वैकल्पिक — खाली छोड़ें यदि सभी के लिए हो):</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: '', label: 'सभी प्लान' },
+                    { id: 'basic', label: 'Basic' },
+                    { id: 'advance', label: 'Advance' },
+                    { id: 'professional', label: 'Pro' },
+                    { id: 'ultra', label: 'VIP Desk' },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setAssignedPlanTier(p.id);
+                        setUserPlanFilter((p.id || 'all') as any);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer border ${
+                        assignedPlanTier === p.id
+                          ? 'bg-purple-600 text-white border-purple-400'
+                          : 'bg-slate-950 text-slate-400 border-slate-800'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="नाम या ईमेल से यूज़र खोजें..."
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                />
+                {filteredUsers.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-28 overflow-y-auto">
+                    {filteredUsers.map((u) => {
+                      const email = String(u?.email || '').toLowerCase();
+                      const isSel = assignedEmail === email;
+                      return (
+                        <button
+                          key={email}
+                          type="button"
+                          onClick={() => setAssignedEmail(isSel ? '' : email)}
+                          className={`p-1.5 rounded-lg border text-left text-[11px] truncate cursor-pointer ${
+                            isSel ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-slate-950 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {u?.fullName || u?.name || email} ({email})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-900 border border-amber-500/30 space-y-2">
+                <label className="font-black text-amber-300 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Google Gemini AI प्रीव्यू (वैकल्पिक):</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={rawScript}
+                  onChange={(e) => setRawScript(e.target.value)}
+                  placeholder="यहाँ कोई भी रॉ खबर पेस्ट करें..."
+                  className="w-full p-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={isGeneratingAi}
+                    onClick={handleAiTest}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>AI प्रीव्यू लगाएं</span>
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handlePublishTemplate('TESTING')}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <span>🧪 टेस्ट मोड में सेव करें</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handlePublishTemplate('APPROVED')}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-black text-xs shadow-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                      <span>अप्रूव व फाइनल प्रकाशित करें</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Step Footer Navigation */}
+          <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              disabled={step === 1}
+              onClick={() => setStep((s) => Math.max(1, s - 1) as any)}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 disabled:opacity-40 cursor-pointer"
+            >
+              ‹ पिछला
+            </button>
+            <div className="flex items-center gap-2">
+              {step < 4 ? (
+                <button
+                  type="button"
+                  onClick={() => setStep((s) => Math.min(4, s + 1) as any)}
+                  className="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  अगला ›
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => handlePublishTemplate('TESTING')}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-200 border border-amber-400/50 text-xs font-black cursor-pointer disabled:opacity-60"
+                  >
+                    🧪 टेस्ट मोड
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => handlePublishTemplate('APPROVED')}
+                    className="px-4 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>फाइनल प्रकाशित करें</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

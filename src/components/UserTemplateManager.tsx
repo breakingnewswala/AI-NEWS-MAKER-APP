@@ -42,6 +42,7 @@ import {
 import { AdminTemplatePlanManager } from './AdminTemplatePlanManager';
 import { AdminVideoTemplateControl } from './AdminVideoTemplateControl';
 import { AdminStoryTemplateControl } from './AdminStoryTemplateControl';
+import { EPaperTemplateControl } from './EPaperTemplateControl';
 import { AdminAssetLibrariesManager } from './AdminAssetLibrariesManager';
 const DynamicFrameGeneratorModal = React.lazy(() => import('./DynamicFrameGeneratorModal').then((m) => ({ default: m.DynamicFrameGeneratorModal })));
 import { ErrorBoundary } from './ErrorBoundary';
@@ -110,13 +111,15 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
   const [isGraphicsExpanded, setIsGraphicsExpanded] = useState(false);
   const [isVideoExpanded, setIsVideoExpanded] = useState(false);
   const [isStoryExpanded, setIsStoryExpanded] = useState(false);
+  const [isEpaperExpanded, setIsEpaperExpanded] = useState(false);
   const [isApprovalExpanded, setIsApprovalExpanded] = useState(false);
   const [isFrameGenExpanded, setIsFrameGenExpanded] = useState(false);
   const [isGraphicGenExpanded, setIsGraphicGenExpanded] = useState(false);
 
   // Section D: AI Frame Generator Modal & Frame Management State
   const [isDynamicFrameModalOpen, setIsDynamicFrameModalOpen] = useState(false);
-  const [selectedGeneratorMode, setSelectedGeneratorMode] = useState<'photo' | 'video'>('photo');
+  const [selectedGeneratorMode, setSelectedGeneratorMode] = useState<'photo' | 'video' | 'epaper'>('photo');
+  const [selectedEditEpaperTemplate, setSelectedEditEpaperTemplate] = useState<any | null>(null);
   const [selectedGeneratorAspect, setSelectedGeneratorAspect] = useState<DynamicAspectRatio>('4:5');
   const [selectedGeneratorFrameType, setSelectedGeneratorFrameType] = useState<'standard' | 'story' | 'statement'>('standard');
   const [selectedGeneratorCategory, setSelectedGeneratorCategory] = useState<import('../types/dynamicFrame').NewsFrameCategory | undefined>(undefined);
@@ -1969,6 +1972,27 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setIsEpaperExpanded(!isEpaperExpanded);
+                  setIsGraphicsExpanded(false);
+                  setIsVideoExpanded(false);
+                  setIsStoryExpanded(false);
+                  setIsApprovalExpanded(false);
+                  setIsFrameGenExpanded(false);
+                  setIsGraphicGenExpanded(false);
+                }}
+                className={`col-span-5 p-2 rounded-xl border text-center flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer ${
+                  isEpaperExpanded
+                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white border-purple-400 font-black shadow-md'
+                    : 'bg-slate-900 text-purple-300 border-purple-500/30'
+                }`}
+              >
+                <Layout className="w-3.5 h-3.5 text-purple-300" />
+                <span className="text-[11px] font-black leading-tight">📰 ई-पेपर टेम्पलेट कंट्रोल (साइज़ व टेस्ट मोड)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setIsGraphicGenExpanded(!isGraphicGenExpanded);
                   setIsGraphicsExpanded(false);
                   setIsVideoExpanded(false);
@@ -2055,6 +2079,25 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
             {isApprovalExpanded && (
               <div className="p-3 bg-slate-950/80 border border-indigo-500/40 rounded-xl animate-in fade-in space-y-4">
                 {renderApprovalSection()}
+              </div>
+            )}
+            {isEpaperExpanded && (
+              <div className="p-3 bg-slate-950/80 border border-purple-500/40 rounded-xl animate-in fade-in">
+                <EPaperTemplateControl
+                  currentUser={currentUser}
+                  onEditTemplate={(tpl) => {
+                    setSelectedEditFrame(null);
+                    setSelectedEditEpaperTemplate(tpl);
+                    setSelectedGeneratorMode('epaper');
+                    setIsDynamicFrameModalOpen(true);
+                  }}
+                  onNewTemplate={() => {
+                    setSelectedEditFrame(null);
+                    setSelectedEditEpaperTemplate(null);
+                    setSelectedGeneratorMode('epaper');
+                    setIsDynamicFrameModalOpen(true);
+                  }}
+                />
               </div>
             )}
             {isFrameGenExpanded && (
@@ -2284,6 +2327,72 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               </div>
             )}
           </div>
+
+          {/* 15.3B SECTION C2: E-Paper Template Control (ई-पेपर टेम्पलेट कंट्रोल) */}
+          <div id="admin-epaper-section" className="border border-purple-500/30 rounded-2xl overflow-hidden bg-slate-900/60 shadow-xl">
+            <button
+              type="button"
+              onClick={() => setIsEpaperExpanded(!isEpaperExpanded)}
+              className="w-full p-4 bg-gradient-to-r from-purple-950/80 via-slate-900 to-indigo-950/80 flex items-center justify-between text-left hover:bg-slate-800/80 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-purple-600/30 border border-purple-500/50 text-purple-300">
+                  <Layout className="w-5 h-5 text-purple-400" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-base font-black text-white">C2. ई-पेपर टेम्पलेट कंट्रोल (EPaperTemplateControl)</h4>
+                    <span className="px-2 py-0.5 text-[10px] bg-purple-500/20 text-purple-300 font-bold rounded-full border border-purple-500/40">
+                      4:5 • 16:9 • 9:16 • 1:1 • टेस्ट मोड → फाइनल
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    साइज़ के अनुसार ई-पेपर टेम्पलेट्स, हेडर/फुटर फ्रेम्स व टेस्ट मोड अप्रूवल कंट्रोल
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {canManageFrames && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEditFrame(null);
+                      setSelectedEditEpaperTemplate(null);
+                      setSelectedGeneratorMode('epaper');
+                      setIsDynamicFrameModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-white shrink-0" />
+                    <span>+ नया ई-पेपर फ्रेम</span>
+                  </button>
+                )}
+                <div className="p-1.5 rounded-lg bg-slate-800 text-slate-300">
+                  {isEpaperExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                </div>
+              </div>
+            </button>
+            {isEpaperExpanded && (
+              <div className="p-4 sm:p-6 border-t border-purple-500/20 bg-slate-950/40 animate-in fade-in">
+                <EPaperTemplateControl
+                  currentUser={currentUser}
+                  onEditTemplate={(tpl) => {
+                    setSelectedEditFrame(null);
+                    setSelectedEditEpaperTemplate(tpl);
+                    setSelectedGeneratorMode('epaper');
+                    setIsDynamicFrameModalOpen(true);
+                  }}
+                  onNewTemplate={() => {
+                    setSelectedEditFrame(null);
+                    setSelectedEditEpaperTemplate(null);
+                    setSelectedGeneratorMode('epaper');
+                    setIsDynamicFrameModalOpen(true);
+                  }}
+                />
+              </div>
+            )}
+          </div>
           </>
           )}
 
@@ -2447,15 +2556,18 @@ export const UserTemplateManager: React.FC<UserTemplateManagerProps> = ({
               onClose={() => {
                 setIsDynamicFrameModalOpen(false);
                 setSelectedEditFrame(null);
+                setSelectedEditEpaperTemplate(null);
                 setSelectedGeneratorAspect('4:5');
                 setSelectedGeneratorFrameType('standard');
                 setSelectedGeneratorCategory(undefined);
               }}
               initialFrame={selectedEditFrame}
+              initialEpaperTemplate={selectedEditEpaperTemplate}
               currentUser={currentUser}
               onFramePublished={(newFrame) => {
                 setIsDynamicFrameModalOpen(false);
                 setSelectedEditFrame(null);
+                setSelectedEditEpaperTemplate(null);
                 setSelectedGeneratorAspect('4:5');
                 setSelectedGeneratorFrameType('standard');
                 setSelectedGeneratorCategory(undefined);

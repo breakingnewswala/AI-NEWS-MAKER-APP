@@ -96,14 +96,14 @@ export const EPaperLiveCanvas: React.FC<EPaperLiveCanvasProps> = ({
   const fontFamily = FONT_FAMILY_MAP[card.epaperFontFamily || 'serif-traditional'] || FONT_FAMILY_MAP['serif-traditional'];
 
   const ratioKey = card.aspectRatio || '4:5';
-  const headerUrl =
-    (card as any).epaperHeadersByRatio?.[ratioKey] ||
-    getActiveHeaderPng(card) ||
-    '';
-  const footerUrl =
-    (card as any).epaperFootersByRatio?.[ratioKey] ||
-    getActiveFooterPng(card) ||
-    '';
+  const hasPerRatioHeaders = Boolean((card as any).epaperHeadersByRatio);
+  const hasPerRatioFooters = Boolean((card as any).epaperFootersByRatio);
+  const headerUrl = hasPerRatioHeaders
+    ? ((card as any).epaperHeadersByRatio?.[ratioKey] || '')
+    : (getActiveHeaderPng(card) || '');
+  const footerUrl = hasPerRatioFooters
+    ? ((card as any).epaperFootersByRatio?.[ratioKey] || '')
+    : (getActiveFooterPng(card) || '');
   const headerPreset = (card as any).epaperHeaderPreset || 'classic_masthead';
   const footerPreset = (card as any).epaperFooterPreset || 'newspaper_rni_social';
   const showDate = card.showDate !== false;

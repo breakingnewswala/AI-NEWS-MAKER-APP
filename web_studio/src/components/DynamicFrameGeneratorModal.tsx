@@ -45,6 +45,7 @@ import {
   Play,
   Loader2,
 } from 'lucide-react';
+import { EPaperFrameDesignerPanel } from './EPaperFrameDesignerPanel';
 import {
   DynamicFrameTemplate,
   DynamicAspectRatio,
@@ -208,12 +209,15 @@ interface DynamicFrameGeneratorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onFramePublished?: (frame: DynamicFrameTemplate) => void;
+  onSaveSuccess?: () => void;
   initialFrame?: DynamicFrameTemplate | null;
-  initialMode?: 'photo' | 'video';
+  initialEpaperTemplate?: any | null;
+  initialMode?: FrameMode;
   initialAspectRatio?: DynamicAspectRatio;
   initialFrameType?: 'standard' | 'story' | 'statement';
   initialNewsFrameCategory?: NewsFrameCategory;
   currentUser?: any;
+  inline?: boolean;
 }
 
 // Revised 8-Step Wizard Order
@@ -388,12 +392,15 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   isOpen,
   onClose,
   onFramePublished,
+  onSaveSuccess,
   initialFrame,
+  initialEpaperTemplate = null,
   initialMode = 'photo',
   initialAspectRatio,
   initialFrameType = 'standard',
   initialNewsFrameCategory,
   currentUser,
+  inline = false,
 }) => {
   // Mobile Screen Detection
   const [isMobileScreen, setIsMobileScreen] = useState(false);
@@ -3898,10 +3905,10 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-6xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className={inline ? 'w-full' : 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-2 sm:p-4 overflow-y-auto'}>
+      <div className={inline ? 'bg-slate-900 border border-slate-800 rounded-2xl w-full flex flex-col shadow-2xl overflow-hidden' : 'bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-6xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden'}>
         {/* Header */}
-        <div className="px-5 py-3.5 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between shrink-0">
+        <div className="px-5 py-3.5 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between shrink-0 flex-wrap gap-2">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-amber-500 to-red-500 flex items-center justify-center text-slate-950 shadow-md">
               <Sparkles className="w-4 h-4" />
@@ -3909,7 +3916,11 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-black text-sm text-white">
-                  {generatorMode === 'photo' ? 'A. AI फोटो फ्रेम जनरेटर (Photo Frame Pro)' : 'B. AI वीडियो फ्रेम जनरेटर'}
+                  {generatorMode === 'photo'
+                    ? 'A. AI फोटो फ्रेम जनरेटर (Photo Frame Pro)'
+                    : generatorMode === 'video'
+                    ? 'B. AI वीडियो फ्रेम जनरेटर'
+                    : 'C. AI ई-पेपर फ्रेम जनरेटर (E-Paper Pro)'}
                 </h3>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 font-bold border border-red-500/30">
                   Master Admin Only
@@ -3918,7 +3929,9 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
               <p className="text-[11px] text-slate-400">
                 {generatorMode === 'photo'
                   ? '4:5 व 9:16 फोटो फ्रेम्स • डुअल अपलोड • डायनामिक फोटो लेआउट्स • ड्यूल प्रीव्यू'
-                  : '9:16, 1:1, 4:5, 4:3 वीडियो फ्रेम्स • स्मार्ट लोकेशन बैज • लोगो ⇄ लोकेशन स्विच • लाइव प्रीव्यू'}
+                  : generatorMode === 'video'
+                  ? '9:16, 1:1, 4:5, 4:3 वीडियो फ्रेम्स • स्मार्ट लोकेशन बैज • लोगो ⇄ लोकेशन स्विच • लाइव प्रीव्यू'
+                  : '4:5, 16:9, 9:16, 1:1 ई-पेपर फ्रेम्स • हेडर/फुटर/टेक्स्ट मार्किंग • कैटेगरी व पब्लिश'}
               </p>
             </div>
           </div>
@@ -3953,15 +3966,28 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
               >
                 वीडियो फ्रेम
               </button>
+              <button
+                type="button"
+                onClick={() => setGeneratorMode('epaper')}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  generatorMode === 'epaper'
+                    ? 'bg-purple-600 text-white font-black'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                ई-पेपर फ्रेम
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {!inline && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -3975,6 +4001,18 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
           </div>
         )}
 
+        {generatorMode === 'epaper' ? (
+          <div className="flex-1 overflow-y-auto">
+            <EPaperFrameDesignerPanel
+              initialTemplate={initialEpaperTemplate}
+              onPublished={(tpl) => {
+                if (onFramePublished) onFramePublished(tpl as any);
+                if (onSaveSuccess) onSaveSuccess();
+              }}
+            />
+          </div>
+        ) : (
+        <>
         {/* 8-Step Wizard Navigation */}
         <div className="px-5 py-2 bg-slate-950/80 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto text-[11px] shrink-0 font-bold">
           {WIZARD_STEPS.map((step) => (
@@ -10588,6 +10626,8 @@ export const DynamicFrameGeneratorModal: React.FC<DynamicFrameGeneratorModalProp
             </div>
           );
         })()}
+        </>
+        )}
       </div>
     </div>
   );

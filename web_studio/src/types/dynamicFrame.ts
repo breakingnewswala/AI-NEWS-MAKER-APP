@@ -2,7 +2,7 @@
 // Strictly supports 4:5 (1080x1350) and 9:16 (1080x1920) for Photo Frames
 // Video Frames support 9:16 (1080x1920), 1:1 (1080x1080), 4:5 (1080x1350), 4:3 (1440x1080)
 
-export type FrameMode = 'photo' | 'video';
+export type FrameMode = 'photo' | 'video' | 'epaper';
 export type DynamicFrameType = 'graphic' | 'video' | 'story';
 export type NewsFrameCategory = 'text_breaking' | 'image_breaking' | 'bayanbazi' | 'package_frame' | 'suvichar' | 'health' | 'bollywood';
 
