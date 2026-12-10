@@ -6256,20 +6256,16 @@ export default function App() {
             </div>
           </div>
 
-          {/* Universal Mobile Studio Mode Switcher (Balanced widths, auto-hides on mobile tap into active studio) */}
+          {/* Universal Mobile Studio Mode Switcher (Always visible so Photo / Video / E-Paper tabs never lock) */}
           <div className={`lg:hidden w-full bg-slate-950 px-2 pt-2 pb-1 transition-all ${
-            (studioMode === 'graphic' && isMobileFocusedEditing) ||
-            (studioMode === 'video' && isVideoStudioFocusedDownload) ||
-            (studioMode === 'epaper' && isEpaperMobileFocused)
-              ? 'hidden'
-              : 'block'
+            studioMode === 'video' && isVideoStudioFocusedDownload ? 'hidden' : 'block'
           }`}>
             <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1 w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => {
+                  setIsMobileFocusedEditing(false);
                   updateStudioMode('graphic');
-                  setIsMobileFocusedEditing(true);
                 }}
                 className={`flex-1 min-w-0 py-1.5 px-2 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'graphic'
@@ -6300,7 +6296,6 @@ export default function App() {
                 onClick={() => {
                   setIsMobileFocusedEditing(false);
                   updateStudioMode('epaper');
-                  setIsEpaperMobileFocused(true);
                 }}
                 className={`flex-[1.15] min-w-0 py-1.5 px-2 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'epaper'
