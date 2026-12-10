@@ -5884,7 +5884,7 @@ ${subQuote ? `- THOUGHT QUOTE / SUB-TEXT (Below main quote):\n  "${subQuote}"` :
             );
           };
 
-          const showCategorySections = selectedCategory === 'all' && !adminPendingOnly && !adminPublishedOnly && !adminBonusOnly && !adminFilterChannel;
+          const showCategorySections = !canModerate && selectedCategory === 'all' && !adminPendingOnly && !adminPublishedOnly && !adminBonusOnly && !adminFilterChannel;
           if (!showCategorySections) {
             return (
               <>

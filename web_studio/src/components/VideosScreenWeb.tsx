@@ -1915,7 +1915,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
 
             <h3
               onClick={() => handlePlayOrOpenVideo(vid)}
-              className="text-base font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors cursor-pointer line-clamp-2 leading-snug"
+              className="text-sm font-black text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors cursor-pointer leading-snug"
             >
               {vid.title}
             </h3>
@@ -1944,83 +1944,88 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
           </div>
         </div>
 
-        {/* Admin Editing Controls (Edit Info, Caption, Ratio, Coin Value, Toggle Bonus & Delete) */}
+        {/* Admin Editing Controls (2 Clean Rows: Row 1 Edit/Coin/Bonus, Row 2 Highlight/Delete) */}
         {isAdmin && (
-          <div className="px-2.5 py-2 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-1 flex-nowrap overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => startEditingVideo(vid)}
-              className="px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10.5px] font-black flex items-center gap-1 cursor-pointer transition active:scale-95 shrink-0 whitespace-nowrap"
-              title="वीडियो, कैप्शन व आस्पेक्ट रेशियो संपादित करें"
-            >
-              <Edit3 className="w-3 h-3 text-amber-400" />
-              <span>एडिट</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCoinConfigVideo(vid);
-                setVideoCoinCost(vid.coinCost || vid.coinValue || 50);
-                setVideoCoinPlans(vid.restrictedPlans && vid.restrictedPlans.length > 0 ? vid.restrictedPlans : ['Basic']);
-              }}
-              className="px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10.5px] font-black flex items-center gap-1 cursor-pointer transition active:scale-95 shrink-0 whitespace-nowrap"
-              title={`कॉइन वैल्यू (${vid.coinCost || vid.coinValue || 0}) सेट करें`}
-            >
-              <Coins className="w-3 h-3 text-amber-400" />
-              <span>कॉइन</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleToggleBonus(vid)}
-              className={`px-2 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 cursor-pointer transition active:scale-95 border shrink-0 whitespace-nowrap ${
-                vid.isBonus
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-sm shadow-emerald-600/30'
-                  : 'bg-red-600/25 hover:bg-red-600/40 text-red-200 border-red-500/50'
-              }`}
-              title={vid.isBonus ? 'बोनस ऑन (क्लिक करके बंद करें)' : 'बोनस ऑफ़ (क्लिक करके चालू करें)'}
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>बोनस</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleToggleHighlight(vid)}
-              className={`px-2 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 cursor-pointer transition active:scale-95 border shrink-0 whitespace-nowrap ${
-                vid.isHighlighted
-                  ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white border-red-400 shadow-sm shadow-red-600/30'
-                  : 'bg-slate-100 hover:bg-red-50 dark:bg-slate-800 dark:hover:bg-red-950/50 text-slate-600 dark:text-rose-300 border-slate-200 dark:border-rose-500/30'
-              }`}
-              title={vid.isHighlighted ? 'हाईलाइट चालू (क्लिक करके बंद करें)' : 'ब्रेकिंग न्यूज़ वीडियो हाईलाइट करें'}
-            >
-              <Zap className="w-3 h-3" />
-              <span>हाईलाइट</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeletingVideoId(vid.id)}
-              className="p-1.5 bg-red-500/20 hover:bg-red-500/35 text-red-300 border border-red-500/40 rounded-lg flex items-center justify-center cursor-pointer transition active:scale-95 shrink-0"
-              title="वीडियो डिलीट करें"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-red-400" />
-            </button>
+          <div className="px-2.5 py-2 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800/80 space-y-1.5">
+            <div className="grid grid-cols-3 gap-1">
+              <button
+                type="button"
+                onClick={() => startEditingVideo(vid)}
+                className="px-1.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                title="वीडियो, कैप्शन व आस्पेक्ट रेशियो संपादित करें"
+              >
+                <Edit3 className="w-3 h-3 text-amber-400 shrink-0" />
+                <span>एडिट</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCoinConfigVideo(vid);
+                  setVideoCoinCost(vid.coinCost || vid.coinValue || 50);
+                  setVideoCoinPlans(vid.restrictedPlans && vid.restrictedPlans.length > 0 ? vid.restrictedPlans : ['Basic']);
+                }}
+                className="px-1.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                title={`कॉइन वैल्यू (${vid.coinCost || vid.coinValue || 0}) सेट करें`}
+              >
+                <Coins className="w-3 h-3 text-amber-400 shrink-0" />
+                <span>कॉइन</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleBonus(vid)}
+                className={`px-1.5 py-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition active:scale-95 border whitespace-nowrap ${
+                  vid.isBonus
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-sm shadow-emerald-600/30'
+                    : 'bg-red-600/25 hover:bg-red-600/40 text-red-200 border-red-500/50'
+                }`}
+                title={vid.isBonus ? 'बोनस ऑन (क्लिक करके बंद करें)' : 'बोनस ऑफ़ (क्लिक करके चालू करें)'}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span>बोनस</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => handleToggleHighlight(vid)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition active:scale-95 border whitespace-nowrap ${
+                  vid.isHighlighted
+                    ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white border-red-400 shadow-sm shadow-red-600/30'
+                    : 'bg-slate-100 hover:bg-red-50 dark:bg-slate-800 dark:hover:bg-red-950/50 text-slate-600 dark:text-rose-300 border-slate-200 dark:border-rose-500/30'
+                }`}
+                title={vid.isHighlighted ? 'हाईलाइट चालू (क्लिक करके बंद करें)' : 'ब्रेकिंग न्यूज़ वीडियो हाईलाइट करें'}
+              >
+                <Zap className="w-3 h-3 shrink-0" />
+                <span>हाईलाइट</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeletingVideoId(vid.id)}
+                className="px-2 py-1 bg-red-500/20 hover:bg-red-500/35 text-red-300 border border-red-500/40 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                title="वीडियो डिलीट करें"
+              >
+                <Trash2 className="w-3 h-3 text-red-400 shrink-0" />
+                <span>डिलीट</span>
+              </button>
+            </div>
           </div>
         )}
 
-        {/* Action Buttons: वीडियो अनलॉक / वीडियो स्टूडियो + डाउनलोड + वीडियो देखें + रिपोर्ट करें */}
-        <div className="p-4 pt-0 border-t border-slate-800/60 mt-3 flex items-center gap-2">
+        {/* Action Buttons: Single-Line Create Video + Report Button */}
+        <div className="p-3 pt-2 border-t border-slate-800/60 flex items-center gap-1.5">
           {isVideoRestricted(vid) ? (
             <button
               type="button"
               disabled={isUnlockingVideoId === vid.id}
               onClick={() => handleUnlockVideo(vid)}
-              className="flex-1 py-2.5 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+              className="flex-1 py-2 px-2.5 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-[11px] rounded-xl flex items-center justify-center gap-1 shadow-md transition-all cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
             >
               {isUnlockingVideoId === vid.id ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : (
-                <Lock className="w-3.5 h-3.5" />
+                <Lock className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span>{vid.coinCost || vid.coinValue} कॉइन में वीडियो अनलॉक करें</span>
+              <span>{vid.coinCost || vid.coinValue} कॉइन में अनलॉक करें</span>
             </button>
           ) : (
             <button
@@ -2032,30 +2037,17 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 }
                 onOpenStudioWithVideo(vid);
               }}
-              className="flex-1 py-2.5 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer active:scale-95"
+              className="flex-1 py-2 px-2.5 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-[11px] rounded-xl flex items-center justify-center gap-1 shadow-md transition-all cursor-pointer active:scale-95 whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5 text-slate-950" />
-              <span>{isAdmin ? 'इस वीडियो को बनाएँ' : `इस वीडियो को बनाएँ (शेष ${remainingVideoQuota})`}</span>
+              <Sparkles className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+              <span>{isAdmin ? 'इस वीडियो को बनाएँ' : `इस वीडियो को बनाएँ (${remainingVideoQuota})`}</span>
             </button>
           )}
 
           <button
             type="button"
-            onClick={() => handlePlayOrOpenVideo(vid)}
-            className={`py-2.5 px-3.5 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 border transition-colors cursor-pointer active:scale-95 shrink-0 ${
-              isPlaying
-                ? 'bg-red-600 text-white border-red-500'
-                : 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700'
-            }`}
-          >
-            <Play className="w-3.5 h-3.5 fill-current text-amber-400" />
-            <span>{isPlaying ? 'चल रहा है' : 'देखें'}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setReportingVideo(vid)}
-            className="py-2.5 px-3 bg-slate-800 hover:bg-rose-950/60 hover:text-rose-400 text-slate-400 border border-slate-700 rounded-xl transition-colors cursor-pointer active:scale-95 shrink-0"
+            className="py-2 px-2.5 bg-slate-800 hover:bg-rose-950/60 hover:text-rose-400 text-slate-400 border border-slate-700 rounded-xl transition-colors cursor-pointer active:scale-95 shrink-0"
             title="इस वीडियो की रिपोर्ट करें"
           >
             <Flag className="w-3.5 h-3.5" />

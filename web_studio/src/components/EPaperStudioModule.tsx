@@ -188,9 +188,9 @@ const STUDIO_STEPS: Array<{
 }> = [
   { id: 1, shortLabel: 'फ्रेम/हेडर', label: '1. साइज, टेम्पलेट, दिनांक व हेडर/फुटर', icon: '🎨' },
   { id: 2, shortLabel: 'प्रेस नोट', label: '2. होम फ़ीड / AI प्रेस नोट', icon: '🤖', editorSection: 'ai-pressnote' },
-  { id: 3, shortLabel: 'हेडलाइन/खबर', label: '3. हेडलाइन, बायलाइन व खबर', icon: '✍️', editorSection: 'content' },
+  { id: 3, shortLabel: 'हेडलाइन', label: '3. हेडलाइन, बायलाइन व खबर', icon: '✍️', editorSection: 'content' },
   { id: 4, shortLabel: 'थीम/कॉलम', label: '4. अखबार थीम, फ़ॉन्ट व कॉलम', icon: '📰', editorSection: 'theme' },
-  { id: 5, shortLabel: 'फोटो (1-3)', label: '5. मल्टी-फोटो ग्रिड व क्रॉप', icon: '📷', editorSection: 'photos' },
+  { id: 5, shortLabel: 'फोटो', label: '5. मल्टी-फोटो ग्रिड व क्रॉप', icon: '📷', editorSection: 'photos' },
   { id: 6, shortLabel: 'विज्ञापन', label: '6. विज्ञापन बॉक्स (1 व 2)', icon: '📢', editorSection: 'ads' },
   { id: 7, shortLabel: 'डाउनलोड व कैप्शन', label: '7. एक्सपोर्ट, डाउनलोड व कैप्शन', icon: '⬇️', editorSection: 'caption' },
 ];
@@ -1546,7 +1546,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
 
             <div className="lg:col-span-7 space-y-3 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1">
-              <div className="hidden lg:grid grid-cols-7 gap-1.5 p-2 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20 shadow-lg">
+              <div className="hidden lg:flex lg:items-center lg:justify-between gap-1 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20 shadow-lg">
                 {STUDIO_STEPS.map((st) => {
                   const isAct = activeStep === st.id;
                   return (
@@ -1554,19 +1554,19 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       key={st.id}
                       type="button"
                       onClick={() => setActiveStep(st.id)}
-                      className={`py-2 px-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 truncate ${
+                      className={`py-1.5 px-2 rounded-xl text-[10.5px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
                         isAct
                           ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
                           : 'bg-slate-800/50 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800'
                       }`}
                     >
-                      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-black shrink-0 ${
                         isAct ? 'bg-white text-red-600' : 'bg-amber-400 text-neutral-950'
                       }`}>
                         {st.id}
                       </span>
                       <span className="shrink-0">{st.icon}</span>
-                      <span className="truncate">{st.shortLabel}</span>
+                      <span>{st.shortLabel}</span>
                     </button>
                   );
                 })}
