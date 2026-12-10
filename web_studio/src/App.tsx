@@ -1945,6 +1945,7 @@ export default function App() {
   });
   const [isMobileFocusedEditing, setIsMobileFocusedEditing] = useState<boolean>(false);
   const [isVideoStudioFocusedDownload, setIsVideoStudioFocusedDownload] = useState<boolean>(false);
+  const [isEpaperMobileFocused, setIsEpaperMobileFocused] = useState<boolean>(false);
 
   // Welcome flow - default false to preserve public website access without modal interruptions (Rule A, E)
   const [showAuthWelcomeScreen, setShowAuthWelcomeScreen] = useState<boolean>(() => {
@@ -4114,6 +4115,9 @@ export default function App() {
     if (mode !== 'video') {
       setIsVideoStudioFocusedDownload(false);
     }
+    if (mode !== 'epaper') {
+      setIsEpaperMobileFocused(false);
+    }
     setPhotoStudioSubMode('studio');
     setVideoStudioSubMode('studio');
     studioModeRef.current = mode;
@@ -6252,22 +6256,29 @@ export default function App() {
             </div>
           </div>
 
-          {/* Universal Mobile Studio Mode Switcher (Left-to-Right Scrollable + Weighted 40/40/20 Balance) */}
+          {/* Universal Mobile Studio Mode Switcher (Balanced widths, auto-hides on mobile tap into active studio) */}
           <div className={`lg:hidden w-full bg-slate-950 px-2 pt-2 pb-1 transition-all ${
-            (studioMode === 'graphic' && isMobileFocusedEditing) || (studioMode === 'video' && isVideoStudioFocusedDownload) ? 'hidden' : 'block'
+            (studioMode === 'graphic' && isMobileFocusedEditing) ||
+            (studioMode === 'video' && isVideoStudioFocusedDownload) ||
+            (studioMode === 'epaper' && isEpaperMobileFocused)
+              ? 'hidden'
+              : 'block'
           }`}>
             <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1 w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
-                onClick={() => updateStudioMode('graphic')}
-                className={`flex-[2] min-w-[114px] py-1.5 px-2 rounded-lg font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+                onClick={() => {
+                  updateStudioMode('graphic');
+                  setIsMobileFocusedEditing(true);
+                }}
+                className={`flex-1 min-w-0 py-1.5 px-2 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'graphic'
                     ? 'bg-gradient-to-r from-yellow-400 to-amber-500 text-slate-950 shadow-md font-black'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                 }`}
               >
                 <Palette className="w-3.5 h-3.5 shrink-0" />
-                <span>फोटो स्टूडियो</span>
+                <span className="truncate">फोटो स्टूडियो</span>
               </button>
               <button
                 type="button"
@@ -6275,29 +6286,30 @@ export default function App() {
                   setIsMobileFocusedEditing(false);
                   updateStudioMode('video');
                 }}
-                className={`flex-[2] min-w-[114px] py-1.5 px-2 rounded-lg font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+                className={`flex-1 min-w-0 py-1.5 px-2 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'video'
                     ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md font-black'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                 }`}
               >
                 <Film className="w-3.5 h-3.5 shrink-0" />
-                <span>वीडियो स्टूडियो</span>
+                <span className="truncate">वीडियो स्टूडियो</span>
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setIsMobileFocusedEditing(false);
                   updateStudioMode('epaper');
+                  setIsEpaperMobileFocused(true);
                 }}
-                className={`flex-1 min-w-[78px] py-1.5 px-2 rounded-lg font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+                className={`flex-[1.15] min-w-0 py-1.5 px-2 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
                   studioMode === 'epaper'
                     ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-md font-black'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
                 }`}
               >
-                <Newspaper className="w-3 h-3 shrink-0" />
-                <span>ई-पेपर स्टूडियो</span>
+                <Newspaper className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">ई-पेपर स्टूडियो</span>
               </button>
             </div>
           </div>

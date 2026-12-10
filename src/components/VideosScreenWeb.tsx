@@ -3585,10 +3585,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </div>
               </div>
 
-              {/* Body: Desktop (Video Left, Details Right) / Mobile (Actual Aspect Ratio Video + Details Below) */}
-              <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
+              {/* Body: Mobile Flex-Col (Zero Overlap) / Desktop Grid (Video Left, Details Right) */}
+              <div className="flex-1 overflow-y-auto flex flex-col lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
                 {/* Left / Top: Actual Aspect-Ratio Video Stage (No OS Fullscreen Takeover) */}
-                <div className="bg-black flex items-center justify-center p-2 sm:p-4 relative min-h-[220px]">
+                <div className="bg-black flex items-center justify-center p-2 sm:p-4 relative shrink-0 overflow-hidden">
                   {videoPlaybackError ? (
                     <div className="p-6 sm:p-8 bg-red-950/60 border border-red-500/40 rounded-xl text-center space-y-3 max-w-md w-full">
                       <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
@@ -3619,14 +3619,14 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                     <div
                       className={`relative rounded-xl overflow-hidden bg-black mx-auto shadow-inner flex items-center justify-center ${
                         activeVideo.aspectRatio === '9:16'
-                          ? 'aspect-[9/16] h-[54vh] sm:h-[68vh] max-w-full'
+                          ? 'aspect-[9/16] max-h-[44vh] sm:max-h-[58vh] lg:h-[68vh] lg:max-h-[68vh] w-auto max-w-full'
                           : activeVideo.aspectRatio === '4:5'
-                          ? 'aspect-[4/5] h-[52vh] sm:h-[68vh] max-w-full'
+                          ? 'aspect-[4/5] max-h-[44vh] sm:max-h-[58vh] lg:h-[68vh] lg:max-h-[68vh] w-auto max-w-full'
                           : activeVideo.aspectRatio === '1:1'
-                          ? 'aspect-square w-full max-w-[380px] sm:max-w-[460px]'
+                          ? 'aspect-square w-full max-w-[300px] sm:max-w-[420px] max-h-[44vh] sm:max-h-[60vh]'
                           : activeVideo.aspectRatio === '4:3'
-                          ? 'aspect-[4/3] w-full max-w-[540px]'
-                          : 'aspect-video w-full max-h-[68vh]'
+                          ? 'aspect-[4/3] w-full max-w-[480px] max-h-[44vh] sm:max-h-[60vh]'
+                          : 'aspect-video w-full max-h-[42vh] sm:max-h-[64vh]'
                       }`}
                     >
                       <video
@@ -3690,8 +3690,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </div>
 
                 {/* Right / Bottom: Headline, Caption, Stats & Actions */}
-                <div className="p-4 sm:p-5 flex flex-col justify-between gap-4 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900/95">
-                  <div className="space-y-3">
+                <div className="p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900/95 shrink-0">
+                  <div className="space-y-2.5 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                       <span className="flex items-center gap-1 text-amber-400 font-bold">
                         <Eye className="w-3.5 h-3.5" />
@@ -3714,7 +3714,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                     </h3>
 
                     {activeVideo.caption && (
-                      <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line max-h-48 overflow-y-auto">
+                      <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11.5px] sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line max-h-24 sm:max-h-48 overflow-y-auto">
                         📌 {activeVideo.caption}
                       </div>
                     )}

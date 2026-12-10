@@ -50,27 +50,29 @@ export const HelpAndPoliciesView: React.FC<HelpAndPoliciesViewProps> = ({ isComp
 
   return (
     <div className={`space-y-5 ${isCompact ? 'p-1' : 'p-2 sm:p-4'} text-white`}>
-      {/* Header Info Banner */}
-      <div className="bg-gradient-to-r from-blue-950/40 via-slate-900 to-indigo-950/40 border border-blue-500/40 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shrink-0">
-            <ShieldCheck className="w-6 h-6" />
+      {/* Header Info Banner (Shown only in standalone view, hidden inside Profile accordion to avoid duplicate header) */}
+      {!isCompact && (
+        <div className="bg-gradient-to-r from-blue-950/40 via-slate-900 to-indigo-950/40 border border-blue-500/40 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shrink-0">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-black text-white">
+                सहायता एवं नीतियाँ
+              </h3>
+              <p className="text-xs text-slate-300 mt-0.5">
+                AI News Maker के उपयोग, डेटा प्राइवेसी, नियम एवं शर्तें व भुगतान संबंधी आधिकारिक दिशानिर्देश
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base sm:text-lg font-black text-white">
-              सहायता एवं नीतियाँ (Help, Support & Legal Policies)
-            </h3>
-            <p className="text-xs text-slate-300 mt-0.5">
-              AI News Maker के उपयोग, डेटा प्राइवेसी, नियम एवं शर्तें व भुगतान संबंधी आधिकारिक दिशानिर्देश
-            </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="px-3 py-1 bg-blue-950 border border-blue-500/50 text-blue-300 text-xs font-mono font-bold rounded-lg shadow-sm">
+              संस्करण 1.2.0 • 2026
+            </span>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="px-3 py-1 bg-blue-950 border border-blue-500/50 text-blue-300 text-xs font-mono font-bold rounded-lg shadow-sm">
-            संस्करण 1.2.0 • 2026
-          </span>
-        </div>
-      </div>
+      )}
 
       {/* Policy Navigation Tabs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">

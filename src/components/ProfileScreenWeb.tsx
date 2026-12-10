@@ -2843,25 +2843,10 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
             ? 'bg-gradient-to-br from-rose-950/70 via-slate-900 to-amber-950/40 border-rose-500/70'
             : 'bg-slate-900 border-amber-500/40'
         }`}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className={`p-2 rounded-xl ${devModeState.enabled ? 'bg-rose-600 text-white animate-pulse' : 'bg-amber-500/20 text-amber-400'}`}>
-                <Zap className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-white flex items-center gap-2">
-                  <span>डेवलपमेंट मोड</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                    devModeState.enabled ? 'bg-rose-600 text-white' : 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
-                  }`}>
-                    {devModeState.enabled ? '🚧 सक्रिय' : '✅ लाइव मोड'}
-                  </span>
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  ऑन करने पर वेब, मोबाइल और Android ऐप पर सभी व्यूअर्स को रिवर्स टाइमर व नोटिफाई स्क्रीन दिखेगी; एडमिन व मास्टर एडमिन अकाउंट खुले रहेंगे।
-                </p>
-              </div>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-3">
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              ऑन करने पर वेब, मोबाइल और Android ऐप पर सभी व्यूअर्स को रिवर्स टाइमर व नोटिफाई स्क्रीन दिखेगी; एडमिन अकाउंट खुले रहेंगे।
+            </p>
 
             <button
               type="button"
@@ -3097,18 +3082,14 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {/* CARD 1: PNG CHANNEL LOGO (प्राइमरी लोगो) */}
                     <div className="p-3.5 rounded-xl border transition-all bg-amber-500/10 border-amber-400/80 shadow-md ring-1 ring-amber-400/40">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1">
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1 truncate">
                           <span>📦</span>
-                          <span>पीएनजी चैनल लोगो (प्राइमरी लोगो)</span>
+                          <span className="truncate">पीएनजी चैनल लोगो</span>
                         </span>
-                        {isLogoLocked ? (
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold border border-emerald-700">
-                            🔒 One-Time Locked
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-400 text-black font-extrabold">
-                            सभी ग्राफिक्स में
+                        {isLogoLocked && (
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold border border-emerald-700 shrink-0">
+                            🔒 लॉक
                           </span>
                         )}
                       </div>
@@ -3164,8 +3145,8 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                             </div>
                           ) : (
                             <>
-                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-xs font-bold rounded-lg cursor-pointer transition">
-                                <Upload className="w-3.5 h-3.5" />
+                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-xs font-bold rounded-lg cursor-pointer transition whitespace-nowrap">
+                                <Upload className="w-3.5 h-3.5 shrink-0" />
                                 <span>{pngUploadLoading ? 'अपलोड हो रहा है...' : 'PNG लोगो अपलोड'}</span>
                                 <input
                                   type="file"
@@ -3174,35 +3155,30 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                                   className="hidden"
                                 />
                               </label>
-                              <p className="text-[10px] text-slate-400">
-                                सामान्य ग्राफिक्स, ई-पेपर व पोस्टर्स का प्राइमरी लोगो
-                              </p>
                             </>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    {/* CARD 2: GIF CHANNEL LOGO (केवल वीडियो फीड - प्रथम बार सीधा अपलोड, बाद में अनुरोध) */}
+                    {/* CARD 2: GIF CHANNEL LOGO */}
                     <div className={`p-3.5 rounded-xl border transition-all ${
                       channelProfile.channelLogoGifUrl
                         ? 'bg-red-500/10 border-red-500/80 shadow-md ring-1 ring-red-500/40'
                         : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
                     }`}>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold text-red-300 flex items-center gap-1">
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="text-xs font-bold text-red-300 flex items-center gap-1 truncate">
                           <span>🎬</span>
-                          <span>जीआईएफ चैनल लोगो (केवल वीडियो फ़ीड)</span>
+                          <span className="truncate">जीआईएफ लोगो (वीडियो फ़ीड)</span>
                         </span>
-                        {channelProfile.channelLogoGifUrl ? (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700">
-                            सक्रिय GIF ✓
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400">
-                            PNG फॉलबैक
-                          </span>
-                        )}
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                          channelProfile.channelLogoGifUrl
+                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-700'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}>
+                          {channelProfile.channelLogoGifUrl ? 'सक्रिय ✓' : 'PNG फॉलबैक'}
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-3">
@@ -3220,30 +3196,22 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                         <div className="flex-1 min-w-0 space-y-1.5">
                           {/* Part B: First-time direct upload without admin request; subsequent replacements require admin change request */}
                           {!channelProfile.channelLogoGifUrl ? (
-                            <>
-                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/40 text-xs font-bold rounded-lg cursor-pointer transition">
-                                <Upload className="w-3.5 h-3.5" />
-                                <span>{gifUploadLoading ? 'अपलोड हो रहा है...' : 'GIF लोगो अपलोड (प्रथम बार सीधा अपलोड)'}</span>
-                                <input
-                                  type="file"
-                                  accept="image/gif,.gif"
-                                  onChange={handleGifLogoUpload}
-                                  className="hidden"
-                                />
-                              </label>
-                              <p className="text-[10px] text-slate-400">
-                                नए यूज़र पहली बार सीधे एनिमेटेड GIF अपलोड कर सकते हैं
-                              </p>
-                            </>
+                            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/40 text-xs font-bold rounded-lg cursor-pointer transition whitespace-nowrap">
+                              <Upload className="w-3.5 h-3.5 shrink-0" />
+                              <span>{gifUploadLoading ? 'अपलोड हो रहा है...' : 'GIF लोगो अपलोड'}</span>
+                              <input
+                                type="file"
+                                accept="image/gif,.gif"
+                                onChange={handleGifLogoUpload}
+                                className="hidden"
+                              />
+                            </label>
                           ) : (
                             <div>
-                              <p className="text-[10px] text-emerald-400 font-medium mb-1">
-                                ✅ वीडियो फीड में एनिमेटेड GIF सक्रिय
-                              </p>
                               {gifReqStatus === 'pending' ? (
                                 <div className="px-2.5 py-1 bg-amber-500/20 border border-amber-400/60 text-amber-300 rounded-lg text-[11px] font-bold flex items-center gap-1.5">
                                   <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-                                  <span>GIF बदलने का अनुरोध लंबित है</span>
+                                  <span>GIF अनुरोध लंबित है</span>
                                 </div>
                               ) : (
                                 <button
@@ -3254,15 +3222,12 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
                                     setNewRequestedLogoUrl('');
                                     setIsLogoReqModalOpen(true);
                                   }}
-                                  className="px-3 py-1.5 bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-400 text-white font-black text-[11px] rounded-lg shadow cursor-pointer transition flex items-center gap-1.5 active:scale-95"
+                                  className="px-3 py-1.5 bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-400 text-white font-black text-[11px] rounded-lg shadow cursor-pointer transition flex items-center gap-1.5 active:scale-95 whitespace-nowrap"
                                 >
                                   <Film className="w-3.5 h-3.5 shrink-0" />
-                                  <span>GIF बदलने के लिए अनुरोध करें</span>
+                                  <span>GIF बदलने का अनुरोध</span>
                                 </button>
                               )}
-                              <p className="text-[10px] text-slate-400 mt-1">
-                                स्वीकृति तक वर्तमान GIF सक्रिय रहेगा
-                              </p>
                             </div>
                           )}
 
@@ -3276,19 +3241,11 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
 
                   {/* Channel Branding Action Bar */}
                   {(!isLogoLocked || isAdmin) && (
-                    <div className="pt-3 pb-1 border-t border-slate-800 flex items-center justify-between flex-wrap gap-2.5 bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
-                      <div className="text-xs text-slate-300 flex items-center gap-2 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                        <span>
-                          {channelProfile.channelLogoGifUrl
-                            ? '📦 सामान्य ग्राफिक्स: PNG लोगो | 🎬 वीडियो फीड: GIF लोगो'
-                            : '📦 सभी ग्राफिक्स व वीडियो फीड: PNG प्राइमरी लोगो'}
-                        </span>
-                      </div>
+                    <div className="pt-2 flex items-center justify-end">
                       <button
                         type="button"
                         onClick={handleSaveChannelBranding}
-                        className="px-5 py-2.5 bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-xl flex items-center gap-2 cursor-pointer transition active:scale-95 border border-amber-300 ring-2 ring-amber-400/20"
+                        className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition active:scale-95 border border-amber-300 ring-2 ring-amber-400/20"
                       >
                         <Save className="w-4 h-4 text-slate-950 shrink-0" />
                         <span>
@@ -3971,14 +3928,14 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
 
               {/* 1. Permanent Verified Identity Number (Locked) */}
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>प्राथमिक मोबाइल नंबर (स्थायी सत्यापित पहचान)</span>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-bold text-slate-300 flex items-center gap-1.5 truncate">
+                    <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">प्राथमिक मोबाइल नंबर (WhatsApp)</span>
                   </label>
-                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800 flex items-center gap-1">
-                    <Lock className="w-2.5 h-2.5 text-emerald-400" />
-                    <span>स्थायी रूप से लॉक (Locked)</span>
+                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800 flex items-center gap-1 whitespace-nowrap shrink-0">
+                    <Lock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                    <span>स्थायी लॉक</span>
                   </span>
                 </div>
                 <div className="relative">

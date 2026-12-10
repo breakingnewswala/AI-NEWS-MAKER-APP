@@ -4214,14 +4214,14 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1.5 border-t border-slate-800/60">
+                      <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-800/60 flex-nowrap overflow-x-auto no-scrollbar">
                         <button
                           type="button"
                           onClick={() => handleOpenBrandingEditor(u)}
-                          className="px-2 py-1 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-[10px] font-bold rounded-lg cursor-pointer active:scale-95 transition flex items-center gap-1"
+                          className="px-2 py-1 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-[9.5px] font-bold rounded-lg cursor-pointer active:scale-95 transition flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
-                          <Edit2 className="w-2.5 h-2.5" />
-                          <span>प्रोफाइल एडिट</span>
+                          <Edit2 className="w-2.5 h-2.5 shrink-0" />
+                          <span>एडिट</span>
                         </button>
                         <button
                           type="button"
@@ -4230,7 +4230,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                             setAdminSelectedUserEmail(newEmail);
                             setSelectedUserEmailState(newEmail);
                           }}
-                          className={`px-2 py-1 text-[10px] font-bold rounded-lg cursor-pointer active:scale-95 transition border ${
+                          className={`px-2 py-1 text-[9.5px] font-bold rounded-lg cursor-pointer active:scale-95 transition border whitespace-nowrap shrink-0 ${
                             selectedUserEmail.toLowerCase() === (u.email || '').toLowerCase()
                               ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
                               : 'bg-slate-800 text-slate-300 border-slate-700'
@@ -4246,7 +4246,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                             adminUpdateCloudUser(u.userId, { tier: nextTier });
                             setPlanUsers(getPlanUsers());
                           }}
-                          className="px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold rounded-lg cursor-pointer hover:bg-amber-500/30 active:scale-95 transition"
+                          className="px-2 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9.5px] font-bold rounded-lg cursor-pointer hover:bg-amber-500/30 active:scale-95 transition whitespace-nowrap shrink-0"
                         >
                           प्लान बदलें
                         </button>
@@ -4258,7 +4258,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                             adminUpdateCloudUser(u.userId, { isBlocked: nextBlocked });
                             setPlanUsers(getPlanUsers());
                           }}
-                          className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer active:scale-95 transition border ${
+                          className={`px-2 py-1 text-[9.5px] font-bold rounded-lg cursor-pointer active:scale-95 transition border whitespace-nowrap shrink-0 ${
                             u.isBlocked
                               ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
                               : 'bg-rose-950 text-rose-300 border-rose-700'
@@ -5998,24 +5998,10 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
         </div>
       )}
 
-      {/* SECTION 2: Web to RSS Link Converter */}
+      {/* SECTION 2: Web to RSS Link Converter (No duplicate header) */}
       {rssActiveSection === 'converter' && (
         <div className="space-y-6">
-          {/* Web to RSS Converter Header */}
-          <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900 to-blue-950/40 border-2 border-cyan-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
-            <div className="flex items-center gap-3 border-b border-cyan-500/30 pb-3">
-              <div className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-600 to-blue-600 text-white shadow-lg shadow-cyan-600/30">
-                <Globe className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-white tracking-wide">
-                  Web to RSS Link Converter
-                </h3>
-                <p className="text-xs text-slate-300">
-                  वेबसाइट होमपेज, श्रेणी या लिस्टिंग URL को सर्वर-साइड RSS 2.0 XML फ़ीड में बदलें।
-                </p>
-              </div>
-            </div>
+          <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900 to-blue-950/40 border-2 border-cyan-500/50 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4">
 
             {/* Info / Restriction Warning */}
             <div className="p-3 bg-slate-950/80 border border-cyan-500/30 rounded-xl text-xs space-y-1.5 text-slate-300">
@@ -6294,17 +6280,9 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
           {subTab === 'web' && (
             <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200">
         <div className="space-y-6">
-          {/* Header Info Banner */}
+          {/* Action Banner (No duplicate heading) */}
           <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900 to-blue-950/40 border-2 border-cyan-500/50 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4">
-            <div className="flex flex-col items-start gap-3 border-b border-cyan-500/30 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-gradient-to-br from-cyan-600 to-blue-600 text-white shadow-lg shadow-cyan-600/30">
-                  <Globe className="w-5 h-5" />
-                </div>
-                <h3 className="text-base font-black text-white tracking-wide">
-                  वेब लिंक डैशबोर्ड
-                </h3>
-              </div>
+            <div className="flex items-center justify-between gap-2 border-b border-cyan-500/30 pb-3">
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -7954,7 +7932,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2 flex-wrap">
-                    <span>डेवलपमेंट मोड (मास्टर एडमिन)</span>
+                    <span>डेवलपमेंट मोड</span>
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-400 truncate">
                     रिवर्स टाइमर, लाइव होल्ड, ₹1 Cashfree गेटवे टेस्ट व WhatsApp पेमेंट/फ़ॉलबैक डेमो

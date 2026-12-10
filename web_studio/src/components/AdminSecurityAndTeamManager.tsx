@@ -308,10 +308,7 @@ export const AdminSecurityAndTeamManager: React.FC<{ currentUser?: any }> = ({ c
               <QrCode className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-black text-white">1. Google Authenticator (2FA OTP सुरक्षा)</h4>
-              <p className="text-[11px] text-slate-400">
-                लॉगिन (Google या पासवर्ड) के बाद Google Authenticator का 6-अंकों का OTP अनिवार्य करें।
-              </p>
+              <h4 className="text-sm font-black text-white">1. गूगल ऑथेंटिकेटर (2FA सुरक्षा)</h4>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -409,11 +406,8 @@ export const AdminSecurityAndTeamManager: React.FC<{ currentUser?: any }> = ({ c
           </div>
           <div>
             <h4 className="text-sm font-black text-white">
-              2. ईमेल + पासवर्ड लॉगिन सेटअप (admin.ainewsmaker@gmail.com व एडमिन पासवर्ड)
+              2. ईमेल + पासवर्ड लॉगिन सेटअप
             </h4>
-            <p className="text-[11px] text-slate-400">
-              Google लॉगिन के साथ-साथ सीधे ईमेल और पासवर्ड से लॉगिन करने के लिए पासवर्ड बनाएं या बदलें।
-            </p>
           </div>
         </div>
 
@@ -466,9 +460,9 @@ export const AdminSecurityAndTeamManager: React.FC<{ currentUser?: any }> = ({ c
                 <UserPlus className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-sm font-black text-white">3. टीम सपोर्ट एडमिन प्रबंधन (Master Admin Only)</h4>
+                <h4 className="text-sm font-black text-white">3. टीम सपोर्ट एडमिन प्रबंधन</h4>
                 <p className="text-[11px] text-slate-400">
-                  किसी भी नए व्यक्ति को टीम सपोर्ट में एडमिन एक्सेस दें (वे एडमिन पैनल व सभी एडमिन टूल्स उपयोग कर पाएंगे)।
+                  किसी भी नए व्यक्ति को टीम सपोर्ट में एडमिन एक्सेस दें।
                 </p>
               </div>
             </div>

@@ -109,7 +109,7 @@ export const AdminDevTestingCenter: React.FC = () => {
         <div>
           <h4 className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4" />
-            <span>Website Health & Testing Center (मास्टर एडमिन)</span>
+            <span>वेबसाइट हेल्थ व टेस्टिंग सेंटर</span>
           </h4>
           <p className="text-[11px] text-slate-400">
             SEO, Speed/TTFB, Security Headers, Accessibility और Broken Links की लाइव जाँच
