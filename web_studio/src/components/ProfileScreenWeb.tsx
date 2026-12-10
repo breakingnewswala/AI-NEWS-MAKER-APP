@@ -1,5 +1,6 @@
 import { Smartphone, Download, Coins, Award, Clock } from 'lucide-react';
 import { AdminDevTestingCenter } from './AdminDevTestingCenter';
+import { LogoCropperModal } from './LogoCropperModal';
 import React, { useState, useEffect } from 'react';
 import {
   User,
@@ -1553,104 +1554,110 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
   const [gifUploadLoading, setGifUploadLoading] = useState(false);
   const [gifUploadError, setGifUploadError] = useState('');
   const [pngUploadLoading, setPngUploadLoading] = useState(false);
+  const [pendingLogoCropSrc, setPendingLogoCropSrc] = useState<string | null>(null);
 
-  // 1. PNG Primary Channel Logo Upload Handler
-  const handlePngLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // 1. Apply Cropped & Compressed PNG/WebP Channel Logo
+  const applyCroppedPngLogo = async (dataUrl: string) => {
     setPngUploadLoading(true);
-    const reader = new FileReader();
-    reader.onload = async (uploadEvent) => {
-      const dataUrl = uploadEvent.target?.result as string;
-      if (dataUrl) {
-        let finalUrl = dataUrl;
-        try {
-          await ensureAuthToken().catch(() => {});
-          const res = await fetch(getApiUrl('/api/upload-logo'), {
+    let finalUrl = dataUrl;
+    try {
+      await ensureAuthToken().catch(() => {});
+      const res = await fetch(getApiUrl('/api/upload-logo'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          dataUrl,
+          logoType: 'png',
+          username: channelProfile.username || currentUser?.username || 'admin',
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.logoUrl) {
+        finalUrl = data.logoUrl;
+      }
+    } catch (err) {
+      console.warn('PNG upload sync warning:', err);
+    }
+    const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
+    setChannelProfile((prev) => {
+      const updated = {
+        ...prev,
+        channelLogoPngUrl: finalUrl,
+        channelLogoUrl: finalUrl,
+        channelLogoType: 'png' as const,
+      };
+      try {
+        localStorage.setItem('user_channel_profile', JSON.stringify(updated));
+        localStorage.setItem('user_profile_data', JSON.stringify(updated));
+        if (cleanEmail) {
+          localStorage.setItem(`user_profile_${cleanEmail}`, JSON.stringify(updated));
+        }
+      } catch {}
+
+      try {
+        fetch(getApiUrl('/api/user-profile'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...updated,
+            email: cleanEmail,
+            channelLogoUrl: finalUrl,
+            channelLogoPngUrl: finalUrl,
+          }),
+        }).catch(() => {});
+
+        if (cleanEmail && (isAdmin || isUserSuperAdmin(cleanEmail))) {
+          fetch(getApiUrl('/api/admin/update-user'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({
-              dataUrl,
-              logoType: 'png',
-              username: channelProfile.username || currentUser?.username || 'admin',
-            }),
-          });
-          const data = await res.json();
-          if (data.success && data.logoUrl) {
-            finalUrl = data.logoUrl;
-          }
-        } catch (err) {
-          console.warn('PNG upload sync warning:', err);
-        }
-        const cleanEmail = (currentUser?.email || effectiveUser?.email || '').toLowerCase().trim();
-        setChannelProfile((prev) => {
-          const updated = {
-            ...prev,
-            channelLogoPngUrl: finalUrl,
-            channelLogoUrl: finalUrl,
-            channelLogoType: 'png' as const,
-          };
-          try {
-            localStorage.setItem('user_channel_profile', JSON.stringify(updated));
-            localStorage.setItem('user_profile_data', JSON.stringify(updated));
-            if (cleanEmail) {
-              localStorage.setItem(`user_profile_${cleanEmail}`, JSON.stringify(updated));
-            }
-          } catch {}
-
-          // Immediate server persistence across page refresh
-          try {
-            fetch(getApiUrl('/api/user-profile'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                ...updated,
-                email: cleanEmail,
+              userId: cleanEmail,
+              updates: {
                 channelLogoUrl: finalUrl,
                 channelLogoPngUrl: finalUrl,
-              }),
-            }).catch(() => {});
+              },
+            }),
+          }).catch(() => {});
+        }
+      } catch {}
 
-            if (cleanEmail && (isAdmin || isUserSuperAdmin(cleanEmail))) {
-              fetch(getApiUrl('/api/admin/update-user'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-                body: JSON.stringify({
-                  userId: cleanEmail,
-                  updates: {
-                    channelLogoUrl: finalUrl,
-                    channelLogoPngUrl: finalUrl,
-                  },
-                }),
-              }).catch(() => {});
-            }
-          } catch {}
-
-          try {
-            registerOrUpdateUser({
-              email: cleanEmail || 'admin.ainewsmaker@gmail.com',
-              name: updated.fullName || 'मुख्य संपादक',
-              channelName: updated.channelNameHi,
-              channelLogoUrl: finalUrl,
-              username: updated.username,
-              isLocked: !isAdmin,
-            });
-          } catch {}
-
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('channel_profile_updated', {
-                detail: {
-                  ...updated,
-                  channelLogoUrl: finalUrl,
-                  channelLogoPngUrl: finalUrl,
-                },
-              })
-            );
-          }
-          return updated;
+      try {
+        registerOrUpdateUser({
+          email: cleanEmail || 'admin.ainewsmaker@gmail.com',
+          name: updated.fullName || 'मुख्य संपादक',
+          channelName: updated.channelNameHi,
+          channelLogoUrl: finalUrl,
+          username: updated.username,
+          isLocked: !isAdmin,
         });
-        setPngUploadLoading(false);
+      } catch {}
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('channel_profile_updated', {
+            detail: {
+              ...updated,
+              channelLogoUrl: finalUrl,
+              channelLogoPngUrl: finalUrl,
+            },
+          })
+        );
+      }
+      return updated;
+    });
+    setPngUploadLoading(false);
+  };
+
+  // 1b. PNG Primary Channel Logo File Picker -> Opens Crop & Compression Modal
+  const handlePngLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (uploadEvent) => {
+      const dataUrl = uploadEvent.target?.result as string;
+      if (dataUrl) {
+        setPendingLogoCropSrc(dataUrl);
       }
     };
     reader.readAsDataURL(file);
@@ -5294,6 +5301,16 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
             setPlanSuccessMsg(`🎉 ${planId.toUpperCase()} प्लान सफलतापूर्वक सक्रिय हो गया है!`);
             setTimeout(() => setPlanSuccessMsg(''), 6000);
           }
+        }}
+      />
+
+      <LogoCropperModal
+        isOpen={Boolean(pendingLogoCropSrc)}
+        imageSrc={pendingLogoCropSrc || ''}
+        onClose={() => setPendingLogoCropSrc(null)}
+        onApplyCroppedPng={(croppedDataUrl) => {
+          setPendingLogoCropSrc(null);
+          applyCroppedPngLogo(croppedDataUrl);
         }}
       />
 

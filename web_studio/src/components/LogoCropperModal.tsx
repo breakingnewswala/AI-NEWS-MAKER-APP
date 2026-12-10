@@ -19,6 +19,8 @@ export const LogoCropperModal: React.FC<LogoCropperModalProps> = ({
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [removeWhiteBg, setRemoveWhiteBg] = useState<boolean>(false);
+  const [autoTrimTransparent, setAutoTrimTransparent] = useState<boolean>(true);
+  const [compressLogo, setCompressLogo] = useState<boolean>(true);
   // Support full/natural, square, and circle (default to full/rectangle to never cut borders!)
   const [cropShape, setCropShape] = useState<'full' | 'square' | 'circle'>('full');
 
@@ -53,6 +55,23 @@ export const LogoCropperModal: React.FC<LogoCropperModalProps> = ({
 
   const handleMouseUp = () => {
     setIsDragging(false);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    setIsDragging(true);
+    setDragStart({ x: touch.clientX - offset.x, y: touch.clientY - offset.y });
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isDragging) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    setOffset({
+      x: touch.clientX - dragStart.x,
+      y: touch.clientY - dragStart.y,
+    });
   };
 
   const handleSaveCropped = () => {
@@ -125,8 +144,74 @@ export const LogoCropperModal: React.FC<LogoCropperModalProps> = ({
       ctx.putImageData(imgData, 0, 0);
     }
 
-    const pngDataUrl = canvas.toDataURL('image/png', 1.0);
-    onApplyCroppedPng(pngDataUrl);
+    let outputCanvas = canvas;
+
+    // Auto-trim empty transparent margins (helpful when square PNG logos have large padding around center)
+    if (autoTrimTransparent) {
+      const imgData = ctx.getImageData(0, 0, targetWidth, targetHeight);
+      const { data, width, height } = imgData;
+      let minX = width;
+      let minY = height;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const alpha = data[(y * width + x) * 4 + 3];
+          if (alpha > 10) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX >= minX && maxY >= minY) {
+        const pad = 4;
+        const sx = Math.max(0, minX - pad);
+        const sy = Math.max(0, minY - pad);
+        const sw = Math.min(width - sx, maxX - minX + 1 + pad * 2);
+        const sh = Math.min(height - sy, maxY - minY + 1 + pad * 2);
+        const trimmed = document.createElement('canvas');
+        trimmed.width = sw;
+        trimmed.height = sh;
+        const tCtx = trimmed.getContext('2d');
+        if (tCtx) {
+          tCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+          outputCanvas = trimmed;
+        }
+      }
+    }
+
+    // Smart compression & optimal frame sizing (max 360px longest side)
+    if (compressLogo) {
+      const maxDim = 360;
+      const curMax = Math.max(outputCanvas.width, outputCanvas.height);
+      if (curMax > maxDim) {
+        const scale = maxDim / curMax;
+        const comp = document.createElement('canvas');
+        comp.width = Math.max(1, Math.round(outputCanvas.width * scale));
+        comp.height = Math.max(1, Math.round(outputCanvas.height * scale));
+        const cCtx = comp.getContext('2d');
+        if (cCtx) {
+          cCtx.imageSmoothingEnabled = true;
+          cCtx.imageSmoothingQuality = 'high';
+          cCtx.drawImage(outputCanvas, 0, 0, comp.width, comp.height);
+          outputCanvas = comp;
+        }
+      }
+    }
+
+    const pngFallback = outputCanvas.toDataURL('image/png');
+    let finalDataUrl = pngFallback;
+    if (compressLogo) {
+      try {
+        const webpUrl = outputCanvas.toDataURL('image/webp', 0.85);
+        if (webpUrl.startsWith('data:image/webp') && webpUrl.length < pngFallback.length) {
+          finalDataUrl = webpUrl;
+        }
+      } catch {}
+    }
+    onApplyCroppedPng(finalDataUrl);
     onClose();
   };
 
@@ -158,11 +243,14 @@ export const LogoCropperModal: React.FC<LogoCropperModalProps> = ({
 
           {/* Interactive Crop Viewport */}
           <div
-            className="relative w-64 h-64 bg-neutral-950 rounded-xl overflow-hidden border-2 border-dashed border-amber-400/60 cursor-move flex items-center justify-center select-none shadow-inner"
+            className="relative w-64 h-64 bg-neutral-950 rounded-xl overflow-hidden border-2 border-dashed border-amber-400/60 cursor-move flex items-center justify-center select-none shadow-inner touch-none"
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
             onMouseLeave={handleMouseUp}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleMouseUp}
           >
             {/* Checkerboard Pattern for Transparency */}
             <div
@@ -273,6 +361,32 @@ export const LogoCropperModal: React.FC<LogoCropperModalProps> = ({
               >
                 <Circle className="w-3.5 h-3.5" />
                 <span>गोलाकार</span>
+              </button>
+            </div>
+
+            {/* Auto-Trim & Compression Toggles */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAutoTrimTransparent(!autoTrimTransparent)}
+                className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                  autoTrimTransparent
+                    ? 'bg-amber-500/15 border-amber-400 text-amber-300'
+                    : 'bg-neutral-800/80 border-neutral-700 text-neutral-400'
+                }`}
+              >
+                {autoTrimTransparent ? '✓ ऑटो क्रॉप (बॉर्डर)' : 'ऑटो क्रॉप बंद'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompressLogo(!compressLogo)}
+                className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                  compressLogo
+                    ? 'bg-emerald-950/80 border-emerald-500 text-emerald-300'
+                    : 'bg-neutral-800/80 border-neutral-700 text-neutral-400'
+                }`}
+              >
+                {compressLogo ? '✓ लोगो कम्प्रेशन ON' : 'कम्प्रेशन OFF'}
               </button>
             </div>
 

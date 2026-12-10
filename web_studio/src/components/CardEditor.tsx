@@ -944,24 +944,28 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       ? (card as any).frameTags.map((t: any) => String(t).toLowerCase().trim()).filter(Boolean)
       : [];
     const hasStrictFrameTags = rawTags.length > 0;
-    const isUntaggedHomeNews = Boolean((card as any).isUntaggedHomeNews) && !hasStrictFrameTags;
 
     const isCategoryTagEligible = (catId: string): boolean => {
-      if (isUntaggedHomeNews) {
-        if (catId === 'TEST_FRAMES') return Boolean(isMaster || isAdmin);
-        const normDefault = normalizeToCanonicalCategory(catId);
-        return (
-          normDefault === 'Regular Frames' ||
-          catId === 'Regular Frame' ||
-          normDefault === 'Package Frames' ||
-          catId === 'Package Frame' ||
-          normDefault === 'Special Frames' ||
-          catId === 'Special Frame'
-        );
-      }
-      if (!hasStrictFrameTags) return true;
       if (catId === 'TEST_FRAMES') return Boolean(isMaster || isAdmin);
       const norm = normalizeToCanonicalCategory(catId);
+      const isOpenCoreCategory =
+        norm === 'Regular Frames' ||
+        catId === 'Regular Frame' ||
+        norm === 'Package Frames' ||
+        catId === 'Package Frame' ||
+        norm === 'Special Frames' ||
+        catId === 'Special Frame' ||
+        norm === 'Custom Frames' ||
+        catId === 'Custom Frame';
+
+      // When no explicit frameTags are assigned on the news post:
+      // - Non-admin users can use Regular, Package, and Special frames (filtered by their package plan).
+      // - Assigned-only categories (Super Breaking, Text Breaking, Bayanbazi, Suvichar, Health, Bollywood, Bonus) require explicit assignment (or Admin).
+      if (!hasStrictFrameTags) {
+        if (isMaster || isAdmin) return true;
+        return isOpenCoreCategory;
+      }
+
       if (norm === 'Regular Frames' || catId === 'Regular Frame') {
         return rawTags.includes('regular');
       }
