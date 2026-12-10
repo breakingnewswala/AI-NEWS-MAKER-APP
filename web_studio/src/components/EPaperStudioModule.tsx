@@ -316,6 +316,16 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     } as unknown as NewsCardData);
 
   const [card, setCard] = useState<NewsCardData>(() => buildSampleTestCard());
+  const [visitedSteps, setVisitedSteps] = useState<Set<number>>(() => new Set([1]));
+
+  useEffect(() => {
+    setVisitedSteps((prev) => {
+      if (prev.has(activeStep)) return prev;
+      const next = new Set(prev);
+      next.add(activeStep);
+      return next;
+    });
+  }, [activeStep]);
 
   // Template Generator form state (Admin & Master Admin)
   const [genName, setGenName] = useState('कस्टम ई-पेपर एडिशन');
@@ -719,15 +729,19 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     setTimeout(() => setStatusMsg(null), 3000);
   };
 
-  const isEpaperReadyForDownload = Boolean(
-    (card.epaperHeadline || card.headline || '').trim() &&
+  const isEpaper100PercentComplete = Boolean(
+    visitedSteps.size >= 7 &&
+      (card.epaperHeadline || card.headline || '').trim() &&
       (card.epaperArticleBody || '').trim() &&
       (card.epaperTemplateId || card.epaperCustomHeaderPng || card.epaperCustomFooterPng || card.frameDesign)
   );
+  const isEpaperReadyForDownload = Boolean(isMasterAdmin || isEpaper100PercentComplete);
 
   const handleDownloadEpaper = async () => {
     if (!isEpaperReadyForDownload) {
-      setStatusMsg('⚠️ डाउनलोड से पहले कृपया सभी ज़रूरी स्टेप्स (टेम्पलेट/हेडर, हेडलाइन व खबर टेक्स्ट) पूरा करें!');
+      setStatusMsg(
+        `⚠️ डाउनलोड से पहले कृपया सभी 7 स्टेप्स (1 से 7 तक — अभी ${visitedSteps.size}/7 पूर्ण) 100% पूरा करें!`
+      );
       return;
     }
     setIsExporting(true);
@@ -1383,7 +1397,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                 </div>
 
                 <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="flex flex-col gap-1">
+                  <div className="flex-1 flex flex-col justify-between gap-1">
                     {STUDIO_STEPS.map((st) => {
                       const isAct = activeStep === st.id;
                       return (
@@ -1391,7 +1405,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                           key={st.id}
                           type="button"
                           onClick={() => setActiveStep(st.id)}
-                          className={`w-full px-2 py-1 rounded-lg text-[9.5px] font-black text-left truncate transition cursor-pointer flex items-center gap-1 ${
+                          className={`flex-1 w-full px-2 py-1 rounded-lg text-[9.5px] font-black text-left truncate transition cursor-pointer flex items-center gap-1 ${
                             isAct
                               ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
                               : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
