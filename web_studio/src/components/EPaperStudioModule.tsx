@@ -1550,7 +1550,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
 
             <div className="lg:col-span-7 space-y-3 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1">
-              <div className="hidden lg:flex lg:items-center lg:justify-between gap-1 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20 shadow-lg">
+              <div className="hidden lg:grid lg:grid-cols-7 gap-1 w-full p-1.5 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20 shadow-lg">
                 {STUDIO_STEPS.map((st) => {
                   const isAct = activeStep === st.id;
                   return (
@@ -1558,7 +1558,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       key={st.id}
                       type="button"
                       onClick={() => setActiveStep(st.id)}
-                      className={`py-1.5 px-2 rounded-xl text-[10.5px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
+                      className={`w-full py-1.5 px-1.5 rounded-xl text-[10px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap min-w-0 ${
                         isAct
                           ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
                           : 'bg-slate-800/50 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800'

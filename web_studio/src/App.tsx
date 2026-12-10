@@ -4648,6 +4648,7 @@ export default function App() {
             summary: formattedCaption,
             newsType: effectiveNewsType,
             frameTags: Array.isArray((post as any).frameTags) ? (post as any).frameTags : undefined,
+            isUntaggedHomeNews: (!Array.isArray((post as any).frameTags) || (post as any).frameTags.length === 0) && !['text_breaking', 'bayanbazi', 'suvichar'].includes(String(effectiveNewsType || '')),
             subHeadline: (post as any).subHeadline || post.subheadline || prev.subHeadline,
             speakerName: post.speakerName || prev.speakerName,
             speakerDesignation: post.speakerDesignation || prev.speakerDesignation,
@@ -4959,6 +4960,7 @@ export default function App() {
           summary: post.summary || '',
           newsType: post.newsType,
           frameTags: Array.isArray((post as any).frameTags) ? (post as any).frameTags : undefined,
+          isUntaggedHomeNews: (!Array.isArray((post as any).frameTags) || (post as any).frameTags.length === 0) && !['text_breaking', 'bayanbazi', 'suvichar'].includes(String(post.newsType || '')),
           subHeadline: (post as any).subHeadline || post.subheadline || (isSuvicharPost ? ((post as any).thoughtQuote || '') : '') || ((post.newsType === 'package_frame' && post.speakerName) ? `${post.speakerName}${post.speakerDesignation ? ` · ${post.speakerDesignation}` : ''}` : ''),
           speakerName: post.speakerName || '',
           speakerDesignation: post.speakerDesignation || '',
@@ -7134,8 +7136,8 @@ export default function App() {
                       );
                     })()}
 
-                    {/* Single-Row 1-7 Stepper on Desktop (Proportional fit so 7. डाउनलोड व कैप्शन never truncates) */}
-                    <div className="flex items-center lg:justify-between gap-1 overflow-x-auto pb-1 scrollbar-none w-full">
+                    {/* Single-Row Connected 1-7 Stepper on Desktop (Even 7-column grid matching Video Studio) */}
+                    <div className="flex items-center lg:grid lg:grid-cols-7 gap-1 overflow-x-auto lg:overflow-visible pb-1 scrollbar-none w-full">
                       {STUDIO_STEPS.map((s) => {
                         const isActive = activeStep === s.step;
                         const isStep1Locked = s.step === 1 && card.newsType === 'bayanbazi';
@@ -7164,7 +7166,7 @@ export default function App() {
                               setMobileViewMode('steps');
                               scrollToStepById(s.id);
                             }}
-                            className={`px-2 py-1.5 rounded-xl text-[10.5px] font-black transition-all whitespace-nowrap flex items-center justify-center gap-1 shrink-0 border ${
+                            className={`lg:w-full px-2 lg:px-1.5 py-1.5 rounded-xl text-[10.5px] font-black transition-all whitespace-nowrap flex items-center justify-center gap-1 shrink-0 border ${
                               isStep1Locked
                                 ? 'bg-slate-950/40 text-slate-600 border-slate-800/50 opacity-45 cursor-not-allowed'
                                 : isActive

@@ -944,8 +944,21 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       ? (card as any).frameTags.map((t: any) => String(t).toLowerCase().trim()).filter(Boolean)
       : [];
     const hasStrictFrameTags = rawTags.length > 0;
+    const isUntaggedHomeNews = Boolean((card as any).isUntaggedHomeNews) && !hasStrictFrameTags;
 
     const isCategoryTagEligible = (catId: string): boolean => {
+      if (isUntaggedHomeNews) {
+        if (catId === 'TEST_FRAMES') return Boolean(isMaster || isAdmin);
+        const normDefault = normalizeToCanonicalCategory(catId);
+        return (
+          normDefault === 'Regular Frames' ||
+          catId === 'Regular Frame' ||
+          normDefault === 'Package Frames' ||
+          catId === 'Package Frame' ||
+          normDefault === 'Special Frames' ||
+          catId === 'Special Frame'
+        );
+      }
       if (!hasStrictFrameTags) return true;
       if (catId === 'TEST_FRAMES') return Boolean(isMaster || isAdmin);
       const norm = normalizeToCanonicalCategory(catId);

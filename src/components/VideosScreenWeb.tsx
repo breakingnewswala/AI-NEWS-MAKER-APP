@@ -87,6 +87,8 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   const [isUploadingEditThumb, setIsUploadingEditThumb] = useState(false);
   const [isGeneratingEditHeadlines, setIsGeneratingEditHeadlines] = useState(false);
   const [isCapturingEditFrame, setIsCapturingEditFrame] = useState(false);
+  const [bonusTargetVideo, setBonusTargetVideo] = useState<VideoFeedItem | null>(null);
+  const [bonusCoinsInput, setBonusCoinsInput] = useState<number>(50);
 
   // Unlocked video items via coins
   const [unlockedVideoIds, setUnlockedVideoIds] = useState<Set<string>>(() => {
@@ -548,11 +550,18 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   });
 
   const handleToggleBonus = (vid: VideoFeedItem) => {
-    const nextIsBonus = !vid.isBonus;
+    setBonusTargetVideo(vid);
+    setBonusCoinsInput(Number(vid.rewardCoins) > 0 ? Number(vid.rewardCoins) : 50);
+  };
+
+  const handleConfirmBonusAmount = (enableBonus: boolean) => {
+    if (!bonusTargetVideo) return;
+    const vid = bonusTargetVideo;
+    const finalCoins = enableBonus ? Math.max(1, Math.min(1000, Number(bonusCoinsInput) || 50)) : undefined;
     const updated: VideoFeedItem = {
       ...vid,
-      isBonus: nextIsBonus,
-      rewardCoins: nextIsBonus ? (vid.rewardCoins || 50) : undefined,
+      isBonus: enableBonus,
+      rewardCoins: finalCoins,
     };
     if (onAdminUpdateVideo) {
       onAdminUpdateVideo(updated);
@@ -561,14 +570,15 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
       fetch(`${getApiBaseUrl()}/api/admin/videos/${vid.id}`, {
         method: 'PUT',
         headers: getAdminVideoHeaders(),
-        body: JSON.stringify({ isBonus: nextIsBonus, rewardCoins: nextIsBonus ? (vid.rewardCoins || 50) : undefined }),
+        body: JSON.stringify({ isBonus: enableBonus, rewardCoins: finalCoins }),
       }).catch(() => {});
     } catch {}
+    setBonusTargetVideo(null);
     showAppSuccess(
-      nextIsBonus
-        ? `"${vid.title?.slice(0, 45) || 'वीडियो'}" अब बोनस (ऑन / हरा) मोड में सक्रिय कर दिया गया है!`
-        : `"${vid.title?.slice(0, 45) || 'वीडियो'}" के लिए बोनस मोड बंद (ऑफ़ / लाल) कर दिया गया है।`,
-      nextIsBonus ? '✨ बोनस: ऑन (ON)' : '🔴 बोनस: ऑफ़ (OFF)'
+      enableBonus
+        ? `"${vid.title?.slice(0, 45) || 'वीडियो'}" अब ${finalCoins} कॉइन्स बोनस के साथ सक्रिय कर दिया गया है!`
+        : `"${vid.title?.slice(0, 45) || 'वीडियो'}" के लिए बोनस मोड बंद कर दिया गया है।`,
+      enableBonus ? `✨ बोनस: ${finalCoins} कॉइन्स` : '🔴 बोनस: ऑफ़ (OFF)'
     );
   };
 
@@ -4004,34 +4014,43 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </div>
               </div>
 
-              {/* Aspect Ratio & Category */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 block">आस्पेक्ट रेशियो बदलें:</label>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {(['9:16', '16:9', '1:1', '4:5', '4:3'] as const).map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setEditRatio(r)}
-                        className={`py-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
-                          editRatio === r
-                            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
-                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
-                        }`}
-                      >
-                        {r}
-                      </button>
-                    ))}
+              {/* Aspect Ratio (Locked if already set once) & Full-Width Multi-Category */}
+              <div className="space-y-3">
+                {editingVideo?.aspectRatio ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-xs font-bold text-slate-300">आस्पेक्ट रेशियो:</span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black">
+                      🔒 लॉक ({editRatio})
+                    </span>
                   </div>
-                </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 block">आस्पेक्ट रेशियो चुनें:</label>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(['9:16', '16:9', '1:1', '4:5', '4:3'] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setEditRatio(r)}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                            editRatio === r
+                              ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
+                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-bold text-slate-300 block">श्रेणियाँ (Multi-Category):</label>
+                    <label className="text-xs font-bold text-slate-300 block">श्रेणियाँ चुनें (एक या अधिक):</label>
                     <span className="text-[10px] text-emerald-400 font-bold">{editCategories.length} चयनित</span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 p-2 bg-slate-950 border border-slate-700 rounded-xl max-h-32 overflow-y-auto">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 p-2.5 bg-slate-950 border border-slate-700 rounded-xl max-h-44 overflow-y-auto">
                     {activeVideoCategories.map((cat) => {
                       const isSel = editCategories.includes(cat.id) || editCategories.includes(cat.name);
                       return (
@@ -4046,14 +4065,14 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                             setEditCategories(next);
                             setEditCategory(next[0] || cat.id);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center gap-1 cursor-pointer ${
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition flex items-center gap-1.5 cursor-pointer truncate ${
                             isSel
                               ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
                               : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
                           }`}
                         >
                           {isSel && <Check className="w-3 h-3 shrink-0" />}
-                          <span>{cat.name}</span>
+                          <span className="truncate">{cat.name}</span>
                         </button>
                       );
                     })}
@@ -4108,6 +4127,94 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Bonus Coin Amount Modal */}
+      {bonusTargetVideo && (
+        <div
+          onClick={() => setBonusTargetVideo(null)}
+          className="fixed inset-0 z-[145] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-900 border-2 border-amber-500/60 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 animate-in fade-in duration-150"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                <h4 className="text-sm font-black text-white">बोनस कॉइन्स अमाउंट सेट करें</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBonusTargetVideo(null)}
+                className="text-slate-400 hover:text-white text-sm font-bold px-1.5 py-0.5 rounded cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300 line-clamp-2 font-semibold">
+              {bonusTargetVideo.title}
+            </p>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-amber-300">
+                कितने कॉइन्स का बोनस सेट करना है?
+              </label>
+              <div className="grid grid-cols-5 gap-1.5">
+                {[10, 25, 50, 100, 200].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setBonusCoinsInput(amt)}
+                    className={`py-1.5 rounded-lg text-xs font-black border cursor-pointer transition ${
+                      bonusCoinsInput === amt
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                    }`}
+                  >
+                    {amt}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                value={bonusCoinsInput}
+                onChange={(e) => setBonusCoinsInput(Number(e.target.value) || 0)}
+                placeholder="कस्टम कॉइन्स दर्ज करें"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl text-sm font-black text-amber-300 text-center focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              {bonusTargetVideo.isBonus && (
+                <button
+                  type="button"
+                  onClick={() => handleConfirmBonusAmount(false)}
+                  className="px-3 py-2 bg-rose-950/70 hover:bg-rose-900 border border-rose-600/60 text-rose-200 text-xs font-bold rounded-xl cursor-pointer mr-auto"
+                >
+                  बोनस बंद करें
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setBonusTargetVideo(null)}
+                className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl cursor-pointer"
+              >
+                रद्द करें
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmBonusAmount(true)}
+                className="px-4 py-2 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 text-slate-950 text-xs font-black rounded-xl shadow cursor-pointer"
+              >
+                ✅ बोनस सेट करें ({bonusCoinsInput || 50} कॉइन्स)
+              </button>
+            </div>
           </div>
         </div>
       )}
