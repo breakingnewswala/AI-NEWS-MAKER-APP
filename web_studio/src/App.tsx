@@ -4118,10 +4118,31 @@ export default function App() {
     setVideoStudioSubMode('studio');
     studioModeRef.current = mode;
     setStudioMode(mode);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      try {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+    }
     try {
       (window as any).AndroidBridge?.onStudioModeChanged?.(mode);
     } catch {}
   };
+
+  // Google AdSense tier visibility: show ads ONLY to basic, advanced, pro & admin/master admin (hide for VIP DESK / ultra)
+  useEffect(() => {
+    const tier = String(userSubscription?.tier || (currentUser as any)?.tier || 'basic').toLowerCase().trim();
+    const isVipDeskOnly = !isAdminUser && (tier === 'ultra' || tier === 'vip' || tier === 'vip desk');
+    const adsEnabled = !isVipDeskOnly;
+    try {
+      document.documentElement.dataset.adsEnabled = adsEnabled ? 'true' : 'false';
+      const adsbygoogle = (window as any).adsbygoogle;
+      if (adsbygoogle && typeof adsbygoogle === 'object') {
+        adsbygoogle.pauseAdRequests = adsEnabled ? 0 : 1;
+      }
+    } catch {}
+  }, [isAdminUser, userSubscription?.tier, currentUser]);
 
   // Expose global reset and mode functions so Android native can trigger them
   React.useEffect(() => {
@@ -7136,25 +7157,27 @@ export default function App() {
                               setMobileViewMode('steps');
                               scrollToStepById(s.id);
                             }}
-                            className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all whitespace-nowrap flex items-center gap-1 shrink-0 border ${
+                            className={`px-2 py-1.5 lg:px-1.5 lg:py-2 rounded-xl text-[11px] font-black transition-all whitespace-nowrap flex items-center justify-center gap-1 shrink-0 border truncate ${
                               isStep1Locked
                                 ? 'bg-slate-950/40 text-slate-600 border-slate-800/50 opacity-45 cursor-not-allowed'
                                 : isActive
-                                ? `${theme.activeBtn} cursor-pointer`
-                                : 'bg-slate-950/80 hover:bg-slate-800 text-slate-300 border-slate-800 hover:text-white cursor-pointer'
+                                ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white border-white/30 shadow-md ring-1 ring-white/30 cursor-pointer'
+                                : isDone
+                                ? 'bg-slate-800/80 text-emerald-300 border-emerald-500/30 hover:bg-slate-800 cursor-pointer'
+                                : 'bg-slate-800/40 hover:bg-slate-800 text-slate-400 border-slate-800 hover:text-white cursor-pointer'
                             }`}
                           >
-                            <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded text-[9px] font-mono font-black border ${
-                              isActive ? 'bg-black/30 text-white border-white/30' : theme.badge
+                            <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-black shrink-0 ${
+                              isActive
+                                ? 'bg-white text-red-600'
+                                : isDone
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'bg-amber-400 text-neutral-950'
                             }`}>
                               {s.step}
                             </span>
-                            <span>{s.label}</span>
-                            {isDone && (
-                              <span className="w-3 h-3 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                                <Check className="w-2 h-2 stroke-[3]" />
-                              </span>
-                            )}
+                            <span className="shrink-0">{s.icon}</span>
+                            <span className="truncate">{s.label}</span>
                           </button>
                         );
                       })}

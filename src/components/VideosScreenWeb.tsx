@@ -1725,11 +1725,11 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
           vid.isBonus
             ? 'border-amber-500/50 hover:border-amber-400 shadow-lg shadow-amber-950/20 ring-1 ring-amber-500/30'
             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm hover:shadow-xl'
-        } ${isHorizontal ? 'w-64 sm:w-72 shrink-0 snap-start' : 'break-inside-avoid mb-6 w-full hover:shadow-xl'}`}
+        } ${isHorizontal ? 'w-56 sm:w-64 shrink-0 snap-start' : 'w-full hover:shadow-xl'}`}
       >
         <div>
-          {/* Card Media Container with exact aspect ratio */}
-          <div className={`relative w-full ${ratioClass} bg-black overflow-hidden flex items-center justify-center`}>
+          {/* Card Media Container with compact max height on grid so multiple videos fit per screen */}
+          <div className={`relative w-full ${ratioClass} max-h-[250px] bg-black overflow-hidden flex items-center justify-center`}>
             {isPlaying ? (
               <div className="relative w-full h-full bg-black flex items-center justify-center">
                 <video
@@ -3750,7 +3750,7 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
             </button>
           </div>
         ) : (
-          <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 items-start">
             {filteredVideos.map((vid, vidIndex) => {
               const promoConfig = (() => {
                 if (vidIndex === 5) return { layoutRatio: '16:9' as PromoLayoutRatio, startFeatureIndex: 0 };

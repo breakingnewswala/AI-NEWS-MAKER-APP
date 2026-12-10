@@ -183,15 +183,16 @@ const STUDIO_STEPS: Array<{
   id: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   shortLabel: string;
   label: string;
+  icon: string;
   editorSection?: 'ai-pressnote' | 'content' | 'theme' | 'photos' | 'ads' | 'caption';
 }> = [
-  { id: 1, shortLabel: '1. फ्रेम/हेडर', label: '1. साइज, टेम्पलेट, दिनांक व हेडर/फुटर' },
-  { id: 2, shortLabel: '2. प्रेस नोट', label: '2. होम फ़ीड / AI प्रेस नोट', editorSection: 'ai-pressnote' },
-  { id: 3, shortLabel: '3. हेडलाइन/खबर', label: '3. हेडलाइन, बायलाइन व खबर', editorSection: 'content' },
-  { id: 4, shortLabel: '4. थीम/कॉलम', label: '4. अखबार थीम, फ़ॉन्ट व कॉलम', editorSection: 'theme' },
-  { id: 5, shortLabel: '5. फोटो (1-3)', label: '5. मल्टी-फोटो ग्रिड व क्रॉप', editorSection: 'photos' },
-  { id: 6, shortLabel: '6. विज्ञापन', label: '6. विज्ञापन बॉक्स (1 व 2)', editorSection: 'ads' },
-  { id: 7, shortLabel: '7. एक्सपोर्ट/कैप्शन', label: '7. एक्सपोर्ट, डाउनलोड व कैप्शन', editorSection: 'caption' },
+  { id: 1, shortLabel: 'फ्रेम/हेडर', label: '1. साइज, टेम्पलेट, दिनांक व हेडर/फुटर', icon: '🎨' },
+  { id: 2, shortLabel: 'प्रेस नोट', label: '2. होम फ़ीड / AI प्रेस नोट', icon: '🤖', editorSection: 'ai-pressnote' },
+  { id: 3, shortLabel: 'हेडलाइन/खबर', label: '3. हेडलाइन, बायलाइन व खबर', icon: '✍️', editorSection: 'content' },
+  { id: 4, shortLabel: 'थीम/कॉलम', label: '4. अखबार थीम, फ़ॉन्ट व कॉलम', icon: '📰', editorSection: 'theme' },
+  { id: 5, shortLabel: 'फोटो (1-3)', label: '5. मल्टी-फोटो ग्रिड व क्रॉप', icon: '📷', editorSection: 'photos' },
+  { id: 6, shortLabel: 'विज्ञापन', label: '6. विज्ञापन बॉक्स (1 व 2)', icon: '📢', editorSection: 'ads' },
+  { id: 7, shortLabel: 'डाउनलोड व कैप्शन', label: '7. एक्सपोर्ट, डाउनलोड व कैप्शन', icon: '⬇️', editorSection: 'caption' },
 ];
 
 export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
@@ -1230,7 +1231,7 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
       ) : subMode === 'studio' || !isMasterAdmin ? (
         <div className="space-y-4">
           {/* MOBILE FROZEN HEADER BAR (Top Size Strip + Ratio-Aware Preview + Steps) */}
-          <div className="lg:hidden sticky top-0 z-40 bg-slate-950 border border-slate-800 rounded-2xl p-2 shadow-2xl space-y-2">
+          <div className="lg:hidden sticky top-0 z-40 bg-slate-950 border border-slate-800 rounded-2xl p-2.5 shadow-2xl space-y-2.5">
             {/* 1. Top Row: 4 Compact Size Buttons Left-to-Right */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-slate-800/80">
               {(
@@ -1350,9 +1351,9 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                 </button>
               </div>
             ) : (
-              /* 4:5 Portrait or 9:16 Story -> Flush-Left Preview + Full-Height Right Editor Steps */
-              <div className="flex items-stretch gap-2">
-                <div className={`${card.aspectRatio === '9:16' ? 'w-[55%]' : 'w-[64%]'} shrink-0 flex flex-col justify-start`}>
+              /* 4:5 Portrait or 9:16 Story -> Flush-Left Preview + Single Bottom 4-Button Strip & Top-Aligned Right Steps */
+              <div className="flex items-start gap-2.5">
+                <div className={`${card.aspectRatio === '9:16' ? 'w-[54%]' : 'w-[60%]'} shrink-0 flex flex-col justify-start gap-2`}>
                   <div className="w-full">
                     <EPaperLiveCanvas
                       card={card}
@@ -1363,13 +1364,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       }
                     />
                   </div>
-                  <div className="text-[9px] text-center text-amber-300 font-bold mt-1 truncate">
-                    {ratioDimensionsLabel}
-                  </div>
-                </div>
-
-                <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
-                  <div className="grid grid-cols-3 gap-1 shrink-0">
+                  {/* Single Horizontal Strip Below Preview: Refresh, Delete, Safe Zone, Download */}
+                  <div className="flex items-center gap-1.5 w-full">
                     <button
                       type="button"
                       onClick={() => {
@@ -1377,9 +1373,9 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
                       }}
                       title="रीसेट करें"
-                      className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
+                      className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
                     >
-                      <RefreshCw className="w-3 h-3" />
+                      <RefreshCw className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
@@ -1403,15 +1399,15 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
                       }}
                       title="क्लियर करें"
-                      className="p-1.5 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 flex items-center justify-center cursor-pointer"
+                      className="p-2 rounded-xl bg-rose-950/60 border border-rose-700/50 text-rose-300 flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowAdminSafeZone((v) => !v)}
                       title="सेफ ज़ोन"
-                      className={`p-1.5 rounded-lg border flex items-center justify-center cursor-pointer text-[10px] font-black ${
+                      className={`p-2 rounded-xl border flex items-center justify-center cursor-pointer text-[11px] font-black shrink-0 active:scale-95 ${
                         showAdminSafeZone
                           ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                           : 'bg-slate-800 border-slate-700 text-slate-300'
@@ -1419,34 +1415,42 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     >
                       🛡️
                     </button>
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={handleDownloadEpaper}
+                      className="flex-1 py-2 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 active:scale-95 whitespace-nowrap"
+                    >
+                      {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Download className="w-3.5 h-3.5 shrink-0" />}
+                      <span>डाउनलोड</span>
+                    </button>
                   </div>
+                </div>
 
-                  <div className="flex-1 flex flex-col justify-between gap-0.5">
-                    {STUDIO_STEPS.map((st) => (
+                {/* Top-Aligned 7 Editor Steps in Right Column with Comfortable Touch Padding */}
+                <div className="flex-1 min-w-0 flex flex-col justify-start gap-1.5">
+                  {STUDIO_STEPS.map((st) => {
+                    const isAct = activeStep === st.id;
+                    return (
                       <button
                         key={st.id}
                         type="button"
                         onClick={() => setActiveStep(st.id)}
-                        className={`w-full flex-1 px-1.5 py-1 rounded-md text-[9.5px] font-black text-left truncate transition cursor-pointer flex items-center ${
-                          activeStep === st.id
-                            ? 'bg-red-600 text-white shadow'
-                            : 'bg-slate-900 text-slate-300 border border-slate-800'
+                        className={`w-full px-2.5 py-2 rounded-xl text-[10.5px] font-black text-left truncate transition cursor-pointer flex items-center gap-1.5 ${
+                          isAct
+                            ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
+                            : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
                         }`}
                       >
+                        <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-black shrink-0 ${
+                          isAct ? 'bg-white text-red-600' : 'bg-amber-400 text-slate-950'
+                        }`}>
+                          {st.id}
+                        </span>
                         <span className="truncate">{st.shortLabel}</span>
                       </button>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isExporting}
-                    onClick={handleDownloadEpaper}
-                    className="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 shrink-0"
-                  >
-                    {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                    <span>डाउनलोड</span>
-                  </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1542,21 +1546,30 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
             </div>
 
             <div className="lg:col-span-7 space-y-3 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1">
-              <div className="hidden lg:grid grid-cols-7 gap-1 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20">
-                {STUDIO_STEPS.map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setActiveStep(st.id)}
-                    className={`py-2 px-1.5 rounded-xl text-[10.5px] font-black transition cursor-pointer text-center truncate ${
-                      activeStep === st.id
-                        ? 'bg-red-600 text-white shadow-md'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                    }`}
-                  >
-                    {st.shortLabel}
-                  </button>
-                ))}
+              <div className="hidden lg:grid grid-cols-7 gap-1.5 p-2 bg-slate-900 border border-slate-800 rounded-2xl sticky top-0 z-20 shadow-lg">
+                {STUDIO_STEPS.map((st) => {
+                  const isAct = activeStep === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setActiveStep(st.id)}
+                      className={`py-2 px-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 truncate ${
+                        isAct
+                          ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
+                          : 'bg-slate-800/50 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800'
+                      }`}
+                    >
+                      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                        isAct ? 'bg-white text-red-600' : 'bg-amber-400 text-neutral-950'
+                      }`}>
+                        {st.id}
+                      </span>
+                      <span className="shrink-0">{st.icon}</span>
+                      <span className="truncate">{st.shortLabel}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
