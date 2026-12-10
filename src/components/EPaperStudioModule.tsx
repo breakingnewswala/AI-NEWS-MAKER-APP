@@ -1632,8 +1632,8 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                       </div>
                     </div>
 
-                    {/* Custom Header/Footer Override Bar ABOVE Design Mode / Template Selector (Only Master Admin, Admin, PRO & VIP DESK) */}
-                    {(isAdmin || isMasterAdmin || userPlanTier === 'professional' || userPlanTier === 'ultra') && (
+                    {/* Custom Header/Footer Override Bar ABOVE Design Mode / Template Selector (Approval-based for all approved users & Admins) */}
+                    {(isAdmin || isMasterAdmin || onboardApprovalStatus === 'approved') && (
                       <div className="p-2.5 rounded-xl bg-purple-950/25 border border-purple-500/35 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[11px] font-black text-purple-200 flex items-center gap-1.5">

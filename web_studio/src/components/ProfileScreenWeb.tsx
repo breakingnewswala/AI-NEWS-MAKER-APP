@@ -2752,6 +2752,7 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
     subscriberCount: 0,
   });
   const [devModeLoading, setDevModeLoading] = useState(false);
+  const [showDevTimerModal, setShowDevTimerModal] = useState(false);
   const [devModeTick, setDevModeTick] = useState(Date.now());
 
   useEffect(() => {
@@ -2849,11 +2850,11 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-black text-white flex items-center gap-2">
-                  <span>डेवलपमेंट मोड (मास्टर एडमिन)</span>
+                  <span>डेवलपमेंट मोड</span>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
                     devModeState.enabled ? 'bg-rose-600 text-white' : 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
                   }`}>
-                    {devModeState.enabled ? '🚧 सक्रिय (LIVE HOLD)' : '✅ लाइव मोड'}
+                    {devModeState.enabled ? '🚧 सक्रिय' : '✅ लाइव मोड'}
                   </span>
                 </h3>
                 <p className="text-[11px] text-slate-400">
@@ -2877,29 +2878,63 @@ export const ProfileScreenWeb: React.FC<ProfileScreenWebProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-slate-300">टाइमर अवधि चुनें:</span>
-              {([15, 30, 60, 90] as const).map((mins) => (
-                <button
-                  key={mins}
-                  type="button"
-                  disabled={devModeLoading}
-                  onClick={() => {
-                    setDevModeState((p) => ({ ...p, durationMinutes: mins }));
-                    if (devModeState.enabled) {
-                      handleToggleDevMode(true, mins);
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black border transition cursor-pointer ${
-                    devModeState.durationMinutes === mins
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
-                      : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-amber-500/50'
-                  }`}
+            <button
+              type="button"
+              disabled={devModeLoading}
+              onClick={() => setShowDevTimerModal(true)}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-xs font-black text-amber-300 flex items-center gap-2 cursor-pointer transition active:scale-95 disabled:opacity-50"
+            >
+              <span>⏱️ टाइमर अवधि चुनें:</span>
+              <span className="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black">
+                {devModeState.durationMinutes} मिनट
+              </span>
+            </button>
+
+            {showDevTimerModal && (
+              <div
+                onClick={() => setShowDevTimerModal(false)}
+                className="fixed inset-0 z-[150] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl space-y-3"
                 >
-                  {mins} मिनट
-                </button>
-              ))}
-            </div>
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h4 className="text-sm font-black text-white">⏱️ टाइमर अवधि चुनें</h4>
+                    <button
+                      type="button"
+                      onClick={() => setShowDevTimerModal(false)}
+                      className="text-slate-400 hover:text-white text-sm font-bold px-1.5 py-0.5 rounded cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([15, 30, 60, 90] as const).map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        disabled={devModeLoading}
+                        onClick={() => {
+                          setDevModeState((p) => ({ ...p, durationMinutes: mins }));
+                          if (devModeState.enabled) {
+                            handleToggleDevMode(true, mins);
+                          }
+                          setShowDevTimerModal(false);
+                        }}
+                        className={`py-2.5 px-3 rounded-xl text-xs font-black border transition cursor-pointer ${
+                          devModeState.durationMinutes === mins
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                            : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-500/50'
+                        }`}
+                      >
+                        {mins} मिनट
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {devModeState.enabled && devModeState.endsAt > devModeTick && (() => {
               const secs = Math.max(0, Math.floor((devModeState.endsAt - devModeTick) / 1000));

@@ -37,10 +37,6 @@ export const FeaturePromotionCard: React.FC<FeaturePromotionCardProps> = ({
   }, [startFeatureIndex]);
 
   const handleAction = (feat: CanonicalFeature) => {
-    if (feat.status === 'coming_soon') {
-      alert(`📌 ${feat.title}\n\nयह सुविधा जल्द ही उपलब्ध होगी! e-Paper स्टूडियो पर कार्य प्रगति पर है।`);
-      return;
-    }
     onNavigateToTab(feat.targetTab, { targetStep: feat.targetStep });
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });

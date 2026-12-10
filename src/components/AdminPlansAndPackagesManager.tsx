@@ -2591,7 +2591,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
               {/* Controls & Filter Bar */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-slate-900/90 rounded-xl border border-slate-800">
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-x-auto no-scrollbar w-full pb-0.5">
                   {(
                     [
                       { key: 'all', label: 'सभी', count: adminNotifCounts.all },
@@ -2607,7 +2607,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         key={tab.key}
                         type="button"
                         onClick={() => setAdminNotifFilter(tab.key)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                        className={`px-2 sm:px-3 py-1.5 rounded-lg text-[10.5px] sm:text-xs font-bold transition flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
                           isActive
                             ? 'bg-amber-400 text-slate-950 font-black shadow-md'
                             : 'bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60'
@@ -4081,28 +4081,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                   <span>Google Sheets Sync</span>
                 </button>
 
-                {/* Support Logo Default Reset Button */}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const res = await fetch(getApiUrl('/api/admin/reset-user-logo'), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
-                        body: JSON.stringify({ email: 'support.ainewsmaker@gmail.com' }),
-                      });
-                      const data = await res.json().catch(() => ({}));
-                      if (res.ok && data.success) {
-                        setManualAssignMsg('सपोर्ट अकाउंट (support.ainewsmaker@gmail.com) का लोगो डिफ़ॉल्ट पर रीसेट कर दिया गया है।');
-                      }
-                    } catch {}
-                  }}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-black text-xs rounded-xl shadow flex items-center gap-1.5 cursor-pointer transition active:scale-95"
-                  title="सपोर्ट अकाउंट का लोगो डिफ़ॉल्ट पर रीसेट करें"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>सपोर्ट लोगो रीसेट</span>
-                </button>
+
               </div>
             </div>
 
@@ -4235,7 +4214,15 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-800/60">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1.5 border-t border-slate-800/60">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenBrandingEditor(u)}
+                          className="px-2 py-1 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-[10px] font-bold rounded-lg cursor-pointer active:scale-95 transition flex items-center gap-1"
+                        >
+                          <Edit2 className="w-2.5 h-2.5" />
+                          <span>प्रोफाइल एडिट</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -5322,13 +5309,13 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none"
                   />
                 </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
                   {(['all', 'pending', 'approved', 'rejected'] as const).map((filterKey) => (
                     <button
                       key={filterKey}
                       type="button"
                       onClick={() => setRewardsFilter(filterKey)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer text-center whitespace-nowrap ${
                         rewardsFilter === filterKey
                           ? 'bg-amber-400 text-slate-950 shadow-md'
                           : 'bg-slate-950 hover:bg-slate-850 text-slate-300 border border-slate-800'
@@ -5344,10 +5331,11 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
                     type="button"
                     onClick={fetchAdminRewards}
                     disabled={isLoadingRewards}
-                    className="p-2 bg-slate-950 hover:bg-slate-850 text-slate-300 border border-slate-800 rounded-lg cursor-pointer transition ml-1"
+                    className="col-span-2 sm:col-span-1 px-3 py-1.5 bg-slate-950 hover:bg-slate-850 text-slate-300 border border-slate-800 rounded-lg cursor-pointer transition flex items-center justify-center gap-1.5 text-[11px] font-bold"
                     title="ताज़ा करें"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRewards ? 'animate-spin text-amber-400' : ''}`} />
+                    <span className="sm:hidden">रीफ़्रेश</span>
                   </button>
                 </div>
               </div>
@@ -5652,7 +5640,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
               </div>
               <div className="min-w-0">
                 <span className="text-sm sm:text-base font-black text-white block truncate">
-                  RSS लिंक्स डैशबोर्ड
+                  आरएसएस लिंक डैशबोर्ड
                 </span>
                 <p className="text-xs text-slate-400 truncate mt-0.5">
                   लाइव प्रोडक्शन RSS XML फ़ीड लिंक्स प्रबंधन व लाइव स्टेटस
@@ -5681,7 +5669,7 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
               }`}
             >
               <Rss className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>RSS Dashboard</span>
+              <span>आरएसएस डैशबोर्ड</span>
             </button>
             <button
               type="button"
@@ -5693,32 +5681,19 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
               }`}
             >
               <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>Web to RSS Converter</span>
+              <span>वेब से आरएसएस कन्वर्टर</span>
             </button>
           </div>
 
           {rssActiveSection === 'dashboard' && (
             <div className="space-y-6">
-              {/* Header Info Banner */}
-              <div className="bg-gradient-to-r from-red-950/40 via-slate-900 to-amber-950/40 border-2 border-red-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-red-500/30 pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2.5 rounded-xl bg-gradient-to-br from-red-600 to-amber-600 text-white shadow-lg shadow-red-600/30">
-                      <Rss className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-black text-white tracking-wide flex items-center gap-2 flex-wrap">
-                        <span>RSS Links Dashboard</span>
-                        <span className="px-2 py-0.5 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 rounded text-[11px] font-bold">
-                          RSS Auto Sync: प्रत्येक 10 मिनट
-                        </span>
-                      </h3>
-                      <p className="text-xs text-slate-300">
-                        विभिन्न न्यूज़ चैनलों की लाइव RSS 2.0 XML Feeds जोड़ें। लाइव फेच सीधे प्रोडक्शन सर्वर से वास्तविक समाचार लाएगा।
-                      </p>
-                    </div>
-                  </div>
-              <div className="flex items-center gap-2 shrink-0">
+              {/* Header Action Bar */}
+              <div className="bg-gradient-to-r from-red-950/40 via-slate-900 to-amber-950/40 border-2 border-red-500/50 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-500/30 pb-3">
+                  <span className="px-2.5 py-1 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 rounded-lg text-[11px] font-bold">
+                    ऑटो सिंक: प्रत्येक 10 मिनट
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   disabled={isSyncingRss}
@@ -6320,20 +6295,15 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
             <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200">
         <div className="space-y-6">
           {/* Header Info Banner */}
-          <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900 to-blue-950/40 border-2 border-cyan-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-cyan-500/30 pb-3">
+          <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900 to-blue-950/40 border-2 border-cyan-500/50 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4">
+            <div className="flex flex-col items-start gap-3 border-b border-cyan-500/30 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-600 to-blue-600 text-white shadow-lg shadow-cyan-600/30">
+                <div className="p-2 rounded-xl bg-gradient-to-br from-cyan-600 to-blue-600 text-white shadow-lg shadow-cyan-600/30">
                   <Globe className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-black text-white tracking-wide">
-                    Web Links Dashboard
-                  </h3>
-                  <p className="text-xs text-slate-300">
-                    वेबसाइट एवं आर्टिकल वेब लिंक्स जोड़ें। बैकएंड प्रोडक्शन स्क्रैपर लाइव आर्टिकल टेक्स्ट व फोटो एक्सट्रैक्ट करके डेटाबेस में सुरक्षित करता है।
-                  </p>
-                </div>
+                <h3 className="text-base font-black text-white tracking-wide">
+                  वेब लिंक डैशबोर्ड
+                </h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -7548,8 +7518,8 @@ export const AdminPlansAndPackagesManager: React.FC<AdminPlansAndPackagesManager
 
           {subTab === 'analytics' && (
             <div className="p-3 sm:p-5 border-t border-slate-800/80 bg-slate-950/70 animate-in fade-in slide-in-from-top-2 duration-200 space-y-5">
-              {/* Top Sub-Nav & Refresh */}
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-slate-900/80 p-2.5 sm:p-3 rounded-xl border border-slate-800">
+              {/* Top Sub-Nav & Refresh (Equal-sized grid on mobile & desktop) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-900/80 p-2.5 sm:p-3 rounded-xl border border-slate-800">
                 {isSuperAdminUser && (
                   <button
                     type="button"

@@ -1710,8 +1710,10 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
   };
 
   const handlePlayOrOpenVideo = (vid: VideoFeedItem) => {
-    // Part 5.A: Play strictly inline inside the news card - never open additional popup/box
-    setInlinePlayingId((prev) => (prev === vid.id ? null : vid.id));
+    // Open centered blurred-backdrop in-screen video popup in actual aspect ratio
+    setInlinePlayingId(null);
+    setVideoPlaybackError(false);
+    setActiveVideo(vid);
   };
 
   const renderVideoCard = (vid: VideoFeedItem, isHorizontal = false) => {
@@ -3539,176 +3541,212 @@ export const VideosScreenWeb: React.FC<VideosScreenWebProps> = ({
           </div>
         )}
 
-        {/* Featured Video Player if active */}
+        {/* Centered In-Screen Blurred-Backdrop Video Popup Modal */}
         {activeVideo && (
           <div
             ref={activeVideoPlayerRef}
-            className="bg-slate-900 border-2 border-red-500/50 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4 animate-in fade-in duration-300"
+            onClick={() => setActiveVideo(null)}
+            className="fixed inset-0 z-[140] bg-black/85 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 bg-red-600 text-white text-xs font-black rounded-md flex items-center gap-1">
-                  <Play className="w-3 h-3 fill-current" />
-                  लाइव वीडियो प्लेयर
-                </span>
-                {activeVideo.aspectRatio && (
-                  <span className="px-2 py-0.5 bg-slate-800 text-amber-400 text-[10px] font-bold rounded">
-                    रेशियो: {activeVideo.aspectRatio}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-5xl max-h-[92vh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+            >
+              {/* Top Bar (Always Visible Back / Close / Report) */}
+              <div className="flex items-center justify-between gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-slate-800 bg-slate-950/90 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="px-2.5 py-1 bg-red-600 text-white text-[11px] sm:text-xs font-black rounded-md flex items-center gap-1 shrink-0">
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>वीडियो प्लेयर</span>
                   </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setReportingVideo(activeVideo)}
-                  className="px-3 py-1 bg-slate-800 hover:bg-rose-950/60 hover:text-rose-400 text-slate-300 text-xs font-bold rounded-lg cursor-pointer transition flex items-center gap-1.5 border border-slate-700"
-                  title="इस वीडियो की रिपोर्ट करें"
-                >
-                  <Flag className="w-3.5 h-3.5 text-rose-400" />
-                  <span>रिपोर्ट करें</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveVideo(null)}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-lg cursor-pointer transition"
-                >
-                  ✕ बंद करें
-                </button>
-              </div>
-            </div>
-
-            {/* Video Player or Error State */}
-            {videoPlaybackError ? (
-              <div className="p-8 bg-red-950/60 border border-red-500/40 rounded-xl text-center space-y-3">
-                <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
-                <h4 className="text-base font-bold text-white">वीडियो लोड करने में समस्या हुई</h4>
-                <p className="text-xs text-slate-300 max-w-md mx-auto">
-                  यह वीडियो सीधे ब्राउज़र में प्ले नहीं हो पा रहा है। वीडियो लिंक या नेटवर्क कनेक्शन की जांच करें।
-                </p>
-                <div className="flex items-center justify-center gap-2 pt-2">
-                  <a
-                    href={activeVideo.videoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black rounded-xl flex items-center gap-1.5 transition"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>नए टैब में खोलें</span>
-                  </a>
+                  {activeVideo.aspectRatio && (
+                    <span className="px-2 py-0.5 bg-slate-800 text-amber-400 text-[10px] font-bold rounded shrink-0">
+                      रेशियो: {activeVideo.aspectRatio}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setVideoPlaybackError(false)}
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                    onClick={() => setReportingVideo(activeVideo)}
+                    className="px-2.5 sm:px-3 py-1.5 bg-slate-800 hover:bg-rose-950/60 hover:text-rose-400 text-slate-300 text-[11px] sm:text-xs font-bold rounded-lg cursor-pointer transition flex items-center gap-1 border border-slate-700"
+                    title="इस वीडियो की रिपोर्ट करें"
                   >
-                    पुनः प्रयास करें
+                    <Flag className="w-3.5 h-3.5 text-rose-400" />
+                    <span className="hidden sm:inline">रिपोर्ट करें</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveVideo(null)}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-[11px] sm:text-xs font-black rounded-lg cursor-pointer transition border border-slate-700"
+                  >
+                    ✕ बंद करें
                   </button>
                 </div>
               </div>
-            ) : (
-              <div
-                className={`relative rounded-xl overflow-hidden bg-black w-full mx-auto shadow-inner flex items-center justify-center ${
-                  activeVideo.aspectRatio === '9:16'
-                    ? 'aspect-[9/16] max-w-[340px]'
-                    : activeVideo.aspectRatio === '4:5'
-                    ? 'aspect-[4/5] max-w-[380px]'
-                    : activeVideo.aspectRatio === '1:1'
-                    ? 'aspect-square max-w-[420px]'
-                    : activeVideo.aspectRatio === '4:3'
-                    ? 'aspect-[4/3] max-w-[540px]'
-                    : 'aspect-video max-h-[480px]'
-                }`}
-              >
-                <video
-                  src={activeVideo.videoUrl}
-                  controls
-                  controlsList="nodownload"
-                  onContextMenu={(e) => e.preventDefault()}
-                  autoPlay
-                  preload="metadata"
-                  playsInline
-                  className="w-full h-full object-cover"
-                  onPlay={() => {
-                    try {
-                      fetch('/api/analytics/track', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ id: activeVideo.id, type: 'video', event: 'video_play' }),
-                      }).catch(() => {});
-                    } catch {}
-                  }}
-                  onEnded={() => {
-                    try {
-                      fetch('/api/analytics/track', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ id: activeVideo.id, type: 'video', event: 'video_complete' }),
-                      }).catch(() => {});
-                    } catch {}
-                  }}
-                  onError={async (e) => {
-                    const el = e.currentTarget;
-                    if (activeVideo.videoUrl && activeVideo.videoUrl.startsWith('http') && !activeVideo.videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
-                      el.dataset.proxiedOnce = '1';
-                      el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(activeVideo.videoUrl)}`);
-                      el.play().catch(() => {});
-                      return;
-                    }
-                    if (activeVideo.sourceUrl && el.dataset.refreshedOnce !== '1') {
-                      el.dataset.refreshedOnce = '1';
-                      try {
-                        const resp = await fetch(`${getApiBaseUrl()}/api/videos/refresh-social-url`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ videoId: activeVideo.id }),
-                        });
-                        const data = await resp.json();
-                        if (resp.ok && data?.success && data?.videoUrl) {
-                          el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(data.videoUrl)}`);
-                          el.play().catch(() => {});
+
+              {/* Body: Desktop (Video Left, Details Right) / Mobile (Actual Aspect Ratio Video + Details Below) */}
+              <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
+                {/* Left / Top: Actual Aspect-Ratio Video Stage (No OS Fullscreen Takeover) */}
+                <div className="bg-black flex items-center justify-center p-2 sm:p-4 relative min-h-[220px]">
+                  {videoPlaybackError ? (
+                    <div className="p-6 sm:p-8 bg-red-950/60 border border-red-500/40 rounded-xl text-center space-y-3 max-w-md w-full">
+                      <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
+                      <h4 className="text-base font-bold text-white">वीडियो लोड करने में समस्या हुई</h4>
+                      <p className="text-xs text-slate-300">
+                        यह वीडियो सीधे ब्राउज़र में प्ले नहीं हो पा रहा है। वीडियो लिंक या नेटवर्क कनेक्शन की जांच करें।
+                      </p>
+                      <div className="flex items-center justify-center gap-2 pt-2">
+                        <a
+                          href={activeVideo.videoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black rounded-xl flex items-center gap-1.5 transition"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>नए टैब में खोलें</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setVideoPlaybackError(false)}
+                          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                        >
+                          पुनः प्रयास करें
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className={`relative rounded-xl overflow-hidden bg-black mx-auto shadow-inner flex items-center justify-center ${
+                        activeVideo.aspectRatio === '9:16'
+                          ? 'aspect-[9/16] h-[54vh] sm:h-[68vh] max-w-full'
+                          : activeVideo.aspectRatio === '4:5'
+                          ? 'aspect-[4/5] h-[52vh] sm:h-[68vh] max-w-full'
+                          : activeVideo.aspectRatio === '1:1'
+                          ? 'aspect-square w-full max-w-[380px] sm:max-w-[460px]'
+                          : activeVideo.aspectRatio === '4:3'
+                          ? 'aspect-[4/3] w-full max-w-[540px]'
+                          : 'aspect-video w-full max-h-[68vh]'
+                      }`}
+                    >
+                      <video
+                        src={activeVideo.videoUrl}
+                        controls
+                        controlsList="nodownload nofullscreen"
+                        disablePictureInPicture
+                        onContextMenu={(e) => e.preventDefault()}
+                        autoPlay
+                        preload="metadata"
+                        playsInline
+                        className="w-full h-full object-contain bg-black"
+                        onPlay={() => {
+                          try {
+                            fetch('/api/analytics/track', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ id: activeVideo.id, type: 'video', event: 'video_play' }),
+                            }).catch(() => {});
+                          } catch {}
+                        }}
+                        onEnded={() => {
+                          try {
+                            fetch('/api/analytics/track', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ id: activeVideo.id, type: 'video', event: 'video_complete' }),
+                            }).catch(() => {});
+                          } catch {}
+                        }}
+                        onError={async (e) => {
+                          const el = e.currentTarget;
+                          if (activeVideo.videoUrl && activeVideo.videoUrl.startsWith('http') && !activeVideo.videoUrl.includes('/api/proxy-video') && el.dataset.proxiedOnce !== '1') {
+                            el.dataset.proxiedOnce = '1';
+                            el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(activeVideo.videoUrl)}`);
+                            el.play().catch(() => {});
+                            return;
+                          }
+                          if (activeVideo.sourceUrl && el.dataset.refreshedOnce !== '1') {
+                            el.dataset.refreshedOnce = '1';
+                            try {
+                              const resp = await fetch(`${getApiBaseUrl()}/api/videos/refresh-social-url`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ videoId: activeVideo.id }),
+                              });
+                              const data = await resp.json();
+                              if (resp.ok && data?.success && data?.videoUrl) {
+                                el.src = getApiUrl(`/api/proxy-video?url=${encodeURIComponent(data.videoUrl)}`);
+                                el.play().catch(() => {});
+                                return;
+                              }
+                            } catch {}
+                          }
+                          setVideoPlaybackError(true);
+                        }}
+                        onLoadedData={() => setVideoPlaybackError(false)}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Right / Bottom: Headline, Caption, Stats & Actions */}
+                <div className="p-4 sm:p-5 flex flex-col justify-between gap-4 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900/95">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1 text-amber-400 font-bold">
+                        <Eye className="w-3.5 h-3.5" />
+                        {activeVideo.views === '1K देखा गया' ? '0 देखा गया' : (activeVideo.views || '0 देखा गया')}
+                      </span>
+                      <span>•</span>
+                      <span>अवधि: {activeVideo.duration || '0:30'}</span>
+                      {activeVideo.category && (
+                        <>
+                          <span>•</span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 font-bold">
+                            {activeVideo.category}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <h3 className="text-base sm:text-lg font-black text-white leading-snug">
+                      {activeVideo.title}
+                    </h3>
+
+                    {activeVideo.caption && (
+                      <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line max-h-48 overflow-y-auto">
+                        📌 {activeVideo.caption}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isEffectiveAdmin(currentUser) && !isUserActionAllowed(currentUser, userSub).allowed) {
+                          window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
                           return;
                         }
-                      } catch {}
-                    }
-                    setVideoPlaybackError(true);
-                  }}
-                  onLoadedData={() => setVideoPlaybackError(false)}
-                />
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-              <div>
-                <h3 className="text-lg font-bold text-white">{activeVideo.title}</h3>
-                {activeVideo.caption && (
-                  <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                    📌 {activeVideo.caption}
-                  </p>
-                )}
-                <div className="flex items-center gap-3 text-xs text-slate-400 mt-2">
-                  <span className="flex items-center gap-1 text-amber-400 font-semibold">
-                    <Eye className="w-3.5 h-3.5" />
-                    {activeVideo.views === '1K देखा गया' ? '0 देखा गया' : (activeVideo.views || '0 देखा गया')}
-                  </span>
-                  <span>•</span>
-                  <span>अवधि: {activeVideo.duration}</span>
+                        const vidToOpen = activeVideo;
+                        setActiveVideo(null);
+                        onOpenStudioWithVideo(vidToOpen);
+                      }}
+                      className="w-full px-5 py-3 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-sm rounded-xl shadow-xl flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4 text-slate-950" />
+                      <span>{isAdmin ? 'इस वीडियो को बनाएँ' : `इस वीडियो को बनाएँ (शेष ${remainingVideoQuota})`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveVideo(null)}
+                      className="w-full lg:hidden px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl cursor-pointer transition"
+                    >
+                      ← वापस वीडियो सूची पर जाएं
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              {/* CTA Button: 'इस वीडियो को बनाएँ' */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isEffectiveAdmin(currentUser) && !isUserActionAllowed(currentUser, userSub).allowed) {
-                    window.dispatchEvent(new CustomEvent('open_package_purchase_modal'));
-                    return;
-                  }
-                  onOpenStudioWithVideo(activeVideo);
-                }}
-                className="px-5 py-3 bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-amber-500 text-slate-950 font-black text-sm rounded-xl shadow-xl flex items-center justify-center gap-2 shrink-0 transition-transform active:scale-95 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-slate-950" />
-                <span>{isAdmin ? 'इस वीडियो को बनाएँ' : `इस वीडियो को बनाएँ (शेष ${remainingVideoQuota})`}</span>
-              </button>
             </div>
           </div>
         )}

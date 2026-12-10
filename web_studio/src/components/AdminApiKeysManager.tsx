@@ -938,14 +938,14 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-[11px] text-slate-500">
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <span className="text-[11px] text-slate-400 leading-snug max-w-[210px] sm:max-w-sm">
               * की को जोड़ने से पहले Google के साथ सत्यापित किया जाता है।
             </span>
             <button
               type="submit"
               disabled={addingFreeKey}
-              className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-xs rounded-xl shadow cursor-pointer transition flex items-center gap-2 disabled:opacity-50"
+              className="px-3.5 sm:px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-xs rounded-xl shadow cursor-pointer transition flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               {addingFreeKey ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               <span>फ्री की जोड़ें</span>
@@ -955,9 +955,9 @@ export const AdminApiKeysManager: React.FC<{ currentUser?: any }> = ({ currentUs
 
         {/* Free Keys List */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-bold text-slate-400">
             <span>पूल में मौजूद कीज़ ({data?.freeKeys?.length || 0})</span>
-            <span className="text-[11px] text-slate-500">रोटेशन: सक्रिय पूल में राउंड-रॉबिन</span>
+            <span className="text-[10px] sm:text-[11px] text-slate-500">रोटेशन: सक्रिय पूल में राउंड-रॉबिन</span>
           </div>
 
           {!data?.freeKeys || data.freeKeys.length === 0 ? (
