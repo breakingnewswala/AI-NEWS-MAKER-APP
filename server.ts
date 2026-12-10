@@ -24010,24 +24010,17 @@ async function executeGeminiWithKeyPool<T>(
 
         if (classified.cooldownMs > 0 || classified.shouldDisableKey) {
           saveApiKeysVault(vault).catch((e: any) => console.warn("[KeyPool Failover Sync]", e?.message));
+          // Schedule automatic health test recovery after 60s when any key enters cooldown
+          scheduleAutoApiPoolHealthCheck(60 * 1000);
         }
 
-        // Notify Master Admin immediately when 1, 2, 3... keys hit true Daily RPD Quota Exhaustion
-        if (classified.isDailyQuota && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
-          const activeFree = vault.freeKeys.filter((k) => k.status === "active");
-          const dailyExhaustedCount = activeFree.filter(
-            (k) => (k.lastError || "").includes("Daily RPD") && k.cooldownUntil && k.cooldownUntil > Date.now()
-          ).length;
-          if (dailyExhaustedCount >= 1) {
-            const remaining = Math.max(0, activeFree.length - dailyExhaustedCount);
-            waIntegration
-              .sendApiDownWhatsAppAlert(
-                `Gemini Free Pool (${dailyExhaustedCount}/${activeFree.length} Daily Quota)`,
-                `Key "${candidate.label}" का दैनिक कोटा समाप्त हो गया है। शेष सक्रिय: ${remaining}/${activeFree.length}`,
-                { immediate: true, cooldownKeyOverride: `gemini_daily_quota_tier_${dailyExhaustedCount}` }
-              )
-              .catch(() => {});
-          }
+        // Strict Alert Rule: NEVER alert when < 3 keys are down; run auto health-test first, and only alert once if >= 3 keys stay down
+        const activeFree = vault.freeKeys.filter((k) => k.status === "active");
+        const downFreeKeys = activeFree.filter(
+          (k) => (k.cooldownUntil && k.cooldownUntil > Date.now()) || k.lastHealthStatus === "quota_exceeded" || k.lastHealthStatus === "error"
+        );
+        if (downFreeKeys.length >= 3 && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+          verifyAndAlertIfPoolStillDown(vault).catch(() => {});
         }
 
         const hasMoreCandidates = i < candidateKeys.length - 1;
@@ -24085,15 +24078,113 @@ async function executeGeminiWithKeyPool<T>(
   (exhaustionErr as any).errorTypes = Array.from(errorTypesEncountered);
   (exhaustionErr as any).lastError = lastEncounteredErr;
   if (totalAttempted > 0 && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
-    waIntegration
-      .sendApiDownWhatsAppAlert("Gemini AI KeyPool (ALL KEYS DOWN)", exhaustionErr.message, {
-        immediate: true,
-        cooldownKeyOverride: "gemini_all_keys_exhausted",
-      })
-      .catch(() => {});
+    verifyAndAlertIfPoolStillDown(vault, true).catch(() => {});
   }
   throw exhaustionErr;
 }
+
+let autoHealthRecoveryTimer: NodeJS.Timeout | null = null;
+let autoHealthRecoveryRunning = false;
+let lastAutoHealthRecoveryAt = 0;
+
+async function runAutoApiPoolHealthRecovery(vaultOverride?: ApiKeysVault): Promise<{ recovered: number; stillDown: number; totalActive: number; downLabels: string[] }> {
+  if (autoHealthRecoveryRunning) {
+    const v = vaultOverride || (await getOrLoadApiKeysVault(false));
+    const active = v.freeKeys.filter((k) => k.status === "active");
+    const down = active.filter((k) => (k.cooldownUntil && k.cooldownUntil > Date.now()) || k.lastHealthStatus === "quota_exceeded" || k.lastHealthStatus === "error");
+    return { recovered: 0, stillDown: down.length, totalActive: active.length, downLabels: down.map((k) => k.label || k.id) };
+  }
+  autoHealthRecoveryRunning = true;
+  try {
+    const vault = vaultOverride || (await getOrLoadApiKeysVault(true));
+    const now = Date.now();
+    const active = vault.freeKeys.filter((k) => k.status === "active");
+    const toProbe = active.filter(
+      (k) => (k.cooldownUntil && k.cooldownUntil > now) || k.lastHealthStatus === "quota_exceeded" || k.lastHealthStatus === "error"
+    );
+    let recovered = 0;
+    for (const k of toProbe) {
+      const keyStr = (k.key || "").trim();
+      if (!keyStr) continue;
+      try {
+        const probe = await probeGeminiKeyZeroQuota(keyStr);
+        k.lastTestedAt = Date.now();
+        k.lastLatencyMs = probe.latencyMs;
+        if (probe.success) {
+          k.cooldownUntil = 0;
+          k.errorCount = 0;
+          k.lastHealthStatus = "healthy";
+          k.lastError = undefined;
+          k.status = "active";
+          recovered += 1;
+        } else {
+          k.lastHealthStatus = probe.state === "INVALID_KEY" ? "invalid" : (probe.state === "QUOTA_EXHAUSTED" || probe.state === "RATE_LIMITED" ? "quota_exceeded" : "error");
+          k.lastError = probe.errorMessage;
+          if (probe.state === "INVALID_KEY") k.status = "disabled";
+        }
+      } catch {}
+    }
+    if (toProbe.length > 0) {
+      await saveApiKeysVault(vault).catch(() => {});
+    }
+    lastAutoHealthRecoveryAt = Date.now();
+    const stillActive = vault.freeKeys.filter((k) => k.status === "active");
+    const stillDown = stillActive.filter(
+      (k) => (k.cooldownUntil && k.cooldownUntil > Date.now()) || k.lastHealthStatus === "quota_exceeded" || k.lastHealthStatus === "error"
+    );
+    if (recovered > 0) {
+      console.log(`[AutoHealthTest] Recovered ${recovered} Gemini Free Pool key(s). Still down: ${stillDown.length}/${stillActive.length}`);
+    }
+    return {
+      recovered,
+      stillDown: stillDown.length,
+      totalActive: stillActive.length,
+      downLabels: stillDown.map((k) => k.label || k.id),
+    };
+  } finally {
+    autoHealthRecoveryRunning = false;
+  }
+}
+
+function scheduleAutoApiPoolHealthCheck(delayMs = 60 * 1000) {
+  if (autoHealthRecoveryTimer) return;
+  autoHealthRecoveryTimer = setTimeout(() => {
+    autoHealthRecoveryTimer = null;
+    runAutoApiPoolHealthRecovery().catch(() => {});
+  }, delayMs);
+}
+
+async function verifyAndAlertIfPoolStillDown(vault?: ApiKeysVault, forceCheckAll = false) {
+  if (Date.now() - lastAutoHealthRecoveryAt < 45 * 1000 && !forceCheckAll) return;
+  const result = await runAutoApiPoolHealthRecovery(vault);
+  // Only alert if >= 3 keys are STILL down after health test (or 0 working keys left)
+  const workingCount = Math.max(0, result.totalActive - result.stillDown);
+  if ((result.stillDown >= 3 || (result.totalActive > 0 && workingCount === 0)) && typeof waIntegration?.sendApiDownWhatsAppAlert === "function") {
+    const keysSummary = result.downLabels.slice(0, 3).join(", ");
+    await waIntegration
+      .sendApiDownWhatsAppAlert(
+        `Gemini Free Pool (${result.stillDown}/${result.totalActive} Down)`,
+        `ऑटो हेल्थ टेस्ट के बाद भी ${result.stillDown}/${result.totalActive} API कीज़ (${keysSummary}) रिफ्रेश नहीं हो पा रहीं या उनका कोटा समाप्त हो गया है। शेष सक्रिय: ${workingCount}/${result.totalActive}`,
+        { immediate: true, cooldownKeyOverride: "gemini_pool_down_alert" }
+      )
+      .catch(() => {});
+  }
+}
+
+// Background Auto-Health-Test Interval (every 2 minutes): recovers cooled-down keys automatically without alerting
+setInterval(() => {
+  if (process.env.NO_SERVER_START === "true") return;
+  getOrLoadApiKeysVault(false)
+    .then((v) => {
+      const hasDown = v.freeKeys.some(
+        (k) => k.status === "active" && ((k.cooldownUntil && k.cooldownUntil > Date.now()) || k.lastHealthStatus === "quota_exceeded" || k.lastHealthStatus === "error")
+      );
+      if (hasDown) {
+        return runAutoApiPoolHealthRecovery(v);
+      }
+    })
+    .catch(() => {});
+}, 2 * 60 * 1000);
 
 function mapAiPoolErrorToUserResponse(err: any): {
   status: number;
@@ -24747,6 +24838,10 @@ app.post("/api/admin/api-keys/test-id", requireAdminMiddleware, async (req, res)
     targetRef.lastHealthStatus = "healthy";
     targetRef.lastError = undefined;
     targetRef.status = "active";
+    targetRef.cooldownUntil = 0;
+    if ("errorCount" in targetRef) {
+      targetRef.errorCount = 0;
+    }
     if ("successCount" in targetRef) {
       targetRef.successCount = (targetRef.successCount || 0) + 1;
     }

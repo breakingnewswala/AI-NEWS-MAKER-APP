@@ -8643,6 +8643,7 @@ AI News Maker परिवार में आपका हार्दिक �
    * Sends a simulated API-down fallback alert test message to Master Admin WhatsApp.
    */
   const apiDownAlertCooldowns = new Map<string, number>();
+  const apiDownInFlightLocks = new Set<string>();
   const apiDownFailureStreaks = new Map<string, { count: number; firstAt: number }>();
   const API_DOWN_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 hours persistent cooldown (prevents back-to-back alerts)
   const API_DOWN_STREAK_WINDOW_MS = 10 * 60 * 1000; // Require 3 failures within 10 mins before alerting
@@ -8730,81 +8731,92 @@ AI News Maker परिवार में आपका हार्दिक �
       const cooldownKey = String(opts?.cooldownKeyOverride || serviceName || "system").trim().toLowerCase();
       const now = Date.now();
 
+      // 0. Prevent simultaneous duplicate sends for the same alert key
+      if (apiDownInFlightLocks.has(cooldownKey)) {
+        return false;
+      }
+
       // 1. Check in-memory cooldown first
       let lastSent = apiDownAlertCooldowns.get(cooldownKey) || 0;
       if (now - lastSent < API_DOWN_COOLDOWN_MS) {
         return false;
       }
 
-      // 2. Require sustained consecutive failures unless immediate=true (e.g. daily quota tier or all keys exhausted)
-      if (!opts?.immediate) {
-        const prevStreak = apiDownFailureStreaks.get(cooldownKey);
-        const streak =
-          prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS
-            ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt }
-            : { count: 1, firstAt: now };
-        apiDownFailureStreaks.set(cooldownKey, streak);
-        if (streak.count < API_DOWN_MIN_STREAK) {
-          return false;
-        }
-      }
-
-      // 3. Check persistent cooldown in Firestore so PM2 restarts never trigger back-to-back alerts
-      const stateDocId = sha256(`api_down_alert_${cooldownKey}`);
-      if (centralDb?.readDoc) {
-        try {
-          const stateRes = await centralDb.readDoc("whatsapp_system_state", stateDocId);
-          const persistedLastSent = Number(stateRes?.data?.lastSentAt || 0);
-          if (persistedLastSent > lastSent) {
-            lastSent = persistedLastSent;
-            apiDownAlertCooldowns.set(cooldownKey, persistedLastSent);
-          }
-          if (now - lastSent < API_DOWN_COOLDOWN_MS) {
+      apiDownInFlightLocks.add(cooldownKey);
+      try {
+        // 2. Require sustained consecutive failures unless immediate=true
+        if (!opts?.immediate) {
+          const prevStreak = apiDownFailureStreaks.get(cooldownKey);
+          const streak =
+            prevStreak && now - prevStreak.firstAt <= API_DOWN_STREAK_WINDOW_MS
+              ? { count: prevStreak.count + 1, firstAt: prevStreak.firstAt }
+              : { count: 1, firstAt: now };
+          apiDownFailureStreaks.set(cooldownKey, streak);
+          if (streak.count < API_DOWN_MIN_STREAK) {
             return false;
           }
-        } catch {}
+        }
+
+        // 3. Check persistent cooldown in Firestore so PM2 restarts never trigger back-to-back alerts
+        const stateDocId = sha256(`api_down_alert_${cooldownKey}`);
+        if (centralDb?.readDoc) {
+          try {
+            const stateRes = await centralDb.readDoc("whatsapp_system_state", stateDocId);
+            const persistedLastSent = Number(stateRes?.data?.lastSentAt || 0);
+            if (persistedLastSent > lastSent) {
+              lastSent = persistedLastSent;
+              apiDownAlertCooldowns.set(cooldownKey, persistedLastSent);
+            }
+            if (now - lastSent < API_DOWN_COOLDOWN_MS) {
+              return false;
+            }
+          } catch {}
+        }
+
+        // Stamp cooldown BEFORE network call so concurrent triggers never slip through
+        apiDownAlertCooldowns.set(cooldownKey, now);
+        apiDownFailureStreaks.delete(cooldownKey);
+        if (centralDb?.writeDoc) {
+          centralDb.writeDoc("whatsapp_system_state", stateDocId, {
+            serviceName,
+            lastSentAt: now,
+            updatedAt: now,
+          }).catch(() => {});
+        }
+
+        const targetWaId = normalizeToWaId(process.env.MASTER_ADMIN_ALERT_PHONE || "917000155314");
+        const shortErr = String(errorDetails || "Unknown API error").replace(/\s+/g, " ").trim().slice(0, 180);
+        const timeStr = new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: true });
+        const fallbackText = `⚠️ *AI News Maker API / Server Alert*\n\nService: ${serviceName}\nStatus: ${shortErr}\nTime: ${timeStr}\n\nPlease check VPS logs and API keys immediately.`;
+
+        let sendResult: any = null;
+        try {
+          sendResult = await sendWhatsAppTemplate(targetWaId, "api_down_alert", "en_US", [
+            {
+              type: "body",
+              parameters: [
+                { type: "text", text: String(serviceName).slice(0, 60) },
+                { type: "text", text: shortErr.slice(0, 120) },
+                { type: "text", text: timeStr },
+              ],
+            },
+          ]);
+        } catch (tplErr: any) {
+          console.warn("[WhatsApp:Alert] api_down_alert template send failed, trying direct text:", tplErr?.message || tplErr);
+          sendResult = await sendWhatsAppText(targetWaId, fallbackText);
+        }
+
+        await recordSystemOutboundMessage(
+          targetWaId,
+          fallbackText,
+          String(sendResult?.messages?.[0]?.id || `api-alert-${now}`),
+          { senderType: "bot", senderName: "API Down Monitor" }
+        );
+        console.log(`[WhatsApp:Alert] API down alert dispatched to Master Admin ${maskWaId(targetWaId)} for ${serviceName}`);
+        return true;
+      } finally {
+        apiDownInFlightLocks.delete(cooldownKey);
       }
-
-      apiDownAlertCooldowns.set(cooldownKey, now);
-      apiDownFailureStreaks.delete(cooldownKey);
-      if (centralDb?.writeDoc) {
-        centralDb.writeDoc("whatsapp_system_state", stateDocId, {
-          serviceName,
-          lastSentAt: now,
-          updatedAt: now,
-        }).catch(() => {});
-      }
-
-      const targetWaId = normalizeToWaId(process.env.MASTER_ADMIN_ALERT_PHONE || "917000155314");
-      const shortErr = String(errorDetails || "Unknown API error").replace(/\s+/g, " ").trim().slice(0, 180);
-      const timeStr = new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: true });
-      const fallbackText = `⚠️ *AI News Maker API / Server Alert*\n\nService: ${serviceName}\nStatus: ${shortErr}\nTime: ${timeStr}\n\nPlease check VPS logs and API keys immediately.`;
-
-      let sendResult: any = null;
-      try {
-        sendResult = await sendWhatsAppTemplate(targetWaId, "api_down_alert", "en_US", [
-          {
-            type: "body",
-            parameters: [
-              { type: "text", text: String(serviceName).slice(0, 60) },
-              { type: "text", text: shortErr.slice(0, 120) },
-              { type: "text", text: timeStr },
-            ],
-          },
-        ]);
-      } catch (tplErr: any) {
-        console.warn("[WhatsApp:Alert] api_down_alert template send failed, trying direct text:", tplErr?.message || tplErr);
-        sendResult = await sendWhatsAppText(targetWaId, fallbackText);
-      }
-
-      await recordSystemOutboundMessage(
-        targetWaId,
-        fallbackText,
-        String(sendResult?.messages?.[0]?.id || `api-alert-${now}`),
-        { senderType: "bot", senderName: "API Down Monitor" }
-      );
-      console.log(`[WhatsApp:Alert] API down alert dispatched to Master Admin ${maskWaId(targetWaId)} for ${serviceName}`);
-      return true;
     } catch (err: any) {
       console.error("[WhatsApp:Alert] Failed to dispatch API down alert:", err?.message || err);
       return false;
