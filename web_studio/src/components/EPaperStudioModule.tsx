@@ -192,7 +192,7 @@ const STUDIO_STEPS: Array<{
   { id: 4, shortLabel: 'थीम/कॉलम', label: '4. अखबार थीम, फ़ॉन्ट व कॉलम', icon: '📰', editorSection: 'theme' },
   { id: 5, shortLabel: 'फोटो', label: '5. मल्टी-फोटो ग्रिड व क्रॉप', icon: '📷', editorSection: 'photos' },
   { id: 6, shortLabel: 'विज्ञापन', label: '6. विज्ञापन बॉक्स (1 व 2)', icon: '📢', editorSection: 'ads' },
-  { id: 7, shortLabel: 'डाउनलोड व कैप्शन', label: '7. एक्सपोर्ट, डाउनलोड व कैप्शन', icon: '⬇️', editorSection: 'caption' },
+  { id: 7, shortLabel: 'कैप्शन', label: '7. डाउनलोड व कैप्शन', icon: '⬇️', editorSection: 'caption' },
 ];
 
 export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
@@ -719,7 +719,17 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
     setTimeout(() => setStatusMsg(null), 3000);
   };
 
+  const isEpaperReadyForDownload = Boolean(
+    (card.epaperHeadline || card.headline || '').trim() &&
+      (card.epaperArticleBody || '').trim() &&
+      (card.epaperTemplateId || card.epaperCustomHeaderPng || card.epaperCustomFooterPng || card.frameDesign)
+  );
+
   const handleDownloadEpaper = async () => {
+    if (!isEpaperReadyForDownload) {
+      setStatusMsg('⚠️ डाउनलोड से पहले कृपया सभी ज़रूरी स्टेप्स (टेम्पलेट/हेडर, हेडलाइन व खबर टेक्स्ट) पूरा करें!');
+      return;
+    }
     setIsExporting(true);
     setStatusMsg(null);
     try {
@@ -1326,10 +1336,14 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                     type="button"
                     disabled={isExporting}
                     onClick={handleDownloadEpaper}
-                    className="flex-1 py-1.5 px-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 active:scale-95 whitespace-nowrap"
+                    className={`flex-1 py-1.5 px-2 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 active:scale-95 whitespace-nowrap ${
+                      isEpaperReadyForDownload
+                        ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950'
+                        : 'bg-slate-800 border border-slate-700 text-slate-400'
+                    }`}
                   >
                     {isExporting ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Download className="w-3 h-3 shrink-0" />}
-                    <span>डाउनलोड</span>
+                    <span>{isEpaperReadyForDownload ? 'डाउनलोड' : '🔒 डाउनलोड'}</span>
                   </button>
                 </div>
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-800/80">
@@ -1354,32 +1368,58 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                   ))}
                 </div>
               </div>
-            ) : (
-              /* 4:5 Portrait or 9:16 Story -> Flush-Left Preview + Single Compact Line (Refresh, Delete, Safe Zone, Download) + All 7 Steps Beside */
-              <div className="flex items-start gap-2">
-                <div className={`${card.aspectRatio === '9:16' ? 'w-[55%]' : 'w-[61%]'} shrink-0 flex flex-col justify-start gap-1.5`}>
-                  <div className="w-full">
-                    <EPaperLiveCanvas
-                      card={card}
-                      compact={false}
-                      showAdminSafeZone={(isAdmin || isMasterAdmin) && showAdminSafeZone}
-                      onUpdateImagePosition={(slot, pos) =>
-                        updateCard({ imagePositions: { ...card.imagePositions, [slot]: pos } })
-                      }
-                    />
+            ) : card.aspectRatio === '9:16' ? (
+              /* 9:16 Story -> Larger Preview on Left + Compact Steps 1-7 & 2x2 Controls Box Below Step 7 on Right */
+              <div className="flex items-stretch gap-2">
+                <div className="w-[58%] shrink-0 flex flex-col justify-start">
+                  <EPaperLiveCanvas
+                    card={card}
+                    compact={false}
+                    showAdminSafeZone={(isAdmin || isMasterAdmin) && showAdminSafeZone}
+                    onUpdateImagePosition={(slot, pos) =>
+                      updateCard({ imagePositions: { ...card.imagePositions, [slot]: pos } })
+                    }
+                  />
+                </div>
+
+                <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="flex flex-col gap-1">
+                    {STUDIO_STEPS.map((st) => {
+                      const isAct = activeStep === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setActiveStep(st.id)}
+                          className={`w-full px-2 py-1 rounded-lg text-[9.5px] font-black text-left truncate transition cursor-pointer flex items-center gap-1 ${
+                            isAct
+                              ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
+                              : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8.5px] font-black shrink-0 ${
+                            isAct ? 'bg-white text-red-600' : 'bg-amber-400 text-slate-950'
+                          }`}>
+                            {st.id}
+                          </span>
+                          <span className="truncate">{st.shortLabel}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  {/* Single Compact Horizontal Row Below Preview: Refresh, Delete, Safe Zone, Download */}
-                  <div className="flex items-center gap-1 w-full">
+
+                  {/* 2x2 Action Box Aligned Flush with 9:16 Preview Bottom */}
+                  <div className="p-1.5 rounded-xl bg-slate-900/95 border border-slate-800 grid grid-cols-2 gap-1">
                     <button
                       type="button"
                       onClick={() => {
-                        setCard((prev) => ({ ...buildSampleTestCard(), aspectRatio: prev.aspectRatio || '4:5' }));
+                        setCard((prev) => ({ ...buildSampleTestCard(), aspectRatio: prev.aspectRatio || '9:16' }));
                         setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
                       }}
-                      title="रीफ्रेश"
-                      className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
+                      className="py-1.5 px-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-[9.5px] font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95 whitespace-nowrap"
                     >
-                      <RefreshCw className="w-3 h-3" />
+                      <RefreshCw className="w-2.5 h-2.5 shrink-0" />
+                      <span>रिफ्रेश</span>
                     </button>
                     <button
                       type="button"
@@ -1402,59 +1442,145 @@ export const EPaperStudioModule: React.FC<EPaperStudioModuleProps> = ({
                         }));
                         setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
                       }}
-                      title="डिलीट / क्लियर"
-                      className="p-1.5 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
+                      className="py-1.5 px-1 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 text-[9.5px] font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95 whitespace-nowrap"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-2.5 h-2.5 shrink-0" />
+                      <span>डिलीट</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowAdminSafeZone((v) => !v)}
-                      title="सेफ ज़ोन"
-                      className={`p-1.5 rounded-lg border text-[10px] font-black flex items-center justify-center cursor-pointer shrink-0 active:scale-95 ${
+                      className={`py-1.5 px-1 rounded-lg border text-[9.5px] font-black flex items-center justify-center gap-0.5 cursor-pointer active:scale-95 whitespace-nowrap ${
                         showAdminSafeZone
                           ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                           : 'bg-slate-800 border-slate-700 text-slate-200'
                       }`}
                     >
-                      🛡️
+                      <span>🛡️</span>
+                      <span>सेफ ज़ोन</span>
                     </button>
                     <button
                       type="button"
                       disabled={isExporting}
                       onClick={handleDownloadEpaper}
-                      className="flex-1 py-1.5 px-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-[10px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 active:scale-95 whitespace-nowrap"
+                      className={`py-1.5 px-1 rounded-lg font-black text-[9.5px] flex items-center justify-center gap-0.5 cursor-pointer disabled:opacity-60 active:scale-95 whitespace-nowrap ${
+                        isEpaperReadyForDownload
+                          ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950'
+                          : 'bg-slate-800 border border-slate-700 text-slate-400'
+                      }`}
                     >
-                      {isExporting ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Download className="w-3 h-3 shrink-0" />}
-                      <span>डाउनलोड</span>
+                      {isExporting ? <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" /> : <Download className="w-2.5 h-2.5 shrink-0" />}
+                      <span>{isEpaperReadyForDownload ? 'डाउनलोड' : '🔒 डाउनलोड'}</span>
                     </button>
                   </div>
                 </div>
+              </div>
+            ) : (
+              /* 4:5 Portrait -> Steps 1-7 Stretch Flush to Preview Bottom + Full-Width Single-Line Controls Below */
+              <div className="space-y-1.5">
+                <div className="flex items-stretch gap-2">
+                  <div className="w-[60%] shrink-0">
+                    <EPaperLiveCanvas
+                      card={card}
+                      compact={false}
+                      showAdminSafeZone={(isAdmin || isMasterAdmin) && showAdminSafeZone}
+                      onUpdateImagePosition={(slot, pos) =>
+                        updateCard({ imagePositions: { ...card.imagePositions, [slot]: pos } })
+                      }
+                    />
+                  </div>
 
-                {/* Top-Aligned Steps 1–7 in Right Column (Compact, Minimal Dead Space) */}
-                <div className="flex-1 min-w-0 flex flex-col justify-start gap-1">
-                  {STUDIO_STEPS.map((st) => {
-                    const isAct = activeStep === st.id;
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => setActiveStep(st.id)}
-                        className={`w-full px-2 py-1.5 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer flex items-center gap-1.5 ${
-                          isAct
-                            ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
-                            : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
-                        }`}
-                      >
-                        <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-black shrink-0 ${
-                          isAct ? 'bg-white text-red-600' : 'bg-amber-400 text-slate-950'
-                        }`}>
-                          {st.id}
-                        </span>
-                        <span className="truncate">{st.shortLabel}</span>
-                      </button>
-                    );
-                  })}
+                  {/* Steps 1–7 Stretched Evenly to Match Preview Bottom Marking Line */}
+                  <div className="flex-1 min-w-0 flex flex-col justify-between gap-1">
+                    {STUDIO_STEPS.map((st) => {
+                      const isAct = activeStep === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setActiveStep(st.id)}
+                          className={`flex-1 w-full px-2 py-1 rounded-lg text-[10px] font-black text-left truncate transition cursor-pointer flex items-center gap-1.5 ${
+                            isAct
+                              ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/30'
+                              : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-black shrink-0 ${
+                            isAct ? 'bg-white text-red-600' : 'bg-amber-400 text-slate-950'
+                          }`}>
+                            {st.id}
+                          </span>
+                          <span className="truncate">{st.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Full-Width Single-Line Controls Below 4:5 Preview & Steps */}
+                <div className="flex items-center gap-1 w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCard((prev) => ({ ...buildSampleTestCard(), aspectRatio: prev.aspectRatio || '4:5' }));
+                      setStatusMsg('🔄 ई-पेपर प्रीव्यू रीसेट/रीफ्रेश हो गया');
+                    }}
+                    className="py-1.5 px-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shrink-0 active:scale-95 whitespace-nowrap"
+                  >
+                    <RefreshCw className="w-3 h-3 shrink-0" />
+                    <span>रिफ्रेश</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCard((prev) => ({
+                        ...prev,
+                        headline: '',
+                        epaperHeadline: '',
+                        formattedHeadline: '',
+                        epaperSubHeadline: '',
+                        epaperArticleBody: '',
+                        epaperHighlights: [],
+                        epaperQuoteText: '',
+                        images: { main: '' },
+                        epaperPhotoCaption: '',
+                        epaperPhotoCaption2: '',
+                        epaperPhotoCaption3: '',
+                        epaperAd: prev.epaperAd ? { ...prev.epaperAd, showAd: false } : undefined,
+                        updatedAt: Date.now(),
+                      }));
+                      setStatusMsg('🧹 ई-पेपर स्क्रीन क्लियर कर दी गई');
+                    }}
+                    className="py-1.5 px-2 rounded-lg bg-rose-950/60 border border-rose-700/50 text-rose-300 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shrink-0 active:scale-95 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3 h-3 shrink-0" />
+                    <span>डिलीट</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminSafeZone((v) => !v)}
+                    className={`py-1.5 px-2 rounded-lg border text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shrink-0 active:scale-95 whitespace-nowrap ${
+                      showAdminSafeZone
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                        : 'bg-slate-800 border-slate-700 text-slate-200'
+                    }`}
+                  >
+                    <span>🛡️</span>
+                    <span>सेफ ज़ोन</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={handleDownloadEpaper}
+                    className={`flex-1 py-1.5 px-2 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 active:scale-95 whitespace-nowrap ${
+                      isEpaperReadyForDownload
+                        ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950'
+                        : 'bg-slate-800 border border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {isExporting ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Download className="w-3 h-3 shrink-0" />}
+                    <span>{isEpaperReadyForDownload ? 'डाउनलोड' : '🔒 डाउनलोड'}</span>
+                  </button>
                 </div>
               </div>
             )}
