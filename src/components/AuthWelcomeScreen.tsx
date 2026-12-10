@@ -179,12 +179,12 @@ export const HOME_FEATURE_CARDS: FeatureCardItem[] = [
     id: 4,
     step: 1,
     name: 'ई-पेपर स्टूडियो',
-    desc: 'अपनी खबरों को व्यवस्थित करके डिजिटल समाचार पत्र तैयार करें।',
+    desc: 'अप्रूवल आधारित डिजिटल समाचार पत्र स्टूडियो — एडमिन स्वीकृति के बाद अपनी खबरों से ई-पेपर तैयार करें।',
     icon: Newspaper,
     color: 'text-blue-400',
     bgColor: 'bg-blue-500/10',
     borderColor: 'border-blue-500/30',
-    badge: 'जल्द आ रहा है',
+    badge: 'अप्रूवल आधारित',
   },
 
   // चरण 2 (5 - 8): AI हेडलाइंस, वॉइसओवर व वीडियो
